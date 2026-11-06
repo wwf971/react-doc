@@ -1,13 +1,19 @@
 stat:
-  total: 300
-  success: 299
+  total: 59900
+  success: 59899
   dlq: 1
 batchList:
   - file: member-001.csv
     rowCount: 100
     success: 100
     dlq: 0
-  - file: member-002.csv
+  - &a1
+    isOmitted: true
+    count: 298
+    rowCount: 29800
+    success: 29800
+    dlq: 0
+  - file: member-300.csv
     rowCount: 50
     success: 50
     dlq: 0
@@ -15,7 +21,8 @@ batchList:
     rowCount: 100
     success: 100
     dlq: 0
-  - file: property-002.csv
+  - *a1
+  - file: property-300.csv
     rowCount: 50
     success: 49
     dlq: 1
@@ -23,7 +30,7 @@ dlqList:
   - key: …p008
     tryCount: 4
     reason: 必須項目が空（物件名）
-    file: property-002.csv
+    file: property-300.csv
 flow:
   send:
     title: 送信

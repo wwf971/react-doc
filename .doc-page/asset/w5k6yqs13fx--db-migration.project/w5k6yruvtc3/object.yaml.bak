@@ -13,9 +13,9 @@ versionList:
   - versionId: w5k6yruvqm9
     versionIdPrevList: []
     time: 20261105_13012698+09
-    note: order of loading from the lookups
-    size: 508
-    hash: 54a624ad1d8317b495c6973b6d9f8a7459cd8e88
+    note: example data closer to the real tables
+    size: 534
+    hash: 75fb6e902dab60e979dadaadb002a05edabaf9eb
     isLocked: false
     dependencyList: []
 eventList:
@@ -24,4 +24,7 @@ eventList:
     versionId: w5k6yruvqm9
   - eventType: updateInPlace
     time: 20261105_13145290+09
+    versionId: w5k6yruvqm9
+  - eventType: updateInPlace
+    time: 20261106_16391950+09
     versionId: w5k6yruvqm9

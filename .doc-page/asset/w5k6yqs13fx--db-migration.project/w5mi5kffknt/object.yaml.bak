@@ -15,10 +15,13 @@ versionList:
     time: 20261106_16391923+09
     note: example data closer to the real tables
     size: 635
-    hash: 9077a859eb280da74b60eaf4537259c7f1db20ca
+    hash: b9bc6e55180d971e6648713101d88ba0acc560bf
     isLocked: false
     dependencyList: []
 eventList:
   - eventType: create
     time: 20261106_16391923+09
+    versionId: w5mi5kfg63g
+  - eventType: updateInPlace
+    time: 20261106_16411516+09
     versionId: w5mi5kfg63g

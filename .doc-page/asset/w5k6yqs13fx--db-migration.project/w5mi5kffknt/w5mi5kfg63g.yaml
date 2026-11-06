@@ -4,6 +4,9 @@ rowKeyList:
   - ex.map.row.new_memberbasic--new_member.new_memberid
   - ex.map.row.new_memberbasic--new_member.createdby
   - ex.map.row.new_memberbasic--new_member.createdon
+  - ex.map.row.new_memberbasic--new_member.modifiedby
+  - ex.map.row.new_memberbasic--new_member.modifiedon
+  - ex.map.row.new_memberbasic--new_member.new_desiredmasterid
   - ex.map.row.new_memberbasic--new_member.new_bonusplan
   - ex.map.row.new_memberbasic--new_member.new_street
   - ex.map.row.new_memberbasic--new_member.new_town

@@ -1,0 +1,101 @@
+intro: 移行の実行と検証の後に、専用のサーバーで実行する処理です。移行の時点では正しい値を設定できない列を更新します。
+master:
+  title: マスタ参照の付け替え
+  text: マスタは GUID を引き継がず読み込むため、移行元と移行先で GUID が違います。マスタを参照する列は移行時に空のままにし、移行の後で移行先の GUID を設定します。
+  source:
+    table: ex.pw.table.new_propertymaster
+    rowList:
+      - column: new_code
+        value: B-001
+        isKey: true
+      - column: new_propertymasterid
+        value: …s01
+  target:
+    table: ex.connect.table.new_propertymaster
+    rowList:
+      - column: new_code
+        value: B-001
+        isKey: true
+      - column: new_propertymasterid
+        value: …t77
+  referSource:
+    table: ex.pw.table.new_property
+    rowList:
+      - column: new_propertyid
+        value: …p001
+      - column: new_propertymasterid
+        value: …s01
+        isKey: true
+  referTarget:
+    table: ex.connect.table.new_estate
+    rowList:
+      - column: new_estateid
+        value: …p001
+      - column: new_propertymasterid
+        value: （空）→ …t77
+        isKey: true
+        tone: green
+  stepList:
+    - id: map
+      title: GUID 対応表を作る
+      tag: …s01 → …t77
+      text: 物件コードで移行元と移行先の行を対応づける
+    - id: find
+      title: 更新する行を探す
+      text: 移行元で …s01 を参照している行を、移行先で探す
+    - id: write
+      title: Lookup を更新
+      tag: …t77
+      text: 対応表の GUID を移行先の行に設定する
+audit:
+  title: システム項目の復元
+  text: 作成日・作成者・更新日・更新者は、行の作成時にシステムが設定するので、移行元と同じ値を指定できません。移行の後にスクリプトで移行元の値に更新します。
+  source:
+    table: ex.pw.table.new_property
+    rowList:
+      - column: createdon
+        value: 2019-04-01 10:12
+      - column: createdby
+        value: 山田 太郎 (…a101)
+      - column: modifiedon
+        value: 2023-06-15 18:40
+      - column: modifiedby
+        value: 佐藤 花子 (…a205)
+  targetRun:
+    table: ex.connect.table.new_estate
+    label: 移行直後
+    rowList:
+      - column: createdon
+        value: 2026-11-20 02:13
+        tone: red
+      - column: createdby
+        value: 移行ユーザー
+        tone: red
+      - column: modifiedon
+        value: 2026-11-20 02:13
+        tone: red
+      - column: modifiedby
+        value: 移行ユーザー
+        tone: red
+  targetPost:
+    table: ex.connect.table.new_estate
+    label: 移行後処理の後
+    rowList:
+      - column: createdon
+        value: 2019-04-01 10:12
+        tone: green
+      - column: createdby
+        value: 山田 太郎 (…e101)
+        tone: green
+      - column: modifiedon
+        value: 2023-06-15 18:40
+        tone: green
+      - column: modifiedby
+        value: 佐藤 花子 (…e205)
+        tone: green
+  stepRun:
+    title: 行を作成
+    text: この 4 列はシステムが設定し、移行元の値を指定できない
+  stepPost:
+    title: スクリプトで更新
+    text: 移行元の値で 4 列を更新する。ユーザーは GUID 対応表で変換する

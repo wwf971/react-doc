@@ -13,12 +13,15 @@ versionList:
   - versionId: w5mi5k6j2ox
     versionIdPrevList: []
     time: 20261106_16391900+09
-    note: example data closer to the real tables
-    size: 155
-    hash: a175b73387b632cdd603a9ddd412089afeb750d6
+    note: the plan after the migration
+    size: 340
+    hash: 555c4367028cab9856c8d3a75b758724cc0d059e
     isLocked: false
     dependencyList: []
 eventList:
   - eventType: create
     time: 20261106_16391900+09
+    versionId: w5mi5k6j2ox
+  - eventType: updateInPlace
+    time: 20261106_19552292+09
     versionId: w5mi5k6j2ox

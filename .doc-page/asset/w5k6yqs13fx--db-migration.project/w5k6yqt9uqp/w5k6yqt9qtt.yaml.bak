@@ -94,3 +94,4 @@ labels:
   verifyMatch: 移行先の行の特定
   matchUnit: パターン
   matchTable: 適用テーブル
+  matchName: パターン

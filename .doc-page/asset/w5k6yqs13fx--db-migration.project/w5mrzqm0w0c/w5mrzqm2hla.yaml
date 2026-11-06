@@ -1,0 +1,11 @@
+id: new_desiredmasterid
+name: 希望物件
+source: new_desiredmasterid
+target: new_desiredmasterid
+kind: lookup
+label: 移行後に設定
+stepList:
+  - op: text
+    name: マスタの GUID
+    description: 移行時は空のまま。移行後処理で移行先マスタの GUID を設定する
+table: ex.map.table.new_memberbasic--new_member

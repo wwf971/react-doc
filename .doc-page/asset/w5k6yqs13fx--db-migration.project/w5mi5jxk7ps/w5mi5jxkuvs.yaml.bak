@@ -19,10 +19,6 @@ columnList:
     logical: createdon
     type: DateTime
     description: "Format: DateAndTime"
-  - id: importsequencenumber
-    name: インポート シーケンス番号
-    logical: importsequencenumber
-    type: Whole number
   - id: new_bonusplan
     name: ボーナス支払予定
     logical: new_bonusplan
@@ -47,6 +43,10 @@ columnList:
     logical: new_phonearea
     type: Text
     description: 最大 5 文字
+  - id: importsequencenumber
+    name: インポート シーケンス番号
+    logical: importsequencenumber
+    type: Whole number
   - id: new_webjoin
     name: 現場来場Web入会
     logical: new_webjoin

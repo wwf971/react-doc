@@ -59,7 +59,7 @@ assetList:
   - key: ex.connect.table.new_systemuser_new_area
     kind: schema-table
     objectId: w5ml0e8srwz
-    name: 担当エリア（N:N）
+    name: 担当エリア（中間テーブル）
     pathList:
       - /example/schema/connect/table/new_systemuser_new_area
   - key: ex.connect.table.new_member
@@ -428,4 +428,64 @@ assetList:
     name: 物件名
     pathList:
       - /real/mapping/row/bukken--new_bukken/new_Name
+  - key: ex.pw.table.new_propertymaster
+    kind: schema-table
+    objectId: w5mrzq83fah
+    name: 物件マスタ
+    pathList:
+      - /example/schema/pw/table/new_propertymaster
+  - key: ex.connect.table.new_propertymaster
+    kind: schema-table
+    objectId: w5mrzqap98e
+    name: 物件マスタ
+    pathList:
+      - /example/schema/connect/table/new_propertymaster
+  - key: ex.map.table.new_propertymaster--new_propertymaster
+    kind: mapping-table
+    objectId: w5mrzqc27c3
+    name: new_propertymaster → new_propertymaster
+    pathList:
+      - /example/mapping/table/new_propertymaster--new_propertymaster
+  - key: ex.map.row.new_memberbasic--new_member.modifiedby
+    kind: mapping-row
+    objectId: w5mrzqgqzbf
+    name: 更新者
+    pathList:
+      - /example/mapping/row/new_memberbasic--new_member/modifiedby
+  - key: ex.map.row.new_memberbasic--new_member.modifiedon
+    kind: mapping-row
+    objectId: w5mrzqjz3tn
+    name: 更新日
+    pathList:
+      - /example/mapping/row/new_memberbasic--new_member/modifiedon
+  - key: ex.map.row.new_memberbasic--new_member.new_desiredmasterid
+    kind: mapping-row
+    objectId: w5mrzqm0w0c
+    name: 希望物件
+    pathList:
+      - /example/mapping/row/new_memberbasic--new_member/new_desiredmasterid
+  - key: ex.map.row.new_property--new_estate.modifiedby
+    kind: mapping-row
+    objectId: w5mrzqo7sjr
+    name: 更新者
+    pathList:
+      - /example/mapping/row/new_property--new_estate/modifiedby
+  - key: ex.map.row.new_property--new_estate.modifiedon
+    kind: mapping-row
+    objectId: w5mrzqqz8ga
+    name: 更新日
+    pathList:
+      - /example/mapping/row/new_property--new_estate/modifiedon
+  - key: ex.map.row.new_property--new_estate.new_propertymasterid
+    kind: mapping-row
+    objectId: w5mrzqs26wc
+    name: 物件マスタ
+    pathList:
+      - /example/mapping/row/new_property--new_estate/new_propertymasterid
+  - key: ex.plan.post
+    kind: plan-post
+    objectId: w5mrzqvnvvg
+    name: 移行後処理計画
+    pathList:
+      - /example/plan-post
 metadata: {}

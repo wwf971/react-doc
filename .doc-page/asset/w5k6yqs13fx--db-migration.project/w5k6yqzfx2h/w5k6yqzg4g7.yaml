@@ -24,6 +24,23 @@ columnList:
     logical: createdon
     type: DateTime
     description: "Format: DateAndTime"
+  - id: modifiedby
+    name: 更新者
+    logical: modifiedby
+    type: Lookup
+    key: FK
+    lookup: ex.connect.table.systemuser
+  - id: modifiedon
+    name: 更新日
+    logical: modifiedon
+    type: DateTime
+    description: "Format: DateAndTime"
+  - id: new_propertymasterid
+    name: 物件マスタ
+    logical: new_propertymasterid
+    type: Lookup
+    key: FK
+    lookup: ex.connect.table.new_propertymaster
   - id: new_thirdareaid
     name: 第三階層エリア
     logical: new_thirdareaid

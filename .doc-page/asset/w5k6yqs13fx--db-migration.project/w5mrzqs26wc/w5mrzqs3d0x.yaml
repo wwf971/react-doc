@@ -1,0 +1,11 @@
+id: new_propertymasterid
+name: 物件マスタ
+source: new_propertymasterid
+target: new_propertymasterid
+kind: lookup
+label: 移行後に設定
+stepList:
+  - op: text
+    name: マスタの GUID
+    description: 移行時は空のまま。移行後処理で移行先マスタの GUID を設定する
+table: ex.map.table.new_property--new_estate

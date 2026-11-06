@@ -1,11 +1,11 @@
 stat:
-  total: 300
-  matched: 299
+  total: 59900
+  matched: 59899
   exception: 1
 checkList:
   - check: 件数の一致
     target: バッチ CSV と移行先の GUID
-    result: 299 / 300 整合
+    result: 59,899 / 59,900 整合
     isException: true
   - check: 値の一致
     target: 列対応に沿って変換した CSV の値

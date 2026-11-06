@@ -20,6 +20,9 @@ tool:
     - id: verify
       name: 検証とレポート
       report: verify
+    - id: post
+      name: 移行後処理
+      report: post
 labels:
   sourceDatabase: 移行元データベース
   targetDatabase: 移行先データベース
@@ -95,3 +98,8 @@ labels:
   matchUnit: パターン
   matchTable: 適用テーブル
   matchName: パターン
+  post: 移行後処理計画
+  postMake: 参照の付け替え・更新
+  verifyToPost: 検証の後に実施
+  postServer: 移行後処理サーバー
+  postTarget: 更新する列

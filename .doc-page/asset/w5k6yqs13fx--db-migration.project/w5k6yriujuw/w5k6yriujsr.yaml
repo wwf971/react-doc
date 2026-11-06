@@ -5,6 +5,9 @@ rowKeyList:
   - ex.map.row.new_property--new_estate.new_name
   - ex.map.row.new_property--new_estate.createdby
   - ex.map.row.new_property--new_estate.createdon
+  - ex.map.row.new_property--new_estate.modifiedby
+  - ex.map.row.new_property--new_estate.modifiedon
+  - ex.map.row.new_property--new_estate.new_propertymasterid
   - ex.map.row.new_property--new_estate.new_thirdareaid
   - ex.map.row.new_property--new_estate.new_areamailcomment1
   - ex.map.row.new_property--new_estate.new_areamailstatus

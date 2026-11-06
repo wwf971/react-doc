@@ -1,0 +1,11 @@
+id: modifiedby
+name: 更新者
+source: modifiedby
+target: modifiedby
+kind: transform
+label: 移行後に更新
+stepList:
+  - op: text
+    name: システム項目
+    description: 作成時はシステムが設定するので指定できない。移行後処理で移行元の値に更新する
+table: ex.map.table.new_memberbasic--new_member

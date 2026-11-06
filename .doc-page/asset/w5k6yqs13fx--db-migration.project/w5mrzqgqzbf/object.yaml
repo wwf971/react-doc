@@ -1,0 +1,24 @@
+objectId: w5mrzqgqzbf
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w5k6yqs13fx
+versionIdHead: w5mrzqgq18h
+isDeleted: false
+isLocked: false
+timeCreated: 20261106_19552293+09
+versionList:
+  - versionId: w5mrzqgq18h
+    versionIdPrevList: []
+    time: 20261106_19552293+09
+    note: the plan after the migration
+    size: 343
+    hash: b1e1b815403f50b5f02bf8cb3ed9f807f20cd4a7
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261106_19552293+09
+    versionId: w5mrzqgq18h

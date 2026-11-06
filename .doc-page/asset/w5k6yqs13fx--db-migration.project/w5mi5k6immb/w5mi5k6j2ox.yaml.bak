@@ -1,0 +1,8 @@
+id: createdon
+name: 作成日
+source: createdon
+target: createdon
+kind: copy
+label: コピー
+stepList: []
+table: ex.map.table.new_memberbasic--new_member

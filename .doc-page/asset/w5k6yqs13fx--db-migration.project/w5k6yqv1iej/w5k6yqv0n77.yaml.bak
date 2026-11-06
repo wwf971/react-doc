@@ -24,10 +24,6 @@ columnList:
     logical: createdon
     type: DateTime
     description: "Format: DateAndTime"
-  - id: importsequencenumber
-    name: インポート シーケンス番号
-    logical: importsequencenumber
-    type: Whole number
   - id: new_thirdareaid
     name: 第三階層エリア
     logical: new_thirdareaid
@@ -54,3 +50,7 @@ columnList:
     logical: new_listingstatus
     type: Choice
     choice: ex.pw.choice.new_listingstatus
+  - id: importsequencenumber
+    name: インポート シーケンス番号
+    logical: importsequencenumber
+    type: Whole number

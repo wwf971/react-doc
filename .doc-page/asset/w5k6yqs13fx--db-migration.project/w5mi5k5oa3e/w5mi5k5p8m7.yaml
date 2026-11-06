@@ -2,10 +2,10 @@ id: createdby
 name: 作成者
 source: createdby
 target: createdby
-kind: lookup
-label: GUID 対応
+kind: transform
+label: 移行後に更新
 stepList:
   - op: text
-    name: GUID 対応
-    description: 参照先の移行先 GUID に置き換える
+    name: システム項目
+    description: 作成時はシステムが設定するので指定できない。移行後処理で移行元の値に更新する
 table: ex.map.table.new_memberbasic--new_member

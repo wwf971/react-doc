@@ -5,10 +5,10 @@ rowKeyList:
   - ex.map.row.new_property--new_estate.new_name
   - ex.map.row.new_property--new_estate.createdby
   - ex.map.row.new_property--new_estate.createdon
-  - ex.map.row.new_property--new_estate.importsequencenumber
   - ex.map.row.new_property--new_estate.new_thirdareaid
   - ex.map.row.new_property--new_estate.new_areamailcomment1
   - ex.map.row.new_property--new_estate.new_areamailstatus
   - ex.map.row.new_property--new_estate.new_location
   - ex.map.row.new_property--new_estate.new_status
+  - ex.map.row.new_property--new_estate.importsequencenumber
   - ex.map.row.new_property--new_estate.new_source

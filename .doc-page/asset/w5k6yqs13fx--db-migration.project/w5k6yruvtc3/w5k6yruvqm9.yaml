@@ -5,14 +5,22 @@ batchList:
     range: "[M0, M1)"
     rowCount: 100
   - table: ex.pw.table.new_memberbasic
-    file: member-002.csv
-    range: "[M1, M2)"
+    isOmitted: true
+    count: 298
+    rowCount: 29800
+  - table: ex.pw.table.new_memberbasic
+    file: member-300.csv
+    range: "[M299, M300)"
     rowCount: 50
   - table: ex.pw.table.new_property
     file: property-001.csv
     range: "[P0, P1)"
     rowCount: 100
   - table: ex.pw.table.new_property
-    file: property-002.csv
-    range: "[P1, P2)"
+    isOmitted: true
+    count: 298
+    rowCount: 29800
+  - table: ex.pw.table.new_property
+    file: property-300.csv
+    range: "[P299, P300)"
     rowCount: 50

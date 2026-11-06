@@ -1,0 +1,21 @@
+db: connect
+logical: new_propertymaster
+name: 物件マスタ
+isMaster: true
+columnList:
+  - id: new_propertymasterid
+    name: 物件マスタ
+    logical: new_propertymasterid
+    type: Unique identifier
+    key: PK
+    isRequired: true
+  - id: new_code
+    name: 物件コード
+    logical: new_code
+    type: Text
+    isRequired: true
+    description: GUID の代わりに行を対応づける列
+  - id: new_name
+    name: 物件名称
+    logical: new_name
+    type: Text

@@ -1,0 +1,11 @@
+id: createdby
+name: 作成者
+source: createdby
+target: createdby
+kind: lookup
+label: GUID 対応
+stepList:
+  - op: text
+    name: GUID 対応
+    description: 参照先の移行先 GUID に置き換える
+table: ex.map.table.new_memberbasic--new_member

@@ -109,7 +109,7 @@ matchList:
       text: Lookup と中間テーブルの照合にも使う
   - id: pair
     title: N:N の中間テーブルは両側の ID で探す
-    icon: link
+    icon: waypoints
     source:
       table: ex.pw.table.new_systemuser_new_area
       rowList:
@@ -137,14 +137,16 @@ matchList:
     stepList:
       - id: user
         title: ユーザーを変換
-        text: パターン 2 の GUID 対応表で …a101 → …e101
+        text: パターン 2 の GUID 対応表を使う
         from: systemuserid
         to: systemuserid
+        tag: …a101 → …e101
       - id: area
         title: エリアはそのまま
-        text: GUID が同じ …r01
+        text: GUID が同じ
         from: new_areaid
         to: new_areaid
+        tag: …r01
     result:
       title: 両方の ID を持つ行があれば一致
       text: 比べる列は他にない。テーブル ID は使わない
