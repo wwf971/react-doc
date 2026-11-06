@@ -1,9 +1,9 @@
 db: connect
 logical: new_estate
-name: 物件
+name: 物件基本
 columnList:
   - id: new_estateid
-    name: 物件
+    name: 物件基本
     logical: new_estateid
     type: Unique identifier
     key: PK
@@ -13,23 +13,39 @@ columnList:
     logical: new_name
     type: Text
     isRequired: true
-  - id: new_location
-    name: 物件所在地
-    logical: new_location
-    type: Text
-    description: 最大 25 文字 → 100 文字へ拡張予定
-  - id: new_agentid
-    name: 担当ユーザー
-    logical: new_agentid
+  - id: createdby
+    name: 作成者
+    logical: createdby
     type: Lookup
     key: FK
     lookup: ex.connect.table.systemuser
-  - id: new_sellerid
-    name: 売主
-    logical: new_sellerid
+  - id: createdon
+    name: 作成日
+    logical: createdon
+    type: DateTime
+    description: "Format: DateAndTime"
+  - id: new_thirdareaid
+    name: 第三階層エリア
+    logical: new_thirdareaid
     type: Lookup
     key: FK
-    lookup: ex.connect.table.account
+    lookup: ex.connect.table.new_area
+  - id: new_areamailcomment1
+    name: エリアメール用コメント 1
+    logical: new_areamailcomment1
+    type: Text
+    description: 最大 40 文字 / 新規追加
+  - id: new_areamailstatus
+    name: エリアメール用ステータス
+    logical: new_areamailstatus
+    type: Choice
+    choice: ex.connect.choice.new_areamailstatus
+    description: 新規追加
+  - id: new_location
+    name: 番地
+    logical: new_location
+    type: Text
+    description: 最大 25 文字 → 100 文字へ拡張予定
   - id: new_status
     name: 状況
     logical: new_status

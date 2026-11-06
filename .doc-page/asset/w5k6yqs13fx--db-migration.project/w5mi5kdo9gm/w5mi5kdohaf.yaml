@@ -1,0 +1,9 @@
+id: new_phone1
+name: 電話番号 1
+source: new_phonearea
+target: new_phone1
+kind: copy
+label: コピー
+stepList: []
+table: ex.map.table.new_memberbasic--new_member
+note: 移行元の項目名は「電話番号(市外)」

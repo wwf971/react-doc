@@ -1,0 +1,15 @@
+db: connect
+logical: new_area
+name: エリア
+columnList:
+  - id: new_areaid
+    name: エリア
+    logical: new_areaid
+    type: Unique identifier
+    key: PK
+    isRequired: true
+  - id: new_name
+    name: エリア名
+    logical: new_name
+    type: Text
+    isRequired: true

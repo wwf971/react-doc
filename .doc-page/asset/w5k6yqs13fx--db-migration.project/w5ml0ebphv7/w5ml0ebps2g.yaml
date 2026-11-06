@@ -1,0 +1,11 @@
+id: new_areaid
+name: エリア
+source: new_areaid
+target: new_areaid
+kind: lookup
+label: GUID そのまま
+stepList:
+  - op: text
+    name: GUID そのまま
+    description: エリアは移行先でも同じ GUID
+table: ex.map.table.new_systemuser_new_area--new_systemuser_new_area

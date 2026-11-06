@@ -1,8 +1,0 @@
-id: name
-name: 企業名
-source: name
-target: name
-kind: copy
-label: コピー
-stepList: []
-table: ex.map.table.account--account

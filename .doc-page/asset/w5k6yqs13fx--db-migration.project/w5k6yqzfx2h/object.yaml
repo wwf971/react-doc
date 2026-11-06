@@ -13,12 +13,15 @@ versionList:
   - versionId: w5k6yqzg4g7
     versionIdPrevList: []
     time: 20261105_13012617+09
-    note: schema-table of the frontend object データベース移行
-    size: 910
-    hash: 5a8f0757d5e3bf6060798bea4aa1024d7258b1b1
+    note: example data closer to the real tables
+    size: 1416
+    hash: b3eddba1f3805e86d9923648c8e37fd882a6a56a
     isLocked: false
     dependencyList: []
 eventList:
   - eventType: create
     time: 20261105_13012617+09
+    versionId: w5k6yqzg4g7
+  - eventType: updateInPlace
+    time: 20261106_16391882+09
     versionId: w5k6yqzg4g7

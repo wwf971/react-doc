@@ -1,0 +1,9 @@
+id: new_bonusplan
+name: ボーナス支払予定
+source: new_bonusplan
+target: new_bonusplan
+kind: copy
+label: コピー
+stepList: []
+table: ex.map.table.new_memberbasic--new_member
+note: 移行先の項目名は「ボーナス支払予定(万円)」

@@ -1,0 +1,13 @@
+id: new_webjoin
+name: 現場来場Web入会
+source: new_webjoin
+target: null
+kind: abandon
+label: 破棄
+note: 移行先の項目は要確認。決まるまで移行しない
+stepList:
+  - op: text
+    name: 確認
+    description: 移行先の項目は要確認。決まるまで移行しない
+  - op: abandon
+table: ex.map.table.new_memberbasic--new_member

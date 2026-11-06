@@ -1,0 +1,11 @@
+id: new_phone
+name: 電話番号
+source: new_phone
+target: new_phone
+kind: transform
+label: ハイフン除去
+stepList:
+  - op: text
+    name: 正規化
+    description: ハイフンを除き、移行先の 15 字に収める
+table: ex.map.table.new_memberbasic--new_member

@@ -3,27 +3,27 @@ stat:
   success: 299
   dlq: 1
 batchList:
-  - file: account-001.csv
+  - file: member-001.csv
     rowCount: 100
     success: 100
     dlq: 0
-  - file: account-002.csv
+  - file: member-002.csv
     rowCount: 50
     success: 50
     dlq: 0
-  - file: contact-001.csv
+  - file: property-001.csv
     rowCount: 100
     success: 100
     dlq: 0
-  - file: contact-002.csv
+  - file: property-002.csv
     rowCount: 50
     success: 49
     dlq: 1
 dlqList:
-  - key: …c008
+  - key: …p008
     tryCount: 4
-    reason: 必須項目が空
-    file: contact-002.csv
+    reason: 必須項目が空（物件名）
+    file: property-002.csv
 flow:
   send:
     title: 送信

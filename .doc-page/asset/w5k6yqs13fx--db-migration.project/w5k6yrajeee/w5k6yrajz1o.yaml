@@ -1,7 +1,0 @@
-source: ex.pw.table.account
-target: ex.connect.table.account
-rowKeyList:
-  - ex.map.row.account--account.accountid
-  - ex.map.row.account--account.name
-  - ex.map.row.account--account.new_sector
-  - ex.map.row.account--account.new_legacycode

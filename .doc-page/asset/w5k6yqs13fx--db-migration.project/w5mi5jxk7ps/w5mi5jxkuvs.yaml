@@ -1,0 +1,54 @@
+db: pw
+logical: new_memberbasic
+name: 会員基本情報
+columnList:
+  - id: new_memberbasicid
+    name: 会員基本情報
+    logical: new_memberbasicid
+    type: Unique identifier
+    key: PK
+    isRequired: true
+  - id: createdby
+    name: 作成者
+    logical: createdby
+    type: Lookup
+    key: FK
+    lookup: ex.pw.table.systemuser
+  - id: createdon
+    name: 作成日
+    logical: createdon
+    type: DateTime
+    description: "Format: DateAndTime"
+  - id: new_bonusplan
+    name: ボーナス支払予定
+    logical: new_bonusplan
+    type: Decimal
+  - id: new_street
+    name: 丁目・番地
+    logical: new_street
+    type: Text
+    description: 最大 75 文字
+  - id: new_town
+    name: 町村名
+    logical: new_town
+    type: Text
+    description: 最大 100 文字
+  - id: new_phone
+    name: 電話番号
+    logical: new_phone
+    type: Text
+    description: 最大 17 文字
+  - id: new_phonearea
+    name: 電話番号(市外)
+    logical: new_phonearea
+    type: Text
+    description: 最大 5 文字
+  - id: importsequencenumber
+    name: インポート シーケンス番号
+    logical: importsequencenumber
+    type: Whole number
+  - id: new_webjoin
+    name: 現場来場Web入会
+    logical: new_webjoin
+    type: Text
+    description: 最大 1 文字

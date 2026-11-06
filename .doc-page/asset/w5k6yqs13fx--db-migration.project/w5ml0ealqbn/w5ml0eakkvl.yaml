@@ -1,0 +1,11 @@
+id: systemuserid
+name: ユーザー
+source: systemuserid
+target: systemuserid
+kind: lookup
+label: GUID 対応表
+stepList:
+  - op: text
+    name: GUID 対応表
+    description: ユーザー名で作った対応表で移行先の GUID に置き換える
+table: ex.map.table.new_systemuser_new_area--new_systemuser_new_area

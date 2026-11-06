@@ -1,0 +1,13 @@
+id: importsequencenumber
+name: インポート シーケンス番号
+source: importsequencenumber
+target: null
+kind: abandon
+label: 破棄
+note: 移管対象外
+stepList:
+  - op: text
+    name: 確認
+    description: 移管対象外
+  - op: abandon
+table: ex.map.table.new_memberbasic--new_member

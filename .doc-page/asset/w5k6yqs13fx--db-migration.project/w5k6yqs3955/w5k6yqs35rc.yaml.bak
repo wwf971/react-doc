@@ -14,18 +14,24 @@ assetList:
     name: ユーザー
     pathList:
       - /example/schema/pw/table/systemuser
-  - key: ex.pw.table.account
+  - key: ex.pw.table.new_area
     kind: schema-table
-    objectId: w5k6yqu47h7
-    name: 取引先企業
+    objectId: w5mi5julzzw
+    name: エリア
     pathList:
-      - /example/schema/pw/table/account
-  - key: ex.pw.table.contact
+      - /example/schema/pw/table/new_area
+  - key: ex.pw.table.new_systemuser_new_area
     kind: schema-table
-    objectId: w5k6yqukd72
-    name: 取引先担当者
+    objectId: w5ml0e4w1md
+    name: 担当エリア（中間テーブル）
     pathList:
-      - /example/schema/pw/table/contact
+      - /example/schema/pw/table/new_systemuser_new_area
+  - key: ex.pw.table.new_memberbasic
+    kind: schema-table
+    objectId: w5mi5jxk7ps
+    name: 会員基本情報
+    pathList:
+      - /example/schema/pw/table/new_memberbasic
   - key: ex.pw.table.new_property
     kind: schema-table
     objectId: w5k6yqv1iej
@@ -44,22 +50,28 @@ assetList:
     name: 担当ユーザー
     pathList:
       - /example/schema/connect/table/systemuser
-  - key: ex.connect.table.account
+  - key: ex.connect.table.new_area
     kind: schema-table
-    objectId: w5k6yqygiam
-    name: 取引先企業
+    objectId: w5mi5jvicy9
+    name: エリア
     pathList:
-      - /example/schema/connect/table/account
-  - key: ex.connect.table.contact
+      - /example/schema/connect/table/new_area
+  - key: ex.connect.table.new_systemuser_new_area
     kind: schema-table
-    objectId: w5k6yqyylk7
-    name: 取引先担当者
+    objectId: w5ml0e8srwz
+    name: 担当エリア（N:N）
     pathList:
-      - /example/schema/connect/table/contact
+      - /example/schema/connect/table/new_systemuser_new_area
+  - key: ex.connect.table.new_member
+    kind: schema-table
+    objectId: w5mi5jye8u1
+    name: 会員情報
+    pathList:
+      - /example/schema/connect/table/new_member
   - key: ex.connect.table.new_estate
     kind: schema-table
     objectId: w5k6yqzfx2h
-    name: 物件
+    name: 物件基本
     pathList:
       - /example/schema/connect/table/new_estate
   - key: ex.connect.table.new_room
@@ -74,60 +86,90 @@ assetList:
     name: 掲載状況
     pathList:
       - /example/schema/pw/choice/new_listingstatus
-  - key: ex.pw.choice.new_industry
-    kind: schema-choice
-    objectId: w5k6yr0xx4d
-    name: 業種
-    pathList:
-      - /example/schema/pw/choice/new_industry
   - key: ex.pw.choice.new_layout
     kind: schema-choice
     objectId: w5k6yr2cz0u
     name: 間取り
     pathList:
       - /example/schema/pw/choice/new_layout
+  - key: ex.pw.choice.new_areamailstatus
+    kind: schema-choice
+    objectId: w5mi5jr4ibk
+    name: エリアメール用ステータス
+    pathList:
+      - /example/schema/pw/choice/new_areamailstatus
   - key: ex.connect.choice.new_status
     kind: schema-choice
     objectId: w5k6yr2t1rd
     name: 状況
     pathList:
       - /example/schema/connect/choice/new_status
-  - key: ex.connect.choice.new_sector
-    kind: schema-choice
-    objectId: w5k6yr39j5v
-    name: 業種
-    pathList:
-      - /example/schema/connect/choice/new_sector
   - key: ex.connect.choice.new_layout
     kind: schema-choice
     objectId: w5k6yr3opcw
     name: 間取り
     pathList:
       - /example/schema/connect/choice/new_layout
+  - key: ex.connect.choice.new_areamailstatus
+    kind: schema-choice
+    objectId: w5mi5jrwseo
+    name: エリアメール用ステータス
+    pathList:
+      - /example/schema/connect/choice/new_areamailstatus
   - key: ex.map.choice.new_listingstatus--new_status
     kind: mapping-choice
     objectId: w5k6yr47ipb
     name: 掲載状況 → 状況
     pathList:
       - /example/mapping/choice/new_listingstatus--new_status
-  - key: ex.map.choice.new_industry--new_sector
-    kind: mapping-choice
-    objectId: w5k6yr4yg8g
-    name: 業種 → 業種
-    pathList:
-      - /example/mapping/choice/new_industry--new_sector
   - key: ex.map.choice.new_layout--new_layout
     kind: mapping-choice
     objectId: w5k6yr6vopp
     name: 間取り → 間取り
     pathList:
       - /example/mapping/choice/new_layout--new_layout
+  - key: ex.map.choice.new_areamailstatus--new_areamailstatus
+    kind: mapping-choice
+    objectId: w5mi5jtu236
+    name: エリアメール用ステータス
+    pathList:
+      - /example/mapping/choice/new_areamailstatus--new_areamailstatus
   - key: ex.map.table.systemuser--systemuser
     kind: mapping-table
     objectId: w5k6yr7e2dh
     name: systemuser → systemuser
     pathList:
       - /example/mapping/table/systemuser--systemuser
+  - key: ex.map.table.new_area--new_area
+    kind: mapping-table
+    objectId: w5mi5k386dx
+    name: new_area → new_area
+    pathList:
+      - /example/mapping/table/new_area--new_area
+  - key: ex.map.table.new_systemuser_new_area--new_systemuser_new_area
+    kind: mapping-table
+    objectId: w5ml0eet6ql
+    name: new_systemuser_new_area → new_systemuser_new_area
+    pathList:
+      - /example/mapping/table/new_systemuser_new_area--new_systemuser_new_area
+  - key: ex.map.table.new_memberbasic--new_member
+    kind: mapping-table
+    objectId: w5mi5kffknt
+    name: new_memberbasic → new_member
+    pathList:
+      - /example/mapping/table/new_memberbasic--new_member
+  - key: ex.map.table.new_property--new_estate
+    kind: mapping-table
+    objectId: w5k6yriujuw
+    name: new_property → new_estate
+    pathList:
+      - /example/mapping/table/new_property--new_estate
+  - key: ex.map.table.new_unit--new_room
+    kind: mapping-table
+    objectId: w5k6yrqgovr
+    name: new_unit → new_room
+    pathList:
+      - /example/mapping/table/new_unit--new_room
   - key: ex.map.row.systemuser--systemuser.systemuserid
     kind: mapping-row
     objectId: w5k6yr7waoq
@@ -146,72 +188,102 @@ assetList:
     name: メール
     pathList:
       - /example/mapping/row/systemuser--systemuser/internalemailaddress
-  - key: ex.map.table.account--account
-    kind: mapping-table
-    objectId: w5k6yrajeee
-    name: account → account
-    pathList:
-      - /example/mapping/table/account--account
-  - key: ex.map.row.account--account.accountid
+  - key: ex.map.row.systemuser--systemuser.domainname
     kind: mapping-row
-    objectId: w5k6yrb2o53
-    name: 企業 GUID
+    objectId: w5ml0e2gl3k
+    name: ユーザー名
     pathList:
-      - /example/mapping/row/account--account/accountid
-  - key: ex.map.row.account--account.name
+      - /example/mapping/row/systemuser--systemuser/domainname
+  - key: ex.map.row.new_area--new_area.new_areaid
     kind: mapping-row
-    objectId: w5k6yrbkjfx
-    name: 企業名
+    objectId: w5mi5k07s2o
+    name: エリア GUID
     pathList:
-      - /example/mapping/row/account--account/name
-  - key: ex.map.row.account--account.new_sector
+      - /example/mapping/row/new_area--new_area/new_areaid
+  - key: ex.map.row.new_area--new_area.new_name
     kind: mapping-row
-    objectId: w5k6yrcf3o5
-    name: 業種
+    objectId: w5mi5k2elou
+    name: エリア名
     pathList:
-      - /example/mapping/row/account--account/new_sector
-  - key: ex.map.row.account--account.new_legacycode
+      - /example/mapping/row/new_area--new_area/new_name
+  - key: ex.map.row.new_systemuser_new_area--new_systemuser_new_area.systemuserid
     kind: mapping-row
-    objectId: w5k6yrebv09
-    name: 旧コード
+    objectId: w5ml0ealqbn
+    name: ユーザー
     pathList:
-      - /example/mapping/row/account--account/new_legacycode
-  - key: ex.map.table.contact--contact
-    kind: mapping-table
-    objectId: w5k6yretypc
-    name: contact → contact
-    pathList:
-      - /example/mapping/table/contact--contact
-  - key: ex.map.row.contact--contact.contactid
+      - /example/mapping/row/new_systemuser_new_area--new_systemuser_new_area/systemuserid
+  - key: ex.map.row.new_systemuser_new_area--new_systemuser_new_area.new_areaid
     kind: mapping-row
-    objectId: w5k6yrfcy5n
-    name: 担当者 GUID
+    objectId: w5ml0ebphv7
+    name: エリア
     pathList:
-      - /example/mapping/row/contact--contact/contactid
-  - key: ex.map.row.contact--contact.fullname
+      - /example/mapping/row/new_systemuser_new_area--new_systemuser_new_area/new_areaid
+  - key: ex.map.row.new_systemuser_new_area--new_systemuser_new_area.tableid
     kind: mapping-row
-    objectId: w5k6yrfw7jg
-    name: 氏名
+    objectId: w5ml0ectk0s
+    name: テーブル ID
     pathList:
-      - /example/mapping/row/contact--contact/fullname
-  - key: ex.map.row.contact--contact.emailaddress1
+      - /example/mapping/row/new_systemuser_new_area--new_systemuser_new_area/tableid
+  - key: ex.map.row.new_memberbasic--new_member.new_memberid
     kind: mapping-row
-    objectId: w5k6yrgo8o8
-    name: メール
+    objectId: w5mi5k4167s
+    name: 会員 GUID
     pathList:
-      - /example/mapping/row/contact--contact/emailaddress1
-  - key: ex.map.row.contact--contact.parentcustomerid
+      - /example/mapping/row/new_memberbasic--new_member/new_memberid
+  - key: ex.map.row.new_memberbasic--new_member.createdby
     kind: mapping-row
-    objectId: w5k6yri9oc8
-    name: 所属企業
+    objectId: w5mi5k5oa3e
+    name: 作成者
     pathList:
-      - /example/mapping/row/contact--contact/parentcustomerid
-  - key: ex.map.table.new_property--new_estate
-    kind: mapping-table
-    objectId: w5k6yriujuw
-    name: new_property → new_estate
+      - /example/mapping/row/new_memberbasic--new_member/createdby
+  - key: ex.map.row.new_memberbasic--new_member.createdon
+    kind: mapping-row
+    objectId: w5mi5k6immb
+    name: 作成日
     pathList:
-      - /example/mapping/table/new_property--new_estate
+      - /example/mapping/row/new_memberbasic--new_member/createdon
+  - key: ex.map.row.new_memberbasic--new_member.importsequencenumber
+    kind: mapping-row
+    objectId: w5mi5k7ayuh
+    name: インポート シーケンス番号
+    pathList:
+      - /example/mapping/row/new_memberbasic--new_member/importsequencenumber
+  - key: ex.map.row.new_memberbasic--new_member.new_bonusplan
+    kind: mapping-row
+    objectId: w5mi5k83ts9
+    name: ボーナス支払予定
+    pathList:
+      - /example/mapping/row/new_memberbasic--new_member/new_bonusplan
+  - key: ex.map.row.new_memberbasic--new_member.new_street
+    kind: mapping-row
+    objectId: w5mi5kab4rm
+    name: 番地
+    pathList:
+      - /example/mapping/row/new_memberbasic--new_member/new_street
+  - key: ex.map.row.new_memberbasic--new_member.new_town
+    kind: mapping-row
+    objectId: w5mi5kb5nwt
+    name: 町名
+    pathList:
+      - /example/mapping/row/new_memberbasic--new_member/new_town
+  - key: ex.map.row.new_memberbasic--new_member.new_phone
+    kind: mapping-row
+    objectId: w5mi5kbyslw
+    name: 電話番号
+    pathList:
+      - /example/mapping/row/new_memberbasic--new_member/new_phone
+  - key: ex.map.row.new_memberbasic--new_member.new_phone1
+    kind: mapping-row
+    objectId: w5mi5kdo9gm
+    name: 電話番号 1
+    pathList:
+      - /example/mapping/row/new_memberbasic--new_member/new_phone1
+  - key: ex.map.row.new_memberbasic--new_member.new_webjoin
+    kind: mapping-row
+    objectId: w5mi5keler2
+    name: 現場来場Web入会
+    pathList:
+      - /example/mapping/row/new_memberbasic--new_member/new_webjoin
   - key: ex.map.row.new_property--new_estate.new_estateid
     kind: mapping-row
     objectId: w5k6yrjckbn
@@ -227,45 +299,57 @@ assetList:
   - key: ex.map.row.new_property--new_estate.new_location
     kind: mapping-row
     objectId: w5k6yrluxgp
-    name: 物件所在地
+    name: 番地
     pathList:
       - /example/mapping/row/new_property--new_estate/new_location
-  - key: ex.map.row.new_property--new_estate.new_agentid
-    kind: mapping-row
-    objectId: w5k6yrmgqv8
-    name: 担当ユーザー
-    pathList:
-      - /example/mapping/row/new_property--new_estate/new_agentid
-  - key: ex.map.row.new_property--new_estate.new_sellerid
-    kind: mapping-row
-    objectId: w5k6yrn0b0z
-    name: 売主
-    pathList:
-      - /example/mapping/row/new_property--new_estate/new_sellerid
   - key: ex.map.row.new_property--new_estate.new_status
     kind: mapping-row
     objectId: w5k6yrnjyui
     name: 状況
     pathList:
       - /example/mapping/row/new_property--new_estate/new_status
-  - key: ex.map.row.new_property--new_estate.new_memo
-    kind: mapping-row
-    objectId: w5k6yrof5y1
-    name: 社内メモ
-    pathList:
-      - /example/mapping/row/new_property--new_estate/new_memo
   - key: ex.map.row.new_property--new_estate.new_source
     kind: mapping-row
     objectId: w5k6yrpwzza
     name: 移行元システム
     pathList:
       - /example/mapping/row/new_property--new_estate/new_source
-  - key: ex.map.table.new_unit--new_room
-    kind: mapping-table
-    objectId: w5k6yrqgovr
-    name: new_unit → new_room
+  - key: ex.map.row.new_property--new_estate.createdby
+    kind: mapping-row
+    objectId: w5mi5khcbk9
+    name: 作成者
     pathList:
-      - /example/mapping/table/new_unit--new_room
+      - /example/mapping/row/new_property--new_estate/createdby
+  - key: ex.map.row.new_property--new_estate.createdon
+    kind: mapping-row
+    objectId: w5mi5ki7tqm
+    name: 作成日
+    pathList:
+      - /example/mapping/row/new_property--new_estate/createdon
+  - key: ex.map.row.new_property--new_estate.importsequencenumber
+    kind: mapping-row
+    objectId: w5mi5kj395s
+    name: インポート シーケンス番号
+    pathList:
+      - /example/mapping/row/new_property--new_estate/importsequencenumber
+  - key: ex.map.row.new_property--new_estate.new_thirdareaid
+    kind: mapping-row
+    objectId: w5mi5kksl33
+    name: 第三階層エリア
+    pathList:
+      - /example/mapping/row/new_property--new_estate/new_thirdareaid
+  - key: ex.map.row.new_property--new_estate.new_areamailcomment1
+    kind: mapping-row
+    objectId: w5mi5kloire
+    name: エリアメール用コメント 1
+    pathList:
+      - /example/mapping/row/new_property--new_estate/new_areamailcomment1
+  - key: ex.map.row.new_property--new_estate.new_areamailstatus
+    kind: mapping-row
+    objectId: w5mi5kmkoci
+    name: エリアメール用ステータス
+    pathList:
+      - /example/mapping/row/new_property--new_estate/new_areamailstatus
   - key: ex.map.row.new_unit--new_room.new_roomid
     kind: mapping-row
     objectId: w5k6yrr2ds4
@@ -338,4 +422,10 @@ assetList:
     name: 物件コード
     pathList:
       - /real/mapping/row/bukken--new_bukken/new_bukken_kodo
+  - key: real.map.row.bukken--new_bukken.new_Name
+    kind: mapping-row
+    objectId: w5k6ys2ju2q
+    name: 物件名
+    pathList:
+      - /real/mapping/row/bukken--new_bukken/new_Name
 metadata: {}

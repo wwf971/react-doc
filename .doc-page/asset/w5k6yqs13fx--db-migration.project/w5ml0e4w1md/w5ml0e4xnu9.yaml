@@ -1,0 +1,23 @@
+db: pw
+logical: new_systemuser_new_area
+name: 担当エリア（中間テーブル）
+columnList:
+  - id: systemuserid
+    name: ユーザー
+    logical: systemuserid
+    type: Unique identifier
+    key: FK
+    isRequired: true
+    lookup: ex.pw.table.systemuser
+  - id: new_areaid
+    name: エリア
+    logical: new_areaid
+    type: Unique identifier
+    key: FK
+    isRequired: true
+    lookup: ex.pw.table.new_area
+  - id: tableid
+    name: テーブル ID
+    logical: new_systemuser_new_areaid
+    type: Unique identifier
+    description: 照合に使わない

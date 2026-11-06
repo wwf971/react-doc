@@ -76,8 +76,7 @@ labels:
   rankRoot: 参照先なし
   rankNext: 参照先の後
   cycle: "循環: 取込後に別パスで更新"
-  rankRule: テーブルの順番は、参照する（Lookup）テーブルの順番の最大値 + 1 で決まります。何も参照しないテーブルは順番 1
-    です。同じ順番のテーブルは並行して取り込めます。
+  rankRule: テーブルの順番は、参照する（Lookup）テーブルの順番の最大値 + 1 で決まります。何も参照しないテーブルは順番 1 です。同じ順番のテーブルは並行して取り込めます。
   runFlow: 実行の流れ
   runResult: バッチごとの結果
   verifyFlow: 検証の流れ
@@ -85,10 +84,14 @@ labels:
   verifyResult: 照合の結果
   detailHint: クリックで詳細を表示
   row: 行
-  rowOrder: GUID 順の対象集合
+  rowOrder: GUID 順
   batchUnit: バッチ
   exceptionUnit: 例外
   columnColumn: 列
   columnSource: CSV の値
   columnExpected: 変換後の期待値
   columnActual: 移行先の値
+  verifyMatch: 移行先の行の特定
+  matchUnit: パターン
+  matchTable: 適用テーブル
+  matchName: パターン

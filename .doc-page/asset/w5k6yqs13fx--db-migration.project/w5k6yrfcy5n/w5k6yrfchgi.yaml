@@ -1,8 +1,0 @@
-id: contactid
-name: 担当者 GUID
-source: contactid
-target: contactid
-kind: copy
-label: コピー
-stepList: []
-table: ex.map.table.contact--contact

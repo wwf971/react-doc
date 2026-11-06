@@ -1,0 +1,11 @@
+id: new_town
+name: 町名
+source: new_town
+target: new_town
+kind: transform
+label: 100 字 → 50 字
+stepList:
+  - op: text
+    name: 桁数の確認
+    description: 移行先は 50 字。超える行は課題として扱う
+table: ex.map.table.new_memberbasic--new_member

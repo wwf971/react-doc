@@ -1,0 +1,13 @@
+id: importsequencenumber
+name: インポート シーケンス番号
+source: importsequencenumber
+target: null
+kind: abandon
+label: 破棄
+note: 移管不要
+stepList:
+  - op: text
+    name: 確認
+    description: 移管不要
+  - op: abandon
+table: ex.map.table.new_property--new_estate

@@ -1,0 +1,10 @@
+source: ex.pw.choice.new_areamailstatus
+target: ex.connect.choice.new_areamailstatus
+label: エリアメール用ステータス
+optionList:
+  - from: 100000000
+    to: 10
+  - from: 100000001
+    to: 20
+  - from: 100000002
+    to: 30

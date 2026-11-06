@@ -1,10 +1,4 @@
-loadOrder:
-  - ex.pw.table.systemuser
-  - ex.pw.table.account
-  - ex.pw.table.contact
-  - ex.pw.table.new_property
-  - ex.pw.table.new_unit
-orderNote: 子テーブルの外部キーが親の移行先 GUID を指せるよう、参照される側から順に取り込む。参照が循環する列は取込後に別パスで更新する。
+orderNote: 列が親の移行先 GUID を指せるよう、参照される側から順に取り込みます。
 batchList:
   - table: ex.pw.table.account
     file: account-001.csv

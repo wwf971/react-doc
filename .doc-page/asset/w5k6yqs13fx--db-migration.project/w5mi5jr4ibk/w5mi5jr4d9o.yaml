@@ -1,0 +1,10 @@
+db: pw
+logical: new_areamailstatus
+name: エリアメール用ステータス
+optionList:
+  - value: 100000000
+    label: 本告期
+  - value: 100000001
+    label: モデルオープン期
+  - value: 100000002
+    label: 資料請求期

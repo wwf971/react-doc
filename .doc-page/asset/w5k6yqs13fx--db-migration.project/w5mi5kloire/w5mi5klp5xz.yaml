@@ -1,0 +1,11 @@
+id: new_areamailcomment1
+name: エリアメール用コメント 1
+source: new_areamailcomment1
+target: new_areamailcomment1
+kind: transform
+label: 新規追加
+stepList:
+  - op: text
+    name: 列の追加
+    description: 移行先に同じ列を追加してから移行する
+table: ex.map.table.new_property--new_estate

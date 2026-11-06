@@ -1,0 +1,8 @@
+id: new_name
+name: エリア名
+source: new_name
+target: new_name
+kind: copy
+label: コピー
+stepList: []
+table: ex.map.table.new_area--new_area

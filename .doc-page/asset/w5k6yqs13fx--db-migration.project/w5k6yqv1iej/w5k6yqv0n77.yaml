@@ -13,29 +13,44 @@ columnList:
     logical: new_name
     type: Text
     isRequired: true
-  - id: new_address
-    name: 所在地
-    logical: new_address
-    type: Text
-    description: 最大 100 文字 / 実データの最長 40 文字
-  - id: new_ownerid
-    name: 物件担当者
-    logical: new_ownerid
+  - id: createdby
+    name: 作成者
+    logical: createdby
     type: Lookup
     key: FK
     lookup: ex.pw.table.systemuser
-  - id: new_accountid
-    name: 売主
-    logical: new_accountid
+  - id: createdon
+    name: 作成日
+    logical: createdon
+    type: DateTime
+    description: "Format: DateAndTime"
+  - id: new_thirdareaid
+    name: 第三階層エリア
+    logical: new_thirdareaid
     type: Lookup
     key: FK
-    lookup: ex.pw.table.account
+    lookup: ex.pw.table.new_area
+  - id: new_areamailcomment1
+    name: エリアメール用コメント 1
+    logical: new_areamailcomment1
+    type: Text
+    description: 最大 40 文字
+  - id: new_areamailstatus
+    name: エリアメール用ステータス
+    logical: new_areamailstatus
+    type: Choice
+    choice: ex.pw.choice.new_areamailstatus
+  - id: new_address
+    name: 番地
+    logical: new_address
+    type: Text
+    description: 最大 100 文字 / 実データの最長 40 文字
   - id: new_listingstatus
     name: 掲載状況
     logical: new_listingstatus
     type: Choice
     choice: ex.pw.choice.new_listingstatus
-  - id: new_memo
-    name: 社内メモ
-    logical: new_memo
-    type: Text
+  - id: importsequencenumber
+    name: インポート シーケンス番号
+    logical: importsequencenumber
+    type: Whole number

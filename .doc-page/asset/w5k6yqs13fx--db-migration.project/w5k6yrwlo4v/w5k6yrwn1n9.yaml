@@ -17,8 +17,8 @@ checkList:
     target: Lookup の移行先 GUID
     result: 差分なし
 exceptionList:
-  - key: …c008
-    reason: DLQ のまま / 必須項目が空
+  - key: …p008
+    reason: DLQ のまま / 必須項目が空（物件名）
     status: 修正 → 再実行待ち
 flow:
   set:
@@ -27,25 +27,127 @@ flow:
   compare:
     title: 値の照合
     text: 列対応で CSV を変換した期待値と、移行先の値を比べる
-    readLabel: 同じ GUID で再読込
+    readLabel: 行を特定して再読込
   exception:
     title: 未解決の例外
 sample:
-  key: contact-001.csv / …c001
+  key: member-001.csv / …m001
   note: 成功した行の 1 つ
   rowList:
-    - column: 氏名
-      source: 山田 / 太郎
-      expected: 山田　太郎
-      actual: 山田　太郎
+    - column: 番地
+      source: 1-2-3
+      expected: 1-2-3
+      actual: 1-2-3
       result: 一致
-    - column: メール
-      source: " Taro@Example.com "
-      expected: taro@example.com
-      actual: taro@example.com
+    - column: 電話番号
+      source: 090-1234-5678
+      expected: "09012345678"
+      actual: "09012345678"
       result: 一致
-    - column: 所属企業
+    - column: 作成者
       source: …a101
       expected: …e101
       actual: …e101
       result: 一致
+matchList:
+  - id: guid
+    title: GUID で探す
+    icon: key
+    source:
+      table: ex.pw.table.new_memberbasic
+      rowList:
+        - column: new_memberbasicid
+          value: …m001
+          isKey: true
+        - column: new_street
+          value: 1-2-3
+    target:
+      table: ex.connect.table.new_member
+      rowList:
+        - column: new_memberid
+          value: …m001
+          isKey: true
+        - column: new_street
+          value: 1-2-3
+    stepList:
+      - id: read
+        title: 同じ GUID で読む
+        text: 移行元の GUID を指定して作成したので、そのまま 1 行を読める
+        from: new_memberbasicid
+        to: new_memberid
+    result:
+      title: 行を特定
+      text: 他の列を期待値と比べる
+  - id: key
+    title: 特定の列で探す
+    icon: search
+    source:
+      table: ex.pw.table.systemuser
+      rowList:
+        - column: domainname
+          value: CORP\taro.yamada
+          isKey: true
+        - column: systemuserid
+          value: …a101
+    target:
+      table: ex.connect.table.systemuser
+      rowList:
+        - column: domainname
+          value: taro.yamada@example.com
+          isKey: true
+        - column: systemuserid
+          value: …e101
+    stepList:
+      - id: find
+        title: ユーザー名で探す
+        text: GUID は環境ごとに違う。domainname の形式を揃えて探す
+        from: domainname
+        to: domainname
+    result:
+      title: GUID 対応表
+      tag: …a101 → …e101
+      text: Lookup と中間テーブルの照合にも使う
+  - id: pair
+    title: N:N の中間テーブルは両側の ID で探す
+    icon: waypoints
+    source:
+      table: ex.pw.table.new_systemuser_new_area
+      rowList:
+        - column: tableid
+          value: 全行同じ値
+          label: テーブル ID
+        - column: systemuserid
+          value: …a101
+          isKey: true
+        - column: new_areaid
+          value: …r01
+          isKey: true
+    target:
+      table: ex.connect.table.new_systemuser_new_area
+      rowList:
+        - column: tableid
+          value: 全行同じ値
+          label: テーブル ID
+        - column: systemuserid
+          value: …e101
+          isKey: true
+        - column: new_areaid
+          value: …r01
+          isKey: true
+    stepList:
+      - id: user
+        title: ユーザーを変換
+        text: パターン 2 の GUID 対応表を使う
+        from: systemuserid
+        to: systemuserid
+        tag: …a101 → …e101
+      - id: area
+        title: エリアはそのまま
+        text: GUID が同じ
+        from: new_areaid
+        to: new_areaid
+        tag: …r01
+    result:
+      title: 両方の ID を持つ行があれば一致
+      text: 比べる列は他にない。テーブル ID は使わない
+matchIntro: 移行元の 1 行に対応する移行先の行を、テーブルの種類に応じた次の 3 つのパターンで特定します。行を特定できて初めて、移行されたことと値が正しいことを確認できます。

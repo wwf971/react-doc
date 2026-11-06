@@ -1,5 +1,5 @@
 id: new_location
-name: 物件所在地
+name: 番地
 source: new_address
 target: new_location
 kind: transform

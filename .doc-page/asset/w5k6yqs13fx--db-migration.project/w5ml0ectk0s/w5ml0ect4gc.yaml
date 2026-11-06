@@ -1,0 +1,13 @@
+id: tableid
+name: テーブル ID
+source: tableid
+target: null
+kind: abandon
+label: 破棄
+note: 行を関連付けると作られるので指定しない
+stepList:
+  - op: text
+    name: 確認
+    description: 行を関連付けると作られるので指定しない
+  - op: abandon
+table: ex.map.table.new_systemuser_new_area--new_systemuser_new_area

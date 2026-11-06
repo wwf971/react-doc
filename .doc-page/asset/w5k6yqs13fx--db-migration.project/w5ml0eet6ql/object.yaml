@@ -1,0 +1,24 @@
+objectId: w5ml0eet6ql
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w5k6yqs13fx
+versionIdHead: w5ml0eeufwa
+isDeleted: false
+isLocked: false
+timeCreated: 20261106_17361483+09
+versionList:
+  - versionId: w5ml0eeufwa
+    versionIdPrevList: []
+    time: 20261106_17361483+09
+    note: how a row is found in the target
+    size: 341
+    hash: 71328799f2bc9ba868493c1c2d07dfa51fe42d20
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261106_17361483+09
+    versionId: w5ml0eeufwa

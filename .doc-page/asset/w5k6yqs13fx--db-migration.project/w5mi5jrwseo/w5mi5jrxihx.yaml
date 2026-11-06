@@ -1,0 +1,10 @@
+db: connect
+logical: new_areamailstatus
+name: エリアメール用ステータス
+optionList:
+  - value: 10
+    label: 本告期
+  - value: 20
+    label: モデルオープン期
+  - value: 30
+    label: 資料請求期

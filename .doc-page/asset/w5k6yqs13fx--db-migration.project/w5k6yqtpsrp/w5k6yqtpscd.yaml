@@ -8,6 +8,12 @@ columnList:
     type: Unique identifier
     key: PK
     isRequired: true
+  - id: domainname
+    name: ユーザー名
+    logical: domainname
+    type: Text
+    isRequired: true
+    description: DOMAIN\user の形式
   - id: fullname
     name: 氏名
     logical: fullname

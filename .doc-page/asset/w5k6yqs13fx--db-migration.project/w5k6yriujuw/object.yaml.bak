@@ -1,0 +1,27 @@
+objectId: w5k6yriujuw
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w5k6yqs13fx
+versionIdHead: w5k6yriujsr
+isDeleted: false
+isLocked: false
+timeCreated: 20261105_13012667+09
+versionList:
+  - versionId: w5k6yriujsr
+    versionIdPrevList: []
+    time: 20261105_13012667+09
+    note: example data closer to the real tables
+    size: 675
+    hash: 48fa07aac59f207b99c349d3cb2570a2f1dc2056
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261105_13012667+09
+    versionId: w5k6yriujsr
+  - eventType: updateInPlace
+    time: 20261106_16391949+09
+    versionId: w5k6yriujsr

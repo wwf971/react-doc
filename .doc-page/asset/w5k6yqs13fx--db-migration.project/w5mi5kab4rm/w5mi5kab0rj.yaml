@@ -1,0 +1,11 @@
+id: new_street
+name: 番地
+source: new_street
+target: new_street
+kind: transform
+label: 75 字 → 50 字
+stepList:
+  - op: text
+    name: 桁数の確認
+    description: 移行先は 50 字。実データが収まることを確認してから移行する
+table: ex.map.table.new_memberbasic--new_member

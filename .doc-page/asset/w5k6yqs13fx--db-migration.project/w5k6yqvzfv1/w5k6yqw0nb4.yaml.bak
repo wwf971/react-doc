@@ -1,0 +1,18 @@
+db: connect
+logical: systemuser
+name: 担当ユーザー
+columnList:
+  - id: systemuserid
+    name: 担当ユーザー
+    logical: systemuserid
+    type: Unique identifier
+    key: PK
+    isRequired: true
+  - id: fullname
+    name: 氏名
+    logical: fullname
+    type: Text
+  - id: internalemailaddress
+    name: メール
+    logical: internalemailaddress
+    type: Text

@@ -1,7 +1,0 @@
-source: ex.pw.table.contact
-target: ex.connect.table.contact
-rowKeyList:
-  - ex.map.row.contact--contact.contactid
-  - ex.map.row.contact--contact.fullname
-  - ex.map.row.contact--contact.emailaddress1
-  - ex.map.row.contact--contact.parentcustomerid

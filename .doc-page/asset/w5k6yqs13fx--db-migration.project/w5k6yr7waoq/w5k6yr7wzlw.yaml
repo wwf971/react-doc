@@ -2,7 +2,10 @@ id: systemuserid
 name: ユーザー GUID
 source: systemuserid
 target: systemuserid
-kind: copy
-label: コピー
-stepList: []
+kind: transform
+label: ユーザー名で対応
+stepList:
+  - op: text
+    name: GUID 対応表
+    description: ユーザーは移行先で別に作成されるので GUID が違う。ユーザー名で見つけて対応表を作る
 table: ex.map.table.systemuser--systemuser

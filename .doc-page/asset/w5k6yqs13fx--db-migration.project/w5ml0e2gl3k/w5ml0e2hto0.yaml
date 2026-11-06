@@ -1,0 +1,11 @@
+id: domainname
+name: ユーザー名
+source: domainname
+target: domainname
+kind: transform
+label: UPN に揃える
+stepList:
+  - op: text
+    name: 形式を揃える
+    description: DOMAIN\user を user@example.com の形にして比べる
+table: ex.map.table.systemuser--systemuser
