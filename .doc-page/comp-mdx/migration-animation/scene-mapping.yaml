@@ -1,0 +1,188 @@
+version: 1
+title: 物件テーブルの列の対応
+# rows of the two table cards joined through operator nodes: each processing step
+# is a node of its own, not a comment in a cell. a sample of the 物件 table of the
+# mapping sheet (migration plan 2.3)
+diagram:
+  defaults:
+    connection:
+      renderer: { type: smoothstep }
+      style: { stroke: "#94a3b8", strokeWidth: 1.25 }
+      markerEnd: arrowClosed
+  nodes:
+    - id: source
+      renderer: { type: table }
+      position: { x: 0, y: 0 }
+      size: { width: 300, height: auto }
+      data:
+        name: 物件
+        nameLogical: PW 現行テーブル
+        isCompact: true
+        tone: blue
+        columnTemplate: 5.5rem 1fr 4rem
+        fields: [{ id: name, label: 列 }, { id: type, label: データ型 }, { id: size, label: 現行最大桁 }]
+        rows:
+          - { id: code, name: 物件コード, type: nvarchar(6), size: "" }
+          - { id: label, name: 物件名, type: nvarchar(300), size: "49" }
+          - { id: dept, name: 担当部署, type: uniqueidentifier, size: "" }
+          - { id: kind, name: 種別, type: int (option set), size: "" }
+          - { id: pref, name: 都道府県, type: nvarchar(100), size: "6" }
+          - { id: city, name: 市区郡, type: nvarchar(100), size: "9" }
+          - { id: town, name: 町名, type: nvarchar(100), size: "18" }
+      handles:
+        - { id: code, direction: out, anchor: { target: row/code, side: right } }
+        - { id: label, direction: out, anchor: { target: row/label, side: right } }
+        - { id: dept, direction: out, anchor: { target: row/dept, side: right } }
+        - { id: kind, direction: out, anchor: { target: row/kind, side: right } }
+        - { id: pref, direction: out, anchor: { target: row/pref, side: right } }
+        - { id: city, direction: out, anchor: { target: row/city, side: right } }
+        - { id: town, direction: out, anchor: { target: row/town, side: right } }
+    - id: target
+      renderer: { type: table }
+      position: { x: 740, y: 0 }
+      size: { width: 370, height: auto }
+      data:
+        name: 物件
+        nameLogical: Connect 現行テーブル
+        isCompact: true
+        tone: green
+        columnTemplate: 8rem 1fr 3.6rem
+        fields: [{ id: name, label: 論理名 }, { id: logical, label: 物理名 }, { id: type, label: 種類 }]
+        rows:
+          - { id: code, name: 物件コード, logical: new_bukken_kodo, type: Text(6) }
+          - { id: label, name: 物件名, logical: new_Name, type: Text(50) }
+          - { id: buten, name: 部店, logical: new_buten, type: Lookup }
+          - { id: honbu, name: 事業本部コード, logical: new_jigyohombu_kodo, type: Lookup }
+          - { id: kind, name: 種別, logical: new_shubetsu, type: Choice }
+          - { id: pref, name: 所在地地番都道府県, logical: new_shozaichiban_…, type: Text(25) }
+          - { id: city, name: 所在地地番市区郡, logical: new_shozaichiban_…, type: Text(25) }
+          - { id: town, name: 所在地地番町名, logical: new_shozaichiban_…, type: Text(25) }
+      handles:
+        - { id: code, direction: in, anchor: { target: row/code, side: left } }
+        - { id: label, direction: in, anchor: { target: row/label, side: left } }
+        - { id: buten, direction: in, anchor: { target: row/buten, side: left } }
+        - { id: honbu, direction: in, anchor: { target: row/honbu, side: left } }
+        - { id: kind, direction: in, anchor: { target: row/kind, side: left } }
+        - { id: pref, direction: in, anchor: { target: row/pref, side: left } }
+        - { id: city, direction: in, anchor: { target: row/city, side: left } }
+        - { id: town, direction: in, anchor: { target: row/town, side: left } }
+    - id: check-label
+      renderer: { type: card-note }
+      position: { x: 390, y: -46 }
+      size: { width: 270, height: auto }
+      data: { title: 長さの確認, tone: amber, text: "現行最大 49 ≤ Text(50)。超える行は計画時に検出" }
+      handles: [{ id: in, direction: in, anchor: { side: left } }, { id: out, direction: out, anchor: { side: right } }]
+    - id: resolve
+      renderer: { type: card-note }
+      position: { x: 390, y: 62 }
+      size: { width: 270, height: auto }
+      data: { title: 参照の解決, tone: violet, text: 部署の GUID から、部店と事業本部を引く }
+      handles: [{ id: in, direction: in, anchor: { side: left } }, { id: buten, direction: out, anchor: { side: right, offset: 0.3 } }, { id: honbu, direction: out, anchor: { side: right, offset: 0.7 } }]
+    - id: option
+      renderer: { type: operator-mapping }
+      position: { x: 390, y: 112 }
+      size: { width: 270, height: auto }
+      data:
+        name: 選択肢の値の対応
+        isCompact: true
+        tone: teal
+        columnTemplate: 1fr 1fr
+        rows:
+          - { id: a, key: 100000000 マンション, value: 100000001 マンション }
+          - { id: b, key: 100000001 一戸建て, value: 100000002 戸建 }
+          - { id: c, key: 100000002 宅地, value: 100000003 土地 }
+      handles: [{ id: in, direction: in, anchor: { side: left } }, { id: out, direction: out, anchor: { side: right } }]
+    - id: check-address
+      renderer: { type: card-note }
+      position: { x: 390, y: 212 }
+      size: { width: 270, height: auto }
+      data: { title: 長さの確認, tone: amber, text: "現行最大 6 / 9 / 18 ≤ Text(25)" }
+      handles:
+        - { id: pref-in, direction: in, anchor: { side: left, offset: 0.2 } }
+        - { id: city-in, direction: in, anchor: { side: left, offset: 0.5 } }
+        - { id: town-in, direction: in, anchor: { side: left, offset: 0.8 } }
+        - { id: pref-out, direction: out, anchor: { side: right, offset: 0.2 } }
+        - { id: city-out, direction: out, anchor: { side: right, offset: 0.5 } }
+        - { id: town-out, direction: out, anchor: { side: right, offset: 0.8 } }
+  connections:
+    - { id: code, source: { nodeId: source, handleId: code }, target: { nodeId: target, handleId: code } }
+    - { id: label-a, source: { nodeId: source, handleId: label }, target: { nodeId: check-label, handleId: in } }
+    - { id: label-b, source: { nodeId: check-label, handleId: out }, target: { nodeId: target, handleId: label } }
+    - { id: dept-a, source: { nodeId: source, handleId: dept }, target: { nodeId: resolve, handleId: in } }
+    - { id: dept-b, source: { nodeId: resolve, handleId: buten }, target: { nodeId: target, handleId: buten } }
+    - { id: dept-c, source: { nodeId: resolve, handleId: honbu }, target: { nodeId: target, handleId: honbu } }
+    - { id: kind-a, source: { nodeId: source, handleId: kind }, target: { nodeId: option, handleId: in } }
+    - { id: kind-b, source: { nodeId: option, handleId: out }, target: { nodeId: target, handleId: kind } }
+    - { id: pref-a, source: { nodeId: source, handleId: pref }, target: { nodeId: check-address, handleId: pref-in } }
+    - { id: city-a, source: { nodeId: source, handleId: city }, target: { nodeId: check-address, handleId: city-in } }
+    - { id: town-a, source: { nodeId: source, handleId: town }, target: { nodeId: check-address, handleId: town-in } }
+    - { id: pref-b, source: { nodeId: check-address, handleId: pref-out }, target: { nodeId: target, handleId: pref } }
+    - { id: city-b, source: { nodeId: check-address, handleId: city-out }, target: { nodeId: target, handleId: city } }
+    - { id: town-b, source: { nodeId: check-address, handleId: town-out }, target: { nodeId: target, handleId: town } }
+stateList:
+  - id: tables
+    name: 二つのテーブル
+    description: 同じ物件でも、列の名前・型・桁数は移行元と移行先で異なる。
+    hide: [check-label, resolve, option, check-address, "connection/*"]
+    caption: テーブル名が同じでも、列は意味に基づいて結ぶ
+  - id: direct
+    name: そのまま
+    description: 型と桁数が同じ列は、そのまま移す。
+    show: [connection/code]
+    target: { row/source/code: { fill: "#dbeafe" }, row/target/code: { fill: "#dcfce7" } }
+    caption: 物件コードは型も桁数も同じ
+  - id: length
+    name: 長さの確認
+    description: 移行元の定義は長くても、実データの最大桁が移行先に収まることを確かめる。
+    show: [check-label, connection/label-a, connection/label-b]
+    target: { row/source/code: { fill: null }, row/target/code: { fill: null }, row/source/label: { fill: "#fef3c7" }, row/target/label: { fill: "#fef3c7" } }
+    caption: nvarchar(300) でも実データは最大 49 桁で、Text(50) に収まる
+  - id: lookup
+    name: 参照の解決
+    description: 一つの参照列から、移行先の二つの Lookup を解決する。
+    show: [resolve, connection/dept-a, connection/dept-b, connection/dept-c]
+    target: { row/source/label: { fill: null }, row/target/label: { fill: null }, row/source/dept: { fill: "#ede9fe" }, row/target/buten: { fill: "#ede9fe" }, row/target/honbu: { fill: "#ede9fe" } }
+    caption: 担当部署の GUID から、部店と事業本部を解決する
+  - id: option
+    name: 選択肢の値
+    description: 同じ意味でも値が異なり、一戸建て / 戸建、宅地 / 土地は表示名も異なる。
+    show: [option, connection/kind-a, connection/kind-b]
+    target: { row/source/dept: { fill: null }, row/target/buten: { fill: null }, row/target/honbu: { fill: null }, row/source/kind: { fill: "#ccfbf1" }, row/target/kind: { fill: "#ccfbf1" } }
+    caption: 選択肢は値ごとに対応づける
+  - id: address
+    name: 所在地
+    description: 所在地の三列も、実データの最大桁で確かめる。
+    show: [check-address, "connection/*-a", "connection/*-b"]
+    target: { row/source/kind: { fill: null }, row/target/kind: { fill: null }, row/source/pref: { fill: "#fef3c7" }, row/source/city: { fill: "#fef3c7" }, row/source/town: { fill: "#fef3c7" }, row/target/pref: { fill: "#fef3c7" }, row/target/city: { fill: "#fef3c7" }, row/target/town: { fill: "#fef3c7" } }
+    caption: 三列とも Text(25) に収まる
+transitionList:
+  - from: tables
+    to: direct
+    trackList:
+      - { target: connection/code, at: 0, second: 0.6 }
+      - { token: code, at: 0.1, second: 0.6, color: "#2563eb" }
+  - from: direct
+    to: length
+    trackList:
+      - { target: connection/label-a, at: 0, second: 0.4 }
+      - { target: check-label, at: 0.3, second: 0.3, ease: spring }
+      - { target: connection/label-b, at: 0.5, second: 0.4 }
+  - from: length
+    to: lookup
+    trackList:
+      - { target: connection/dept-a, at: 0, second: 0.4 }
+      - { target: resolve, at: 0.3, second: 0.3, ease: spring }
+      - { target: [connection/dept-b, connection/dept-c], at: 0.5, second: 0.4, stagger: 0.15 }
+  - from: lookup
+    to: option
+    trackList:
+      - { target: connection/kind-a, at: 0, second: 0.4 }
+      - { target: option, at: 0.3, second: 0.3, ease: spring }
+      - { target: row/option/*, at: 0.4, second: 0.3, stagger: 0.12 }
+      - { target: connection/kind-b, at: 0.8, second: 0.4 }
+  - from: option
+    to: address
+    trackList:
+      - { target: [connection/pref-a, connection/city-a, connection/town-a], at: 0, second: 0.35, stagger: 0.1 }
+      - { target: check-address, at: 0.4, second: 0.3, ease: spring }
+      - { target: [connection/pref-b, connection/city-b, connection/town-b], at: 0.6, second: 0.35, stagger: 0.1 }

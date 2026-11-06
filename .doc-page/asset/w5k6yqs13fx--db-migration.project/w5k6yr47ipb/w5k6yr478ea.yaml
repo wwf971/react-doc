@@ -1,0 +1,10 @@
+source: ex.pw.choice.new_listingstatus
+target: ex.connect.choice.new_status
+label: 掲載状況 → 状況
+optionList:
+  - from: 1
+    to: 10
+  - from: 2
+    to: 20
+  - from: 3
+    to: 30

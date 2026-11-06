@@ -1,0 +1,10 @@
+id: new_sector
+name: 業種
+source: new_industry
+target: new_sector
+kind: choice
+label: 選択肢変換
+stepList:
+  - op: choice
+    mapping: ex.map.choice.new_industry--new_sector
+table: ex.map.table.account--account

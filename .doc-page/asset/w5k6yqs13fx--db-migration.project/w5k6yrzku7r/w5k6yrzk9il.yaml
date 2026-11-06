@@ -1,0 +1,24 @@
+db: connect
+logical: new_bukken
+name: 物件
+isUnverified: true
+note: マッピング表のスクリーンショットから読み取った未確認の値
+columnList:
+  - id: new_bukken_kodo
+    name: 物件コード
+    logical: new_bukken_kodo
+    type: Text
+    description: Text(6)
+  - id: new_Name
+    name: 物件名
+    logical: new_Name
+    type: Text
+    description: Text(50)
+  - id: new_buten
+    name: 部店
+    logical: new_buten
+    type: Lookup
+  - id: new_shubetsu
+    name: 種別
+    logical: new_shubetsu
+    type: Choice

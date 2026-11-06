@@ -1,0 +1,11 @@
+id: emailaddress1
+name: メール
+source: emailaddress1
+target: emailaddress1
+kind: transform
+label: 小文字化
+stepList:
+  - op: text
+    name: 正規化
+    description: 前後の空白を除き、小文字にする
+table: ex.map.table.contact--contact

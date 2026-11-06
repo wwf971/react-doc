@@ -1,0 +1,51 @@
+stat:
+  total: 300
+  matched: 299
+  exception: 1
+checkList:
+  - check: 件数の一致
+    target: バッチ CSV と移行先の GUID
+    result: 299 / 300 整合
+    isException: true
+  - check: 値の一致
+    target: 列対応に沿って変換した CSV の値
+    result: 差分なし
+  - check: 選択肢の一致
+    target: 選択肢の対応に沿った値
+    result: 差分なし
+  - check: 参照の一致
+    target: Lookup の移行先 GUID
+    result: 差分なし
+exceptionList:
+  - key: …c008
+    reason: DLQ のまま / 必須項目が空
+    status: 修正 → 再実行待ち
+flow:
+  set:
+    title: 対象集合の照合
+    text: 実行に使った CSV の行が、成功と DLQ に過不足なく分かれるか
+  compare:
+    title: 値の照合
+    text: 列対応で CSV を変換した期待値と、移行先の値を比べる
+    readLabel: 同じ GUID で再読込
+  exception:
+    title: 未解決の例外
+sample:
+  key: contact-001.csv / …c001
+  note: 成功した行の 1 つ
+  rowList:
+    - column: 氏名
+      source: 山田 / 太郎
+      expected: 山田　太郎
+      actual: 山田　太郎
+      result: 一致
+    - column: メール
+      source: " Taro@Example.com "
+      expected: taro@example.com
+      actual: taro@example.com
+      result: 一致
+    - column: 所属企業
+      source: …a101
+      expected: …e101
+      actual: …e101
+      result: 一致

@@ -1,0 +1,13 @@
+id: new_legacycode
+name: 旧コード
+source: new_legacycode
+target: null
+kind: abandon
+label: 破棄
+note: 移行先で使わない。参照がないことを確認済み
+stepList:
+  - op: text
+    name: 確認
+    description: 移行先で使わない。参照がないことを確認済み
+  - op: abandon
+table: ex.map.table.account--account

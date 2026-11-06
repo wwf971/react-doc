@@ -1,0 +1,108 @@
+version: 1
+title: 移行の全体像
+diagram:
+  defaults:
+    connection:
+      renderer: { type: smoothstep }
+      style: { stroke: "#64748b", strokeWidth: 1.25 }
+      markerEnd: arrowClosed
+  nodes:
+    - id: pw
+      use: pw
+      position: { x: 20, y: 70 }
+      handles: [{ id: in, direction: in, anchor: { side: right } }, { id: down, direction: out, anchor: { side: bottom } }]
+    - id: tool
+      use: tool
+      position: { x: 270, y: 70 }
+      handles:
+        - { id: left, direction: out, anchor: { side: left } }
+        - { id: right, direction: out, anchor: { side: right } }
+        - { id: down, direction: out, anchor: { side: bottom } }
+    - id: connect
+      use: connect
+      position: { x: 540, y: 70 }
+      handles: [{ id: in, direction: in, anchor: { side: left } }]
+    - id: plan
+      renderer: { type: card-note }
+      position: { x: 0, y: 170 }
+      size: { width: 190, height: auto }
+      data:
+        title: 移行計画
+        tag: "01"
+        tone: violet
+        text: 列の対応・選択肢・テーブルの順序・行の識別・バッチを、同じ版にまとめる
+      handles: [{ id: in, direction: in, anchor: { side: top } }, { id: out, direction: out, anchor: { side: right } }]
+    - id: run
+      renderer: { type: card-note }
+      position: { x: 270, y: 170 }
+      size: { width: 190, height: auto }
+      data:
+        title: 実行レポート
+        tag: "02"
+        tone: amber
+        text: 依存関係を守って送信し、結果を一件ずつ記録する
+        metaList: [{ value: 299, label: 成功 }, { value: 1, label: DLQ }]
+      handles: [{ id: in, direction: in, anchor: { side: left } }, { id: top, direction: in, anchor: { side: top } }, { id: out, direction: out, anchor: { side: right } }]
+    - id: verify
+      renderer: { type: card-note }
+      position: { x: 540, y: 170 }
+      size: { width: 190, height: auto }
+      data:
+        title: 検証レポート
+        tag: "03"
+        tone: green
+        text: バッチを基準に移行先を読み直し、値・選択肢・参照まで照合する
+        metaList: [{ value: 300, label: 対象 }, { value: 299, label: 整合 }, { value: 1, label: 例外 }]
+      handles: [{ id: in, direction: in, anchor: { side: left } }]
+  connections:
+    - { id: read-pw, source: { nodeId: tool, handleId: left }, target: { nodeId: pw, handleId: in } }
+    - { id: read-connect, source: { nodeId: tool, handleId: right }, target: { nodeId: connect, handleId: in } }
+    - { id: make-plan, source: { nodeId: pw, handleId: down }, target: { nodeId: plan, handleId: in } }
+    - { id: plan-run, source: { nodeId: plan, handleId: out }, target: { nodeId: run, handleId: in } }
+    - { id: run-verify, source: { nodeId: run, handleId: out }, target: { nodeId: verify, handleId: in } }
+    - { id: tool-run, source: { nodeId: tool, handleId: down }, target: { nodeId: run, handleId: top } }
+stateList:
+  - id: both
+    name: 両側の構造
+    description: 移行ツールが PW と Connect の列・型・キー・参照関係と件数を読み取る。
+    hide: [plan, run, verify, "connection/*"]
+    show: [connection/read-pw, connection/read-connect]
+    caption: 両側の構造を読み取る
+  - id: plan
+    name: 移行計画
+    description: 読み取った構造から、実行できる計画をつくる。
+    show: [plan, connection/make-plan]
+    target: { plan: { ring: "#7c3aed" } }
+    caption: 構造を読み取り、移行の設計図をつくる
+  - id: run
+    name: 実行レポート
+    description: 計画を読み、送信した結果を一件ずつ記録する。
+    show: [run, connection/plan-run, connection/tool-run]
+    target: { plan: { ring: null }, run: { ring: "#d97706" } }
+    caption: 計画を読み、結果を一件ずつ記録する
+  - id: verify
+    name: 検証レポート
+    description: 実行に使ったバッチを基準に移行先を読み直す。例外も明示する。
+    show: [verify, connection/run-verify]
+    target: { run: { ring: null }, verify: { ring: "#16a34a" } }
+    caption: 実行に使ったバッチを基準に、移行先を読み直す
+transitionList:
+  - from: both
+    to: plan
+    trackList:
+      - { token: read-pw, at: 0, second: 0.6, color: "#2563eb" }
+      - { target: connection/make-plan, at: 0.3, second: 0.5 }
+      - { target: plan, at: 0.6, second: 0.4, ease: spring }
+  - from: plan
+    to: run
+    trackList:
+      - { target: connection/plan-run, at: 0, second: 0.5 }
+      - { token: plan-run, at: 0, second: 0.5, color: "#7c3aed" }
+      - { target: run, at: 0.4, second: 0.4, ease: spring }
+      - { target: connection/tool-run, at: 0.6, second: 0.3 }
+  - from: run
+    to: verify
+    trackList:
+      - { target: connection/run-verify, at: 0, second: 0.5 }
+      - { token: run-verify, at: 0, second: 0.5, color: "#d97706" }
+      - { target: verify, at: 0.4, second: 0.4, ease: spring }

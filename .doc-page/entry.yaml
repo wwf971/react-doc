@@ -1,0 +1,12 @@
+docEntry:
+  title: db-migration
+  homeDoc: ~db-migration/README.md
+source:
+  file: ./source.yaml
+sidePanelById:
+  main:
+    file: ./side-panel.yaml
+# the packages the documents use, found by name: the packages of the react-doc
+# serving this page, or --package-dir of the command line
+packageList:
+  - name: cloud-dev-vis

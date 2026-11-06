@@ -1,0 +1,10 @@
+db: pw
+logical: new_listingstatus
+name: 掲載状況
+optionList:
+  - value: 1
+    label: 準備中
+  - value: 2
+    label: 稼働中
+  - value: 3
+    label: 販売休止

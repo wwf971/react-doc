@@ -1,0 +1,8 @@
+id: systemuserid
+name: ユーザー GUID
+source: systemuserid
+target: systemuserid
+kind: copy
+label: コピー
+stepList: []
+table: ex.map.table.systemuser--systemuser

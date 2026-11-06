@@ -1,0 +1,24 @@
+objectId: w5k6yriujuw
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w5k6yqs13fx
+versionIdHead: w5k6yriujsr
+isDeleted: false
+isLocked: false
+timeCreated: 20261105_13012667+09
+versionList:
+  - versionId: w5k6yriujsr
+    versionIdPrevList: []
+    time: 20261105_13012667+09
+    note: mapping-table of the frontend object データベース移行
+    size: 492
+    hash: 457e99391c7a0d2919f29cf93a44cbcde6217ffe
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261105_13012667+09
+    versionId: w5k6yriujsr

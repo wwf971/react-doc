@@ -1,0 +1,11 @@
+source: ex.pw.table.new_property
+target: ex.connect.table.new_estate
+rowKeyList:
+  - ex.map.row.new_property--new_estate.new_estateid
+  - ex.map.row.new_property--new_estate.new_name
+  - ex.map.row.new_property--new_estate.new_location
+  - ex.map.row.new_property--new_estate.new_agentid
+  - ex.map.row.new_property--new_estate.new_sellerid
+  - ex.map.row.new_property--new_estate.new_status
+  - ex.map.row.new_property--new_estate.new_memo
+  - ex.map.row.new_property--new_estate.new_source

@@ -1,0 +1,10 @@
+source: ex.pw.choice.new_layout
+target: ex.connect.choice.new_layout
+label: 間取り → 間取り
+optionList:
+  - from: 1
+    to: 1
+  - from: 2
+    to: 2
+  - from: 3
+    to: 3

@@ -1,0 +1,8 @@
+id: new_source
+name: 移行元システム
+source: null
+target: new_source
+kind: default
+label: '"PW" を設定'
+stepList: []
+table: ex.map.table.new_property--new_estate

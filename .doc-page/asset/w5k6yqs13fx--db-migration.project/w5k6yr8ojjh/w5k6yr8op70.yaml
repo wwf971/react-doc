@@ -1,0 +1,8 @@
+id: fullname
+name: 氏名
+source: fullname
+target: fullname
+kind: copy
+label: コピー
+stepList: []
+table: ex.map.table.systemuser--systemuser

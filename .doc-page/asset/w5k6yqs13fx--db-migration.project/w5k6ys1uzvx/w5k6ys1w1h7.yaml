@@ -1,0 +1,9 @@
+id: new_bukken_kodo
+name: 物件コード
+source: code
+target: new_bukken_kodo
+kind: copy
+label: コピー
+stepList: []
+table: real.map.table.bukken--new_bukken
+isUnverified: true

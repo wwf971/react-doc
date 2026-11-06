@@ -1,0 +1,20 @@
+db: connect
+logical: account
+name: 取引先企業
+columnList:
+  - id: accountid
+    name: 取引先企業
+    logical: accountid
+    type: Unique identifier
+    key: PK
+    isRequired: true
+  - id: name
+    name: 企業名
+    logical: name
+    type: Text
+    isRequired: true
+  - id: new_sector
+    name: 業種
+    logical: new_sector
+    type: Choice
+    choice: ex.connect.choice.new_sector

@@ -1,0 +1,10 @@
+source: ex.pw.choice.new_industry
+target: ex.connect.choice.new_sector
+label: 業種 → 業種
+optionList:
+  - from: 1
+    to: 100
+  - from: 2
+    to: 200
+  - from: 3
+    to: 900

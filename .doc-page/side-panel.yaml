@@ -1,0 +1,20 @@
+sidePanelById:
+  main:
+    tree:
+      - id: db-migration
+        text: db-migration
+        doc: ~db-migration/README.md
+        defaultOpen: true
+        children:
+          - id: db-migration-overview
+            text: 移行の全体像
+            doc: ~db-migration/system-overview.md
+          - id: db-migration-items
+            text: データ項目
+            doc: ~db-migration/data-items.md
+          - id: db-migration-flow
+            text: カード図アニメーションのサンプル
+            doc: ~db-migration/animation-flow.md
+          - id: db-migration-operators
+            text: Table Mapping Operators
+            doc: ~db-migration/OperatorMapping.md

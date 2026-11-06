@@ -1,0 +1,25 @@
+db: pw
+logical: new_unit
+name: 部屋
+columnList:
+  - id: new_unitid
+    name: 部屋
+    logical: new_unitid
+    type: Unique identifier
+    key: PK
+    isRequired: true
+  - id: new_number
+    name: 部屋番号
+    logical: new_number
+    type: Text
+  - id: new_propertyid
+    name: 物件
+    logical: new_propertyid
+    type: Lookup
+    key: FK
+    lookup: ex.pw.table.new_property
+  - id: new_layout
+    name: 間取り
+    logical: new_layout
+    type: Choice
+    choice: ex.pw.choice.new_layout

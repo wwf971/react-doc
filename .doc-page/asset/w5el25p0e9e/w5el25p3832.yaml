@@ -1,0 +1,106 @@
+version: 1
+viewport:
+  size: { width: auto, height: 540 }
+  view: auto
+  zoom: { min: 0.15, max: 2 }
+defaults:
+  connection:
+    renderer: { type: smoothstep }
+    markerEnd: arrowClosed
+nodes:
+  - id: source
+    renderer: { type: dataverse-table }
+    position:
+      x: -16
+      y: 14
+    size: { width: 350, height: auto }
+    data:
+      name: Legacy customer
+      nameLogical: legacy_customer
+      columns:
+        - { id: email, name: Email, nameLogical: email_address, type: Text }
+        - { id: status, name: Status, nameLogical: status_code, type: Text }
+        - { id: legacy, name: Legacy code, nameLogical: legacy_code, type: Text }
+    handles:
+      - { id: email, direction: out, anchor: { target: column/email, side: right } }
+      - { id: status, direction: out, anchor: { target: column/status, side: right } }
+      - { id: legacy, direction: out, anchor: { target: column/legacy, side: right } }
+  - id: email-operation
+    renderer: { type: operator-text }
+    position:
+      x: 364
+      y: -167
+    data:
+      name: Normalize email
+      description: Trim whitespace and convert to lowercase.
+    handles:
+      - { id: left, direction: in, anchor: { target: body, side: left } }
+      - { id: right, direction: out, anchor: { target: body, side: right } }
+  - id: status-mapping
+    renderer: { type: operator-mapping }
+    position:
+      x: 413
+      y: -76
+    data:
+      name: Status mapping
+      rows:
+        - { id: active, key: A, value: Active }
+        - { id: inactive, key: I, value: Inactive }
+        - { id: pending, key: P, value: Pending review }
+    handles:
+      - { id: left, direction: in, anchor: { target: body, side: left } }
+      - { id: right, direction: out, anchor: { target: body, side: right } }
+  - id: target
+    renderer: { type: dataverse-table }
+    position:
+      x: 707
+      y: -32
+    size: { width: 350, height: auto }
+    data:
+      name: Customer
+      nameLogical: account
+      columns:
+        - { id: email, name: Email, nameLogical: emailaddress1, type: Text }
+        - { id: status, name: Status, nameLogical: statuscode, type: Choice }
+    handles:
+      - { id: email, direction: in, anchor: { target: column/email, side: left } }
+      - { id: status, direction: in, anchor: { target: column/status, side: left } }
+  - id: abandon-1
+    renderer:
+      type: operator-abandon
+    data:
+      name: Abandon
+    handles:
+      - id: left
+        direction: in
+        anchor:
+          target: body
+          side: left
+      - id: right
+        direction: in
+        anchor:
+          target: body
+          side: right
+    position:
+      x: 481
+      y: 77
+connections:
+  - id: email-input
+    source: { nodeId: source, handleId: email }
+    target: { nodeId: email-operation, handleId: left }
+  - id: email-output
+    source: { nodeId: email-operation, handleId: right }
+    target: { nodeId: target, handleId: email }
+  - id: status-input
+    source: { nodeId: source, handleId: status }
+    target: { nodeId: status-mapping, handleId: left }
+  - id: status-output
+    source: { nodeId: status-mapping, handleId: right }
+    target: { nodeId: target, handleId: status }
+  - id: connection-1
+    source:
+      nodeId: source
+      handleId: legacy
+    target:
+      nodeId: abandon-1
+      handleId: left

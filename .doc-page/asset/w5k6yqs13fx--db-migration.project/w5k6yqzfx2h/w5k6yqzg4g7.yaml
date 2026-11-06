@@ -1,0 +1,41 @@
+db: connect
+logical: new_estate
+name: 物件
+columnList:
+  - id: new_estateid
+    name: 物件
+    logical: new_estateid
+    type: Unique identifier
+    key: PK
+    isRequired: true
+  - id: new_name
+    name: 物件名
+    logical: new_name
+    type: Text
+    isRequired: true
+  - id: new_location
+    name: 物件所在地
+    logical: new_location
+    type: Text
+    description: 最大 25 文字 → 100 文字へ拡張予定
+  - id: new_agentid
+    name: 担当ユーザー
+    logical: new_agentid
+    type: Lookup
+    key: FK
+    lookup: ex.connect.table.systemuser
+  - id: new_sellerid
+    name: 売主
+    logical: new_sellerid
+    type: Lookup
+    key: FK
+    lookup: ex.connect.table.account
+  - id: new_status
+    name: 状況
+    logical: new_status
+    type: Choice
+    choice: ex.connect.choice.new_status
+  - id: new_source
+    name: 移行元システム
+    logical: new_source
+    type: Text

@@ -1,0 +1,8 @@
+id: accountid
+name: 企業 GUID
+source: accountid
+target: accountid
+kind: copy
+label: コピー
+stepList: []
+table: ex.map.table.account--account

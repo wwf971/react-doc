@@ -1,0 +1,41 @@
+db: pw
+logical: new_property
+name: 物件基本
+columnList:
+  - id: new_propertyid
+    name: 物件基本
+    logical: new_propertyid
+    type: Unique identifier
+    key: PK
+    isRequired: true
+  - id: new_name
+    name: 物件名
+    logical: new_name
+    type: Text
+    isRequired: true
+  - id: new_address
+    name: 所在地
+    logical: new_address
+    type: Text
+    description: 最大 100 文字 / 実データの最長 40 文字
+  - id: new_ownerid
+    name: 物件担当者
+    logical: new_ownerid
+    type: Lookup
+    key: FK
+    lookup: ex.pw.table.systemuser
+  - id: new_accountid
+    name: 売主
+    logical: new_accountid
+    type: Lookup
+    key: FK
+    lookup: ex.pw.table.account
+  - id: new_listingstatus
+    name: 掲載状況
+    logical: new_listingstatus
+    type: Choice
+    choice: ex.pw.choice.new_listingstatus
+  - id: new_memo
+    name: 社内メモ
+    logical: new_memo
+    type: Text

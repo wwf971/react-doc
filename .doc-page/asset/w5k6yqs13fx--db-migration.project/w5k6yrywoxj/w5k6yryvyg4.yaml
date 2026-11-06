@@ -1,0 +1,39 @@
+db: pw
+logical: bukken
+name: 物件
+isUnverified: true
+note: マッピング表のスクリーンショットから読み取った未確認の値
+columnList:
+  - id: code
+    name: 物件コード
+    logical: code
+    type: Text
+    description: nvarchar(6)
+  - id: label
+    name: 物件名
+    logical: label
+    type: Text
+    description: nvarchar(300) / 現行最大 49
+  - id: dept
+    name: 担当部署
+    logical: dept
+    type: Unique identifier
+  - id: kind
+    name: 種別
+    logical: kind
+    type: Choice
+  - id: pref
+    name: 都道府県
+    logical: pref
+    type: Text
+    description: nvarchar(100) / 現行最大 6
+  - id: city
+    name: 市区郡
+    logical: city
+    type: Text
+    description: nvarchar(100) / 現行最大 9
+  - id: town
+    name: 町名
+    logical: town
+    type: Text
+    description: nvarchar(100) / 現行最大 18

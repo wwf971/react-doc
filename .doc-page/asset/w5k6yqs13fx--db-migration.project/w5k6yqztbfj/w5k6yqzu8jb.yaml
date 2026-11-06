@@ -1,0 +1,25 @@
+db: connect
+logical: new_room
+name: 部屋
+columnList:
+  - id: new_roomid
+    name: 部屋
+    logical: new_roomid
+    type: Unique identifier
+    key: PK
+    isRequired: true
+  - id: new_number
+    name: 部屋番号
+    logical: new_number
+    type: Text
+  - id: new_estateid
+    name: 物件
+    logical: new_estateid
+    type: Lookup
+    key: FK
+    lookup: ex.connect.table.new_estate
+  - id: new_layout
+    name: 間取り
+    logical: new_layout
+    type: Choice
+    choice: ex.connect.choice.new_layout

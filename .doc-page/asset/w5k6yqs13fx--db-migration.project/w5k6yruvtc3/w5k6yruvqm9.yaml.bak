@@ -1,0 +1,24 @@
+loadOrder:
+  - ex.pw.table.systemuser
+  - ex.pw.table.account
+  - ex.pw.table.contact
+  - ex.pw.table.new_property
+  - ex.pw.table.new_unit
+orderNote: 子テーブルの外部キーが親の移行先 GUID を指せるよう、参照される側から順に取り込む。参照が循環する列は取込後に別パスで更新する。
+batchList:
+  - table: ex.pw.table.account
+    file: account-001.csv
+    range: "[A0, A1)"
+    rowCount: 100
+  - table: ex.pw.table.account
+    file: account-002.csv
+    range: "[A1, A2)"
+    rowCount: 50
+  - table: ex.pw.table.contact
+    file: contact-001.csv
+    range: "[C0, C1)"
+    rowCount: 100
+  - table: ex.pw.table.contact
+    file: contact-002.csv
+    range: "[C1, C2)"
+    rowCount: 50

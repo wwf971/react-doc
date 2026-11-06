@@ -1,0 +1,12 @@
+id: new_Name
+name: 物件名
+source: label
+target: new_Name
+kind: transform
+label: 桁数の確認
+stepList:
+  - op: text
+    name: 桁数の確認
+    description: 現行最大 49 字に対し移行先 50 字
+table: real.map.table.bukken--new_bukken
+isUnverified: true

@@ -1,0 +1,18 @@
+orderNote: 列が親の移行先 GUID を指せるよう、参照される側から順に取り込みます。
+batchList:
+  - table: ex.pw.table.account
+    file: account-001.csv
+    range: "[A0, A1)"
+    rowCount: 100
+  - table: ex.pw.table.account
+    file: account-002.csv
+    range: "[A1, A2)"
+    rowCount: 50
+  - table: ex.pw.table.contact
+    file: contact-001.csv
+    range: "[C0, C1)"
+    rowCount: 100
+  - table: ex.pw.table.contact
+    file: contact-002.csv
+    range: "[C1, C2)"
+    rowCount: 50

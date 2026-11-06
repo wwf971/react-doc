@@ -1,0 +1,29 @@
+db: pw
+logical: contact
+name: 取引先担当者
+columnList:
+  - id: contactid
+    name: 取引先担当者
+    logical: contactid
+    type: Unique identifier
+    key: PK
+    isRequired: true
+  - id: lastname
+    name: 姓
+    logical: lastname
+    type: Text
+    isRequired: true
+  - id: firstname
+    name: 名
+    logical: firstname
+    type: Text
+  - id: emailaddress1
+    name: メール
+    logical: emailaddress1
+    type: Text
+  - id: parentcustomerid
+    name: 所属企業
+    logical: parentcustomerid
+    type: Lookup
+    key: FK
+    lookup: ex.pw.table.account

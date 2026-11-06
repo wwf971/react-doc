@@ -1,0 +1,11 @@
+id: new_location
+name: 物件所在地
+source: new_address
+target: new_location
+kind: transform
+label: 100 字 → 拡張後 100 字
+stepList:
+  - op: text
+    name: 桁数の確認
+    description: 移行先を 25 字から 100 字へ拡張してから移行する（実データの最長は 40 字）
+table: ex.map.table.new_property--new_estate

@@ -1,0 +1,8 @@
+id: internalemailaddress
+name: メール
+source: internalemailaddress
+target: internalemailaddress
+kind: copy
+label: コピー
+stepList: []
+table: ex.map.table.systemuser--systemuser

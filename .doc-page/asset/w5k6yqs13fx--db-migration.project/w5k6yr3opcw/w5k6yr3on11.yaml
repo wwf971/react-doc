@@ -1,0 +1,10 @@
+db: connect
+logical: new_layout
+name: 間取り
+optionList:
+  - value: 1
+    label: 1K
+  - value: 2
+    label: 1LDK
+  - value: 3
+    label: 2LDK

@@ -1,0 +1,9 @@
+# The animations of the migration: one component, the scene named by its data.
+# Each scene is a yaml file of the card diagram animation format
+# (package cloud-dev-vis, doc/card-diagram-animation.md); the cards several
+# scenes show are written once in cards.yaml and placed with "use".
+compList:
+  - tagName: MigrationAnimation
+    id: db-migration/MigrationAnimation
+    entry: ./MigrationAnimation.jsx
+    defineOptionsExport: migrationAnimationDefineOptions

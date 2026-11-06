@@ -1,0 +1,8 @@
+id: new_number
+name: 部屋番号
+source: new_number
+target: new_number
+kind: copy
+label: コピー
+stepList: []
+table: ex.map.table.new_unit--new_room

@@ -1,0 +1,14 @@
+# the cards several scenes show, placed by a node's "use"
+nodeDefineById:
+  pw:
+    renderer: { type: card-brief }
+    size: { width: 150, height: auto }
+    data: { title: PW, icon: database, tone: blue, statList: [移行元 オンプレミス] }
+  connect:
+    renderer: { type: card-brief }
+    size: { width: 150, height: auto }
+    data: { title: Connect, icon: cloud, tone: green, statList: [移行先 D365] }
+  tool:
+    renderer: { type: card-brief }
+    size: { width: 190, height: auto }
+    data: { title: 移行ツール, icon: workflow, tone: violet, statList: [計画を読み、結果を記録] }

@@ -1,0 +1,10 @@
+id: new_status
+name: 状況
+source: new_listingstatus
+target: new_status
+kind: choice
+label: 選択肢変換
+stepList:
+  - op: choice
+    mapping: ex.map.choice.new_listingstatus--new_status
+table: ex.map.table.new_property--new_estate

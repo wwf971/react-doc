@@ -1,0 +1,22 @@
+stat:
+  total: 300
+  matched: 299
+  exception: 1
+checkList:
+  - check: 件数の一致
+    target: バッチ CSV と移行先の GUID
+    result: 299 / 300 整合
+    isException: true
+  - check: 値の一致
+    target: 列対応に沿って変換した CSV の値
+    result: 差分なし
+  - check: 選択肢の一致
+    target: 選択肢の対応に沿った値
+    result: 差分なし
+  - check: 参照の一致
+    target: Lookup の移行先 GUID
+    result: 差分なし
+exceptionList:
+  - key: …c008
+    reason: DLQ のまま / 必須項目が空
+    status: 修正 → 再実行待ち

@@ -1,0 +1,27 @@
+objectId: w5k6yqt9uqp
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w5k6yqs13fx
+versionIdHead: w5k6yqt9qtt
+isDeleted: false
+isLocked: false
+timeCreated: 20261105_13012601+09
+versionList:
+  - versionId: w5k6yqt9qtt
+    versionIdPrevList: []
+    time: 20261105_13012601+09
+    note: order of loading from the lookups
+    size: 2229
+    hash: bb694cf9cb34b060d07540defd17719cf3593103
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261105_13012601+09
+    versionId: w5k6yqt9qtt
+  - eventType: updateInPlace
+    time: 20261105_13145273+09
+    versionId: w5k6yqt9qtt

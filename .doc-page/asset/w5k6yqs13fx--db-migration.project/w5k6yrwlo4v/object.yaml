@@ -1,0 +1,27 @@
+objectId: w5k6yrwlo4v
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w5k6yqs13fx
+versionIdHead: w5k6yrwn1n9
+isDeleted: false
+isLocked: false
+timeCreated: 20261105_13012702+09
+versionList:
+  - versionId: w5k6yrwn1n9
+    versionIdPrevList: []
+    time: 20261105_13012702+09
+    note: the reports as processes
+    size: 1420
+    hash: e1f4a7ad9618b6567a1f0c62fe7b2fa48c987a59
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261105_13012702+09
+    versionId: w5k6yrwn1n9
+  - eventType: updateInPlace
+    time: 20261105_13374103+09
+    versionId: w5k6yrwn1n9

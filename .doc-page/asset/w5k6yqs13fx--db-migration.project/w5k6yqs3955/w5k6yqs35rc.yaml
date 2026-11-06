@@ -1,0 +1,347 @@
+name: データベース移行
+type: db-migration.project
+description: スキーマ・マッピング・計画・レポートの中核データ
+assetList:
+  - key: ex.system
+    kind: system
+    objectId: w5k6yqt9uqp
+    name: 移行の概要
+    pathList:
+      - /example/system
+  - key: ex.pw.table.systemuser
+    kind: schema-table
+    objectId: w5k6yqtpsrp
+    name: ユーザー
+    pathList:
+      - /example/schema/pw/table/systemuser
+  - key: ex.pw.table.account
+    kind: schema-table
+    objectId: w5k6yqu47h7
+    name: 取引先企業
+    pathList:
+      - /example/schema/pw/table/account
+  - key: ex.pw.table.contact
+    kind: schema-table
+    objectId: w5k6yqukd72
+    name: 取引先担当者
+    pathList:
+      - /example/schema/pw/table/contact
+  - key: ex.pw.table.new_property
+    kind: schema-table
+    objectId: w5k6yqv1iej
+    name: 物件基本
+    pathList:
+      - /example/schema/pw/table/new_property
+  - key: ex.pw.table.new_unit
+    kind: schema-table
+    objectId: w5k6yqvi8y9
+    name: 部屋
+    pathList:
+      - /example/schema/pw/table/new_unit
+  - key: ex.connect.table.systemuser
+    kind: schema-table
+    objectId: w5k6yqvzfv1
+    name: 担当ユーザー
+    pathList:
+      - /example/schema/connect/table/systemuser
+  - key: ex.connect.table.account
+    kind: schema-table
+    objectId: w5k6yqygiam
+    name: 取引先企業
+    pathList:
+      - /example/schema/connect/table/account
+  - key: ex.connect.table.contact
+    kind: schema-table
+    objectId: w5k6yqyylk7
+    name: 取引先担当者
+    pathList:
+      - /example/schema/connect/table/contact
+  - key: ex.connect.table.new_estate
+    kind: schema-table
+    objectId: w5k6yqzfx2h
+    name: 物件
+    pathList:
+      - /example/schema/connect/table/new_estate
+  - key: ex.connect.table.new_room
+    kind: schema-table
+    objectId: w5k6yqztbfj
+    name: 部屋
+    pathList:
+      - /example/schema/connect/table/new_room
+  - key: ex.pw.choice.new_listingstatus
+    kind: schema-choice
+    objectId: w5k6yr09eiy
+    name: 掲載状況
+    pathList:
+      - /example/schema/pw/choice/new_listingstatus
+  - key: ex.pw.choice.new_industry
+    kind: schema-choice
+    objectId: w5k6yr0xx4d
+    name: 業種
+    pathList:
+      - /example/schema/pw/choice/new_industry
+  - key: ex.pw.choice.new_layout
+    kind: schema-choice
+    objectId: w5k6yr2cz0u
+    name: 間取り
+    pathList:
+      - /example/schema/pw/choice/new_layout
+  - key: ex.connect.choice.new_status
+    kind: schema-choice
+    objectId: w5k6yr2t1rd
+    name: 状況
+    pathList:
+      - /example/schema/connect/choice/new_status
+  - key: ex.connect.choice.new_sector
+    kind: schema-choice
+    objectId: w5k6yr39j5v
+    name: 業種
+    pathList:
+      - /example/schema/connect/choice/new_sector
+  - key: ex.connect.choice.new_layout
+    kind: schema-choice
+    objectId: w5k6yr3opcw
+    name: 間取り
+    pathList:
+      - /example/schema/connect/choice/new_layout
+  - key: ex.map.choice.new_listingstatus--new_status
+    kind: mapping-choice
+    objectId: w5k6yr47ipb
+    name: 掲載状況 → 状況
+    pathList:
+      - /example/mapping/choice/new_listingstatus--new_status
+  - key: ex.map.choice.new_industry--new_sector
+    kind: mapping-choice
+    objectId: w5k6yr4yg8g
+    name: 業種 → 業種
+    pathList:
+      - /example/mapping/choice/new_industry--new_sector
+  - key: ex.map.choice.new_layout--new_layout
+    kind: mapping-choice
+    objectId: w5k6yr6vopp
+    name: 間取り → 間取り
+    pathList:
+      - /example/mapping/choice/new_layout--new_layout
+  - key: ex.map.table.systemuser--systemuser
+    kind: mapping-table
+    objectId: w5k6yr7e2dh
+    name: systemuser → systemuser
+    pathList:
+      - /example/mapping/table/systemuser--systemuser
+  - key: ex.map.row.systemuser--systemuser.systemuserid
+    kind: mapping-row
+    objectId: w5k6yr7waoq
+    name: ユーザー GUID
+    pathList:
+      - /example/mapping/row/systemuser--systemuser/systemuserid
+  - key: ex.map.row.systemuser--systemuser.fullname
+    kind: mapping-row
+    objectId: w5k6yr8ojjh
+    name: 氏名
+    pathList:
+      - /example/mapping/row/systemuser--systemuser/fullname
+  - key: ex.map.row.systemuser--systemuser.internalemailaddress
+    kind: mapping-row
+    objectId: w5k6yra381z
+    name: メール
+    pathList:
+      - /example/mapping/row/systemuser--systemuser/internalemailaddress
+  - key: ex.map.table.account--account
+    kind: mapping-table
+    objectId: w5k6yrajeee
+    name: account → account
+    pathList:
+      - /example/mapping/table/account--account
+  - key: ex.map.row.account--account.accountid
+    kind: mapping-row
+    objectId: w5k6yrb2o53
+    name: 企業 GUID
+    pathList:
+      - /example/mapping/row/account--account/accountid
+  - key: ex.map.row.account--account.name
+    kind: mapping-row
+    objectId: w5k6yrbkjfx
+    name: 企業名
+    pathList:
+      - /example/mapping/row/account--account/name
+  - key: ex.map.row.account--account.new_sector
+    kind: mapping-row
+    objectId: w5k6yrcf3o5
+    name: 業種
+    pathList:
+      - /example/mapping/row/account--account/new_sector
+  - key: ex.map.row.account--account.new_legacycode
+    kind: mapping-row
+    objectId: w5k6yrebv09
+    name: 旧コード
+    pathList:
+      - /example/mapping/row/account--account/new_legacycode
+  - key: ex.map.table.contact--contact
+    kind: mapping-table
+    objectId: w5k6yretypc
+    name: contact → contact
+    pathList:
+      - /example/mapping/table/contact--contact
+  - key: ex.map.row.contact--contact.contactid
+    kind: mapping-row
+    objectId: w5k6yrfcy5n
+    name: 担当者 GUID
+    pathList:
+      - /example/mapping/row/contact--contact/contactid
+  - key: ex.map.row.contact--contact.fullname
+    kind: mapping-row
+    objectId: w5k6yrfw7jg
+    name: 氏名
+    pathList:
+      - /example/mapping/row/contact--contact/fullname
+  - key: ex.map.row.contact--contact.emailaddress1
+    kind: mapping-row
+    objectId: w5k6yrgo8o8
+    name: メール
+    pathList:
+      - /example/mapping/row/contact--contact/emailaddress1
+  - key: ex.map.row.contact--contact.parentcustomerid
+    kind: mapping-row
+    objectId: w5k6yri9oc8
+    name: 所属企業
+    pathList:
+      - /example/mapping/row/contact--contact/parentcustomerid
+  - key: ex.map.table.new_property--new_estate
+    kind: mapping-table
+    objectId: w5k6yriujuw
+    name: new_property → new_estate
+    pathList:
+      - /example/mapping/table/new_property--new_estate
+  - key: ex.map.row.new_property--new_estate.new_estateid
+    kind: mapping-row
+    objectId: w5k6yrjckbn
+    name: 物件 GUID
+    pathList:
+      - /example/mapping/row/new_property--new_estate/new_estateid
+  - key: ex.map.row.new_property--new_estate.new_name
+    kind: mapping-row
+    objectId: w5k6yrk78uz
+    name: 物件名
+    pathList:
+      - /example/mapping/row/new_property--new_estate/new_name
+  - key: ex.map.row.new_property--new_estate.new_location
+    kind: mapping-row
+    objectId: w5k6yrluxgp
+    name: 物件所在地
+    pathList:
+      - /example/mapping/row/new_property--new_estate/new_location
+  - key: ex.map.row.new_property--new_estate.new_agentid
+    kind: mapping-row
+    objectId: w5k6yrmgqv8
+    name: 担当ユーザー
+    pathList:
+      - /example/mapping/row/new_property--new_estate/new_agentid
+  - key: ex.map.row.new_property--new_estate.new_sellerid
+    kind: mapping-row
+    objectId: w5k6yrn0b0z
+    name: 売主
+    pathList:
+      - /example/mapping/row/new_property--new_estate/new_sellerid
+  - key: ex.map.row.new_property--new_estate.new_status
+    kind: mapping-row
+    objectId: w5k6yrnjyui
+    name: 状況
+    pathList:
+      - /example/mapping/row/new_property--new_estate/new_status
+  - key: ex.map.row.new_property--new_estate.new_memo
+    kind: mapping-row
+    objectId: w5k6yrof5y1
+    name: 社内メモ
+    pathList:
+      - /example/mapping/row/new_property--new_estate/new_memo
+  - key: ex.map.row.new_property--new_estate.new_source
+    kind: mapping-row
+    objectId: w5k6yrpwzza
+    name: 移行元システム
+    pathList:
+      - /example/mapping/row/new_property--new_estate/new_source
+  - key: ex.map.table.new_unit--new_room
+    kind: mapping-table
+    objectId: w5k6yrqgovr
+    name: new_unit → new_room
+    pathList:
+      - /example/mapping/table/new_unit--new_room
+  - key: ex.map.row.new_unit--new_room.new_roomid
+    kind: mapping-row
+    objectId: w5k6yrr2ds4
+    name: 部屋 GUID
+    pathList:
+      - /example/mapping/row/new_unit--new_room/new_roomid
+  - key: ex.map.row.new_unit--new_room.new_number
+    kind: mapping-row
+    objectId: w5k6yrrmuz4
+    name: 部屋番号
+    pathList:
+      - /example/mapping/row/new_unit--new_room/new_number
+  - key: ex.map.row.new_unit--new_room.new_estateid
+    kind: mapping-row
+    objectId: w5k6yrsil4a
+    name: 物件
+    pathList:
+      - /example/mapping/row/new_unit--new_room/new_estateid
+  - key: ex.map.row.new_unit--new_room.new_layout
+    kind: mapping-row
+    objectId: w5k6yru7wdm
+    name: 間取り
+    pathList:
+      - /example/mapping/row/new_unit--new_room/new_layout
+  - key: ex.plan
+    kind: plan
+    objectId: w5k6yruvtc3
+    name: 移行計画
+    pathList:
+      - /example/plan
+  - key: ex.report.run
+    kind: report-run
+    objectId: w5k6yrvlgsy
+    name: 実行レポート
+    pathList:
+      - /example/report/run
+  - key: ex.report.verify
+    kind: report-verify
+    objectId: w5k6yrwlo4v
+    name: 検証レポート
+    pathList:
+      - /example/report/verify
+  - key: real.system
+    kind: system
+    objectId: w5k6yrya6bx
+    name: 移行の概要
+    pathList:
+      - /real/system
+  - key: real.pw.table.bukken
+    kind: schema-table
+    objectId: w5k6yrywoxj
+    name: 物件
+    pathList:
+      - /real/schema/pw/table/bukken
+  - key: real.connect.table.new_bukken
+    kind: schema-table
+    objectId: w5k6yrzku7r
+    name: 物件
+    pathList:
+      - /real/schema/connect/table/new_bukken
+  - key: real.map.table.bukken--new_bukken
+    kind: mapping-table
+    objectId: w5k6ys0g1uj
+    name: 物件 → 物件
+    pathList:
+      - /real/mapping/table/bukken--new_bukken
+  - key: real.map.row.bukken--new_bukken.new_bukken_kodo
+    kind: mapping-row
+    objectId: w5k6ys1uzvx
+    name: 物件コード
+    pathList:
+      - /real/mapping/row/bukken--new_bukken/new_bukken_kodo
+  - key: real.map.row.bukken--new_bukken.new_Name
+    kind: mapping-row
+    objectId: w5k6ys2ju2q
+    name: 物件名
+    pathList:
+      - /real/mapping/row/bukken--new_bukken/new_Name
+metadata: {}

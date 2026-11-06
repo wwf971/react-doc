@@ -1,0 +1,9 @@
+rules:
+  - action: addFolder
+    alias: db-migration
+    path: ..
+    collect: recursive
+    config:
+      # the code font has no Japanese: name a sans-serif for it, ahead of the
+      # generic monospace, which can fall back to a serif one
+      FontMonoFamily: "'JetBrains Mono Variable', ui-monospace, 'SF Mono', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', 'Noto Sans CJK JP', 'Noto Sans JP', monospace"

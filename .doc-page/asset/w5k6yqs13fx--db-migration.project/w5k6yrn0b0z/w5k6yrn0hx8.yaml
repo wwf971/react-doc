@@ -1,0 +1,11 @@
+id: new_sellerid
+name: 売主
+source: new_accountid
+target: new_sellerid
+kind: lookup
+label: GUID 対応
+stepList:
+  - op: text
+    name: GUID 対応
+    description: 参照先の移行先 GUID に置き換える
+table: ex.map.table.new_property--new_estate

@@ -1,0 +1,10 @@
+db: connect
+logical: new_status
+name: 状況
+optionList:
+  - value: 10
+    label: 準備中
+  - value: 20
+    label: 稼働中
+  - value: 30
+    label: 販売休止

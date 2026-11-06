@@ -1,0 +1,10 @@
+id: new_layout
+name: 間取り
+source: new_layout
+target: new_layout
+kind: choice
+label: 選択肢変換
+stepList:
+  - op: choice
+    mapping: ex.map.choice.new_layout--new_layout
+table: ex.map.table.new_unit--new_room

@@ -1,0 +1,188 @@
+version: 1
+title: テーブルをバッチに分割して送信する
+# the table card with its rows taken together by brackets, a batch per bracket;
+# the lines leaving each batch show how it is processed
+diagram:
+  defaults:
+    connection:
+      renderer: { type: smoothstep }
+      style: { stroke: "#94a3b8", strokeWidth: 1.25 }
+      markerEnd: arrowClosed
+  nodes:
+    - id: table
+      renderer: { type: table }
+      position: { x: 0, y: 0 }
+      size: { width: 180, height: auto }
+      data:
+        name: 物件
+        nameLogical: GUID 順の対象集合
+        isCompact: true
+        isFieldHeaderHidden: true
+        tone: blue
+        fields: [{ id: name, label: 行 }]
+        rows:
+          - { id: r1, name: 行 1 }
+          - { id: r2, name: 行 2 }
+          - { id: r3, isEllipsis: true }
+          - { id: r4, name: 行 100 }
+          - { id: r5, name: 行 101 }
+          - { id: r6, isEllipsis: true }
+          - { id: r7, name: 行 200 }
+          - { id: r8, isEllipsis: true }
+          - { id: r9, name: 行 N }
+        rowGroupList:
+          - { id: b1, rowFrom: r1, rowTo: r4, tone: blue }
+          - { id: b2, rowFrom: r5, rowTo: r7, tone: teal }
+          - { id: bm, rowFrom: r8, rowTo: r9, tone: violet }
+      handles:
+        - { id: b1, direction: out, anchor: { target: group/b1, side: right } }
+        - { id: b2, direction: out, anchor: { target: group/b2, side: right } }
+        - { id: bm, direction: out, anchor: { target: group/bm, side: right } }
+    - id: batch-1
+      renderer: { type: card-brief }
+      position: { x: 245, y: -14 }
+      size: { width: 140, height: auto }
+      data: { title: バッチ 1, icon: file-spreadsheet, tone: blue, statList: [行 1〜100, CSV] }
+      handles: [{ id: in, direction: in, anchor: { side: left } }, { id: out, direction: out, anchor: { side: right } }]
+    - id: batch-2
+      renderer: { type: card-brief }
+      position: { x: 245, y: 42 }
+      size: { width: 140, height: auto }
+      data: { title: バッチ 2, icon: file-spreadsheet, tone: teal, statList: [行 101〜200, CSV] }
+      handles: [{ id: in, direction: in, anchor: { side: left } }, { id: out, direction: out, anchor: { side: right } }]
+    - id: batch-m
+      renderer: { type: card-brief }
+      position: { x: 245, y: 98 }
+      size: { width: 140, height: auto }
+      data: { title: バッチ m, icon: file-spreadsheet, tone: violet, statList: [行 …〜N, CSV] }
+      handles: [{ id: in, direction: in, anchor: { side: left } }, { id: out, direction: out, anchor: { side: right } }]
+    - id: send
+      renderer: { type: card-note }
+      position: { x: 450, y: 28 }
+      size: { width: 140, height: auto }
+      data: { title: 送信, tag: バッチごと, tone: amber, text: 親テーブルの成功後に子テーブルを送信 }
+      handles:
+        - { id: in, direction: in, anchor: { side: left } }
+        - { id: ok, direction: out, anchor: { side: right } }
+        - { id: retry-out, direction: out, anchor: { side: bottom, offset: 0.3 } }
+        - { id: retry-in, direction: in, anchor: { side: bottom, offset: 0.7 } }
+    - id: connect
+      use: connect
+      position: { x: 650, y: 34 }
+      size: { width: 130, height: auto }
+      handles: [{ id: in, direction: in, anchor: { side: left } }, { id: out, direction: out, anchor: { side: bottom } }]
+    - id: retry
+      renderer: { type: card-note }
+      position: { x: 450, y: 140 }
+      size: { width: 140, height: auto }
+      data: { title: 再試行, tag: 最大 3 回, tone: slate, text: 429 は指定時間を待ち、通信失敗は待機を延ばす }
+      handles:
+        - { id: in, direction: in, anchor: { side: top, offset: 0.3 } }
+        - { id: back, direction: out, anchor: { side: top, offset: 0.7 } }
+        - { id: over, direction: out, anchor: { side: right } }
+    - id: dlq
+      renderer: { type: card-note }
+      position: { x: 650, y: 140 }
+      size: { width: 130, height: auto }
+      data: { title: DLQ, tag: 隔離, tone: red, text: 上限を超えた行を保存 }
+      handles: [{ id: in, direction: in, anchor: { side: left } }, { id: out, direction: out, anchor: { side: bottom } }]
+    - id: report
+      renderer: { type: card-note }
+      position: { x: 840, y: 90 }
+      size: { width: 130, height: auto }
+      data:
+        title: 実行レポート
+        tone: green
+        metaList: [{ value: 299, label: 成功 }, { value: 1, label: DLQ }]
+      handles: [{ id: in, direction: in, anchor: { side: left } }]
+  connections:
+    - { id: to-1, source: { nodeId: table, handleId: b1 }, target: { nodeId: batch-1, handleId: in } }
+    - { id: to-2, source: { nodeId: table, handleId: b2 }, target: { nodeId: batch-2, handleId: in } }
+    - { id: to-m, source: { nodeId: table, handleId: bm }, target: { nodeId: batch-m, handleId: in } }
+    - { id: send-1, source: { nodeId: batch-1, handleId: out }, target: { nodeId: send, handleId: in } }
+    - { id: send-2, source: { nodeId: batch-2, handleId: out }, target: { nodeId: send, handleId: in } }
+    - { id: send-m, source: { nodeId: batch-m, handleId: out }, target: { nodeId: send, handleId: in } }
+    - { id: ok, source: { nodeId: send, handleId: ok }, target: { nodeId: connect, handleId: in } }
+    - { id: fail, source: { nodeId: send, handleId: retry-out }, target: { nodeId: retry, handleId: in }, style: { stroke: "#d97706", strokeWidth: 1.25 } }
+    - { id: back, source: { nodeId: retry, handleId: back }, target: { nodeId: send, handleId: retry-in }, style: { stroke: "#64748b", strokeWidth: 1.25, strokeDasharray: "4 3" } }
+    - { id: over, source: { nodeId: retry, handleId: over }, target: { nodeId: dlq, handleId: in }, style: { stroke: "#dc2626", strokeWidth: 1.25 } }
+    - { id: report-ok, source: { nodeId: connect, handleId: out }, target: { nodeId: report, handleId: in } }
+    - { id: report-dlq, source: { nodeId: dlq, handleId: out }, target: { nodeId: report, handleId: in } }
+stateList:
+  - id: table
+    name: 対象の行
+    description: 移行の対象は GUID 順に並んだ行の集合。まだ分割していない。
+    hide: ["*"]
+    show: [table, "row/table/*"]
+    view: { fit: [table], padding: 0.3 }
+    caption: GUID 順に並べた対象の行
+  - id: split
+    name: バッチに分割
+    description: 行の範囲ごとに一つのバッチとして CSV に保存する。範囲と件数は計画に残す。
+    show: [batch-1, batch-2, batch-m, "connection/to-*"]
+    view: { fit: [table, batch-1, batch-2, batch-m], padding: 0.12 }
+    caption: 行の範囲ごとに一つのバッチとし、CSV に保存する
+  - id: send
+    name: 送信
+    description: バッチを順に読み、依存関係を守って移行先へ送信する。
+    show: [send, connect, "connection/send-*", connection/ok]
+    view: { fit: [table, batch-1, batch-2, batch-m, send, connect], padding: 0.08 }
+    caption: バッチごとに送信する
+  - id: retry
+    name: 再試行
+    description: 一時的な失敗は待って再試行する。
+    show: [retry, connection/fail, connection/back]
+    view: all
+    caption: 一時的な失敗は待って再試行する
+  - id: dlq
+    name: DLQ
+    description: 初回 + 再試行 3 回で打ち切り、失敗した行を DLQ に保存する。
+    show: [dlq, connection/over]
+    view: all
+    caption: 上限を超えた行は DLQ に隔離する
+  - id: report
+    name: 実行レポート
+    description: 成功と DLQ を、CSV ファイル名と元の行 ID とともに記録する。
+    show: [report, connection/report-ok, connection/report-dlq]
+    view: all
+    target: { report: { ring: "#16a34a" } }
+    caption: 結果を一件ずつ記録する
+transitionList:
+  - from: table
+    to: split
+    trackList:
+      - { target: camera, at: 0, second: 0.5 }
+      - { target: "connection/to-*", at: 0.2, second: 0.4, stagger: 0.3 }
+      - { target: [batch-1, batch-2, batch-m], at: 0.4, second: 0.35, stagger: 0.3, ease: spring }
+  - from: split
+    to: send
+    trackList:
+      - { target: camera, at: 0, second: 0.5 }
+      - { target: send, at: 0.1, second: 0.35, ease: spring }
+      - { target: "connection/send-*", at: 0.2, second: 0.4 }
+      - { token: send-1, at: 0.6, second: 0.5, color: "#2563eb" }
+      - { token: send-2, at: 1.2, second: 0.5, color: "#0d9488" }
+      - { token: send-m, at: 1.8, second: 0.5, color: "#7c3aed" }
+      - { target: connect, at: 0.2, second: 0.35 }
+      - { target: connection/ok, at: 0.4, second: 0.4 }
+      - { token: ok, at: 1.1, second: 0.4, color: "#16a34a", count: 3, gap: 0.6 }
+  - from: send
+    to: retry
+    trackList:
+      - { target: camera, at: 0, second: 0.5 }
+      - { target: connection/fail, at: 0.1, second: 0.35 }
+      - { target: retry, at: 0.3, second: 0.3, ease: spring }
+      - { target: connection/back, at: 0.5, second: 0.35 }
+      - { token: fail, at: 0.5, second: 0.4, color: "#d97706" }
+      - { token: back, at: 1, second: 0.4, color: "#64748b" }
+  - from: retry
+    to: dlq
+    trackList:
+      - { target: connection/over, at: 0, second: 0.4 }
+      - { target: dlq, at: 0.3, second: 0.3, ease: spring }
+      - { token: over, at: 0.1, second: 0.4, color: "#dc2626" }
+  - from: dlq
+    to: report
+    trackList:
+      - { target: [connection/report-ok, connection/report-dlq], at: 0, second: 0.4, stagger: 0.15 }
+      - { target: report, at: 0.4, second: 0.35, ease: spring }

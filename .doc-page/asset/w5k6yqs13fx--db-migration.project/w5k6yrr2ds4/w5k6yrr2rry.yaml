@@ -1,0 +1,8 @@
+id: new_roomid
+name: 部屋 GUID
+source: new_unitid
+target: new_roomid
+kind: copy
+label: コピー
+stepList: []
+table: ex.map.table.new_unit--new_room
