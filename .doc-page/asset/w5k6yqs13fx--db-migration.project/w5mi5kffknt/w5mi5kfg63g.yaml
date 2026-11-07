@@ -1,16 +1,17 @@
 source: ex.pw.table.new_memberbasic
 target: ex.connect.table.new_member
-rowKeyList:
-  - ex.map.row.new_memberbasic--new_member.new_memberid
-  - ex.map.row.new_memberbasic--new_member.createdby
-  - ex.map.row.new_memberbasic--new_member.createdon
-  - ex.map.row.new_memberbasic--new_member.modifiedby
-  - ex.map.row.new_memberbasic--new_member.modifiedon
-  - ex.map.row.new_memberbasic--new_member.new_desiredmasterid
-  - ex.map.row.new_memberbasic--new_member.new_bonusplan
-  - ex.map.row.new_memberbasic--new_member.new_street
-  - ex.map.row.new_memberbasic--new_member.new_town
-  - ex.map.row.new_memberbasic--new_member.new_phone
-  - ex.map.row.new_memberbasic--new_member.new_phone1
-  - ex.map.row.new_memberbasic--new_member.importsequencenumber
-  - ex.map.row.new_memberbasic--new_member.new_webjoin
+columnKeyList:
+  - ex.map.column.new_memberbasic--new_member.new_memberid
+  - ex.map.column.new_memberbasic--new_member.createdby
+  - ex.map.column.new_memberbasic--new_member.createdon
+  - ex.map.column.new_memberbasic--new_member.modifiedby
+  - ex.map.column.new_memberbasic--new_member.modifiedon
+  - ex.map.column.new_memberbasic--new_member.new_desiredmasterid
+  - ex.map.column.new_memberbasic--new_member.new_bonusplan
+  - ex.map.column.new_memberbasic--new_member.new_street
+  - ex.map.column.new_memberbasic--new_member.new_town
+  - ex.map.column.new_memberbasic--new_member.new_phone
+  - ex.map.column.new_memberbasic--new_member.new_phone1
+  - ex.map.column.new_memberbasic--new_member.importsequencenumber
+  - ex.map.column.new_memberbasic--new_member.new_webjoin
+  - ex.map.column.new_memberbasic--new_member.new_preferredcontact

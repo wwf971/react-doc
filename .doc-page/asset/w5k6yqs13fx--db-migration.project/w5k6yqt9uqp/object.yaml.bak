@@ -13,9 +13,9 @@ versionList:
   - versionId: w5k6yqt9qtt
     versionIdPrevList: []
     time: 20261105_13012601+09
-    note: titles of the patterns of finding a row
-    size: 2910
-    hash: 8ee24cd9bd7791885ee6f10de8263b4e24a7db55
+    note: the plan after the migration
+    size: 3155
+    hash: e0b6087e2722fb05964280614400fb86bc61711f
     isLocked: false
     dependencyList: []
 eventList:
@@ -39,4 +39,7 @@ eventList:
     versionId: w5k6yqt9qtt
   - eventType: updateInPlace
     time: 20261106_17445309+09
+    versionId: w5k6yqt9qtt
+  - eventType: updateInPlace
+    time: 20261106_19552340+09
     versionId: w5k6yqt9qtt

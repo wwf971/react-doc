@@ -60,3 +60,8 @@ columnList:
     logical: new_phone1
     type: Text
     description: 最大 5 文字
+  - id: new_preferredcontact
+    name: 希望連絡方法
+    logical: new_preferredcontact
+    type: Choice
+    choice: ex.connect.choice.new_preferredcontact

@@ -1,7 +1,7 @@
 source: ex.pw.table.new_unit
 target: ex.connect.table.new_room
-rowKeyList:
-  - ex.map.row.new_unit--new_room.new_roomid
-  - ex.map.row.new_unit--new_room.new_number
-  - ex.map.row.new_unit--new_room.new_estateid
-  - ex.map.row.new_unit--new_room.new_layout
+columnKeyList:
+  - ex.map.column.new_unit--new_room.new_roomid
+  - ex.map.column.new_unit--new_room.new_number
+  - ex.map.column.new_unit--new_room.new_estateid
+  - ex.map.column.new_unit--new_room.new_layout

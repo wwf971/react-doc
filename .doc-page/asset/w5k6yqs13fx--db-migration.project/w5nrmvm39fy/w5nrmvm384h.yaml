@@ -1,0 +1,11 @@
+db: pw
+logical: new_contactmethod
+name: 連絡方法
+isGlobal: false
+optionList:
+  - value: 1
+    label: 電話
+  - value: 2
+    label: メール
+  - value: 3
+    label: 郵送

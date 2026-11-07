@@ -13,9 +13,9 @@ versionList:
   - versionId: w5mi5jxkuvs
     versionIdPrevList: []
     time: 20261106_16391878+09
-    note: the plan after the migration
-    size: 1693
-    hash: f8cd7e5c32fb1e32703baa8c9eba68e8dcac94b9
+    note: "new_contactmethod: a column with an option set of its own"
+    size: 1833
+    hash: 2088a0eda48b9cdf3b8ac982b9ac65246b3394e2
     isLocked: false
     dependencyList: []
 eventList:
@@ -27,4 +27,7 @@ eventList:
     versionId: w5mi5jxkuvs
   - eventType: updateInPlace
     time: 20261106_19552287+09
+    versionId: w5mi5jxkuvs
+  - eventType: updateInPlace
+    time: 20261107_07454246+09
     versionId: w5mi5jxkuvs

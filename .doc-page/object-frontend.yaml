@@ -9,8 +9,8 @@ typeList:
     icon: database
     modeList:
       - id: explorer
-        label: ビュー
-        description: データ項目から生成したビューを、パスで切り替える。param category は example か real
+        label: シーン
+        description: データ項目から生成したシーンを、パスで切り替える。param category は example か real
         comp: MigrationExplorer
         param: { category: example }
         isDefault: true
@@ -19,7 +19,7 @@ typeList:
       - { id: edit-table, label: テーブルの編集, category: edit, comp: MigrationSchemaTableEdit, param: { category: example } }
       - { id: edit-choice, label: 選択肢の編集, category: edit, comp: MigrationSchemaChoiceEdit, param: { category: example } }
       - { id: edit-mapping-table, label: テーブル対応の編集, category: edit, comp: MigrationMappingTableEdit, param: { category: example } }
-      - { id: edit-mapping-row, label: 列対応の編集, category: edit, comp: MigrationMappingRowEdit, param: { category: example } }
+      - { id: edit-mapping-column, label: 列対応の編集, category: edit, comp: MigrationMappingColumnEdit, param: { category: example } }
       - { id: edit-mapping-choice, label: 選択肢対応の編集, category: edit, comp: MigrationMappingChoiceEdit, param: { category: example } }
 objectList:
   - id: w5k6yqs13fx

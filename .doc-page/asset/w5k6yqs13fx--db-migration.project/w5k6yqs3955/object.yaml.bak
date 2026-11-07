@@ -14,9 +14,9 @@ versionList:
   - versionId: w5k6yqs35rc
     versionIdPrevList: []
     time: 20261105_13012598+09
-    note: the example items in reading order
-    size: 16202
-    hash: 9cf4b7aa9ec187c261e3ec39c44143fd3957b05a
+    note: "column mappings: renamed from row mappings"
+    size: 17447
+    hash: 9d38fc16187e067aec408c1baa9e2ba5cc847a63
     isLocked: false
     dependencyList: []
 eventList:
@@ -403,4 +403,22 @@ eventList:
     versionId: w5k6yqs35rc
   - eventType: updateInPlace
     time: 20261106_19552332+09
+    versionId: w5k6yqs35rc
+  - eventType: updateInPlace
+    time: 20261106_19552343+09
+    versionId: w5k6yqs35rc
+  - eventType: updateInPlace
+    time: 20261107_07454241+09
+    versionId: w5k6yqs35rc
+  - eventType: updateInPlace
+    time: 20261107_07454262+09
+    versionId: w5k6yqs35rc
+  - eventType: updateInPlace
+    time: 20261107_07454270+09
+    versionId: w5k6yqs35rc
+  - eventType: updateInPlace
+    time: 20261107_07454280+09
+    versionId: w5k6yqs35rc
+  - eventType: updateInPlace
+    time: 20261107_07454288+09
     versionId: w5k6yqs35rc

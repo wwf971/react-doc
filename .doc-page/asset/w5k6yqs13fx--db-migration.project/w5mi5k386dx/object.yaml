@@ -13,12 +13,15 @@ versionList:
   - versionId: w5mi5k382s7
     versionIdPrevList: []
     time: 20261106_16391892+09
-    note: example data closer to the real tables
-    size: 163
-    hash: 89377c651fb55380bf7984c53e3f6b926f105b63
+    note: "column mappings: renamed from row mappings"
+    size: 172
+    hash: 127260f182cae84d80dbeb212e78768753891311
     isLocked: false
     dependencyList: []
 eventList:
   - eventType: create
     time: 20261106_16391892+09
+    versionId: w5mi5k382s7
+  - eventType: updateInPlace
+    time: 20261107_07454196+09
     versionId: w5mi5k382s7

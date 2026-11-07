@@ -27,13 +27,13 @@ param:
   category: example
   height: 660
   stateList:
-    - { id: overview, name: 全体像, view: /overview, description: データベース・ツール・3 つのレポート }
-    - { id: source, name: 移行元, view: /overview/pw, description: 移行元の ER 図 }
-    - { id: mapping, name: ER と対応, view: /overview/mapping, description: 両方の ER 図とテーブルの対応 }
-    - { id: table, name: テーブルの対応, view: /overview/mapping/new_property--new_estate, description: 物件テーブルの列の対応 }
-    - { id: row, name: 列の対応, view: /overview/mapping/new_property--new_estate/new_status, description: 掲載状況が状況になるまで }
-    - { id: plan, name: 移行計画, view: /overview/plan, item: order, description: 計画の中の取込順番まで移動する }
-    - { id: order, name: 取込順番, view: /overview/plan/order, description: Lookup からテーブルの順番を決める }
+    - { id: overview, name: 全体像, scene: /overview, description: データベース・ツール・3 つのレポート }
+    - { id: source, name: 移行元, scene: /overview/pw, description: 移行元の ER 図 }
+    - { id: mapping, name: ER と対応, scene: /overview/mapping, description: 両方の ER 図とテーブルの対応 }
+    - { id: table, name: テーブルの対応, scene: /overview/mapping/new_property--new_estate, description: 物件テーブルの列の対応 }
+    - { id: row, name: 列の対応, scene: /overview/mapping/new_property--new_estate/new_status, description: 掲載状況が状況になるまで }
+    - { id: plan, name: 移行計画, scene: /overview/plan, item: order, description: 計画の中の取込順番まで移動する }
+    - { id: order, name: 取込順番, scene: /overview/plan/order, description: Lookup からテーブルの順番を決める }
 ```
 
 ## 実データ

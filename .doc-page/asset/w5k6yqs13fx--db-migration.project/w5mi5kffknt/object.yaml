@@ -13,9 +13,9 @@ versionList:
   - versionId: w5mi5kfg63g
     versionIdPrevList: []
     time: 20261106_16391923+09
-    note: the plan after the migration
-    size: 806
-    hash: 4a43b6a4f15e413d0b788937e30c90d9a7fda4f6
+    note: the column mapping of new_preferredcontact
+    size: 915
+    hash: 891769b85c9942c99bac46d4e518b19919a9550b
     isLocked: false
     dependencyList: []
 eventList:
@@ -27,4 +27,10 @@ eventList:
     versionId: w5mi5kfg63g
   - eventType: updateInPlace
     time: 20261106_19552310+09
+    versionId: w5mi5kfg63g
+  - eventType: updateInPlace
+    time: 20261107_07454210+09
+    versionId: w5mi5kfg63g
+  - eventType: updateInPlace
+    time: 20261107_07454293+09
     versionId: w5mi5kfg63g

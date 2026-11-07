@@ -1,0 +1,11 @@
+db: connect
+logical: new_preferredcontact
+name: 希望連絡方法
+isGlobal: false
+optionList:
+  - value: 10
+    label: 電話
+  - value: 20
+    label: メール
+  - value: 30
+    label: 郵送

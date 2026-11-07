@@ -1,6 +1,6 @@
 source: real.pw.table.bukken
 target: real.connect.table.new_bukken
 isUnverified: true
-rowKeyList:
-  - real.map.row.bukken--new_bukken.new_bukken_kodo
-  - real.map.row.bukken--new_bukken.new_Name
+columnKeyList:
+  - real.map.column.bukken--new_bukken.new_bukken_kodo
+  - real.map.column.bukken--new_bukken.new_Name

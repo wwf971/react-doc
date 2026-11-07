@@ -1,5 +1,5 @@
 source: ex.pw.table.new_area
 target: ex.connect.table.new_area
-rowKeyList:
-  - ex.map.row.new_area--new_area.new_areaid
-  - ex.map.row.new_area--new_area.new_name
+columnKeyList:
+  - ex.map.column.new_area--new_area.new_areaid
+  - ex.map.column.new_area--new_area.new_name

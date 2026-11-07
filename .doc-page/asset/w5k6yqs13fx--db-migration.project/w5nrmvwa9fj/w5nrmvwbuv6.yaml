@@ -1,0 +1,10 @@
+id: new_preferredcontact
+name: 希望連絡方法
+source: new_contactmethod
+target: new_preferredcontact
+kind: choice
+label: 選択肢変換
+stepList:
+  - op: choice
+    mapping: ex.map.choice.new_contactmethod--new_preferredcontact
+table: ex.map.table.new_memberbasic--new_member

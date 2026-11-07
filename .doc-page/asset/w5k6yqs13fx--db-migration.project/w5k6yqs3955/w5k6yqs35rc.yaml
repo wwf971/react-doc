@@ -188,246 +188,246 @@ assetList:
     name: new_unit → new_room
     pathList:
       - /example/mapping/table/new_unit--new_room
-  - key: ex.map.row.systemuser--systemuser.systemuserid
-    kind: mapping-row
+  - key: ex.map.column.systemuser--systemuser.systemuserid
+    kind: mapping-column
     objectId: w5k6yr7waoq
     name: ユーザー GUID
     pathList:
-      - /example/mapping/row/systemuser--systemuser/systemuserid
-  - key: ex.map.row.systemuser--systemuser.fullname
-    kind: mapping-row
+      - /example/mapping/column/systemuser--systemuser/systemuserid
+  - key: ex.map.column.systemuser--systemuser.fullname
+    kind: mapping-column
     objectId: w5k6yr8ojjh
     name: 氏名
     pathList:
-      - /example/mapping/row/systemuser--systemuser/fullname
-  - key: ex.map.row.systemuser--systemuser.internalemailaddress
-    kind: mapping-row
+      - /example/mapping/column/systemuser--systemuser/fullname
+  - key: ex.map.column.systemuser--systemuser.internalemailaddress
+    kind: mapping-column
     objectId: w5k6yra381z
     name: メール
     pathList:
-      - /example/mapping/row/systemuser--systemuser/internalemailaddress
-  - key: ex.map.row.systemuser--systemuser.domainname
-    kind: mapping-row
+      - /example/mapping/column/systemuser--systemuser/internalemailaddress
+  - key: ex.map.column.systemuser--systemuser.domainname
+    kind: mapping-column
     objectId: w5ml0e2gl3k
     name: ユーザー名
     pathList:
-      - /example/mapping/row/systemuser--systemuser/domainname
-  - key: ex.map.row.new_area--new_area.new_areaid
-    kind: mapping-row
+      - /example/mapping/column/systemuser--systemuser/domainname
+  - key: ex.map.column.new_area--new_area.new_areaid
+    kind: mapping-column
     objectId: w5mi5k07s2o
     name: エリア GUID
     pathList:
-      - /example/mapping/row/new_area--new_area/new_areaid
-  - key: ex.map.row.new_area--new_area.new_name
-    kind: mapping-row
+      - /example/mapping/column/new_area--new_area/new_areaid
+  - key: ex.map.column.new_area--new_area.new_name
+    kind: mapping-column
     objectId: w5mi5k2elou
     name: エリア名
     pathList:
-      - /example/mapping/row/new_area--new_area/new_name
-  - key: ex.map.row.new_systemuser_new_area--new_systemuser_new_area.systemuserid
-    kind: mapping-row
+      - /example/mapping/column/new_area--new_area/new_name
+  - key: ex.map.column.new_systemuser_new_area--new_systemuser_new_area.systemuserid
+    kind: mapping-column
     objectId: w5ml0ealqbn
     name: ユーザー
     pathList:
-      - /example/mapping/row/new_systemuser_new_area--new_systemuser_new_area/systemuserid
-  - key: ex.map.row.new_systemuser_new_area--new_systemuser_new_area.new_areaid
-    kind: mapping-row
+      - /example/mapping/column/new_systemuser_new_area--new_systemuser_new_area/systemuserid
+  - key: ex.map.column.new_systemuser_new_area--new_systemuser_new_area.new_areaid
+    kind: mapping-column
     objectId: w5ml0ebphv7
     name: エリア
     pathList:
-      - /example/mapping/row/new_systemuser_new_area--new_systemuser_new_area/new_areaid
-  - key: ex.map.row.new_systemuser_new_area--new_systemuser_new_area.tableid
-    kind: mapping-row
+      - /example/mapping/column/new_systemuser_new_area--new_systemuser_new_area/new_areaid
+  - key: ex.map.column.new_systemuser_new_area--new_systemuser_new_area.tableid
+    kind: mapping-column
     objectId: w5ml0ectk0s
     name: テーブル ID
     pathList:
-      - /example/mapping/row/new_systemuser_new_area--new_systemuser_new_area/tableid
-  - key: ex.map.row.new_memberbasic--new_member.new_memberid
-    kind: mapping-row
+      - /example/mapping/column/new_systemuser_new_area--new_systemuser_new_area/tableid
+  - key: ex.map.column.new_memberbasic--new_member.new_memberid
+    kind: mapping-column
     objectId: w5mi5k4167s
     name: 会員 GUID
     pathList:
-      - /example/mapping/row/new_memberbasic--new_member/new_memberid
-  - key: ex.map.row.new_memberbasic--new_member.createdby
-    kind: mapping-row
+      - /example/mapping/column/new_memberbasic--new_member/new_memberid
+  - key: ex.map.column.new_memberbasic--new_member.createdby
+    kind: mapping-column
     objectId: w5mi5k5oa3e
     name: 作成者
     pathList:
-      - /example/mapping/row/new_memberbasic--new_member/createdby
-  - key: ex.map.row.new_memberbasic--new_member.createdon
-    kind: mapping-row
+      - /example/mapping/column/new_memberbasic--new_member/createdby
+  - key: ex.map.column.new_memberbasic--new_member.createdon
+    kind: mapping-column
     objectId: w5mi5k6immb
     name: 作成日
     pathList:
-      - /example/mapping/row/new_memberbasic--new_member/createdon
-  - key: ex.map.row.new_memberbasic--new_member.importsequencenumber
-    kind: mapping-row
+      - /example/mapping/column/new_memberbasic--new_member/createdon
+  - key: ex.map.column.new_memberbasic--new_member.importsequencenumber
+    kind: mapping-column
     objectId: w5mi5k7ayuh
     name: インポート シーケンス番号
     pathList:
-      - /example/mapping/row/new_memberbasic--new_member/importsequencenumber
-  - key: ex.map.row.new_memberbasic--new_member.new_bonusplan
-    kind: mapping-row
+      - /example/mapping/column/new_memberbasic--new_member/importsequencenumber
+  - key: ex.map.column.new_memberbasic--new_member.new_bonusplan
+    kind: mapping-column
     objectId: w5mi5k83ts9
     name: ボーナス支払予定
     pathList:
-      - /example/mapping/row/new_memberbasic--new_member/new_bonusplan
-  - key: ex.map.row.new_memberbasic--new_member.new_street
-    kind: mapping-row
+      - /example/mapping/column/new_memberbasic--new_member/new_bonusplan
+  - key: ex.map.column.new_memberbasic--new_member.new_street
+    kind: mapping-column
     objectId: w5mi5kab4rm
     name: 番地
     pathList:
-      - /example/mapping/row/new_memberbasic--new_member/new_street
-  - key: ex.map.row.new_memberbasic--new_member.new_town
-    kind: mapping-row
+      - /example/mapping/column/new_memberbasic--new_member/new_street
+  - key: ex.map.column.new_memberbasic--new_member.new_town
+    kind: mapping-column
     objectId: w5mi5kb5nwt
     name: 町名
     pathList:
-      - /example/mapping/row/new_memberbasic--new_member/new_town
-  - key: ex.map.row.new_memberbasic--new_member.new_phone
-    kind: mapping-row
+      - /example/mapping/column/new_memberbasic--new_member/new_town
+  - key: ex.map.column.new_memberbasic--new_member.new_phone
+    kind: mapping-column
     objectId: w5mi5kbyslw
     name: 電話番号
     pathList:
-      - /example/mapping/row/new_memberbasic--new_member/new_phone
-  - key: ex.map.row.new_memberbasic--new_member.new_phone1
-    kind: mapping-row
+      - /example/mapping/column/new_memberbasic--new_member/new_phone
+  - key: ex.map.column.new_memberbasic--new_member.new_phone1
+    kind: mapping-column
     objectId: w5mi5kdo9gm
     name: 電話番号 1
     pathList:
-      - /example/mapping/row/new_memberbasic--new_member/new_phone1
-  - key: ex.map.row.new_memberbasic--new_member.new_webjoin
-    kind: mapping-row
+      - /example/mapping/column/new_memberbasic--new_member/new_phone1
+  - key: ex.map.column.new_memberbasic--new_member.new_webjoin
+    kind: mapping-column
     objectId: w5mi5keler2
     name: 現場来場Web入会
     pathList:
-      - /example/mapping/row/new_memberbasic--new_member/new_webjoin
-  - key: ex.map.row.new_memberbasic--new_member.modifiedby
-    kind: mapping-row
+      - /example/mapping/column/new_memberbasic--new_member/new_webjoin
+  - key: ex.map.column.new_memberbasic--new_member.modifiedby
+    kind: mapping-column
     objectId: w5mrzqgqzbf
     name: 更新者
     pathList:
-      - /example/mapping/row/new_memberbasic--new_member/modifiedby
-  - key: ex.map.row.new_memberbasic--new_member.modifiedon
-    kind: mapping-row
+      - /example/mapping/column/new_memberbasic--new_member/modifiedby
+  - key: ex.map.column.new_memberbasic--new_member.modifiedon
+    kind: mapping-column
     objectId: w5mrzqjz3tn
     name: 更新日
     pathList:
-      - /example/mapping/row/new_memberbasic--new_member/modifiedon
-  - key: ex.map.row.new_memberbasic--new_member.new_desiredmasterid
-    kind: mapping-row
+      - /example/mapping/column/new_memberbasic--new_member/modifiedon
+  - key: ex.map.column.new_memberbasic--new_member.new_desiredmasterid
+    kind: mapping-column
     objectId: w5mrzqm0w0c
     name: 希望物件
     pathList:
-      - /example/mapping/row/new_memberbasic--new_member/new_desiredmasterid
-  - key: ex.map.row.new_property--new_estate.new_estateid
-    kind: mapping-row
+      - /example/mapping/column/new_memberbasic--new_member/new_desiredmasterid
+  - key: ex.map.column.new_property--new_estate.new_estateid
+    kind: mapping-column
     objectId: w5k6yrjckbn
     name: 物件 GUID
     pathList:
-      - /example/mapping/row/new_property--new_estate/new_estateid
-  - key: ex.map.row.new_property--new_estate.new_name
-    kind: mapping-row
+      - /example/mapping/column/new_property--new_estate/new_estateid
+  - key: ex.map.column.new_property--new_estate.new_name
+    kind: mapping-column
     objectId: w5k6yrk78uz
     name: 物件名
     pathList:
-      - /example/mapping/row/new_property--new_estate/new_name
-  - key: ex.map.row.new_property--new_estate.new_location
-    kind: mapping-row
+      - /example/mapping/column/new_property--new_estate/new_name
+  - key: ex.map.column.new_property--new_estate.new_location
+    kind: mapping-column
     objectId: w5k6yrluxgp
     name: 番地
     pathList:
-      - /example/mapping/row/new_property--new_estate/new_location
-  - key: ex.map.row.new_property--new_estate.new_status
-    kind: mapping-row
+      - /example/mapping/column/new_property--new_estate/new_location
+  - key: ex.map.column.new_property--new_estate.new_status
+    kind: mapping-column
     objectId: w5k6yrnjyui
     name: 状況
     pathList:
-      - /example/mapping/row/new_property--new_estate/new_status
-  - key: ex.map.row.new_property--new_estate.new_source
-    kind: mapping-row
+      - /example/mapping/column/new_property--new_estate/new_status
+  - key: ex.map.column.new_property--new_estate.new_source
+    kind: mapping-column
     objectId: w5k6yrpwzza
     name: 移行元システム
     pathList:
-      - /example/mapping/row/new_property--new_estate/new_source
-  - key: ex.map.row.new_property--new_estate.createdby
-    kind: mapping-row
+      - /example/mapping/column/new_property--new_estate/new_source
+  - key: ex.map.column.new_property--new_estate.createdby
+    kind: mapping-column
     objectId: w5mi5khcbk9
     name: 作成者
     pathList:
-      - /example/mapping/row/new_property--new_estate/createdby
-  - key: ex.map.row.new_property--new_estate.createdon
-    kind: mapping-row
+      - /example/mapping/column/new_property--new_estate/createdby
+  - key: ex.map.column.new_property--new_estate.createdon
+    kind: mapping-column
     objectId: w5mi5ki7tqm
     name: 作成日
     pathList:
-      - /example/mapping/row/new_property--new_estate/createdon
-  - key: ex.map.row.new_property--new_estate.importsequencenumber
-    kind: mapping-row
+      - /example/mapping/column/new_property--new_estate/createdon
+  - key: ex.map.column.new_property--new_estate.importsequencenumber
+    kind: mapping-column
     objectId: w5mi5kj395s
     name: インポート シーケンス番号
     pathList:
-      - /example/mapping/row/new_property--new_estate/importsequencenumber
-  - key: ex.map.row.new_property--new_estate.new_thirdareaid
-    kind: mapping-row
+      - /example/mapping/column/new_property--new_estate/importsequencenumber
+  - key: ex.map.column.new_property--new_estate.new_thirdareaid
+    kind: mapping-column
     objectId: w5mi5kksl33
     name: 第三階層エリア
     pathList:
-      - /example/mapping/row/new_property--new_estate/new_thirdareaid
-  - key: ex.map.row.new_property--new_estate.new_areamailcomment1
-    kind: mapping-row
+      - /example/mapping/column/new_property--new_estate/new_thirdareaid
+  - key: ex.map.column.new_property--new_estate.new_areamailcomment1
+    kind: mapping-column
     objectId: w5mi5kloire
     name: エリアメール用コメント 1
     pathList:
-      - /example/mapping/row/new_property--new_estate/new_areamailcomment1
-  - key: ex.map.row.new_property--new_estate.new_areamailstatus
-    kind: mapping-row
+      - /example/mapping/column/new_property--new_estate/new_areamailcomment1
+  - key: ex.map.column.new_property--new_estate.new_areamailstatus
+    kind: mapping-column
     objectId: w5mi5kmkoci
     name: エリアメール用ステータス
     pathList:
-      - /example/mapping/row/new_property--new_estate/new_areamailstatus
-  - key: ex.map.row.new_property--new_estate.modifiedby
-    kind: mapping-row
+      - /example/mapping/column/new_property--new_estate/new_areamailstatus
+  - key: ex.map.column.new_property--new_estate.modifiedby
+    kind: mapping-column
     objectId: w5mrzqo7sjr
     name: 更新者
     pathList:
-      - /example/mapping/row/new_property--new_estate/modifiedby
-  - key: ex.map.row.new_property--new_estate.modifiedon
-    kind: mapping-row
+      - /example/mapping/column/new_property--new_estate/modifiedby
+  - key: ex.map.column.new_property--new_estate.modifiedon
+    kind: mapping-column
     objectId: w5mrzqqz8ga
     name: 更新日
     pathList:
-      - /example/mapping/row/new_property--new_estate/modifiedon
-  - key: ex.map.row.new_property--new_estate.new_propertymasterid
-    kind: mapping-row
+      - /example/mapping/column/new_property--new_estate/modifiedon
+  - key: ex.map.column.new_property--new_estate.new_propertymasterid
+    kind: mapping-column
     objectId: w5mrzqs26wc
     name: 物件マスタ
     pathList:
-      - /example/mapping/row/new_property--new_estate/new_propertymasterid
-  - key: ex.map.row.new_unit--new_room.new_roomid
-    kind: mapping-row
+      - /example/mapping/column/new_property--new_estate/new_propertymasterid
+  - key: ex.map.column.new_unit--new_room.new_roomid
+    kind: mapping-column
     objectId: w5k6yrr2ds4
     name: 部屋 GUID
     pathList:
-      - /example/mapping/row/new_unit--new_room/new_roomid
-  - key: ex.map.row.new_unit--new_room.new_number
-    kind: mapping-row
+      - /example/mapping/column/new_unit--new_room/new_roomid
+  - key: ex.map.column.new_unit--new_room.new_number
+    kind: mapping-column
     objectId: w5k6yrrmuz4
     name: 部屋番号
     pathList:
-      - /example/mapping/row/new_unit--new_room/new_number
-  - key: ex.map.row.new_unit--new_room.new_estateid
-    kind: mapping-row
+      - /example/mapping/column/new_unit--new_room/new_number
+  - key: ex.map.column.new_unit--new_room.new_estateid
+    kind: mapping-column
     objectId: w5k6yrsil4a
     name: 物件
     pathList:
-      - /example/mapping/row/new_unit--new_room/new_estateid
-  - key: ex.map.row.new_unit--new_room.new_layout
-    kind: mapping-row
+      - /example/mapping/column/new_unit--new_room/new_estateid
+  - key: ex.map.column.new_unit--new_room.new_layout
+    kind: mapping-column
     objectId: w5k6yru7wdm
     name: 間取り
     pathList:
-      - /example/mapping/row/new_unit--new_room/new_layout
+      - /example/mapping/column/new_unit--new_room/new_layout
   - key: ex.plan
     kind: plan
     objectId: w5k6yruvtc3
@@ -476,16 +476,40 @@ assetList:
     name: 物件 → 物件
     pathList:
       - /real/mapping/table/bukken--new_bukken
-  - key: real.map.row.bukken--new_bukken.new_bukken_kodo
-    kind: mapping-row
+  - key: real.map.column.bukken--new_bukken.new_bukken_kodo
+    kind: mapping-column
     objectId: w5k6ys1uzvx
     name: 物件コード
     pathList:
-      - /real/mapping/row/bukken--new_bukken/new_bukken_kodo
-  - key: real.map.row.bukken--new_bukken.new_Name
-    kind: mapping-row
+      - /real/mapping/column/bukken--new_bukken/new_bukken_kodo
+  - key: real.map.column.bukken--new_bukken.new_Name
+    kind: mapping-column
     objectId: w5k6ys2ju2q
     name: 物件名
     pathList:
-      - /real/mapping/row/bukken--new_bukken/new_Name
+      - /real/mapping/column/bukken--new_bukken/new_Name
+  - key: ex.pw.choice.new_contactmethod
+    kind: schema-choice
+    objectId: w5nrmvm39fy
+    name: 連絡方法
+    pathList:
+      - /example/schema/pw/choice/new_contactmethod
+  - key: ex.connect.choice.new_preferredcontact
+    kind: schema-choice
+    objectId: w5nrmvp8bs1
+    name: 希望連絡方法
+    pathList:
+      - /example/schema/connect/choice/new_preferredcontact
+  - key: ex.map.choice.new_contactmethod--new_preferredcontact
+    kind: mapping-choice
+    objectId: w5nrmvt5wnt
+    name: 連絡方法 → 希望連絡方法
+    pathList:
+      - /example/mapping/choice/new_contactmethod--new_preferredcontact
+  - key: ex.map.column.new_memberbasic--new_member.new_preferredcontact
+    kind: mapping-column
+    objectId: w5nrmvwa9fj
+    name: 希望連絡方法
+    pathList:
+      - /example/mapping/column/new_memberbasic--new_member/new_preferredcontact
 metadata: {}

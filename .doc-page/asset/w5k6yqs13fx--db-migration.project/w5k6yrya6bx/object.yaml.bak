@@ -13,9 +13,9 @@ versionList:
   - versionId: w5k6yryanfh
     versionIdPrevList: []
     time: 20261105_13012706+09
-    note: order of loading from the lookups
-    size: 2205
-    hash: 5a34520b3b061c598b22fc9e39a10001082c0482
+    note: the reports as processes
+    size: 2627
+    hash: e394619fa1a50c5a2af23ec05be37a59ecb15241
     isLocked: false
     dependencyList: []
 eventList:
@@ -24,4 +24,7 @@ eventList:
     versionId: w5k6yryanfh
   - eventType: updateInPlace
     time: 20261105_13145291+09
+    versionId: w5k6yryanfh
+  - eventType: updateInPlace
+    time: 20261105_13374106+09
     versionId: w5k6yryanfh

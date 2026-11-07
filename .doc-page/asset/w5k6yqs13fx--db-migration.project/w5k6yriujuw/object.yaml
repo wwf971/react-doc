@@ -13,9 +13,9 @@ versionList:
   - versionId: w5k6yriujsr
     versionIdPrevList: []
     time: 20261105_13012667+09
-    note: the plan after the migration
-    size: 838
-    hash: 478ca736888d015edf17504a6e8da1afa32f9ef1
+    note: "column mappings: renamed from row mappings"
+    size: 883
+    hash: b46ca7665fca9fb4f477727b1200d1d7038f1815
     isLocked: false
     dependencyList: []
 eventList:
@@ -30,4 +30,7 @@ eventList:
     versionId: w5k6yriujsr
   - eventType: updateInPlace
     time: 20261106_19552327+09
+    versionId: w5k6yriujsr
+  - eventType: updateInPlace
+    time: 20261107_07454223+09
     versionId: w5k6yriujsr

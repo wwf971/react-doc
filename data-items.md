@@ -51,9 +51,9 @@ param:
 <!--renderComp=ObjectFrontend-->
 ```yaml
 object: frontend:w5k6yqs13fx
-mode: edit-mapping-row
+mode: edit-mapping-column
 param:
-  item: /example/mapping/row/new_property--new_estate/new_location
+  item: /example/mapping/column/new_property--new_estate/new_location
 ```
 
 ## 選択肢の対応

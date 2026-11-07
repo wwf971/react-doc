@@ -13,9 +13,9 @@ versionList:
   - versionId: w5mi5jyevx7
     versionIdPrevList: []
     time: 20261106_16391880+09
-    note: the plan after the migration
-    size: 1410
-    hash: 6068a394db8e60066436fe84d878a84d6c268ba7
+    note: "new_preferredcontact: after new_phone1, in the order of what maps to it"
+    size: 1570
+    hash: f655584dd5f3febfb3d8f2a6c200b1987846a36e
     isLocked: false
     dependencyList: []
 eventList:
@@ -24,4 +24,10 @@ eventList:
     versionId: w5mi5jyevx7
   - eventType: updateInPlace
     time: 20261106_19552288+09
+    versionId: w5mi5jyevx7
+  - eventType: updateInPlace
+    time: 20261107_07454254+09
+    versionId: w5mi5jyevx7
+  - eventType: updateInPlace
+    time: 20261107_07473896+09
     versionId: w5mi5jyevx7

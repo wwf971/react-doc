@@ -13,9 +13,9 @@ versionList:
   - versionId: w5k6yr7eciu
     versionIdPrevList: []
     time: 20261105_13012637+09
-    note: how a row is found in the target
-    size: 296
-    hash: 3d2b3a738331b4dc796c175c710be4c8942a5f8b
+    note: "column mappings: renamed from row mappings"
+    size: 311
+    hash: 849f52da19ab3fc454a4d3b0be522bb9bb388d9a
     isLocked: false
     dependencyList: []
 eventList:
@@ -24,4 +24,7 @@ eventList:
     versionId: w5k6yr7eciu
   - eventType: updateInPlace
     time: 20261106_17361457+09
+    versionId: w5k6yr7eciu
+  - eventType: updateInPlace
+    time: 20261107_07454187+09
     versionId: w5k6yr7eciu

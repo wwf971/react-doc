@@ -13,12 +13,18 @@ versionList:
   - versionId: w5mi5jyevx7
     versionIdPrevList: []
     time: 20261106_16391880+09
-    note: example data closer to the real tables
-    size: 996
-    hash: 685d6638eab65879a8d7fa8f7ba9cbd8d8212e74
+    note: "new_preferredcontact: a column with an option set of its own"
+    size: 1570
+    hash: c3c7052d4427a8d9e106b5474bcccc207753b047
     isLocked: false
     dependencyList: []
 eventList:
   - eventType: create
     time: 20261106_16391880+09
+    versionId: w5mi5jyevx7
+  - eventType: updateInPlace
+    time: 20261106_19552288+09
+    versionId: w5mi5jyevx7
+  - eventType: updateInPlace
+    time: 20261107_07454254+09
     versionId: w5mi5jyevx7

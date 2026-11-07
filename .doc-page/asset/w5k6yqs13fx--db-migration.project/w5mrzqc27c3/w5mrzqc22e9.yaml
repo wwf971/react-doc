@@ -3,4 +3,4 @@ target: ex.connect.table.new_propertymaster
 match: key
 isTableLevel: true
 label: テーブル単位で読み込み（GUID は引き継がない）
-rowKeyList: []
+columnKeyList: []

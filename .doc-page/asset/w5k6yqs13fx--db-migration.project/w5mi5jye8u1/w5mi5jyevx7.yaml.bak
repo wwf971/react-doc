@@ -19,6 +19,23 @@ columnList:
     logical: createdon
     type: DateTime
     description: "Format: DateAndTime"
+  - id: modifiedby
+    name: 更新者
+    logical: modifiedby
+    type: Lookup
+    key: FK
+    lookup: ex.connect.table.systemuser
+  - id: modifiedon
+    name: 更新日
+    logical: modifiedon
+    type: DateTime
+    description: "Format: DateAndTime"
+  - id: new_desiredmasterid
+    name: 希望物件
+    logical: new_desiredmasterid
+    type: Lookup
+    key: FK
+    lookup: ex.connect.table.new_propertymaster
   - id: new_bonusplan
     name: ボーナス支払予定(万円)
     logical: new_bonusplan
@@ -38,6 +55,11 @@ columnList:
     logical: new_phone
     type: Text
     description: 最大 15 文字
+  - id: new_preferredcontact
+    name: 希望連絡方法
+    logical: new_preferredcontact
+    type: Choice
+    choice: ex.connect.choice.new_preferredcontact
   - id: new_phone1
     name: 電話番号 1
     logical: new_phone1

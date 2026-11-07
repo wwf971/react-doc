@@ -1,8 +1,8 @@
 source: ex.pw.table.systemuser
 target: ex.connect.table.systemuser
-rowKeyList:
-  - ex.map.row.systemuser--systemuser.systemuserid
-  - ex.map.row.systemuser--systemuser.domainname
-  - ex.map.row.systemuser--systemuser.fullname
-  - ex.map.row.systemuser--systemuser.internalemailaddress
+columnKeyList:
+  - ex.map.column.systemuser--systemuser.systemuserid
+  - ex.map.column.systemuser--systemuser.domainname
+  - ex.map.column.systemuser--systemuser.fullname
+  - ex.map.column.systemuser--systemuser.internalemailaddress
 match: key

@@ -18,12 +18,16 @@ tool:
       name: 実行と再試行
       report: run
     - id: verify
-      name: 検証とレポート
+      name: 検証レポート
       report: verify
     - id: post
       name: 移行後処理
       report: post
 labels:
+  viewDiagram: ER 図
+  viewLookupMatrix: Lookup マトリクス
+  lookupFrom: 参照元
+  lookupTo: 参照先
   sourceDatabase: 移行元データベース
   targetDatabase: 移行先データベース
   migrationServer: 移行サーバー

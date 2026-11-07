@@ -60,6 +60,11 @@ columnList:
     logical: new_phonearea
     type: Text
     description: 最大 5 文字
+  - id: new_contactmethod
+    name: 連絡方法
+    logical: new_contactmethod
+    type: Choice
+    choice: ex.pw.choice.new_contactmethod
   - id: importsequencenumber
     name: インポート シーケンス番号
     logical: importsequencenumber

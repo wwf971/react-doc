@@ -1,0 +1,10 @@
+source: ex.pw.choice.new_contactmethod
+target: ex.connect.choice.new_preferredcontact
+label: 連絡方法 → 希望連絡方法
+optionList:
+  - from: 1
+    to: 10
+  - from: 2
+    to: 20
+  - from: 3
+    to: 30
