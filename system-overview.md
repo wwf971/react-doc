@@ -29,7 +29,7 @@ param:
   stateList:
     - { id: overview, name: 全体像, scene: /overview, description: データベース・ツール・3 つのレポート }
     - { id: source, name: 移行元, scene: /overview/pw, description: 移行元の ER 図 }
-    - { id: mapping, name: ER と対応, scene: /overview/mapping, description: 両方の ER 図とテーブルの対応 }
+    - { id: mapping, name: スキーマ対応, scene: /overview/mapping, description: 両方の ER 図とテーブルの対応 }
     - { id: table, name: テーブルの対応, scene: /overview/mapping/new_property--new_estate, description: 物件テーブルの列の対応 }
     - { id: row, name: 列の対応, scene: /overview/mapping/new_property--new_estate/new_status, description: 掲載状況が状況になるまで }
     - { id: plan, name: 移行計画, scene: /overview/plan, item: order, description: 計画の中の取込順番まで移動する }

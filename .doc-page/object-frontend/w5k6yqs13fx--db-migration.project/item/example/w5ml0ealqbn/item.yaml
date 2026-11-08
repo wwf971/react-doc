@@ -1,0 +1,28 @@
+itemId: w5ml0ealqbn
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w5k6yqs13fx
+versionIdHead: w5ml0eakkvl
+isDeleted: false
+isLocked: false
+timeCreated: 20261106_17361472+09
+versionList:
+  - versionId: w5ml0eakkvl
+    versionIdPrevList: []
+    time: 20261106_17361472+09
+    note: how a row is found in the target
+    size: 323
+    hash: 913f47b579a47d8d28edc78242d4d766e3d894ed
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261106_17361472+09
+    versionId: w5ml0eakkvl
+  - eventType: move
+    time: 20261108_07530764+09
+    placeFrom: ~react-doc-db-migration:db-migration/.doc-page/object-frontend/w5k6yqs13fx--db-migration.project/item
+    placeTo: ~react-doc-db-migration:db-migration/.doc-page/object-frontend/w5k6yqs13fx--db-migration.project/item/example

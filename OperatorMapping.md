@@ -7,5 +7,5 @@ Customer fields are mapped from a legacy table to a Dataverse table. Email is tr
 <!--renderComp=DiagramER-->
 ```asset
 store: local
-objectId: w5el25p0e9e
+itemId: w5el25p0e9e
 ```

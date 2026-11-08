@@ -1,0 +1,28 @@
+itemId: w5nrmvp8bs1
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w5k6yqs13fx
+versionIdHead: w5nrmvp9bqs
+isDeleted: false
+isLocked: false
+timeCreated: 20261107_07454269+09
+versionList:
+  - versionId: w5nrmvp9bqs
+    versionIdPrevList: []
+    time: 20261107_07454269+09
+    note: schema-choice of the frontend object データベース移行
+    size: 194
+    hash: 357a46999fb2cfba16ba24ef70a0fd83bd20ae94
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261107_07454269+09
+    versionId: w5nrmvp9bqs
+  - eventType: move
+    time: 20261108_07530887+09
+    placeFrom: ~react-doc-db-migration:db-migration/.doc-page/object-frontend/w5k6yqs13fx--db-migration.project/item
+    placeTo: ~react-doc-db-migration:db-migration/.doc-page/object-frontend/w5k6yqs13fx--db-migration.project/item/example

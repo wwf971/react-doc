@@ -1,0 +1,31 @@
+itemId: w5ml0e4w1md
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w5k6yqs13fx
+versionIdHead: w5ml0e4xnu9
+isDeleted: false
+isLocked: false
+timeCreated: 20261106_17361458+09
+versionList:
+  - versionId: w5ml0e4xnu9
+    versionIdPrevList: []
+    time: 20261106_17361458+09
+    note: titles of the patterns of finding a row
+    size: 569
+    hash: ea542889a0b6a28f68ed110a08d1e0bdf8fb50aa
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261106_17361458+09
+    versionId: w5ml0e4xnu9
+  - eventType: updateInPlace
+    time: 20261106_17445299+09
+    versionId: w5ml0e4xnu9
+  - eventType: move
+    time: 20261108_07530679+09
+    placeFrom: ~react-doc-db-migration:db-migration/.doc-page/object-frontend/w5k6yqs13fx--db-migration.project/item
+    placeTo: ~react-doc-db-migration:db-migration/.doc-page/object-frontend/w5k6yqs13fx--db-migration.project/item/example

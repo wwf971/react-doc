@@ -1,0 +1,37 @@
+itemId: w5k6yrya6bx
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w5k6yqs13fx
+versionIdHead: w5k6yryanfh
+isDeleted: false
+isLocked: false
+timeCreated: 20261105_13012706+09
+versionList:
+  - versionId: w5k6yryanfh
+    versionIdPrevList: []
+    time: 20261105_13012706+09
+    note: a better name for the schema mapping scene; the words of a link to a
+      column mapping
+    size: 2921
+    hash: 727510abf95ca56977f63eb0ac51e9b47e1a7d23
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261105_13012706+09
+    versionId: w5k6yryanfh
+  - eventType: updateInPlace
+    time: 20261105_13145291+09
+    versionId: w5k6yryanfh
+  - eventType: updateInPlace
+    time: 20261105_13374106+09
+    versionId: w5k6yryanfh
+  - eventType: updateInPlace
+    time: 20261107_11091668+09
+    versionId: w5k6yryanfh
+  - eventType: updateInPlace
+    time: 20261107_12001505+09
+    versionId: w5k6yryanfh

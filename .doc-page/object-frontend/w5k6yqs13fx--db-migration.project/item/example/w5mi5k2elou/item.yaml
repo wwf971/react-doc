@@ -1,0 +1,28 @@
+itemId: w5mi5k2elou
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w5k6yqs13fx
+versionIdHead: w5mi5k2eycn
+isDeleted: false
+isLocked: false
+timeCreated: 20261106_16391890+09
+versionList:
+  - versionId: w5mi5k2eycn
+    versionIdPrevList: []
+    time: 20261106_16391890+09
+    note: example data closer to the real tables
+    size: 146
+    hash: 16241894a657dbed4dccd8bb48bc323cd6e3f173
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261106_16391890+09
+    versionId: w5mi5k2eycn
+  - eventType: move
+    time: 20261108_07530761+09
+    placeFrom: ~react-doc-db-migration:db-migration/.doc-page/object-frontend/w5k6yqs13fx--db-migration.project/item
+    placeTo: ~react-doc-db-migration:db-migration/.doc-page/object-frontend/w5k6yqs13fx--db-migration.project/item/example

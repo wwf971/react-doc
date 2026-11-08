@@ -1,0 +1,4 @@
+name: データベース移行
+type: db-migration.project
+description: スキーマ・マッピング・計画・レポートの中核データ
+metadata: {}

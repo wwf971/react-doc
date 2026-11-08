@@ -1,0 +1,30 @@
+itemId: w5k6ys0g1uj
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w5k6yqs13fx
+versionIdHead: w5k6ys0ewql
+isDeleted: false
+isLocked: false
+timeCreated: 20261105_13012712+09
+versionList:
+  - versionId: w5k6ys0ewql
+    versionIdPrevList: []
+    time: 20261105_13012712+09
+    note: "column mappings: renamed from row mappings"
+    size: 204
+    hash: d4bef4f87357afb86827ab5817c940bb01a80c2b
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261105_13012712+09
+    versionId: w5k6ys0ewql
+  - eventType: updateInPlace
+    time: 20261107_07454236+09
+    versionId: w5k6ys0ewql
+  - eventType: updateInPlace
+    time: 20261107_07465753+09
+    versionId: w5k6ys0ewql

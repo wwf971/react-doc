@@ -3,6 +3,8 @@ docEntry:
   homeDoc: ~db-migration/README.md
 source:
   file: ./source.yaml
+config:
+  file: ./config.yaml
 sidePanelById:
   main:
     file: ./side-panel.yaml

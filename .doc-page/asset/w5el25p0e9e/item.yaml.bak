@@ -1,0 +1,30 @@
+itemId: w5el25p0e9e
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+component:
+  name: DiagramER
+versionIdHead: w5el25p3832
+isDeleted: false
+isLocked: false
+timeCreated: 20261102_17573945+09
+versionList:
+  - versionId: w5el25p3832
+    versionIdPrevList: []
+    time: 20261102_17573945+09
+    note: DiagramER edited in ~db-migration:db-migration/OperatorMapping.md
+    size: 3299
+    hash: f7c3ca1bd951fda1bfdeac2384c795a596b50272
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261102_17573945+09
+    versionId: w5el25p3832
+  - eventType: updateInPlace
+    time: 20261102_18023750+09
+    versionId: w5el25p3832
+  - eventType: updateInPlace
+    time: 20261102_18414365+09
+    versionId: w5el25p3832

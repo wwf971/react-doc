@@ -1,0 +1,11 @@
+name: データベース移行
+type: db-migration.project
+description: スキーマ・マッピング・計画・レポートの中核データ
+assetList:
+  - key: ex.map.column.new_memberbasic--new_member.new_preferredcontact
+    kind: mapping-column
+    itemId: w5nrmvwa9fj
+    name: 希望連絡方法
+    pathList:
+      - /example/mapping/column/new_memberbasic--new_member/new_preferredcontact
+metadata: {}

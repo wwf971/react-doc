@@ -1,0 +1,13 @@
+# The config of the doc page (react-doc: main/doc_page_impl_config.md#the-doc-page-layers),
+# named by entry.yaml. Why each value is what it is: dev/preference.md
+config:
+  compConfig:
+    # the title of a scene focused stands centered over it (dev/preference.md#scene-titles)
+    MigrationExplorer:
+      SceneTitleAlign: center
+    MigrationTour:
+      SceneTitleAlign: center
+    DiagramERSwitch:
+      SceneTitleAlign: center
+    CardDiagramSwitch:
+      SceneTitleAlign: center
