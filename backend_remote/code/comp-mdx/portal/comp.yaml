@@ -1,0 +1,5 @@
+# The portal of a code service: the console in the whole window (main/doc_page_impl_portal.md).
+compList:
+  - tagName: RemoteCodePortal
+    entry: ./remote-code-portal-comp.js
+    export: RemoteCodePortalDefine

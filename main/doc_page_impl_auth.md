@@ -127,7 +127,7 @@ an auth provider (frontend:{id})
 
 The dialog is the page's (`DocAuthPopup`, framed like every dialog: moved, resized, closed by its button and by Escape); what is inside is the kind's component, drawing the kind's own state (a model the layer holds while the dialog is open). The shared pieces of a form (`comp-doc/auth/DocAuth.css`: a field, the row of buttons, the line of a message that keeps its height) are the page's, so every kind looks like the page.
 
-`AuthSessionLine` is the one line that says who is signed in to a provider, with the button that changes it; it is shown wherever a session matters: a storage point in the Asset service tab, the modes of a provider.
+`AuthSessionLine` is the one line that says who is signed in to a provider, with the button that changes it; it is shown wherever a session matters: a storage point in the Asset service tab, the modes of a provider, the bar of a component working with a session (the console of the code service). The package exports it (`@wwf971/react-doc`), so a component of any package shows a session the same way.
 
 ## Credentials for consumers
 

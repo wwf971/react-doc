@@ -1,0 +1,33 @@
+# The types of the package "remote-code" (main/doc_page_impl_type.md).
+#
+# remote-code.service: a code service a doc page manages. The object keeps nothing of the service
+# itself: where it is reached and with which session, in the metadata of its entry
+# (doc/README.md#a-code-service-in-a-doc-page):
+#
+#   metadata:
+#     remoteCode:
+#       url: https://…                    the service (GET {url}/status answers what it is)
+#       authProvider: frontend:{id}       the auth provider whose session it is used with;
+#                                         absent for a service that asks for none (one run on
+#                                         a person's own machine)
+typeList:
+  - id: remote-code.service
+    label: Code service
+    description: git repositories, commits, parses and libraries kept at a code service, managed from the page
+    icon: git-branch
+    partitionList:
+      - { id: main, label: Main, isDefault: true }
+    modeList:
+      - id: console
+        label: Console
+        description: the resources of the service by their places, and the actions on them
+        comp: RemoteCodeConsole
+        category: edit
+        isDefault: true
+    portalList:
+      - id: manage
+        label: Code
+        description: the code service as an app of its own, repositories, commits, parses and libraries
+        color: "#2f5d8a"
+        comp: RemoteCodePortal
+        deviceList: [browser, desktop]

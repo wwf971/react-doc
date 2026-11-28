@@ -197,6 +197,7 @@ a request of that account, at any service of ours
 - **`isRequired: false`** lifts the requirement and ends nothing. `mfa/reset` of a required account (a lost device) leaves it required: it must turn an app on again before it is served.
 - **An admin may require MFA of itself**; its own sessions end too, and it signs in again with its code. Every admin route asks MFA of its caller anyway.
 - Codes: `-7` with `data.reason: "mfaSignInRequired"` (sign in again; the page offers it), `-8` with `data.reason: "mfaSetupRequired"` (turn the app on). The storage service, the share service of the asset service and the account service answer them alike.
+- **A service may ask MFA of every account it serves**, whoever requires what of the account: the code service of the remote backend does (`@react-doc/backend_remote/code/doc/remote-code-contract.md#who-is-served`). It applies the same rule with the requirement always on: an account without an authenticator app is `-8 mfaSetupRequired`, a session that began before the app was on `-7 mfaSignInRequired`. The requirement then has no time of its own, so a session only has to be younger than the app.
 
 ## First use
 

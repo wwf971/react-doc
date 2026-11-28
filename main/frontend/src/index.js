@@ -15,6 +15,9 @@ export { AnchoredPopover } from '../../comp-doc/popup/AnchoredPopover.jsx';
 // the host's panel, moved, resized, maximized and closed as every dialog of the page
 // (doc_page_impl_popup.md#a-dialog-of-a-component)
 export { PanelPopup } from '../../comp-doc/popup/PanelPopup.jsx';
+// who is signed in to an auth provider, with the button that changes it: the one line a component
+// working with a session shows (doc_page_impl_auth.md#signing-in)
+export { AuthSessionLine } from '../../comp-doc/auth/AuthSessionLine.jsx';
 // the surface a block-like component renders in, so the block opens in the block popup
 // (doc_page_impl_mdx_comp_block.md#must-the-popup)
 export { BlockPopupSurface } from '../../comp-doc/popup/BlockPopupSurface.jsx';

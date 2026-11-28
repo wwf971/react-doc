@@ -1,0 +1,28 @@
+itemId: w6vlo93w168
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w6vlo93u9h2
+  role: entry
+versionIdHead: w6vlo93wbiq
+isDeleted: false
+isLocked: false
+timeCreated: 20261129_03542955+09
+versionList:
+  - versionId: w6vlo93wbiq
+    versionIdPrevList: []
+    time: 20261129_03542955+09
+    note: the entry of the frontend object Code service of this machine
+    size: 252
+    hash: 4cd3e8b8be0b7f4e3c46259d67944084f5644bd0
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261129_03542955+09
+    versionId: w6vlo93wbiq
+  - eventType: updateInPlace
+    time: 20261129_03542959+09
+    versionId: w6vlo93wbiq

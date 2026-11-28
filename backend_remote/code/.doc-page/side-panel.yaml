@@ -1,0 +1,12 @@
+# The side panel of the package's doc page.
+sidePanelById:
+  main:
+    tree:
+      - doc: ~remote-code/doc/README.md
+        text: remote-code
+      - doc: ~remote-code/doc/remote-code-contract.md
+        text: Contract
+      - doc: ~remote-code/doc/remote-code-parse.md
+        text: What a parse reads
+      - doc: ~remote-code/doc/console.md
+        text: Console (this machine)

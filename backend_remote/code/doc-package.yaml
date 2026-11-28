@@ -1,0 +1,12 @@
+# The config of the package "remote-code" (main/doc_page_impl_package.md). Its name and place are
+# fixed: doc-package.yaml at the root of the package. Every key is required.
+# This folder is also the place of the contract of the code service, the code subsystem of the
+# remote backend of react-doc (../README.md): doc/ holds what a backend answers, comp-mdx/ the
+# management portal that works one. A backend that answers the contract lives outside this
+# repository (on AWS: aws_oa/_6_remote_code).
+name: remote-code
+description: "The code service of the remote backend: git repositories, commits, parses and libraries kept at a backend, and the portal that manages them"
+# the packages this one needs, by name (react-doc's package/ folder):
+#   cloud-dev-vis  the path bar its console walks its places with
+packageDependList:
+  - { name: cloud-dev-vis }
