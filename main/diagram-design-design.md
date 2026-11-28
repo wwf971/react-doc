@@ -86,17 +86,59 @@ The content of a card is sized in `em` from `--doc-card-font-size` (the size of 
 
 The card read and the card edited are **one layout**: a value open keeps the box of the value as read; a value added takes room only once it is set; a button standing for a value (the time) has the box of the text it replaces. *Reference:* `TableCard` keeps one grid for reading and editing, and `CardCell` keeps the height of the read view.
 
+A value read on one line stays on one line while it is typed: the field grows sideways as the words do, as the value it replaces would, and never wraps to the width it had when it opened (the cell editing kit does it for every field: `CellField` reads how the value around it breaks its lines).
+
+> **Counter-example.** The label of a line, typed long, broke into three lines while it was typed and stood on one line again once it was left: the field kept the width the label had when it was clicked, and its surface wrapped anywhere. The user: "the edit mode should be similar to display mode."
+
 ### 10. One face
 
 Every value is in the sans-serif of the page, figures in tabular digits; monospace is for code alone ([Typography](../AGENTS.md#typography)).
 
 > **Counter-example.** The first Zoom card drew its meeting number, passcode and times in a monospace face. The user asked why.
 
+A number is changed as the property editor of react-comp-misc changes it (`PropEditor`, `NumValue`: dragged sideways a step every few pixels, as in Blender, typed after a click, stepped by − and +), never by the browser's number input with its two chevrons: a host gives the diagrams that editor (`componentConfig.PropEditor`, `componentConfig.NumValue`), and an app built in another kit reproduces its behaviour in its own look (db-migration-tool: `NumberField`).
+
+> **Counter-example.** The edit card in the apps (db-migration-tool, zatelier-drawboard) was the plain form of the framework, its numbers browser inputs with chevrons: the host of those apps gave the framework a menu and nothing else. The user: "you are just using the oldest style thing with two chevrons?"
+
 ### 11. It works in every host, and was looked at in every host
 
 The same component is drawn in a block of a document (a session: a draft, Save and Cancel in the bar), a card of a diagram (in place: each change written at once; selected or not; zoomed out), a card in a popover of a holder (a timetable's entry), and an app with no document store. A design is done when it was **looked at** in each, the way the user looks at it: selected, with the pointer elsewhere, zoomed out, at the narrowest width, every control for adding seen.
 
 > **Counter-example.** The value toolbars of the first oa cards appeared in a diagram and never in a block of a document: whether a field was open was read in a function the card's `Render` called, where nothing observed it, and in the diagram something else happened to draw the card again. It looked finished because it was tried in one host only. (Read observable state in the observer that draws with it: `OaCardEdit` reads the key of the open field through a `computed`.)
+
+> **Counter-example.** The label of a line was a cell of the cell editing kit, and on a doc page a `/` in it listed the icons; in the apps nothing opened: their host built the cell store without the slash store, so every cell there was plain text with tokens drawn. A part of the page a component relies on is part of every host's contract.
+
+### 12. The thing first, then its mode
+
+In Photoshop or Illustrator **the tool comes first**: the author picks a tool (the pen, the direct selection, the anchor point tool) and it acts on every object the pointer meets. On a card diagram it is the other way round: **the author selects a thing, then chooses which sort of its parts to work on**: its words, its rows, its handles where lines attach, its reference points. Each sort is a **mode of that thing**: a tab of its edit card, and a gesture on the thing itself (a double-click on one of those parts, its right-click menu). While the mode is open the canvas shows those parts of that thing alone (named, grabbed, a `+` where one may be added), and every other card behaves as always.
+
+Why: on a canvas of many cards a global tool would draw its parts on every card at once and make every click mean what the armed tool says, which the author must keep in mind; and only the thing knows what it has (a card with rows has rows, a member of a parametric group has reference points). A component with parts of its own to edit (the entries of a timetable, the slots of a card) offers them the same way: selected first, then its mode. The tools of a bar only **create** a new thing; they never change what is there. *Reference:* the tab Handles of every node and the tab Reference points of a member of a parametric group ([Object first, then its mode](../package/cloud-dev-vis/doc/card-diagram-impl.md#object-first-then-its-mode)).
+
+> **Counter-example.** Until 2026-11-28 the handles where lines attach could be changed only on cards with rows, by switches in the edit card. A shape, a note or a component card kept the two handles it was created with, and nothing on the canvas or in the card led to them; the first note of every drawboard scene had none at all while its text said "drag from a handle to draw a line". The user looked for "a handle edit mode" and found none.
+
+### 13. Working inside a card selects it
+
+A card is selected by any click in it, also the click that opens one of its values for typing. While a value is typed the card is still the one selected: its frame, its edit card, its row in the tree of the panel say where the author is. A component does not have to do anything for this (the canvas selects the node before the component sees the click), but it must not prevent it either: no handler on the card's root that stops the click in the capture phase.
+
+> **Counter-example.** A formula in a card (the component math) opened its field at a click, and nothing else happened: the card was not selected, its edit card did not appear, the tree did not mark it. To reach its settings the author had to find, by trial, the thin strip of the card around the formula. The user did not know where to click.
+
+### 14. A value of a key stands at the right of its row
+
+Where a card or a panel lists labels and their values (the ID and the passcode of a Zoom meeting, the settings of a thing), each row is the label at the left and **its value at the right of the row**, as the property editor stands its values; what acts on the value (a copy button) follows it. The eye finds the values in one column whatever the length of the labels, and a long label never pushes a value out of line. A table with columns of its own (the rows of a table card: a column, its type) keeps the alignment of its columns.
+
+> **Counter-example.** The Zoom card set its ID and passcode right after their labels, each value starting where its label happened to end. The user: "make the value aligned to right, similar to the prop editor."
+
+### 15. A card is its entries
+
+A card describing a thing (a meeting, an event, a course) takes **any key and value** the author writes: every key but those of its head (its title, its status, its description) is an **entry**, in the order the author gives, a label and its value. A few keys are **standard**: the card knows what they mean and **other cards use them** (a time a timetable reads, a link Join opens, a number and a passcode copied and joined by), known by any of their names (*Meeting ID*, *ID*, *パスコード*). The order is the author's, changed on the card (a row dragged by its grip, its right-click menu) and in the edit card (dragged there too). An entry is taken away, never emptied away. *Reference:* the cards of oa ([A card is its entries](../package/oa/doc/README.md#a-card-is-its-entries)).
+
+> **Counter-example.** The first Zoom card held a fixed list of fields in a fixed order: a key written that the kind did not know was dropped at the next save, a room number had nowhere to go, and the passcode could not be put above the number. The user: "it accepts random key-values, it's just that certain entries are considered having some semantics."
+
+### 16. Kinds of one thing show their hierarchy
+
+Components that are kinds of one thing (a meeting held as an instance or a reservation, on Zoom, Teams, Google Meet or none) declare where they stand (`meta.family`, `meta.familyLeaf`: [A family of components](doc_page_impl_mdx_comp.md#a-family-of-components)), and the page shows it as a hierarchy, not only in their names: the menus gather them under their path, each named by its place; the card says where it stands (*Meeting › Instance* over its title, the service its mark); its edit card switches it along the hierarchy, its data kept. Their names follow it too (`Meeting` + `Instance` + `Zoom`).
+
+> **Counter-example.** The Zoom cards were `MeetingZoomReservation` and `MeetingZoomInstance`, listed apart among thirty components, with nothing saying they were two kinds of one thing, and no way to turn one into the other.
 
 ## Why the first oa cards were poor
 
@@ -122,4 +164,11 @@ Before calling a component that a card diagram may hold done:
 - [ ] Controls keep the size of the screen at 50% and 200% zoom.
 - [ ] Entering edit mode moves nothing.
 - [ ] Every value is in the page's sans-serif.
+- [ ] A number is dragged, typed and stepped (the host's `PropEditor` / `NumValue`), never a browser number input.
+- [ ] A value read on one line stays on one line while typed.
+- [ ] A label and its value: the value at the right of its row.
+- [ ] A card describing a thing takes keys of its own, in the author's order; its standard keys say what other cards do with them.
+- [ ] Kinds of one thing declare their family: gathered in the menus, switched in the edit card, their place on the card.
+- [ ] Each sort of part that is edited (entries, handles, reference points) is a mode of the selected thing, entered from a tab of its edit card and from a gesture on the thing; no tool acts on every thing at once.
+- [ ] A click on a value of the card, opening it for typing, also selects the card: its frame, edit card and row in the tree show.
 - [ ] Looked at, with screenshots, in a block of a document, a card of a diagram (selected and not, zoomed out), a popover of a holder, and an app host.

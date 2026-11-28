@@ -14,6 +14,8 @@ import { routePathPolylineGet, routePolylineLengthGet, routePolylinePointAt } fr
 //                                              every line counts as something a label covers.
 //                                              distance: its label stands that far along it from
 //                                              its start, not moved, and the others keep clear of it;
+//                                              positionFixed: the same at a part of its length (a label
+//                                              whose position the author set: label.isPositionSet);
 //                                              distanceWanted: where it starts from instead of position
 //   answers    { positionById, reportList }    a report for a label left over a card
 const COST_CARD = 1000;
@@ -97,9 +99,10 @@ export function labelPositionListPlace({ rectList = [], lineList = [] }) {
 	const labelList = allList.filter((line) => line.text && line.polyline.length > 1 && line.length > 0).map((line) => {
 		const size = labelSizeEstimate(line.text);
 		const count = Math.max(PLACE_COUNT_MIN, Math.min(PLACE_COUNT_MAX, Math.round(line.length / STEP_PIXEL)));
-		const isFixed = line.distance !== undefined;
-		const wanted = isFixed ? Math.min(1, line.distance / line.length)
-			: line.distanceWanted !== undefined ? Math.min(1, line.distanceWanted / line.length) : line.position ?? 0.5;
+		const isFixed = line.distance !== undefined || line.positionFixed !== undefined;
+		const wanted = line.distance !== undefined ? Math.min(1, line.distance / line.length)
+			: line.positionFixed !== undefined ? Math.min(1, Math.max(0, line.positionFixed))
+				: line.distanceWanted !== undefined ? Math.min(1, line.distanceWanted / line.length) : line.position ?? 0.5;
 		const partList = isFixed ? [] : Array.from({ length: count }, (_, index) => (index + 0.5) / count);
 		return { line, size, wanted, isFixed, placeList: [wanted, ...partList].map((part) => {
 			const point = routePolylinePointAt(line.polyline, part);

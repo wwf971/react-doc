@@ -7,6 +7,7 @@ import { diagramNormalize } from '../card-diagram/DiagramERData.js';
 import { DiagramNodeContent, DiagramRenderContext, useDiagramSearchMark } from '../card-diagram/DiagramRender.jsx';
 import { useScrollWheelTake } from '../card-diagram/CanvasWheelGuard.js';
 import { nodeStyleVarsOf } from '../card-diagram/DiagramNodeStyle.js';
+import { HEIGHT_FULL_WORDS } from '../card-diagram/DiagramNodeResize.js';
 import { SwitchContext, SwitchStaticScene } from './SwitchStatic.jsx';
 import { SwitchViewSwitcher, SwitchViewTabs } from './SwitchViewSwitcher.jsx';
 import { SWITCH_EMBED_CHROME_HEIGHT, SWITCH_TITLE_FONT_SIZE, SWITCH_TITLE_HEIGHT, switchBoxClipBuild, switchEmbedCardRectOf, switchEmbedMapBuild, switchPathViewBuild, switchPathViewRead, switchPresentationBuild, switchPresentationChildIsDrawn, switchStackFrameIsVisible, switchStackItemLayout, switchStackPresentationBuild, switchStackTitleBarNormalize, switchStackTitleBarRead } from './SwitchData.js';
@@ -219,7 +220,7 @@ export const SceneStackTitleBar = observer(function SceneStackTitleBar({ data, n
 			{onFocus || onHeightToggle ? (
 				<span className="doc-switch-stack-action-list">
 					{onFocus ? <button type="button" className="doc-switch-stack-focus" title="Focus this container" aria-label="Focus this container" onClick={onFocus}><Expand size={13} aria-hidden="true" /></button> : null}
-					{onHeightToggle ? <button type="button" className="doc-switch-stack-focus doc-switch-stack-height" title={isHeightFull ? 'Scroll in a fixed height' : 'Show at full height'} aria-label={isHeightFull ? 'Scroll in a fixed height' : 'Show at full height'} aria-pressed={isHeightFull} onClick={onHeightToggle}>{isHeightFull ? <FoldVertical size={13} aria-hidden="true" /> : <UnfoldVertical size={13} aria-hidden="true" />}</button> : null}
+					{onHeightToggle ? <button type="button" className="doc-switch-stack-focus doc-switch-stack-height" title={(isHeightFull ? HEIGHT_FULL_WORDS.toGiven : HEIGHT_FULL_WORDS.toFull).title} aria-label={(isHeightFull ? HEIGHT_FULL_WORDS.toGiven : HEIGHT_FULL_WORDS.toFull).label} aria-pressed={isHeightFull} onClick={onHeightToggle}>{isHeightFull ? <FoldVertical size={13} aria-hidden="true" /> : <UnfoldVertical size={13} aria-hidden="true" />}</button> : null}
 				</span>
 			) : null}
 		</div>

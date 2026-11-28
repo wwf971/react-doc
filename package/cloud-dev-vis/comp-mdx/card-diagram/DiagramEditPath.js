@@ -22,6 +22,9 @@ import { endpointIsDangling } from './DiagramERData.js';
 //     line        { kind: 'line', id | index }                one of them
 //     anchors     { kind: 'anchors' }                         under a line: its anchor points
 //     anchor      { kind: 'anchor', id | index }              one of them (card-diagram-connection-line.md)
+//     handles     { kind: 'handles' }                         the node handles of the node: where lines attach
+//                                                             (the mode of its handles: DiagramNodeHandle.js)
+//     handle      { kind: 'handle', id | index }              one of them
 //     views       { kind: 'views' }                           the views of the card (TableCardData.js)
 //     view        { kind: 'view', id | index }                one of them
 //     rowDisplay  { kind: 'rowDisplay' }                      what the view shown draws: its rows and row breaks
@@ -35,10 +38,13 @@ import { endpointIsDangling } from './DiagramERData.js';
 //
 //   display   what the card shows for a path
 //     principal      'node' | 'connection'
-//     nodeId, connectionId, rowId, fieldId, propId, anchorId   the subjects, null when none
-//     tab            table | row | column | cell | line
+//     nodeId, connectionId, rowId, fieldId, propId, anchorId, handleId   the subjects, null when none
+//     tab            table | row | column | cell | line | handle
 //     view           'detail' | 'list'
-export const cardTabList = ['table', 'row', 'column', 'cell', 'line'];
+//
+// A tab is a mode of the thing selected (card-diagram-impl.md#object-first-then-its-mode): what its
+// card and the canvas show of it, until another tab or another thing is chosen.
+export const cardTabList = ['table', 'row', 'column', 'cell', 'line', 'handle'];
 
 const pathHopMax = 12;
 const nodePropertyIdList = ['name', 'nameLogical', 'label', 'description'];
@@ -117,13 +123,20 @@ export function nodeLineListGet(store, nodeId) {
 // a collection segment spelled with the card's own word for it
 function collectionKindGet(segment, schema) {
 	const kind = String(segment?.kind ?? '').toLowerCase();
-	if (['rows', 'fields', 'lines'].includes(kind)) return kind;
+	if (['rows', 'fields', 'lines', 'handles'].includes(kind)) return kind;
 	if (schema && kind === schema.labelRowPlural.toLowerCase()) return 'rows';
 	if (schema && kind === schema.labelFieldPlural.toLowerCase()) return 'fields';
 	return null;
 }
 
-const displayOf = (base, extra) => ({ principal: 'node', connectionId: null, rowId: null, fieldId: null, propId: null, anchorId: null, view: 'detail', ...base, ...extra });
+const displayOf = (base, extra) => ({ principal: 'node', connectionId: null, rowId: null, fieldId: null, propId: null, anchorId: null, handleId: null, view: 'detail', ...base, ...extra });
+
+// a handle of a node by its id or its place in the list of its handles
+function handleFind(handleList, segment) {
+	if (segment.id !== undefined) return handleList.find(handle => handle.id === segment.id);
+	if (segment.index !== undefined) return handleList[Number(segment.index)];
+	return undefined;
+}
 
 // one resolution step: the display of a path, or where the path redirects
 // to when a segment names nothing (the parent collection, the root, or
@@ -134,7 +147,7 @@ export function pathResolveStep(path, store) {
 	if (segmentIs(root, 'connection')) {
 		const connection = store.connectionGet(root.id);
 		if (!connection) return { redirect: [] };
-		return lineRestResolve([{ kind: 'connection', id: root.id }], { principal: 'connection', nodeId: null, connectionId: root.id, rowId: null, fieldId: null, propId: null, anchorId: null, tab: 'line', view: 'detail' }, connection, rest, store);
+		return lineRestResolve([{ kind: 'connection', id: root.id }], { principal: 'connection', nodeId: null, connectionId: root.id, rowId: null, fieldId: null, propId: null, anchorId: null, handleId: null, tab: 'line', view: 'detail' }, connection, rest, store);
 	}
 	if (!segmentIs(root, 'node')) return { redirect: [] };
 	const node = store.nodeGet(root.id);
@@ -177,6 +190,17 @@ export function pathResolveStep(path, store) {
 		const connection = lineFind(lineList, third);
 		if (!connection) return { redirect: listPath };
 		return lineRestResolve([...listPath, { kind: 'line', id: connection.id }], displayOf({ nodeId, connectionId: connection.id, tab: 'line' }), connection, rest.slice(2), store);
+	}
+	// the handles of any node, with rows or without
+	if (collection === 'handles') {
+		const listPath = [nodeSegment, { kind: 'handles' }];
+		if (!third) return { path: listPath, display: displayOf({ nodeId, tab: 'handle', view: 'list' }) };
+		if (!segmentIsItem(third, 'handle')) return { redirect: listPath };
+		const handle = handleFind(node.handles ?? [], third);
+		if (!handle) return { redirect: listPath };
+		const canonical = [...listPath, { kind: 'handle', id: handle.id }];
+		if (fourth) return { redirect: canonical };
+		return { path: canonical, display: displayOf({ nodeId, handleId: handle.id, tab: 'handle' }) };
 	}
 	if (!schema) return { redirect: [nodeSegment] };
 	if (collection === 'fields') {
@@ -234,6 +258,7 @@ export function tabPathGet(display, tab) {
 		case 'column': return display.fieldId ? [node, { kind: 'fields' }, { kind: 'field', id: display.fieldId }] : [node, { kind: 'fields' }];
 		case 'cell': return display.rowId && display.fieldId ? [node, { kind: 'rows' }, { kind: 'row', id: display.rowId }, { kind: 'field', id: display.fieldId }] : null;
 		case 'line': return display.connectionId ? [node, { kind: 'lines' }, { kind: 'line', id: display.connectionId }] : [node, { kind: 'lines' }];
+		case 'handle': return display.handleId ? [node, { kind: 'handles' }, { kind: 'handle', id: display.handleId }] : [node, { kind: 'handles' }];
 		default: return null;
 	}
 }
@@ -272,6 +297,8 @@ export function pathLabelListGet(path, store) {
 			case 'rowBreak': return 'Row break';
 			case 'anchors': return 'Anchors';
 			case 'anchor': return String(segment.id);
+			case 'handles': return 'Handles';
+			case 'handle': return String(segment.id);
 			default: return String(segment.kind);
 		}
 	});

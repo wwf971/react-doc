@@ -57,7 +57,8 @@ export function diagramDepthOrderListGet({ nodes = [], connections = [] } = {}, 
 	const list = [];
 	nodes.forEach((node, index) => {
 		if (!node || node.pin !== undefined) return;
-		list.push({ key: depthKeyOfNode(node.id), kind: 'node', id: node.id, depth: depthOf(node), classRank: isBackgroundOf(node) ? DEPTH_CLASS_BACKGROUND : DEPTH_CLASS_NODE, index });
+		// a container (contain) is drawn under what it holds and the lines, as a background is, at its depth
+		list.push({ key: depthKeyOfNode(node.id), kind: 'node', id: node.id, depth: depthOf(node), classRank: isBackgroundOf(node) || node.contain ? DEPTH_CLASS_BACKGROUND : DEPTH_CLASS_NODE, index });
 	});
 	connections.forEach((connection, index) => {
 		if (!connection) return;

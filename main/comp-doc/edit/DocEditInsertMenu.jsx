@@ -1,3 +1,4 @@
+import { compFamilyGroupList } from '../registry/comp-family.js';
 import { useMemo, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { ArrowLeft, ClipboardPaste, LoaderCircle, Plus, Search } from '../../frontend/UICommon.js';
@@ -80,14 +81,24 @@ const DocEditInsertMenuOpen = observer(function DocEditInsertMenuOpen({ menu }) 
     }),
     [compById, configStore, format, path, rankByEntry, serviceDashboardList, sourceStore.configDoc],
   );
-  const resultTemplateList = useMemo(() => editTemplateSearch(templateList, query), [templateList, query]);
+  // what the words find, the members of a family of components gathered under its path (Meeting ›
+  // Reservation), at the place of the first of them (registry/comp-family.js)
+  const resultTemplateList = useMemo(() => compFamilyGroupList(editTemplateSearch(templateList, query), (result) => (result.template.familyLeaf ? result.template : null))
+    .flatMap((group) => group.entryList.map((result, index) => (group.familyKey && index === 0 ? { ...result, familyHeading: group.familyText } : result))), [templateList, query]);
   const isSubmitting = menu.status === 'submitting';
   const isQuery = query.trim() !== '';
   // the objects of the entries that name one, found by the same words: asked of the registry
   // once per entry while something is typed (kept by the registry), narrowed here
   const resultList = [...resultTemplateList, ...(isQuery ? objectSearch(templateList, query, objectStore) : [])];
   const templateListText = templateList.filter((template) => template.group === 'text');
-  const templateListCommon = templateList.filter((template) => template.group === 'component' && template.isCommon);
+  // the common components, a family of them one chip naming its root (Meeting): a click finds its members,
+  // gathered under their paths (registry/comp-family.js)
+  const templateListCommon = templateList.filter((template) => template.group === 'component' && template.isCommon).reduce((list, template) => {
+    const root = template.family?.[0];
+    if (!root) return [...list, template];
+    if (list.some((one) => one.familyRootId === root.id)) return list;
+    return [...list, { id: `family:${root.id}`, familyRootId: root.id, label: root.label, icon: template.icon, description: `Every ${root.label.toLowerCase()} card, by its kind` }];
+  }, []);
   const countComponentOther = templateList.filter((template) => template.group === 'component' && !template.isCommon).length;
   const templateListService = templateList.filter((template) => template.group === 'service');
 
@@ -155,11 +166,11 @@ const DocEditInsertMenuOpen = observer(function DocEditInsertMenuOpen({ menu }) 
       type="button"
       disabled={isSubmitting}
       title={template.description || undefined}
-      onClick={() => choose(template)}
+      onClick={() => (template.familyRootId ? queryChange(template.label.toLowerCase()) : choose(template))}
     >
       <template.icon size={12} aria-hidden="true" />
       {/* an entry that asks for an object first reads as its label with "…", as Paste… does */}
-      <span>{template.objectPick ? `${template.label}…` : template.group === 'component' ? template.compName : template.label}</span>
+      <span>{template.familyRootId ? `${template.label}…` : template.objectPick ? `${template.label}…` : template.group === 'component' ? template.compName : template.label}</span>
     </button>
   );
 
@@ -199,7 +210,8 @@ const DocEditInsertMenuOpen = observer(function DocEditInsertMenuOpen({ menu }) 
           <div className="doc-search-result-list doc-edit-insert-result-list" role="listbox" aria-label="Search results">
             {resultList.length === 0 ? (
               <span className="doc-search-none">nothing matches “{query.trim()}”</span>
-            ) : resultList.map((result, index) => (
+            ) : resultList.map((result, index) => [
+              result.familyHeading ? <span key={`family:${result.template.id}`} className="doc-edit-insert-family" role="presentation">{result.familyHeading}</span> : null,
               <div
                 key={result.objectRef ? `${result.template.id}:${result.objectRef}` : result.template.id}
                 className="doc-search-result"
@@ -219,8 +231,8 @@ const DocEditInsertMenuOpen = observer(function DocEditInsertMenuOpen({ menu }) 
                 {result.description ? (
                   <span className="doc-search-result-description">{textHighlight(result.description, result.queryLower)}</span>
                 ) : null}
-              </div>
-            ))}
+              </div>,
+            ])}
           </div>
         ) : null}
       </div>

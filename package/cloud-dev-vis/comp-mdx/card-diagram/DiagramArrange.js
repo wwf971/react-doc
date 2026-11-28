@@ -24,7 +24,11 @@ import { routeCompact } from './DiagramRoute.js';
 //             A label given a part loses a distance it had; one given a distance keeps its part
 //
 // An arranger owns the routes it answers: the whole route of a line is replaced, its anchors
-// removed and created anew. Only what the author locked is out of its reach here.
+// removed and created anew. Only what the author locked or set is out of its reach here: a node
+// whose position is locked, a node a container holds (its place is the container's), a label whose
+// position is set (label.isPositionSet). Whatever an arranger
+// answers for those is dropped below, so no arranger, of this package or another, moves them; a
+// label set keeps its part of the line, which follows the line if the arranger reroutes it.
 export const lineTypeOfConnection = (diagram, connection) => (connection.renderer ?? diagram.defaults?.connection?.renderer)?.type ?? 'smoothstep';
 
 // the changes of an arranger, with what it has no right to change taken out
@@ -33,11 +37,16 @@ export function diagramArrangeRun(diagram, arranger, { geometry, ...options } = 
 	if (!geometryUsed) throw new Error(`The arranger ${arranger.id} needs the diagram drawn.`);
 	const changes = arranger.arrange(diagram, geometryUsed, options) ?? {};
 	const lockedSet = new Set((diagram.nodes ?? []).filter((node) => node.isPositionLocked).map((node) => node.id));
+	// a node a container holds is placed by its container (card-diagram-impl.md#a-container), never moved by an arranger
+	for (const node of diagram.nodes ?? []) for (const id of node.contain?.nodeIdList ?? []) lockedSet.add(id);
 	const idSet = options.connectionIdList ? new Set(options.connectionIdList) : null;
 	const positionById = Object.fromEntries(Object.entries(changes.positionById ?? {}).filter(([id]) => !lockedSet.has(id)));
 	const routeById = Object.fromEntries(Object.entries(changes.routeById ?? {}).filter(([id]) => !idSet || idSet.has(id)).map(([id, route]) => [id, routeCompact(route)]));
-	const labelPositionById = Object.fromEntries(Object.entries(changes.labelPositionById ?? {}).filter(([id]) => !idSet || idSet.has(id)));
-	const labelDistanceById = Object.fromEntries(Object.entries(changes.labelDistanceById ?? {}).filter(([id]) => !idSet || idSet.has(id)));
+	// a label whose position the author set is not placed by an arranger
+	const labelSetIdSet = new Set((diagram.connections ?? []).filter((connection) => connection.label?.isPositionSet === true).map((connection) => connection.id));
+	const labelIsFree = (id) => (!idSet || idSet.has(id)) && !labelSetIdSet.has(id);
+	const labelPositionById = Object.fromEntries(Object.entries(changes.labelPositionById ?? {}).filter(([id]) => labelIsFree(id)));
+	const labelDistanceById = Object.fromEntries(Object.entries(changes.labelDistanceById ?? {}).filter(([id]) => labelIsFree(id)));
 	return { positionById, handleSideList: changes.handleSideList ?? [], routeById, labelPositionById, labelDistanceById, reportList: changes.reportList ?? [] };
 }
 

@@ -563,8 +563,10 @@ body:has(.text-panel.is-popup[aria-modal='true']:not(.doc-block-popup)) .doc-vis
 
 /* the tabs: the places of the path a tab leads to; a tab without a place
    is greyed out and says why in its title */
+/* every tab the thing has is shown: a row too long for the card wraps, never hides one */
 .doc-vis-card-tabs {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 2px;
 	margin-top: 0.3rem;
 	box-shadow: inset 0 -1px 0 var(--color-fd-border);
@@ -1261,6 +1263,17 @@ body:has(.text-panel.is-popup[aria-modal='true']:not(.doc-block-popup)) .doc-vis
 	font-weight: 600;
 }
 
+/* the path of a family of components over its members (comp-family.js: Meeting › Instance), each
+   member named by its place in it (Zoom), indented under it */
+.doc-vis-create-family {
+	padding: 0.35rem 0.4rem 0.05rem;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.66rem;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
 /* the panel in a state of an action (DiagramCreateState): a line saying which, over the field */
 .doc-vis-create-state { display: contents; }
 .doc-vis-create-state-line {
@@ -1547,4 +1560,272 @@ body:has(.doc-block-popup .doc-vis-edit) .doc-vis-remove-confirm.doc-edit-popup 
 .doc-vis-remove-confirm-hint {
 	margin-left: 0.2rem;
 	font-size: 0.7rem;
+}
+
+/* ---------- the mode of a node's handles (card-diagram-impl.md#the-handles-of-a-node) ----------
+   the tab Handles of its card: every handle named outside the edge it stands on, the one open
+   ringed, a + on each edge where a new one would go. A handle is a square on an edge, so none of
+   these is a diamond (a reference point) or a circle on the frame (a resize handle). The marks
+   keep their size on the screen at every zoom */
+/* in the mode no line starts from a handle, and React Flow lets the pointer pass through a handle
+   that starts none: here the handle is what is grabbed */
+.react-flow__handle.doc-er-table-handle.is-mode {
+	pointer-events: all;
+	cursor: grab;
+}
+
+.doc-er-table-handle.is-mode.is-dragged {
+	cursor: grabbing;
+}
+
+.doc-er-table-handle.is-mode.is-open {
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--doc-vis-handle-color, #2563eb) 35%, transparent);
+}
+
+.doc-er-table-handle.is-mode.is-in { --doc-vis-handle-color: #d97706; }
+
+/* the node in the mode of its handles comes to the front while the mode lasts (its depth is not
+   changed): a neighbour drawn over it would cover its handles, their names and its + */
+.react-flow__node:has(> .doc-vis-node[data-handle-mode]) {
+	z-index: 2000 !important;
+}
+
+.doc-vis-handle-name-at,
+.doc-vis-handle-add-at {
+	position: absolute;
+	z-index: 5;
+	width: 0;
+	height: 0;
+	pointer-events: none;
+}
+
+.doc-vis-handle-name {
+	position: absolute;
+	top: 0;
+	left: 0;
+	padding: 0 0.3rem;
+	border-radius: 3px;
+	background: color-mix(in srgb, #2563eb 90%, #000);
+	color: #fff;
+	font-family: ui-sans-serif, system-ui, sans-serif;
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.55;
+	white-space: nowrap;
+	transform-origin: top left;
+}
+
+.doc-vis-handle-name-at.is-in .doc-vis-handle-name { background: color-mix(in srgb, #d97706 90%, #000); }
+.doc-vis-handle-name-at:not(.is-open) .doc-vis-handle-name { opacity: 0.82; }
+.doc-vis-handle-name-at.is-right .doc-vis-handle-name { transform: scale(calc(1 / var(--doc-vis-zoom, 1))) translate(11px, -50%); }
+.doc-vis-handle-name-at.is-left .doc-vis-handle-name { transform: scale(calc(1 / var(--doc-vis-zoom, 1))) translate(calc(-100% - 11px), -50%); }
+.doc-vis-handle-name-at.is-top .doc-vis-handle-name { transform: scale(calc(1 / var(--doc-vis-zoom, 1))) translate(-50%, calc(-100% - 11px)); }
+.doc-vis-handle-name-at.is-bottom .doc-vis-handle-name { transform: scale(calc(1 / var(--doc-vis-zoom, 1))) translate(-50%, 11px); }
+
+.doc-vis-handle-add {
+	position: absolute;
+	top: 0;
+	left: 0;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 15px;
+	height: 15px;
+	padding: 0;
+	border: 1.5px dashed var(--doc-vis-focus, #2563eb);
+	border-radius: 50%;
+	background: var(--color-fd-background);
+	color: var(--doc-vis-focus, #2563eb);
+	font-family: ui-sans-serif, system-ui, sans-serif;
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1;
+	cursor: pointer;
+	pointer-events: all;
+	transform: scale(calc(1 / var(--doc-vis-zoom, 1))) translate(-50%, -50%);
+	transform-origin: top left;
+}
+
+.doc-vis-handle-add:hover {
+	border-style: solid;
+	background: color-mix(in srgb, var(--doc-vis-focus, #2563eb) 14%, var(--color-fd-background));
+}
+
+/* ---------- the label of a line, edited (DiagramEdgeLabel.jsx, card-diagram-impl.md#the-label-of-a-line) ----------
+   typed where it stands: the label takes the pointer, a click types its words. A label without words
+   keeps its box, its placeholder faint in it. The + of a line selected without a label stands where
+   its label would, and the group of the label selected above it, both at the size of the screen */
+.doc-vis-edge-label.is-editable {
+	pointer-events: all;
+	cursor: text;
+}
+
+/* a label is dragged along its line while its words are not open: no words are selected by the
+   drag; while it slides it is ringed, and its position, a part of the line from 0 to 1, stands under it */
+.doc-vis-edge-label.is-editable:not(:has(.doc-cell-field[data-open])) {
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.doc-vis-edge-label.is-dragged {
+	border-color: var(--doc-vis-focus, #2563eb);
+	box-shadow: inset 0 0 0 1px var(--doc-vis-focus, #2563eb);
+	cursor: grabbing;
+}
+
+.doc-vis-edge-label-part {
+	position: absolute;
+	top: 100%;
+	left: 50%;
+	margin-top: 3px;
+	padding: 0 0.3rem;
+	border-radius: 3px;
+	background: var(--doc-vis-focus, #2563eb);
+	color: #fff;
+	font-family: ui-sans-serif, system-ui, sans-serif;
+	font-size: 10px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.55;
+	white-space: nowrap;
+	pointer-events: none;
+	transform: translateX(-50%) scale(calc(1 / var(--doc-vis-zoom, 1)));
+	transform-origin: center top;
+}
+
+/* the label of the line selected, its + and its group stand over the cards (a label is otherwise
+   under them, as the lines are), so what is worked with is never covered by a card nearby */
+.doc-vis-edge-label-at.is-selected {
+	z-index: 1000;
+}
+
+/* one frame: the label's own edge says what the cell would say with outlines of its own (the pointer
+   on it, its words open), so no second frame stands around or across it; open, a ring inside its edge */
+.doc-vis-edge-label .doc-cell-field[data-editable]:hover,
+.doc-vis-edge-label .doc-cell-field[data-open] {
+	outline: none;
+}
+
+.doc-vis-edge-label.is-editable:hover {
+	border-color: color-mix(in srgb, var(--doc-vis-focus, #2563eb) 60%, var(--color-fd-border));
+}
+
+.doc-vis-edge-label:has(.doc-cell-field[data-open]) {
+	border-color: var(--doc-vis-focus, #2563eb);
+	box-shadow: inset 0 0 0 1px var(--doc-vis-focus, #2563eb);
+}
+
+.doc-vis-edge-label.is-empty .doc-cell-field-placeholder {
+	color: var(--color-fd-muted-foreground);
+	font-weight: 400;
+	text-decoration: none;
+	opacity: 0.75;
+}
+
+.doc-vis-edge-label-add {
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.15rem;
+	padding: 0.05rem 0.4rem 0.05rem 0.3rem;
+	border: 1px dashed var(--color-fd-primary);
+	border-radius: 4px;
+	background: var(--color-fd-background);
+	color: var(--color-fd-primary);
+	font-family: ui-sans-serif, system-ui, sans-serif;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.4;
+	white-space: nowrap;
+	cursor: pointer;
+	pointer-events: all;
+	transform: scale(calc(1 / var(--doc-vis-zoom, 1))) translate(-50%, -50%);
+	transform-origin: top left;
+}
+
+.doc-vis-edge-label-add:hover {
+	border-style: solid;
+	background: color-mix(in srgb, var(--color-fd-primary) 10%, var(--color-fd-background));
+}
+
+.doc-vis-edge-label > .doc-vis-edge-label-bar {
+	--doc-button-group-height: 1.4rem;
+	position: absolute;
+	bottom: 100%;
+	left: 50%;
+	z-index: 6;
+	margin-bottom: 3px;
+	font-family: ui-sans-serif, system-ui, sans-serif;
+	font-size: 12px;
+	font-weight: 400;
+	transform: translateX(-50%) scale(calc(1 / var(--doc-vis-zoom, 1)));
+	transform-origin: center bottom;
+}
+
+/* ---------- a stack edited (CardStack.jsx) ----------
+   empty, a hint where cards go; a card dragged over it, a line where it would go among them */
+.doc-card-stack-empty {
+	position: absolute;
+	top: var(--doc-card-stack-inset-top, 40px);
+	right: 10px;
+	bottom: var(--doc-card-stack-inset-bottom, 10px);
+	left: 10px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px dashed color-mix(in srgb, var(--doc-card-stack-tone) 35%, var(--color-fd-border));
+	border-radius: 0.4rem;
+	color: var(--color-fd-muted-foreground);
+	font-size: 12px;
+	pointer-events: none;
+}
+.doc-card-stack-drop {
+	position: absolute;
+	height: 3px;
+	margin-top: -1.5px;
+	border-radius: 2px;
+	background: var(--doc-vis-focus, #2563eb);
+	pointer-events: none;
+}
+.doc-card-stack-drop.is-upright {
+	width: 3px;
+	height: auto;
+	margin-top: 0;
+	margin-left: -1.5px;
+}
+.doc-card-stack .doc-card-stack-title .doc-cell-field[data-editable] { cursor: text; }
+.doc-contain-footer .doc-cell-field[data-editable] { cursor: text; }
+.doc-contain-footer.is-empty .doc-contain-footer-text { color: color-mix(in srgb, var(--color-fd-muted-foreground) 70%, transparent); }
+
+/* a container selected without a footer: a + under the middle of its bottom edge (ContainFooterAdd,
+   over the canvas: left and top its own), clear of the frame of what is selected */
+.doc-contain-footer-add {
+	position: absolute;
+	margin-top: 6px;
+	pointer-events: all;
+	z-index: 2;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.15rem;
+	padding: 0.05rem 0.4rem 0.05rem 0.3rem;
+	border: 1px dashed var(--color-fd-primary);
+	border-radius: 4px;
+	background: var(--color-fd-background);
+	color: var(--color-fd-primary);
+	font-family: ui-sans-serif, system-ui, sans-serif;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.4;
+	white-space: nowrap;
+	cursor: pointer;
+	/* centered under the edge, at the size of the screen whatever the zoom */
+	transform: translateX(-50%) scale(calc(1 / var(--doc-vis-zoom, 1)));
+	transform-origin: top center;
+}
+.doc-contain-footer-add:hover {
+	border-style: solid;
+	background: color-mix(in srgb, var(--color-fd-primary) 10%, var(--color-fd-background));
 }

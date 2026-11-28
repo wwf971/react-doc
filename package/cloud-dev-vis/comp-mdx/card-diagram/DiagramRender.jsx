@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { BaseEdge, Handle, Position, ViewportPortal, getBezierPath, getSmoothStepPath, getStraightPath, useUpdateNodeInternals } from '@xyflow/react';
 import { RegisteredComp } from '../../../../main/comp-doc/registry/RegisteredComp.jsx';
@@ -15,6 +15,8 @@ import { DiagramResizeHandles } from './DiagramResizeHandles.jsx';
 import { nodeResizeAxisListOf } from './DiagramNodeResize.js';
 import { useNodeOverflowWatch } from './DiagramNodeOverflow.js';
 import { nodeTakeMarkText } from './DiagramNodeTake.js';
+import { DiagramEdgeLabel } from './DiagramEdgeLabel.jsx';
+import { HANDLE_OFFSET_STEP, HANDLE_OFFSET_STEP_FINE, handleListOf, handleOffsetFreeOf, handlePlaceOfPoint } from './DiagramNodeHandle.js';
 
 // what every node and edge of a canvas shares: the component config, the
 // node registry of the component (registry, node-registry.js: the card of
@@ -55,7 +57,7 @@ const positions = { left: Position.Left, right: Position.Right, top: Position.To
 // not touched at all (DiagramERStore: nodeList keeps their identity)
 export const DiagramNode = observer(function DiagramNode({ id, data }) {
 	const { node } = data;
-	const { config = {}, registry, measurementSet, editor } = useContext(DiagramRenderContext);
+	const { config = {}, registry, measurementSet, editor, canvasStore } = useContext(DiagramRenderContext);
 	const root = useRef(null);
 	// the box scrolls only what its card really holds beyond it (DiagramNodeOverflow.js)
 	const contentRef = useRef(null);
@@ -65,6 +67,10 @@ export const DiagramNode = observer(function DiagramNode({ id, data }) {
 	const refs = useRef(new Map());
 	const measureCurrent = useRef(() => {});
 	const [geometry, geometrySet] = useState({ handles: [], missing: [] });
+	// a handle being dragged in the mode of the node's handles: where it is drawn meanwhile ({ handleId,
+	// side, offset, left, top, isDropped }); written when it is dropped (editor.handleMove)
+	const [handleDrag, handleDragSet] = useState(null);
+	const handlePressRef = useRef(null);
 	const updateNodeInternals = useUpdateNodeInternals();
 	const anchorRef = useCallback(anchorId => {
 		if (!refs.current.has(anchorId)) refs.current.set(anchorId, element => {
@@ -115,7 +121,29 @@ export const DiagramNode = observer(function DiagramNode({ id, data }) {
 			root.current?.removeEventListener('scroll', measure, true);
 		};
 	}, [id, node, measurementSet]);
-	useLayoutEffect(() => { updateNodeInternals(id); }, [geometry, id, updateNodeInternals]);
+	// a node a container holds: the wheel over it scrolls the container when what it holds does not fit
+	// (card-diagram-impl.md#a-container); a card scrolling its own content keeps the wheel first
+	useEffect(() => {
+		const element = root.current;
+		if (!element || !canvasStore?.containScrollBy) return undefined;
+		const onWheel = (event) => {
+			const containerId = event.ctrlKey ? null : canvasStore.containerOf?.get(id);
+			if (!containerId || !canvasStore.containScrollBy(containerId, event.deltaY)) return;
+			event.preventDefault();
+			event.stopPropagation();
+		};
+		element.addEventListener('wheel', onWheel, { passive: false });
+		return () => element.removeEventListener('wheel', onWheel);
+	}, [canvasStore, id]);
+	// the lines follow a handle dragged as it moves: React Flow measures the handles again
+	useLayoutEffect(() => { updateNodeInternals(id); }, [geometry, handleDrag, id, updateNodeInternals]);
+	// a handle dropped is drawn where it was dropped until it is measured there (or the drop was refused)
+	useLayoutEffect(() => { if (handleDrag?.isDropped) handleDragSet(null); }, [geometry]);
+	useEffect(() => {
+		if (!handleDrag?.isDropped) return undefined;
+		const timer = setTimeout(() => handleDragSet(null), 400);
+		return () => clearTimeout(timer);
+	}, [handleDrag]);
 	const visualization = useMemo(() => ({ nodeId: id, size: node.size, isEdit: false, anchorRef }), [id, node.size, anchorRef]);
 	// a node a feature derives (a copy a repeat spawns) is drawn like its source and is nobody's to
 	// edit: its card gets no editor, and a click on it reaches the canvas, which focuses its source
@@ -134,24 +162,111 @@ export const DiagramNode = observer(function DiagramNode({ id, data }) {
 	const contract = registry?.kindByType[node.renderer?.type]?.contract;
 	// a feature of the editor placing the node may decide a part of its size itself (a session's
 	// nodeResizeAxisListGet: between two lines of a locator), which its handles then leave alone
-	const resizeAxisList = isSelectedWhole && !editor.isLocked && !editor.store.isStructureFixed ? (editor.featureList ?? []).reduce((axisList, session) => session.nodeResizeAxisListGet?.(id, axisList) ?? axisList, nodeResizeAxisListOf(node, contract)) : [];
+	// the mode of its handles (the tab Handles of its card, card-diagram-impl.md#the-handles-of-a-node):
+	// { handleId } of the one open, or null when the mode is not shown. Its handles are then named, a
+	// click opens one, a drag moves it along the edges of its part, a + stands where one may be added,
+	// and nothing else of the node is grabbed: no line starts, no resize handle is drawn
+	const handleMode = editor && !editor.isLocked && !editor.store.isStructureFixed && !node.isDerived ? editor.store.handleModeGet(id) : null;
+	const resizeAxisList = isSelectedWhole && !handleMode && !editor.isLocked && !editor.store.isStructureFixed ? (editor.featureList ?? []).reduce((axisList, session) => session.nodeResizeAxisListGet?.(id, axisList) ?? axisList, nodeResizeAxisListOf(node, contract)) : [];
+	// where a handle stands on a part at a side and a place along it, in the box of the node: as
+	// measure() places one (null before the node is drawn)
+	const handlePointLocalOf = (target, side, offset) => {
+		const element = root.current;
+		if (!element?.offsetWidth) return null;
+		const drawn = handleAnchorDrawnOf(node, { anchor: { target, side, offset } });
+		const anchorElement = drawn === 'body' ? element : anchors.current.get(drawn) ?? element;
+		const bounds = element.getBoundingClientRect();
+		const scale = bounds.width / element.offsetWidth || 1;
+		const point = handlePointMeasure(anchorElement, { side, offset });
+		return { left: (point.x - bounds.left) / scale, top: (point.y - bounds.top) / scale };
+	};
+	const handleDroppedSet = () => handleDragSet(previous => (previous ? { ...previous, isDropped: true } : null));
+	// working inside a node selects it (card-diagram-impl.md#working-inside-a-thing-selects-it): a click
+	// anywhere in it, also one its content keeps for itself (a value of a component opened for typing,
+	// which stops the click before the canvas sees it), makes it the thing selected: its frame, its edit
+	// card, its row in the tree. Taken before the content (capture), and only when the node is not the
+	// thing selected already, so a click on one of its parts (a row, a cell) still goes where it goes
+	const selectByClick = editorContent && !editor.isLocked ? (event) => {
+		const selectionNow = editor.store.selection;
+		if (selectionNow?.nodeId === id && !selectionNow.connectionId) return;
+		// a handle has a click of its own (its lines, its mode); a control of the editor over the node too
+		if (event.target.closest?.('.react-flow__handle, .doc-vis-handle-add, .react-flow__resize-control')) return;
+		editor.select(id);
+	} : undefined;
+	const handlePressHandlers = (handle) => ({
+		onPointerDown: (event) => {
+			if (event.button !== 0) return;
+			// the press is the handle's: no text of the page is selected by the drag, no line starts
+			event.preventDefault();
+			event.stopPropagation();
+			event.currentTarget.setPointerCapture?.(event.pointerId);
+			handlePressRef.current = { handleId: handle.id, x: event.clientX, y: event.clientY, place: null };
+		},
+		onPointerMove: (event) => {
+			const press = handlePressRef.current;
+			if (!press || press.handleId !== handle.id) return;
+			if (!press.place && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 3) return;
+			const element = handle.anchor.target === 'body' ? root.current : anchors.current.get(handle.anchor.target) ?? root.current;
+			const sideList = node.anchors.find(anchor => anchor.id === handle.anchor.target)?.sideList ?? ['left', 'right', 'top', 'bottom'];
+			const place = handlePlaceOfPoint(element.getBoundingClientRect(), { x: event.clientX, y: event.clientY }, sideList, event.shiftKey ? HANDLE_OFFSET_STEP_FINE : HANDLE_OFFSET_STEP);
+			press.place = place;
+			const point = handlePointLocalOf(handle.anchor.target, place.side, place.offset);
+			if (point) handleDragSet({ handleId: handle.id, ...place, ...point, isDropped: false });
+		},
+		onPointerUp: (event) => {
+			const press = handlePressRef.current;
+			handlePressRef.current = null;
+			if (!press || press.handleId !== handle.id) return;
+			event.stopPropagation();
+			if (press.place && editor.handleMove(id, handle.id, { side: press.place.side, offset: press.place.offset })) { handleDroppedSet(); editor.handleModeOpen(id, handle.id); }
+			else { handleDragSet(null); if (!press.place) editor.handleModeOpen(id, handle.id); }
+		},
+		onPointerCancel: () => { handlePressRef.current = null; handleDragSet(null); },
+		onClick: (event) => { event.stopPropagation(); },
+	});
+	const handleDrawnList = node.handles.map(handle => geometry.handles.find(item => item.id === handle.id) ?? { ...handle, left: '50%', top: '50%', isHidden: true })
+		.map(handle => (handleDrag?.handleId === handle.id ? { ...handle, left: handleDrag.left, top: handleDrag.top, isHidden: false, anchor: { ...handle.anchor, side: handleDrag.side, offset: handleDrag.offset } } : handle));
+	// in the mode: a + on each side of the node, at the middle of the widest gap between the handles there
+	const handleAddList = handleMode ? (node.anchors.find(anchor => anchor.id === 'body')?.sideList ?? []).map((side) => {
+		const offset = handleOffsetFreeOf(handleListOf(node), 'body', side);
+		const point = handlePointLocalOf('body', side, offset);
+		return point ? { side, offset, ...point } : null;
+	}).filter(Boolean) : [];
 	return (
-		<div ref={root} className={`doc-vis-node${node.isBackground && !editor ? ' is-background' : ''}${node.size.height === 'auto' ? ' is-height-auto' : ''}${node.isDerived ? ' is-derived' : ''}`} data-search={searchMark.state ?? undefined} data-selected={isSelectedWhole ? '' : undefined} data-take={takeMark ? (takeMark.reason ? 'refused' : 'taken') : undefined} style={{ height: node.size.height === 'auto' ? 'auto' : '100%' }}>
+		<div ref={root} className={`doc-vis-node${node.isBackground && !editor ? ' is-background' : ''}${node.size.height === 'auto' ? ' is-height-auto' : ''}${node.isDerived ? ' is-derived' : ''}`} data-search={searchMark.state ?? undefined} data-selected={isSelectedWhole ? '' : undefined} data-handle-mode={handleMode ? '' : undefined} data-take={takeMark ? (takeMark.reason ? 'refused' : 'taken') : undefined} style={{ height: node.size.height === 'auto' ? 'auto' : '100%' }} onClickCapture={selectByClick}>
 			{takeMark ? <div className="doc-vis-take-mark nodrag nopan" role="status">{nodeTakeMarkText(takeMark)}</div> : null}
 			<div ref={contentRef} className="doc-vis-node-content not-prose" style={nodeStyleVarsOf(node)}>
 				<DiagramNodeContent id={id} node={node} config={config} registry={registry} editor={editorContent} anchorRef={anchorRef} visualization={visualization} />
 			</div>
 			{geometry.missing.length ? <div className="doc-vis-node-error" role="alert">Missing anchors: {geometry.missing.join(', ')}</div> : null}
 			{resizeAxisList.length ? <DiagramResizeHandles nodeId={id} editor={editor} axisList={resizeAxisList} handleList={node.handles} sizeMin={contract?.sizeMin} cornerMode={config.compConfig?.DiagramResizeCorner} /> : null}
-			{node.handles.map(handle => geometry.handles.find(item => item.id === handle.id) ?? { ...handle, left: '50%', top: '50%', isHidden: true }).map(handle => {
+			{handleDrawnList.map(handle => {
 				const isSelected = Boolean(connectionSelected) && ['source', 'target'].some(role => !endpointIsDangling(connectionSelected[role]) && connectionSelected[role].nodeId === id && connectionSelected[role].handleId === handle.id);
 				const count = editor ? editor.store.handleConnectionCountGet(id, handle.id) : 0;
+				const style = { left: handle.left, top: handle.top, right: 'auto', bottom: 'auto', transform: 'translate(-50%, -50%)', visibility: handle.isHidden ? 'hidden' : 'visible' };
+				if (handleMode) {
+					return <Handle key={handle.id} id={handle.id} type={handle.direction === 'in' ? 'target' : 'source'} position={positions[handle.anchor.side]} isConnectable={false} isConnectableStart={false} isConnectableEnd={false}
+						className={`doc-er-table-handle is-${handle.direction}${count ? ' is-occupied' : ''} is-editable is-mode${handleMode.handleId === handle.id ? ' is-open' : ''}${handleDrag?.handleId === handle.id && !handleDrag.isDropped ? ' is-dragged' : ''} nodrag nopan`}
+						title={`${handle.id}: drag along the edge to move it, click to open it`} style={style} {...handlePressHandlers(handle)} />;
+				}
 				return <Handle key={handle.id} id={handle.id} type={handle.direction === 'in' ? 'target' : 'source'} position={positions[handle.anchor.side]} isConnectable={isConnectable}
 					className={`doc-er-table-handle is-${handle.direction}${isSelected ? ' is-selected' : ''}${count ? ' is-occupied' : ''}${editor ? ' is-editable' : ''}${handle.isMarkerHidden && !editor ? ' is-marker-hidden' : ''}`}
-					title={editor ? `${handle.id}: ${count === 0 ? 'drag to connect' : `${count} connection${count === 1 ? '' : 's'}; click to select one, drag to connect`}` : undefined}
-					style={{ left: handle.left, top: handle.top, right: 'auto', bottom: 'auto', transform: 'translate(-50%, -50%)', visibility: handle.isHidden ? 'hidden' : 'visible' }}
-					onClick={editor ? event => { event.stopPropagation(); editor.handleClick(id, handle.id); } : undefined} />;
+					title={editor ? `${handle.id}: ${count === 0 ? 'drag to connect' : `${count} connection${count === 1 ? '' : 's'}; click to select one, drag to connect`}; double-click to edit the handles` : undefined}
+					style={style}
+					onClick={editor ? event => { event.stopPropagation(); editor.handleClick(id, handle.id); } : undefined}
+					onDoubleClick={editorContent && !editor.isLocked && !editor.store.isStructureFixed ? event => { event.stopPropagation(); editor.handleModeOpen(id, handle.id); } : undefined} />;
 			})}
+			{handleMode ? handleDrawnList.filter(handle => !handle.isHidden).map(handle => (
+				<span key={`name:${handle.id}`} className={`doc-vis-handle-name-at is-${handle.anchor.side} is-${handle.direction}${handleMode.handleId === handle.id ? ' is-open' : ''}`} style={{ left: handle.left, top: handle.top }} aria-hidden="true">
+					<span className="doc-vis-handle-name">{handle.id}</span>
+				</span>
+			)) : null}
+			{handleAddList.map(item => (
+				<span key={`add:${item.side}`} className="doc-vis-handle-add-at" style={{ left: item.left, top: item.top }}>
+					<button type="button" className="doc-vis-handle-add nodrag nopan" aria-label={`Add a handle on the ${item.side} edge`} title={`Add a handle here, on the ${item.side} edge`}
+						onPointerDown={event => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); editor.handleAdd(id, { target: 'body', side: item.side, offset: item.offset }); }}>+</button>
+				</span>
+			))}
 		</div>
 	);
 });
@@ -255,6 +370,28 @@ export const DiagramEdge = observer(function DiagramEdge(props) {
 		// change of the route does not move it (the card never moves under the author)
 		edgeGeometry?.set(props.id, { sourceX: props.sourceX, sourceY: props.sourceY, targetX: props.targetX, targetY: props.targetY, sourcePosition: props.sourcePosition, targetPosition: props.targetPosition, midX: (props.sourceX + props.targetX) / 2, midY: (props.sourceY + props.targetY) / 2, d: pathValue });
 	}, [pathValue, connection.label.position, connection.label.distance, props.id, edgeGeometry]);
+	// the place of its label as a part of the line drawn now (0 at its start, 1 at its end), and the
+	// place on the line nearest to a point of the diagram, to a step of the part (a label dragged
+	// along it: DiagramEdgeLabel.jsx). Read off the path as drawn, whatever the line type and route
+	const labelPartGet = () => {
+		const path = pathRef.current;
+		const length = path?.getTotalLength() ?? 0;
+		return length > 0 ? Math.round((labelLengthOf(length, connection.label) / length) * 1000) / 1000 : connection.label?.position ?? 0.5;
+	};
+	const labelPlaceOf = (point, step = 0.01) => {
+		const path = pathRef.current;
+		const length = path?.getTotalLength() ?? 0;
+		if (!(length > 0)) return null;
+		const distanceOf = at => { const on = path.getPointAtLength(at); return (on.x - point.x) ** 2 + (on.y - point.y) ** 2; };
+		const sampleCount = Math.min(400, Math.max(40, Math.round(length / 4)));
+		let atBest = 0;
+		for (let index = 0; index <= sampleCount; index++) { const at = (length * index) / sampleCount; if (distanceOf(at) < distanceOf(atBest)) atBest = at; }
+		const stepSample = length / sampleCount;
+		for (let at = Math.max(0, atBest - stepSample); at <= Math.min(length, atBest + stepSample); at += stepSample / 8) if (distanceOf(at) < distanceOf(atBest)) atBest = at;
+		const part = Math.round(Math.min(1, Math.max(0, Math.round(atBest / length / step) * step)) * 1000) / 1000;
+		const on = path.getPointAtLength(part * length);
+		return { part, point: { x: on.x, y: on.y } };
+	};
 	const ends = ['source', 'target'].filter(role => endpointIsDangling(connection[role])).map(role => (
 		<circle key={role} className="doc-vis-edge-end" cx={role === 'source' ? props.sourceX : props.targetX} cy={role === 'source' ? props.sourceY : props.targetY} r={4} />
 	));
@@ -268,10 +405,9 @@ export const DiagramEdge = observer(function DiagramEdge(props) {
 		{isSelected && routeTypeHasAnchors(connection.renderer.type) && !editor.isLocked && !editor.store.isStructureFixed ? <ViewportPortal><DiagramRouteControls editor={editor} connection={connectionDrawn} ends={props} /></ViewportPortal> : null}
 		<path ref={pathRef} d={pathValue} fill="none" stroke="none" pointerEvents="none" />
 		{isSelected ? <path d={pathValue} fill="none" className="doc-vis-edge-selection" pointerEvents="none" /> : null}
-		<BaseEdge id={props.id} path={pathValue} markerStart={props.markerStart} markerEnd={props.markerEnd} style={connection.style} interactionWidth={props.interactionWidth ?? 24}
-			label={connection.label.text} labelX={labelPoint?.x ?? (props.sourceX + props.targetX) / 2} labelY={labelPoint?.y ?? (props.sourceY + props.targetY) / 2}
-			labelStyle={{ fontSize: 10.5, fontWeight: 500 }} labelBgPadding={[4, 2]} labelBgBorderRadius={3}
-			labelBgStyle={searchState ? { fill: searchState === 'current' ? 'rgb(249 115 22 / 55%)' : 'rgb(250 204 21 / 55%)' } : undefined} />
+		<BaseEdge id={props.id} path={pathValue} markerStart={props.markerStart} markerEnd={props.markerEnd} style={connection.style} interactionWidth={props.interactionWidth ?? 24} />
+		{/* its label: html over the lines, read and typed in place (DiagramEdgeLabel.jsx) */}
+		<DiagramEdgeLabel connectionId={props.id} connection={connection} point={labelPoint} editor={editor} config={config} isSelected={isSelected} searchState={searchState} labelPartGet={labelPartGet} labelPlaceOf={labelPlaceOf} />
 		{ends}
 	</>;
 });

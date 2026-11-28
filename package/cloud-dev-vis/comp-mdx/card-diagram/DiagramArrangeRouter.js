@@ -123,7 +123,8 @@ export function diagramLaneWidthOf(laneCount, laneMargin) {
 // of a column of rows read as one more column. A number: every band that wide; true: each as wide
 // as the widest label of the lines leaving there (labelWidthById: the width of a line's label, a
 // line without one not in a band). A caller sizes the gap for its bands and its lanes
-export function diagramLinesRoute({ rectList, lineList, placedList = [], measureType, laneMargin, labelBand = 0, labelWidthById = {} }) {
+// labelFixedIdList: lines whose label the author set (label.isPositionSet): no band holds them
+export function diagramLinesRoute({ rectList, lineList, placedList = [], measureType, laneMargin, labelBand = 0, labelWidthById = {}, labelFixedIdList = [] }) {
 	const columnList = diagramColumnListGet(rectList);
 	const columnOf = new Map();
 	columnList.forEach((column, index) => column.idList.forEach((id) => columnOf.set(id, index)));
@@ -160,7 +161,8 @@ export function diagramLinesRoute({ rectList, lineList, placedList = [], measure
 	const bandByGap = new Map();
 	const labelDistanceById = {};
 	const bandWidthOf = (lineId) => (labelBand === true ? labelWidthById[lineId] ?? 0 : Number(labelBand) || 0);
-	const bandLineList = planList.filter(({ line }) => !isVertical(line.source) && bandWidthOf(line.id) > 0);
+	const labelFixedIdSet = new Set(labelFixedIdList);
+	const bandLineList = planList.filter(({ line }) => !isVertical(line.source) && !labelFixedIdSet.has(line.id) && bandWidthOf(line.id) > 0);
 	for (const { line } of bandLineList) {
 		const end = line.source;
 		const isFrom = end.side === 'right';
@@ -385,9 +387,12 @@ export function diagramLabelsPlace(diagram, geometry, routeById, { connectionIdL
 		const ends = { sourceX: source.x, sourceY: source.y, sourcePosition: source.side, targetX: target.x, targetY: target.y, targetPosition: target.side };
 		const route = connection.id in routeById ? routeById[connection.id] : connection.route;
 		const isPlaced = !idSet || idSet.has(connection.id);
-		// a distance this arrangement gives is kept; one written before is where the label starts from
-		const fixed = connection.id in labelDistanceById ? { distance: labelDistanceById[connection.id] }
-			: connection.label?.distance !== undefined ? { distanceWanted: connection.label.distance } : {};
+		// a label whose position the author set stays where it is, the others keeping clear of it; a
+		// distance this arrangement gives is kept; one written before is where the label starts from
+		const label = connection.label;
+		const fixed = label?.isPositionSet === true ? (label.distance !== undefined ? { distance: label.distance } : { positionFixed: label.position ?? 0.5 })
+			: connection.id in labelDistanceById ? { distance: labelDistanceById[connection.id] }
+				: label?.distance !== undefined ? { distanceWanted: label.distance } : {};
 		return [{ id: connection.id, d: routeResolve(lineTypeOfConnection(diagram, connection), route ?? null, ends).d, text: isPlaced ? connection.label?.text : '', position: connection.label?.position, ...fixed }];
 	});
 	return labelPositionListPlace({ rectList, lineList });

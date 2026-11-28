@@ -153,3 +153,9 @@ test('reading a depth, the key of a target, boxes lying on each other', () => {
 	// a level line has no height
 	assert.equal(depthRectIsOverlapping({ x: 0, y: 5, width: 100, height: 0 }, { x: 20, y: 0, width: 10, height: 10 }), true);
 });
+
+test('a container is drawn under what it holds and the lines, as a background is', async () => {
+	const { diagramDepthOrderListGet } = await import('./DiagramDepth.js');
+	const order = diagramDepthOrderListGet({ nodes: [{ id: 'a' }, { id: 's', contain: { nodeIdList: ['a'] } }], connections: [{ id: 'l' }] });
+	assert.deepEqual(order.map(item => item.id), ['s', 'l', 'a']);
+});

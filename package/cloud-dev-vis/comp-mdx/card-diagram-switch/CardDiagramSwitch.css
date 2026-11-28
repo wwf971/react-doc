@@ -93,7 +93,7 @@
 .doc-switch-edge-label {
 	position: absolute;
 	padding: 0.1rem 0.4rem;
-	border: 1px solid transparent;
+	border: 1px solid var(--doc-vis-label-edge, var(--color-fd-border));
 	border-radius: 0.3rem;
 	background: color-mix(in srgb, var(--color-fd-background) 90%, transparent);
 	color: color-mix(in srgb, var(--color-fd-foreground) 70%, var(--color-fd-muted-foreground));

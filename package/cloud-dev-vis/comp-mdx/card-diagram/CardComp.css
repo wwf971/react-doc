@@ -16,9 +16,11 @@
 	min-height: 100%;
 }
 
-/* the component draws its own card: as wide as the node */
+/* the component draws its own card: as wide as the node, whatever width it caps itself at in a
+   document (an oa card: 26em), so a card stretched by what holds it (a stack) is filled. Two classes,
+   so a component's own rule of one class, loaded later, does not win */
 .doc-card-comp > :not(.doc-card-comp-over),
-.doc-card-comp-body > * {
+.doc-card-comp > .doc-card-comp-body > * {
 	max-width: none;
 }
 
@@ -93,6 +95,19 @@
 	transform: scale(calc(1 / var(--doc-vis-zoom, 1)));
 	transform-origin: left bottom;
 	white-space: nowrap;
+}
+
+/* a card a container holds: beside the container, at the card's top (CardComp.jsx: besideLeft), so it
+   covers neither the title of the container nor the card above. Out there it stands where other
+   nodes may be: the card comes to the front while its group is shown (its depth is not changed) */
+.doc-card-comp-over.is-beside {
+	top: 0;
+	bottom: auto;
+	transform-origin: left top;
+}
+
+.react-flow__node:has(.doc-card-comp-over.is-beside > .doc-card-comp-bar) {
+	z-index: 1000 !important;
 }
 
 .doc-card-comp-over:not(:has(> .doc-card-comp-bar, > .doc-card-comp-float:not(:empty))) {

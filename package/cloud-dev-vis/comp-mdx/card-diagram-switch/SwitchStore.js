@@ -4,7 +4,7 @@ import { makeAutoObservable, observable, runInAction } from 'mobx';
 import { applyNodeChanges } from '@xyflow/react';
 import { yamlParse } from '../../../../main/frontend/src/lib/yaml.js';
 import { DiagramERStore } from '../card-diagram/DiagramERStore.js';
-import { diagramNormalize, diagramPlacesGet, diagramPositionsGet, nodeSizePlacedOf } from '../card-diagram/DiagramERData.js';
+import { diagramNormalize, diagramPlacesGet, nodeSizePlacedOf } from '../card-diagram/DiagramERData.js';
 import { diagramSceneSearch } from '../card-diagram/DiagramSearch.js';
 import { DiagramSearchStore } from '../card-diagram/DiagramSearchStore.js';
 import {
@@ -444,14 +444,36 @@ export class SwitchStore {
 		return entry.canvas.graph?.layout.placerList?.length ? nodeSizePlacedOf(size, this.entryPlacesGet(entry).sizeById.get(node.id)) : size;
 	}
 
+	// where the nodes of a scene stand, as its canvas places them: a container scrolled and seen at
+	// its full height by its reader as on its canvas (DiagramERStore: containScrollById,
+	// containHeightFullIdSet), so every drawing of the scene agrees
 	entryPlacesGet(entry) {
 		const graph = entry.canvas.graph;
-		return graph ? diagramPlacesGet(graph.nodes, graph.layout, entry.canvas.measurements) : { positions: new Map(), sizeById: new Map() };
+		return graph ? diagramPlacesGet(graph.nodes, graph.layout, entry.canvas.measurements, null, { scrollById: entry.canvas.containScrollById, heightFullIdSet: entry.canvas.containHeightFullIdSet }) : { positions: new Map(), sizeById: new Map(), clipById: new Map(), containById: new Map() };
 	}
 
 	entryPositionsGet(entry) {
-		const graph = entry.canvas.graph;
-		return graph ? diagramPositionsGet(graph.nodes, graph.layout, entry.canvas.measurements) : new Map();
+		return this.entryPlacesGet(entry).positions;
+	}
+
+	// the canvas model of the scene on the canvas (its containers scrolled there, read by their cards)
+	flowCanvasGet() {
+		return this.entryByPath.get(this.pathResolved(this.pathFlow))?.canvas ?? null;
+	}
+
+	// the containers of the scene on the canvas and what they hold, as its canvas placed them last: a
+	// container scrolled or seen at its full height, a card it holds measured anew, moves them
+	// (SwitchCanvas.jsx follows containPlaced). Nothing while a plan or a morph moves the nodes
+	flowContainRefresh() {
+		const canvas = this.flowCanvasGet();
+		if (!canvas?.graph || this.plan || canvas.containPlaced.size === 0) return;
+		const canvasNodeById = new Map(canvas.nodeList.map((node) => [node.id, node]));
+		this.nodeListFlow = this.nodeListFlow.map((node) => {
+			if (!canvas.containPlaced.has(node.id) && !canvas.containerOf.has(node.id)) return node;
+			const placed = canvasNodeById.get(node.id);
+			if (!placed || (placed.position.x === node.position.x && placed.position.y === node.position.y && placed.style === node.style)) return node;
+			return { ...node, position: placed.position, style: placed.style };
+		});
 	}
 
 	// the box of a scene: a region named by a bounding box node, a rect, the first

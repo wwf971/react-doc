@@ -11,6 +11,7 @@ import { compEditModeListGet, compIconGet, compSourceDefaultGet } from '../../..
 import { DocEditBlockContext, DocEditBlockFloatContext } from '../../../../main/comp-doc/edit/DocEditDocContext.js';
 import { AnchoredPopover } from '../../../../main/comp-doc/popup/AnchoredPopover.jsx';
 import { DocMenu, docMenuEntryBuild, docMenuSeparatorBuild } from '../../../../main/comp-doc/edit/DocMenu.jsx';
+import { compFamilyGroupList } from '../../../../main/comp-doc/registry/comp-family.js';
 import { EditActions } from '../../../../main/comp-doc/edit/EditActions.jsx';
 import { EditFloatingPanel } from '../../../../main/comp-doc/edit/EditFloatingPanel.jsx';
 import { useEditOutsidePointer } from '../../../../main/comp-doc/edit/use-edit-outside-pointer.js';
@@ -319,9 +320,12 @@ export const TimetableWeek = observer(function TimetableWeek({ data = {}, config
 		const compRegistry = configDoc?.compRegistry ?? {};
 		for (const [tagName] of Object.entries(compRegistry)) {
 			const definition = definitionGet(tagName);
+			// a tag of before (isListed false) is offered nowhere: its new one is
+			if (definition?.expose?.meta?.isListed === false) continue;
 			if (definition?.expose?.timeItem && definition.expose.sourceDefaultCreate && !result.some((one) => one.definition === definition)) result.push({ tagName, definition });
 		}
-		return result;
+		// those of one family gathered (comp-family.js: Meeting › Reservation, its services together)
+		return compFamilyGroupList(result, (one) => one.definition.expose?.meta ?? null).flatMap((group) => group.entryList.map((one, index) => ({ ...one, isGroupFirst: index === 0 })));
 	}, [configDoc, stores?.compById]); // eslint-disable-line react-hooks/exhaustive-deps
 	const slotClick = (event, dayIndex) => {
 		if (!isWritable || event.target.closest('.oa-timetable-entry')) return;
@@ -342,7 +346,10 @@ export const TimetableWeek = observer(function TimetableWeek({ data = {}, config
 	const menuInfo = menu?.key ? placeInfoList.find((info) => info.key === menu.key) : null;
 	const hasDatedEntry = placeInfoList.some((info) => info.span?.date);
 	const menuItemList = !menu ? [] : menu.kind === 'slot' ? (addableList.length
-		? addableList.map(({ tagName, definition }) => docMenuEntryBuild(`add:${tagName}`, compIconGet(definition), `${definition.expose?.meta?.label ?? tagName}, ${oaTimeClockRangeText({ start: menu.place.start, end: menu.place.end }, { clock })}`, { title: 'Added here, its card open' }))
+		? addableList.flatMap(({ tagName, definition, isGroupFirst }, index) => [
+			...(isGroupFirst && index > 0 ? [docMenuSeparatorBuild(`rule-${tagName}`)] : []),
+			docMenuEntryBuild(`add:${tagName}`, compIconGet(definition), `${definition.expose?.meta?.label ?? tagName}, ${oaTimeClockRangeText({ start: menu.place.start, end: menu.place.end }, { clock })}`, { title: 'Added here, its card open' }),
+		])
 		: [docMenuEntryBuild('none', null, 'No component at a time on this page', { reason: 'a component tells its time through expose.timeItem' })])
 		: menu.kind === 'entry' && menuInfo ? [
 			docMenuEntryBuild('open', Eye, 'Open its card'),

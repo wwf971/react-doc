@@ -1,6 +1,6 @@
 # Times
 
-Every card of oa that is at a time (an [event](./event.md), a [Zoom meeting](./meeting-zoom.md), a class of an [online course](./course-online.md)) keeps its time the same way, so that what collects times (the [weekly timetable](./timetable-week.md), a timeline later) reads them all alike. A time is said **as finely as it is known** (its granularity), and every time refers to a **range**, read conservatively: from the first moment it may mean to the last.
+Every card of oa that is at a time (an [event](./event.md), a [meeting](./meeting.md), a class of an [online course](./course-online.md)) keeps its time the same way, so that what collects times (the [weekly timetable](./timetable-week.md), a timeline later) reads them all alike. A time is said **as finely as it is known** (its granularity), and every time refers to a **range**, read conservatively: from the first moment it may mean to the last.
 
 <!--renderComp=DiagramText-->
 ```text
@@ -104,7 +104,7 @@ A card writes its time in a **layout** and a **clock**. Its own (`timeFormat`, `
 
 With `timeClock: 12h` a time of day is written 10:00–10:45 AM.
 
-<!--renderComp=MeetingZoomReservation-->
+<!--renderComp=MeetingReservationZoom-->
 ```yaml
 title: Design review
 time: 2026-11-26 13:30~14:15 +09

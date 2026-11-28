@@ -10,6 +10,7 @@ import { SLASH_EFFECT_BLOCK, slashEffect } from '../../../../main/frontend/src/l
 import { useDocStores } from '../../../../main/frontend/src/store/context.js';
 import { nodeRegistrySearch } from './node-registry.js';
 import { cardCompBlockReaderListBuild, cardCompEntryListBuild } from './CardCompEntry.js';
+import { compFamilyGroupList } from '../../../../main/comp-doc/registry/comp-family.js';
 import { CARD_COMP_TYPE, cardCompDataOfBlockSource, cardCompViewIsTile } from './CardCompData.js';
 import { cardCompAssetEntryCreate } from './CardCompAsset.js';
 import { compIdResolve } from '../../../../main/comp-doc/registry/comp-registry.js';
@@ -240,7 +241,12 @@ export const DiagramCreatePanel = observer(function DiagramCreatePanel({ positio
 		}
 		return list;
 	}, [compEntryAllList, readerList, isCompOffered, slashStore?.actionList]); // eslint-disable-line react-hooks/exhaustive-deps
-	const compEntryList = queryWords.trim() ? [...compEntryAllList, ...blockEntryAllList].filter(entry => entryWordsMatch(entry.wordList, queryWords)) : [];
+	// those found, the members of a family gathered under its path (Meeting › Instance), each named by its
+	// place in it (Zoom): main/comp-doc/registry/comp-family.js
+	const compEntryList = queryWords.trim()
+		? compFamilyGroupList([...compEntryAllList, ...blockEntryAllList].filter(entry => entryWordsMatch(entry.wordList, queryWords)), entry => (entry.compEntry?.familyLeaf ? entry.compEntry : null))
+			.flatMap(group => group.entryList.map((entry, index) => (group.familyKey ? { ...entry, label: entry.compEntry.familyLeaf.label, familyHeading: index === 0 ? group.familyText : '' } : entry)))
+		: [];
 	const entryList = [...kindEntryList, ...compEntryList];
 	const option = editor.store && !editor.store.isStructureFixed && !isActionOnly ? objectSearchOptionGet(editor.store) : { isEnabled: false, typeList: [] };
 	const session = objectService?.searchSessionGet && option.isEnabled ? objectService.searchSessionGet(sessionKey, { typeList: option.typeList, fetchMax: 20 }) : undefined;
@@ -400,11 +406,14 @@ export const DiagramCreatePanel = observer(function DiagramCreatePanel({ positio
 				{resultList.length === 0 && session?.status !== 'searching' && source.groupList.length === 0 ? <span className="doc-note">nothing matches “{queryWords.trim()}”</span> : null}
 				{sourceGroupListOf(true).reduce((out, group) => ({ list: [...out.list, sourceRender(group, out.index)], index: out.index + group.entryList.length }), { list: [], index: indexBase + actionEntryList.length }).list}
 				{(sourceBeforeList.length > 0 || textEntryList.length > 0) && entryList.length > 0 ? <span className="doc-vis-create-group">Nodes</span> : null}
-				{entryList.map((entry, indexKind) => optionRender(entry, indexBase + sourceBeforeList.length + indexKind, <>
-					<entry.icon size={13} aria-hidden="true" />
-					<span className="doc-vis-create-label">{entry.label}</span>
-					<span className="doc-vis-create-description">{entry.description}</span>
-				</>))}
+				{entryList.map((entry, indexKind) => [
+					entry.familyHeading ? <span key={`family:${entry.id}`} className="doc-vis-create-family">{entry.familyHeading}</span> : null,
+					optionRender(entry, indexBase + sourceBeforeList.length + indexKind, <>
+						<entry.icon size={13} aria-hidden="true" />
+						<span className="doc-vis-create-label">{entry.label}</span>
+						<span className="doc-vis-create-description">{entry.description}</span>
+					</>),
+				])}
 				{objectEntryList.length > 0 ? <span className="doc-vis-create-group">Objects</span> : null}
 				{objectEntryList.map((entry, indexObject) => optionRender(entry, indexBase + sourceBeforeList.length + entryList.length + indexObject, <>
 					<ObjectIcon descriptor={entry.hit.descriptor} objectStore={objectService} size={13} />

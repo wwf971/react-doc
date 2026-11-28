@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { yamlParse } from '../../../../main/frontend/src/lib/yaml.js';
 import { dataverseCardNormalize, dataverseAnchorListGet } from '../power-platform/DataverseCardData.js';
-import { diagramNormalize, diagramPositionsGet, diagramLegacyConvert, cardStandaloneNormalize, diagramPlacesGet } from './DiagramERData.js';
+import { diagramNormalize, diagramPositionsGet, diagramLegacyConvert, cardStandaloneNormalize, diagramPlacesGet, containIndexAt } from './DiagramERData.js';
 import { diagramDependenciesCollect, cardDiagramSourceDefaultCreate } from './DiagramERSource.js';
 import { diagramSourceDefaultCreate, dataverseSourceDefaultCreate } from '../power-platform/DataverseCardSource.js';
 import { dataverseEntityNodeRegistry, powerPlatformNodeRegistry } from '../power-platform/power-platform-node-registry.js';
@@ -66,9 +66,9 @@ test('a component type draws and creates the kinds of its own registry only', ()
 	const base = yamlParse(cardDiagramSourceDefaultCreate().raw);
 	assert.equal(diagramNormalize(base, cardDiagramNodeRegistry).nodes.length, 3);
 	// the base series does not know the Dataverse kinds, and says what it knows
-	assert.throws(() => diagramNormalize(diagramCreate(), cardDiagramNodeRegistry), /unknown node type "dataverse-table" \(this diagram knows: table, operator, card-note, card-brief, card-label, card-three-dots, card-database, card-icon, card-caption, card-matrix, scene-box, color-block, card-index, card-legend, card-graph, card-comp, shape, text\)/);
-	assert.deepEqual(cardDiagramNodeRegistry.createEntryList.map(entry => entry.id), ['table', 'operator', 'card-note', 'card-brief', 'card-label', 'card-database', 'card-icon', 'card-matrix', 'scene-box', 'color-block', 'card-comp', 'shape', 'text', 'connection']);
-	assert.deepEqual(registry.createEntryList.map(entry => entry.id), ['table', 'operator', 'card-note', 'card-brief', 'card-label', 'card-database', 'card-icon', 'card-matrix', 'scene-box', 'color-block', 'card-comp', 'operator-abandon', 'operator-text', 'operator-mapping', 'dataverse-table', 'dataverse-choice', 'power-automate', 'business-rule', 'shape', 'text', 'connection']);
+	assert.throws(() => diagramNormalize(diagramCreate(), cardDiagramNodeRegistry), /unknown node type "dataverse-table" \(this diagram knows: table, operator, card-note, card-brief, card-label, card-three-dots, card-database, card-icon, card-caption, card-matrix, scene-box, color-block, card-index, card-legend, card-graph, card-comp, card-stack, shape, text\)/);
+	assert.deepEqual(cardDiagramNodeRegistry.createEntryList.map(entry => entry.id), ['table', 'operator', 'card-note', 'card-brief', 'card-label', 'card-database', 'card-icon', 'card-matrix', 'scene-box', 'color-block', 'card-comp', 'card-stack', 'shape', 'text', 'connection']);
+	assert.deepEqual(registry.createEntryList.map(entry => entry.id), ['table', 'operator', 'card-note', 'card-brief', 'card-label', 'card-database', 'card-icon', 'card-matrix', 'scene-box', 'color-block', 'card-comp', 'card-stack', 'operator-abandon', 'operator-text', 'operator-mapping', 'dataverse-table', 'dataverse-choice', 'power-automate', 'business-rule', 'shape', 'text', 'connection']);
 	// the standalone Dataverse card takes a Dataverse table alone, and its older form
 	assert.throws(() => cardStandaloneNormalize({ version: 1, node: { id: 'x', renderer: { type: 'table' }, data: {} } }, dataverseEntityNodeRegistry), /unknown node type "table"/);
 	assert.equal(cardStandaloneNormalize({ entity: { id: 'customer', name: 'Customer', columns: [] } }, dataverseEntityNodeRegistry).id, 'customer');
@@ -340,4 +340,140 @@ test('the scatter arranger: what a line joins stands near, nothing overlaps, the
 	// the same graph placed again: the same places, from what was computed
 	assert.deepEqual(diagramArrangeApply(diagram, diagramArrangerScatter, { registry: cardDiagramNodeRegistry }).diagram.nodes.map((node) => node.position), placed.nodes.map((node) => node.position));
 	assert.ok(cardDiagramNodeRegistry.arrangerList.some((item) => item.id === 'scatter'));
+});
+// card-diagram-impl.md#the-label-of-a-line: a line has a label or has none, and a label may have no words
+test('a line has a label when it writes one, its words empty or not', () => {
+	const note = id => ({ id, renderer: { type: 'card-note' }, position: { x: 0, y: 0 }, data: { title: id }, handles: [{ id: 'in', direction: 'in', anchor: { side: 'left' } }, { id: 'out', direction: 'out', anchor: { side: 'right' } }] });
+	const lineOf = (id, extra = {}) => ({ id, source: { nodeId: 'a', handleId: 'out' }, target: { nodeId: 'b', handleId: 'in' }, ...extra });
+	const graph = diagramNormalize({ version: 1, nodes: [note('a'), note('b')], connections: [
+		lineOf('none'),
+		lineOf('empty', { label: { text: '' } }),
+		lineOf('words', { label: { text: 'reads' } }),
+		lineOf('placed', { label: { position: 0.3 } }),
+	] }, cardDiagramNodeRegistry);
+	const byId = Object.fromEntries(graph.connections.map(connection => [connection.id, connection]));
+	assert.deepEqual(Object.fromEntries(Object.entries(byId).map(([id, connection]) => [id, [connection.hasLabel, connection.label.text]])), {
+		none: [false, ''], empty: [true, ''], words: [true, 'reads'], placed: [true, ''],
+	});
+	// a relationship of the old format without words gives a line without a label
+	const legacy = diagramLegacyConvert({ tables: [{ id: 'a', columns: [{ id: 'x' }] }, { id: 'b', columns: [{ id: 'y' }] }], relationships: [
+		{ id: 'r', source: { tableId: 'a', columnId: 'x' }, target: { tableId: 'b', columnId: 'y' } },
+		{ id: 's', source: { tableId: 'a', columnId: 'x' }, target: { tableId: 'b', columnId: 'y' }, label: 'owns' },
+	] });
+	assert.deepEqual(legacy.connections.map(connection => connection.label), [undefined, { text: 'owns' }]);
+});
+
+test('a label whose position is set says so with true or false', () => {
+	const note = id => ({ id, renderer: { type: 'card-note' }, position: { x: 0, y: 0 }, data: { title: id }, handles: [{ id: 'in', direction: 'in', anchor: { side: 'left' } }, { id: 'out', direction: 'out', anchor: { side: 'right' } }] });
+	const diagramOf = label => ({ version: 1, nodes: [note('a'), note('b')], connections: [{ id: 'l', source: { nodeId: 'a', handleId: 'out' }, target: { nodeId: 'b', handleId: 'in' }, label }] });
+	assert.equal(diagramNormalize(diagramOf({ text: 'x', position: 0.2, isPositionSet: true }), cardDiagramNodeRegistry).connections[0].label.isPositionSet, true);
+	assert.throws(() => diagramNormalize(diagramOf({ text: 'x', isPositionSet: 'yes' }), cardDiagramNodeRegistry), /isPositionSet must be true or false/);
+});
+
+// card-diagram-impl.md#a-container: a stack holds cards in place; they stay cards, it lays them out
+test('a container lays out the nodes it holds one under another, by its size mode', () => {
+	const noteOf = (id, extra = {}) => ({ id, renderer: { type: 'card-note' }, position: { x: 900, y: 900 }, size: { width: 200, height: 60 }, data: { title: id }, handles: [], ...extra });
+	const stackOf = (size, nodeIdList, extra = {}) => ({ id: 's', renderer: { type: 'card-stack' }, position: { x: 100, y: 50 }, size, data: { title: 'Stack' }, contain: { nodeIdList }, handles: [], ...extra });
+	const placesOf = (nodes, option) => { const graph = diagramNormalize({ version: 1, nodes, connections: [] }, cardDiagramNodeRegistry); return diagramPlacesGet(graph.nodes, graph.layout, {}, null, option); };
+	// a width: its cards take its width (less its inset), one under another after its title, its height follows
+	let placed = placesOf([stackOf({ width: 320, height: 'auto' }, ['a', 'b']), noteOf('a'), noteOf('b')]);
+	assert.deepEqual(placed.positions.get('a'), { x: 110, y: 90 });
+	assert.deepEqual(placed.positions.get('b'), { x: 110, y: 158 });
+	assert.deepEqual(placed.sizeById.get('a'), { width: 300 });
+	assert.deepEqual(placed.sizeById.get('s'), { width: 320, height: 40 + 60 + 8 + 60 + 10 });
+	// its own size: as wide as its widest card, the cards keep where they are in it
+	placed = placesOf([stackOf({ width: 'auto', height: 'auto' }, ['a', 'b']), noteOf('a', { size: { width: 340, height: 60 } }), noteOf('b')]);
+	assert.equal(placed.sizeById.get('s').width, 340 + 20);
+	assert.equal(placed.sizeById.get('b').width, 340);
+	// empty: the room of its body
+	assert.deepEqual(placesOf([stackOf({ width: 320, height: 'auto' }, [])]).sizeById.get('s'), { width: 320, height: 40 + 56 + 10 });
+	// a height given: what does not fit its body is cut, and scrolls
+	placed = placesOf([stackOf({ width: 320, height: 120 }, ['a', 'b']), noteOf('a'), noteOf('b')]);
+	assert.deepEqual(placed.sizeById.get('s'), { width: 320, height: 120 });
+	assert.equal(placed.containById.get('s').scrollMax, 128 - 70);
+	assert.deepEqual(placed.clipById.get('b'), { top: 0, bottom: 158 + 60 - 160, isHidden: false });
+	placed = placesOf([stackOf({ width: 320, height: 120 }, ['a', 'b']), noteOf('a'), noteOf('b')], { scrollById: new Map([['s', 500]]) });
+	assert.equal(placed.containById.get('s').scroll, 58, 'kept within what it can scroll');
+	assert.deepEqual(placed.positions.get('a'), { x: 110, y: 90 - 58 });
+	assert.equal(placed.clipById.get('a').top, 58);
+	// a container in a container: sized first, then placed in its parent's body
+	placed = placesOf([stackOf({ width: 320, height: 'auto' }, ['inner']), { ...stackOf({ width: 'auto', height: 'auto' }, ['a']), id: 'inner' }, noteOf('a')]);
+	assert.deepEqual(placed.positions.get('inner'), { x: 110, y: 90 });
+	assert.deepEqual(placed.positions.get('a'), { x: 120, y: 130 });
+	assert.equal(placed.sizeById.get('a').width, 280);
+	// what a container may hold, read and refused
+	const graphOf = nodes => diagramNormalize({ version: 1, nodes, connections: [] }, cardDiagramNodeRegistry);
+	assert.throws(() => graphOf([stackOf({ width: 320, height: 'auto' }, ['zz'])]), /names zz, which is not a node/);
+	assert.throws(() => graphOf([stackOf({ width: 320, height: 'auto' }, ['a']), { ...stackOf({ width: 320, height: 'auto' }, ['a']), id: 't' }, noteOf('a')]), /held by two containers/);
+	assert.throws(() => graphOf([stackOf({ width: 320, height: 'auto' }, ['t']), { ...stackOf({ width: 320, height: 'auto' }, ['s']), id: 't' }]), /in a circle/);
+	assert.throws(() => graphOf([noteOf('a', { contain: { nodeIdList: [] } })]), /only a container/);
+});
+
+// card-diagram-impl.md#the-footer-of-a-container: a strip across its bottom, whatever its layout
+test('a container may have a footer: its room kept at its bottom in every layout, its mode read', () => {
+	const noteOf = id => ({ id, renderer: { type: 'card-note' }, position: { x: 900, y: 900 }, size: { width: 200, height: 60 }, data: { title: id }, handles: [] });
+	const stackOf = (size, data, footer) => ({ id: 's', renderer: { type: 'card-stack' }, position: { x: 100, y: 50 }, size, data: { title: 'Stack', ...data }, contain: { nodeIdList: ['a', 'b'], ...(footer === undefined ? {} : { footer }) }, handles: [] });
+	const graphOf = nodes => diagramNormalize({ version: 1, nodes, connections: [] }, cardDiagramNodeRegistry);
+	const placesOf = nodes => { const graph = graphOf(nodes); return diagramPlacesGet(graph.nodes, graph.layout, {}, null); };
+	const footer = { mode: 'text', text: 'Due {{icon:clock}} Friday' };
+	// read: its mode and words; the bottom inset grows by its height
+	const stack = graphOf([stackOf({ width: 320, height: 'auto' }, {}, footer), noteOf('a'), noteOf('b')]).nodes[0];
+	assert.deepEqual(stack.contain.footer, footer);
+	assert.equal(stack.contain.layout.inset.bottom, 10 + 28);
+	assert.equal(stack.contain.layout.footerHeight, 28);
+	assert.equal(graphOf([stackOf({ width: 320, height: 'auto' }, {}), noteOf('a'), noteOf('b')]).nodes[0].contain.footer, null);
+	assert.deepEqual(graphOf([stackOf({ width: 320, height: 'auto' }, {}, {}), noteOf('a'), noteOf('b')]).nodes[0].contain.footer, { mode: 'text', text: '' }, 'no words: an empty footer');
+	// one under another, side by side, a grid: what it holds stands above it, the box grows by it
+	for (const direction of ['column', 'row', 'grid']) {
+		const placed = placesOf([stackOf({ width: 320, height: 'auto' }, { direction }, footer), noteOf('a'), noteOf('b')]);
+		const contain = placed.containById.get('s');
+		assert.equal(placed.sizeById.get('s').height, 40 + contain.contentHeight + 10 + 28, direction);
+		assert.equal(contain.bodyTop + contain.bodyHeight, 50 + placed.sizeById.get('s').height - 10 - 28, direction);
+	}
+	// a height given: the body is what the title and the footer leave
+	const placed = placesOf([stackOf({ width: 320, height: 120 }, {}, footer), noteOf('a'), noteOf('b')]);
+	assert.equal(placed.containById.get('s').bodyHeight, 120 - 40 - 38);
+	// refused
+	assert.throws(() => graphOf([stackOf({ width: 320, height: 'auto' }, {}, 'Due Friday'), noteOf('a'), noteOf('b')]), /contain.footer is \{ mode, text \}/);
+	assert.throws(() => graphOf([stackOf({ width: 320, height: 'auto' }, {}, { mode: 'sum' }), noteOf('a'), noteOf('b')]), /footer.mode is one of text/);
+});
+
+// card-diagram-impl.md#a-container: side by side, in a grid, and where a card dropped on it goes
+test('a container lays out side by side or in a grid, and says where a card dropped on it goes', () => {
+	const noteOf = (id, extra = {}) => ({ id, renderer: { type: 'card-note' }, position: { x: 900, y: 900 }, size: { width: 200, height: 60 }, data: { title: id }, handles: [], ...extra });
+	const stackOf = (size, nodeIdList, data = {}) => ({ id: 's', renderer: { type: 'card-stack' }, position: { x: 100, y: 50 }, size, data: { title: 'Stack', ...data }, contain: { nodeIdList }, handles: [] });
+	const placesOf = (nodes) => { const graph = diagramNormalize({ version: 1, nodes, connections: [] }, cardDiagramNodeRegistry); return diagramPlacesGet(graph.nodes, graph.layout, {}, null); };
+	// side by side, a width: equal shares of it, one row as high as its highest card
+	let placed = placesOf([stackOf({ width: 320, height: 'auto' }, ['a', 'b'], { direction: 'row' }), noteOf('a'), noteOf('b')]);
+	assert.deepEqual(placed.positions.get('a'), { x: 110, y: 90 });
+	assert.deepEqual(placed.positions.get('b'), { x: 110 + 146 + 8, y: 90 });
+	assert.deepEqual(placed.sizeById.get('b'), { width: 146 });
+	assert.deepEqual(placed.sizeById.get('s'), { width: 320, height: 40 + 60 + 10 });
+	// side by side, its own size: each card its own width, the stack as wide as all of them
+	placed = placesOf([stackOf({ width: 'auto', height: 'auto' }, ['a', 'b'], { direction: 'row' }), noteOf('a'), noteOf('b', { size: { width: 240, height: 60 } })]);
+	assert.deepEqual(placed.positions.get('b'), { x: 110 + 200 + 8, y: 90 });
+	assert.deepEqual(placed.sizeById.get('b'), { width: 240 });
+	assert.equal(placed.sizeById.get('s').width, 10 + 200 + 8 + 240 + 10);
+	// a grid of two columns: rows of two, read left to right, then top to bottom
+	placed = placesOf([stackOf({ width: 320, height: 'auto' }, ['a', 'b', 'c'], { direction: 'grid', columnCount: 2 }), noteOf('a'), noteOf('b'), noteOf('c')]);
+	assert.deepEqual(placed.positions.get('c'), { x: 110, y: 90 + 60 + 8 });
+	assert.deepEqual(placed.sizeById.get('s'), { width: 320, height: 40 + 60 + 8 + 60 + 10 });
+	const grid = placed.containById.get('s');
+	assert.equal(grid.direction, 'grid');
+	assert.equal(grid.columnCount, 2);
+	// where a card dropped goes: before the first card standing after the point
+	assert.equal(containIndexAt(grid, { x: 120, y: 100 }), 0);
+	assert.equal(containIndexAt(grid, { x: 300, y: 100 }), 1);
+	assert.equal(containIndexAt(grid, { x: 400, y: 100 }), 2);
+	assert.equal(containIndexAt(grid, { x: 120, y: 170 }), 2, 'a row below: after the whole row above');
+	assert.equal(containIndexAt(grid, { x: 200, y: 170 }), 3);
+	assert.equal(containIndexAt(grid, { x: 400, y: 100 }, 'a'), 1, 'the card dragged is not counted');
+	assert.equal(containIndexAt(grid, null), 3, 'nowhere in particular: at the end');
+	// one under another: by the middles of the cards
+	const column = placesOf([stackOf({ width: 320, height: 'auto' }, ['a', 'b']), noteOf('a'), noteOf('b')]).containById.get('s');
+	assert.equal(column.columnCount, 1);
+	assert.deepEqual([100, 130, 300].map(y => containIndexAt(column, { x: 0, y })), [0, 1, 2]);
+	// what a stack says of its layout, read and refused
+	assert.throws(() => placesOf([stackOf({ width: 320, height: 'auto' }, [], { direction: 'spiral' })]), /lays out its cards as column, row, grid/);
+	assert.throws(() => placesOf([stackOf({ width: 320, height: 'auto' }, [], { direction: 'grid', columnCount: 1.5 })]), /whole number, 1 or more/);
 });

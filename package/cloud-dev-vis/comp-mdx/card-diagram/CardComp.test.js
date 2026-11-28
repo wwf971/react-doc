@@ -255,6 +255,7 @@ nodes:
     handles: [{ id: out, direction: out, anchor: { side: right } }]
   - { id: other, renderer: { type: card-comp }, position: { x: 300, y: 200 }, data: { comp: Other, lang: yaml, raw: '' } }
   - { id: note, renderer: { type: card-note }, position: { x: 300, y: 400 }, data: { title: A note } }
+  - { id: stack, renderer: { type: card-stack }, position: { x: 0, y: 800 }, size: { width: 320, height: auto }, data: { title: "This {{icon:calendar}} week" }, contain: { nodeIdList: [] } }
 connections:
   - { id: line, source: { nodeId: meeting, handleId: out }, target: { position: { x: 500, y: 100 } } }
 `;
@@ -295,4 +296,75 @@ connections:
   assert.equal(store.nodeGet('holder').data.raw, '');
   assert.equal(lineList(store.nodeGet('holder-2').data.raw).length, 1);
   assert.equal(store.nodeRelease('holder', letGo.holderData, released, { takerId: 'holder' }), null, 'never into itself');
+
+  // let go on a container (a stack): a card of its own in it, where its line marked; one step
+  store.undo();
+  assert.deepEqual(nodeTakeTargetGet({ store, registry: store.registry, editor, dropped: { id: '', ...released }, idListAt: ['stack'], exceptIdList: ['holder'] }), { nodeId: 'stack', reason: '', isContain: true });
+  assert.equal(store.nodeContainSet('stack', 'note'), true);
+  const idIn = store.nodeRelease('holder', letGo.holderData, released, { position: { x: 0, y: 0 }, containerId: 'stack', index: 0 });
+  assert.equal(store.containerOfGet(idIn), 'stack');
+  assert.deepEqual(store.nodeGet('stack').contain.nodeIdList, [idIn, 'note']);
+  assert.equal(store.nodeGet('holder').data.raw, '');
+  assert.equal(store.containerNameGet('stack'), 'This week', 'a container named by its words, without its icons');
+  store.undo();
+  assert.equal(store.nodeGet(idIn), undefined);
+  assert.deepEqual(store.nodeGet('stack').contain.nodeIdList, ['note']);
+});
+
+// card-diagram-impl.md#a-component-in-a-card: a component of a family switched along it in the edit card
+// (its data kept), its entries reordered, given a value, taken away and added there
+test('a card holding a meeting: its Kind switched, its Entries moved and edited, each a step', async () => {
+	// the meeting kinds (pure) registered as meeting-comp.js does, with a component drawing nothing (the
+	// components draw with the page's time picker, which needs a browser)
+	const { MEETING_KIND_BY_TAG, MEETING_SERVICE_LIST, MEETING_SHAPE_LIST, meetingTagOf } = await import('../../../oa/comp-mdx/meeting/MeetingData.js');
+	const { oaCardDefine } = await import('../../../oa/comp-mdx/oa-card/oa-card-define.js');
+	const defineOf = (shape, service, more = {}) => oaCardDefine(() => null, MEETING_KIND_BY_TAG[meetingTagOf(shape.id, service.id)], { Icon: () => null, meta: { family: [{ id: 'meeting', label: 'Meeting' }, { id: shape.id, label: shape.label }], familyLeaf: { id: service.id, label: service.label, order: MEETING_SERVICE_LIST.indexOf(service) }, ...more } });
+	const meetingDefineByTag = Object.fromEntries(MEETING_SHAPE_LIST.flatMap((shape) => MEETING_SERVICE_LIST.map((service) => [meetingTagOf(shape.id, service.id), defineOf(shape, service)])));
+	const meetingZoomInstanceDefine = defineOf(MEETING_SHAPE_LIST[0], MEETING_SERVICE_LIST[0], { isListed: false, tagNow: 'MeetingInstanceZoom' });
+	const { cardCompSectionListBuild } = await import('./CardCompData.js');
+	const { compMetaGet } = await import('../../../../main/comp-doc/registry/comp-expose.js');
+	const compFamilyListGet = () => Object.entries(meetingDefineByTag).map(([tagName, definition]) => ({ tagName, meta: compMetaGet(definition) }));
+	const diagram = `version: 1
+nodes:
+  - id: room
+    renderer: { type: card-comp }
+    position: { x: 0, y: 0 }
+    data: { comp: MeetingInstanceTeams, lang: yaml, raw: "title: Sync\\nmeetingId: '123456789012'\\npasscode: x7\\nRoom: 3F\\n" }
+connections: []
+`;
+	const store = new DiagramEditStore(diagram, 'diagram', () => undefined, cardDiagramNodeRegistry);
+	const change = (act) => act();
+	const sectionsOf = () => cardCompSectionListBuild({ nodeId: 'room', node: store.nodeGet('room'), store, change, definition: meetingDefineByTag[store.nodeGet('room').data.comp] ?? meetingZoomInstanceDefine, compFamilyListGet });
+	let kind = sectionsOf().find((section) => section.id === 'comp-kind');
+	assert.equal(kind.isLead, true, 'what the card is comes first');
+	assert.deepEqual(kind.propertyList.map((property) => [property.label, property.value, property.values]), [
+		['Meeting ›', 'instance', ['instance', 'reservation']],
+		['Meeting › Instance ›', 'teams', ['zoom', 'teams', 'googleMeet', 'general']],
+	]);
+	// switched: the component changes, its data stays
+	const rawBefore = store.nodeGet('room').data.raw;
+	assert.equal(kind.propertyList[1].set('googleMeet'), true);
+	assert.equal(store.nodeGet('room').data.comp, 'MeetingInstanceGoogleMeet');
+	assert.equal(store.nodeGet('room').data.raw, rawBefore);
+	assert.equal(sectionsOf().find((section) => section.id === 'comp-kind').propertyList[0].set('reservation'), true);
+	assert.equal(store.nodeGet('room').data.comp, 'MeetingReservationGoogleMeet');
+	store.undo();
+	store.undo();
+	assert.equal(store.nodeGet('room').data.comp, 'MeetingInstanceTeams');
+	// its entries: in their order, moved, given a value, taken away, one added
+	let entries = sectionsOf().find((section) => section.id === 'comp-entries');
+	assert.deepEqual(entries.propertyList.map((property) => [property.label, property.value]), [['Meeting ID', '123456789012'], ['Passcode', 'x7'], ['Room', '3F']]);
+	entries.reorder.move(2, 0);
+	assert.match(store.nodeGet('room').data.raw, /^title: Sync\nRoom: 3F\nmeetingId:/);
+	entries = sectionsOf().find((section) => section.id === 'comp-entries');
+	entries.propertyList[0].set('4F');
+	assert.match(store.nodeGet('room').data.raw, /Room: 4F/);
+	entries.propertyList.find((property) => property.label === 'Passcode').remove();
+	assert.doesNotMatch(store.nodeGet('room').data.raw, /passcode/);
+	entries.actionList.find((action) => action.id === 'comp-entry-add').act();
+	assert.match(store.nodeGet('room').data.raw, /Entry: ""\n$/);
+	// a tag of before: its Kind says so, and gives its new tag
+	const former = cardCompSectionListBuild({ nodeId: 'room', node: { ...store.nodeGet('room'), data: { ...store.nodeGet('room').data, comp: 'MeetingZoomInstance' } }, store, change, definition: meetingZoomInstanceDefine, compFamilyListGet }).find((section) => section.id === 'comp-kind');
+	assert.match(former.note, /name of before/);
+	assert.deepEqual(former.actionList.map((action) => action.label), ['Use MeetingInstanceZoom']);
 });

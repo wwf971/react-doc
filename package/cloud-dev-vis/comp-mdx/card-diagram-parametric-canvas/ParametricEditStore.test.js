@@ -241,3 +241,32 @@ test('the edit card stands in the panel or beside the thing, as the author chose
 	panel.cardSourceRegister({ id: 'scenes', rank: 10, cardGet: () => ({ model: { title: 'A scene' } }) });
 	assert.equal(panel.card.model.title, 'A scene');
 });
+
+// card-diagram-impl.md#object-first-then-its-mode: the reference points of a member are a tab of its
+// card beside the tabs of the framework; a tab entered leaves the other modes
+test('the reference points of a member are a tab of its card, beside the handles of its node', async () => {
+	const { cardModelBuild } = await import('../card-diagram/DiagramEditCardModel.js');
+	const { store, session } = sessionOf(groupValue);
+	const editor = { store, featureList: [session], change: operation => operation(), handlePositionGet: () => null, navigate: path => store.pathSet(path) };
+	store.select('b');
+	let model = cardModelBuild(editor);
+	assert.deepEqual(model.tabList.map(tab => tab.id), ['table', 'line', 'handle', 'parametric-reference']);
+	assert.equal(model.tabId, 'table');
+	// the tab of the framework's handles first, then that of reference points: one mode at a time
+	model.tabList.find(tab => tab.id === 'handle').open();
+	assert.deepEqual(store.handleModeGet('b'), { handleId: null });
+	cardModelBuild(editor).tabList.find(tab => tab.id === 'parametric-reference').open();
+	assert.equal(session.modeShown?.kind, 'referencePoint');
+	assert.equal(store.handleModeGet('b'), null);
+	model = cardModelBuild(editor);
+	assert.equal(model.tabId, 'parametric-reference');
+	assert.equal(model.kindLabel, 'Reference points');
+	assert.deepEqual(model.tabList.map(tab => tab.id), ['table', 'line', 'handle', 'parametric-reference']);
+	// back to the settings of the node: the mode is left
+	model.tabList.find(tab => tab.id === 'table').open();
+	assert.equal(session.modeShown, null);
+	assert.equal(cardModelBuild(editor).tabId, 'table');
+	// a free node is no member: no tab of reference points
+	store.select('free');
+	assert.equal(cardModelBuild(editor).tabList.some(tab => tab.id === 'parametric-reference'), false);
+});

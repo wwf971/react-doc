@@ -1,6 +1,7 @@
 import { comparer, computed, makeAutoObservable, observable } from 'mobx';
 import { parseDocument, stringify } from 'yaml';
-import { diagramLegacyConvert, diagramNormalize, diagramPlacesGet, cardStandaloneNormalize, endpointIsDangling, handleRoleAccepts, lineTypeList, markerTypeList, attachPolicyList } from './DiagramERData.js';
+import { diagramLegacyConvert, diagramNormalize, diagramPlacesGet, cardStandaloneNormalize, endpointIsDangling, handleRoleAccepts, lineTypeList, markerTypeList, attachPolicyList, nodeAnchorListOf } from './DiagramERData.js';
+import { HANDLE_DIRECTION_LIST, handleAnchorWrite, handleIdNew, handleListOf, handleOffsetFreeOf, handleRemovePlanOf, handleSideFreeOf } from './DiagramNodeHandle.js';
 import { cardSchemaGet, cardRowAnchorBuild, cardFooterProperty, nodePropertyListGet } from './TableCardSchema.js';
 import { pathResolve, pathEquals, selectionPathBuild, tabPathGet, nodeLineListGet, cardTabList } from './DiagramEditPath.js';
 import { EditHistory } from './DiagramEditHistory.js';
@@ -9,6 +10,8 @@ import { diagramArrangeRun } from './DiagramArrange.js';
 import { cardRowDisplayIdListOf, cardRowDisplayWithout, cardViewDefaultGet, cardViewListGet, cardViewListPrune, cardViewRowListGet, cardViewSourceOf } from './TableCardData.js';
 import { routeAnchorCoupleSet, routeAnchorHandleSet, routeAnchorHandlesPull, routeAnchorIdNext, routeAnchorInsertAt, routeAnchorMove, routeAnchorPlaceOf, routeAnchorRemove, routeCompact, routeEndHandleSet, routeNormalize, routeTypeFamilyGet, routeTypeHasAnchors } from './DiagramRoute.js';
 import { CARD_COMP_TYPE, CARD_COMP_WIDTH, cardCompDataOf, cardCompNodeCreate } from './CardCompData.js';
+import { cardIconTextStrip } from './CardIconTokenData.js';
+import { containFooterWrite } from './DiagramContainFooter.js';
 import { DEPTH_MOVE_LIST, DEPTH_MOVE_NOTHING_REASON, depthKeyOfTarget, depthRectIsOverlapping, depthTargetOfKey, diagramDepthMove, diagramDepthOrderListGet } from './DiagramDepth.js';
 
 export { cardTabList };
@@ -233,6 +236,15 @@ export class DiagramEditStore {
 		return this.changeApply(documentNext => documentNext.setIn([...this.nodePathGet(nodeId), 'data'], documentNext.createNode(cardCompDataOf(entry))));
 	}
 
+	// the component of a card switched to another of its family (comp-family.js: Meeting › Instance ›
+	// Zoom to Teams, or to Reservation), its data kept as it is: the other reads it its way
+	nodeCompSwitch(nodeId, compName) {
+		const node = this.nodeGet(nodeId);
+		if (!node || node.renderer?.type !== CARD_COMP_TYPE || !node.data?.comp || this.isStructureFixed || !compName || node.data.comp === compName) return false;
+		if (this.compEdit?.nodeId === nodeId) this.compEdit = null;
+		return this.changeApply(documentNext => documentNext.setIn([...this.nodePathGet(nodeId), 'data', 'comp'], String(compName)));
+	}
+
 	// the data of the component of a card, as its editor reports it (editDraftChange, editSubmitRequest:
 	// { raw, lang?, props? }), or as typed in the edit card. Written into the draft at once, so a save of
 	// the diagram carries it; the reports of one session of its editor are one step (its groupKey), and
@@ -306,7 +318,7 @@ export class DiagramEditStore {
 	nodeTakeMarkGet(nodeId) {
 		return this.itemComputedGet(`take:${nodeId}`, () => {
 			const take = this.interaction?.take;
-			return take?.nodeId === nodeId ? { reason: take.reason ?? '' } : null;
+			return take?.nodeId === nodeId ? { reason: take.reason ?? '', isContain: Boolean(take.isContain), index: take.index ?? null } : null;
 		});
 	}
 
@@ -328,16 +340,23 @@ export class DiagramEditStore {
 	// (takerId, takerData: that one's data with it), or a node of its own at a position (released: the
 	// node without id and place, { idPrefix, renderer, size, data, handles }). One step; what it went
 	// to is selected. -> the id of that node, null when refused
-	nodeRelease(holderId, holderData, released, { position = null, takerId = null, takerData = null } = {}) {
+	// containerId, index: a node of its own put at once into a container, at that index of what it holds
+	nodeRelease(holderId, holderData, released, { position = null, takerId = null, takerData = null, containerId = null, index = null } = {}) {
 		if (this.kind !== 'diagram' || this.isStructureFixed || !this.nodeGet(holderId)) return null;
 		if (takerId && (!this.nodeGet(takerId) || takerId === holderId)) return null;
 		if (!takerId && (!released || !position)) return null;
 		const { idPrefix = 'node', ...nodeRest } = released ?? {};
 		const node = takerId ? null : { id: idNext(idPrefix, this.nodes), ...nodeRest, position: { x: Math.round(position.x), y: Math.round(position.y) } };
+		const container = !takerId && containerId ? this.nodeGet(containerId) : null;
 		const isChanged = this.changeApply(documentNext => {
 			documentNext.setIn([...this.nodePathGet(holderId), 'data'], documentNext.createNode(holderData));
 			if (takerId) documentNext.setIn([...this.nodePathGet(takerId), 'data'], documentNext.createNode(takerData));
 			else documentNext.addIn(['nodes'], documentNext.createNode(node));
+			if (container) {
+				const list = container.contain?.nodeIdList ?? [];
+				const at = Math.max(0, Math.min(list.length, index ?? list.length));
+				documentNext.setIn([...this.nodePathGet(containerId), 'contain'], documentNext.createNode({ ...(container.contain ?? {}), nodeIdList: [...list.slice(0, at), node.id, ...list.slice(at)] }));
+			}
 		});
 		if (!isChanged) return null;
 		const idTo = takerId ?? node.id;
@@ -426,9 +445,22 @@ export class DiagramEditStore {
 		return handle.anchor.target.startsWith(prefix) ? handle.anchor.target.slice(prefix.length) : null;
 	}
 
-	// the sides of an anchor (a row, the header) that hold a handle
+	// the handles standing on an anchor (a row, the header, the body), read with their defaults
 	anchorHandleListGet(nodeId, target) {
-		return (this.nodeGet(nodeId)?.handles ?? []).filter(handle => handle.anchor.target === target);
+		return handleListOf(this.nodeGet(nodeId)).filter(handle => handle.anchor.target === target);
+	}
+	// the handles of a node read with their defaults (DiagramNodeHandle.js), and the anchors it offers
+	// them: the parts a handle may stand on, each with its sides, as validation reads them
+	nodeHandleListGet(nodeId) { return handleListOf(this.nodeGet(nodeId)); }
+	nodeAnchorListGet(nodeId) { return this.itemComputedGet(`anchors:${nodeId}`, () => nodeAnchorListOf(this.nodeGet(nodeId), this.registry, this.resolve)); }
+	// the mode of a node's handles (the tab Handles of its card, card-diagram-impl.md#the-handles-of-a-node):
+	// { handleId } (the one open, or null for the list) while it is shown, else null. Read per node, so
+	// a node is drawn again only when its own mode changes
+	handleModeGet(nodeId) {
+		return this.itemComputedGet(`handle-mode:${nodeId}`, () => {
+			const display = this.display;
+			return display?.nodeId === nodeId && display.tab === 'handle' ? { handleId: display.handleId ?? null } : null;
+		});
 	}
 
 	// why an endpoint cannot be attached to a handle in a role, or '' when it can.
@@ -866,7 +898,7 @@ export class DiagramEditStore {
 			documentNext.setIn([...path, 'data', schema.rowListKey], documentNext.createNode(this.rowsGet(node).filter(row => row.id !== rowId)));
 			if (node.data?.rowDisplay) documentNext.setIn([...path, 'data', 'rowDisplay'], documentNext.createNode(cardRowDisplayWithout(node.data.rowDisplay, rowId)));
 			if (node.data?.viewList) documentNext.setIn([...path, 'data', 'viewList'], documentNext.createNode(cardViewListPrune(node.data.viewList, schema.kind === 'table' ? { plainId: rowId, recordId: rowId } : { plainId: rowId, columnId: rowId })));
-			documentNext.setIn([...path, 'handles'], documentNext.createNode((node.handles ?? []).filter(handle => !removed.includes(handle))));
+			documentNext.setIn([...path, 'handles'], documentNext.createNode((node.handles ?? []).filter(handle => !removed.some(item => item.id === handle.id))));
 		});
 		if (isChanged) this.pathSet([{ kind: 'node', id: nodeId }, { kind: 'rows' }]);
 		return isChanged;
@@ -933,39 +965,15 @@ export class DiagramEditStore {
 
 	// ---------- handles ----------
 
-	// adds or removes the handle on one side of an anchor (a row, the header).
-	// removing a handle that connections use moves them to the handle on the
-	// other side of the same anchor when there is one, and detaches them
-	// otherwise, their ends dangling where the handle was
+	// adds or removes the handle on one side of an anchor (a row, the header): the switches of a
+	// row's handles. Removing one moves its lines as handleRemove does
 	handleSideSet(nodeId, target, side, isPresent, positionGet) {
 		const node = this.nodeGet(nodeId);
 		if (!node) return false;
-		const handles = node.handles ?? [];
-		const existing = handles.find(handle => handle.anchor.target === target && handle.anchor.side === side);
+		const existing = this.anchorHandleListGet(nodeId, target).find(handle => handle.anchor.side === side);
 		if (isPresent === Boolean(existing)) return true;
-		return this.changeApply(documentNext => {
-			const path = this.nodePathGet(nodeId);
-			if (isPresent) {
-				const base = target === 'header' || target === 'body' ? target : target.split('/').slice(1).join('/');
-				let id = `${base}-${side}`;
-				let suffix = 1;
-				while (handles.some(handle => handle.id === id)) id = `${base}-${side}-${suffix++}`;
-				documentNext.setIn([...path, 'handles'], documentNext.createNode([...handles, { id, direction: 'both', anchor: { target, side, offset: 0.5 } }]));
-				return;
-			}
-			const other = handles.find(handle => handle.anchor.target === target && handle.anchor.side !== side);
-			const attached = this.handleConnectionListGet(nodeId, existing.id);
-			if (other && attached.length) {
-				for (const { connection, role } of attached) {
-					if (this.endpointAttachReasonGet(connection.id, role, { nodeId, handleId: other.id })) throw new Error(`Connection "${connection.id}" cannot move to the handle on the other side.`);
-					const index = this.connections.findIndex(item => item.id === connection.id);
-					documentNext.setIn(['connections', index, role], documentNext.createNode({ nodeId, handleId: other.id }));
-				}
-			} else {
-				this.endpointsDetach(documentNext, endpoint => endpoint.nodeId === nodeId && endpoint.handleId === existing.id, positionGet);
-			}
-			documentNext.setIn([...path, 'handles'], documentNext.createNode(handles.filter(handle => handle !== existing)));
-		});
+		if (isPresent) return Boolean(this.handleAdd(nodeId, { target, side, offset: 0.5 }));
+		return this.handleRemove(nodeId, existing.id, positionGet);
 	}
 
 	handleAttachPolicySet(nodeId, handleId, policy) {
@@ -979,14 +987,108 @@ export class DiagramEditStore {
 		});
 	}
 
-	// every endpoint the predicate names becomes a dangling end at the place
-	// positionGet reports for its handle (a little away from the card), or at
-	// the node's position when the canvas cannot tell
+	// ---------- the handles of a node (card-diagram-impl.md#the-handles-of-a-node) ----------
+	// Every command is one step of the history; what validation refuses (a side the part does not
+	// offer, a line on a handle that no longer takes it) is refused with its reason
+
+	// a handle added on a part of the node: on a side it offers (the freest when none is given), at a
+	// place along it (the middle of the widest gap when none is given), taking lines both ways.
+	// -> its id, or null
+	handleAdd(nodeId, { target = 'body', side = null, offset = null, direction = 'both' } = {}) {
+		const node = this.nodeGet(nodeId);
+		if (!node || this.kind !== 'diagram') return null;
+		const anchor = this.nodeAnchorListGet(nodeId).find(item => item.id === target);
+		if (!anchor) { this.message = `The node has no part "${target}" to put a handle on.`; return null; }
+		const handleList = handleListOf(node);
+		const sideTaken = side ?? handleSideFreeOf(handleList, target, anchor.sideList);
+		if (!anchor.sideList.includes(sideTaken)) { this.message = `A handle on this part stands on its ${anchor.sideList.join(', ')} side.`; return null; }
+		const id = handleIdNew(handleList, target, sideTaken);
+		const handle = { id, direction, anchor: handleAnchorWrite({ target, side: sideTaken, offset: offset ?? handleOffsetFreeOf(handleList, target, sideTaken) }) };
+		const isChanged = this.changeApply(documentNext => documentNext.setIn([...this.nodePathGet(nodeId), 'handles'], documentNext.createNode([...(node.handles ?? []), handle])));
+		return isChanged ? id : null;
+	}
+
+	// a handle put elsewhere: another part (its side kept when the part offers it, else the first it
+	// offers), another side, another place along it. Its id and its lines stay. groupKey: a value typed
+	// or dragged in steps, one step of the history
+	handleAnchorSet(nodeId, handleId, { target, side, offset } = {}, { groupKey = null } = {}) {
+		const node = this.nodeGet(nodeId);
+		const index = (node?.handles ?? []).findIndex(handle => handle.id === handleId);
+		if (index < 0) return false;
+		const before = handleListOf(node)[index].anchor;
+		const targetNext = target ?? before.target;
+		const anchor = this.nodeAnchorListGet(nodeId).find(item => item.id === targetNext);
+		if (!anchor) { this.message = `The node has no part "${targetNext}" to put a handle on.`; return false; }
+		let sideNext = side ?? before.side;
+		if (!anchor.sideList.includes(sideNext)) {
+			if (side) { this.message = `A handle on this part stands on its ${anchor.sideList.join(', ')} side.`; return false; }
+			sideNext = anchor.sideList[0];
+		}
+		const offsetNext = Math.round(Math.min(1, Math.max(0, Number(offset ?? before.offset))) * 100) / 100;
+		if (!Number.isFinite(offsetNext)) return false;
+		if (targetNext === before.target && sideNext === before.side && offsetNext === before.offset) return true;
+		return this.changeApply(documentNext => documentNext.setIn([...this.nodePathGet(nodeId), 'handles', index, 'anchor'], documentNext.createNode(handleAnchorWrite({ target: targetNext, side: sideNext, offset: offsetNext }))), { groupKey });
+	}
+
+	// which way lines go through a handle: in (they arrive), out (they leave), both. A line the handle
+	// would no longer take refuses the change, saying which
+	handleDirectionSet(nodeId, handleId, direction) {
+		if (!HANDLE_DIRECTION_LIST.includes(direction)) return false;
+		const index = (this.nodeGet(nodeId)?.handles ?? []).findIndex(handle => handle.id === handleId);
+		if (index < 0) return false;
+		const refused = this.handleConnectionListGet(nodeId, handleId).find(({ role }) => !handleRoleAccepts({ direction }, role));
+		if (refused) { this.message = `The line "${refused.connection.label?.text || refused.connection.id}" ${refused.role === 'source' ? 'leaves' : 'arrives at'} this handle: move it first.`; return false; }
+		return this.changeApply(documentNext => documentNext.setIn([...this.nodePathGet(nodeId), 'handles', index, 'direction'], direction));
+	}
+
+	// whether its square is drawn when the diagram is read (isMarkerHidden: a line leaving what is no
+	// place to connect); the editor always draws it
+	handleMarkerHiddenSet(nodeId, handleId, isHidden) {
+		const index = (this.nodeGet(nodeId)?.handles ?? []).findIndex(handle => handle.id === handleId);
+		if (index < 0) return false;
+		return this.changeApply(documentNext => {
+			const path = [...this.nodePathGet(nodeId), 'handles', index, 'isMarkerHidden'];
+			if (isHidden) documentNext.setIn(path, true);
+			else documentNext.deleteIn(path);
+		});
+	}
+
+	// where the lines on a handle would go if it were taken away (DiagramNodeHandle.js):
+	// [{ connection, role, handleIdTo | null }], null being a free end where the handle was
+	handleRemovePlanGet(nodeId, handleId) {
+		return handleRemovePlanOf(handleListOf(this.nodeGet(nodeId)), handleId, this.handleConnectionListGet(nodeId, handleId),
+			(connection, role, other) => this.endpointAttachReasonGet(connection.id, role, { nodeId, handleId: other.id }));
+	}
+
+	// a handle taken away: each of its lines moves to another handle of the same part that takes it,
+	// else keeps a free end where the handle was. Nothing is refused for being connected
+	handleRemove(nodeId, handleId, positionGet) {
+		const node = this.nodeGet(nodeId);
+		const handles = node?.handles ?? [];
+		if (!handles.some(handle => handle.id === handleId)) return false;
+		const plan = this.handleRemovePlanGet(nodeId, handleId);
+		return this.changeApply(documentNext => {
+			for (const { connection, role, handleIdTo } of plan) {
+				if (!handleIdTo) continue;
+				const index = this.connections.findIndex(item => item.id === connection.id);
+				documentNext.setIn(['connections', index, role], documentNext.createNode({ nodeId, handleId: handleIdTo }));
+			}
+			const detachKeyList = plan.filter(item => !item.handleIdTo).map(item => `${item.connection.id}/${item.role}`);
+			if (detachKeyList.length) this.endpointsDetachOf(documentNext, (connection, role) => detachKeyList.includes(`${connection.id}/${role}`), positionGet);
+			documentNext.setIn([...this.nodePathGet(nodeId), 'handles'], documentNext.createNode(handles.filter(handle => handle.id !== handleId)));
+		});
+	}
+
+	// the ends of lines a predicate picks set free where their handles are drawn (48 out from the side),
+	// else at the place of their node
 	endpointsDetach(documentNext, predicate, positionGet) {
+		this.endpointsDetachOf(documentNext, (connection, role) => predicate(connection[role]), positionGet);
+	}
+	endpointsDetachOf(documentNext, predicate, positionGet) {
 		this.connections.forEach((connection, index) => {
 			for (const role of ['source', 'target']) {
 				const endpoint = connection[role];
-				if (endpointIsDangling(endpoint) || !predicate(endpoint)) continue;
+				if (endpointIsDangling(endpoint) || !predicate(connection, role)) continue;
 				const placed = positionGet?.(endpoint.nodeId, endpoint.handleId);
 				const node = this.nodeGet(endpoint.nodeId);
 				const position = placed
@@ -1078,6 +1180,81 @@ export class DiagramEditStore {
 		return isChanged;
 	}
 
+	// ---------- containers (card-diagram-impl.md#a-container) ----------
+	// A container (a stack) holds nodes in place: they stay nodes of the diagram, edited, selected and
+	// connected as ever, and it lays them out (contain.nodeIdList, in their order). One step each
+
+	// the container holding a node, as written: its id, or null
+	containerOfGet(nodeId) { return this.nodes.find(node => node.contain?.nodeIdList?.includes(nodeId))?.id ?? null; }
+	nodeIsContainer(nodeId) { return typeof this.registry?.kindByType[this.nodeGet(nodeId)?.renderer?.type]?.contract.containLayoutOf === 'function'; }
+	// a container in words: its title without its icons, '' when it has none
+	containerNameGet(containerId) { return cardIconTextStrip(this.nodeGet(containerId)?.data?.title ?? ''); }
+
+	// the footer of a container (DiagramContainFooter.js), as written: { mode, text } or null (none)
+	containFooterGet(nodeId) {
+		const footer = this.nodeGet(nodeId)?.contain?.footer;
+		return footer && typeof footer === 'object' ? { mode: footer.mode ?? 'text', text: typeof footer.text === 'string' ? footer.text : '' } : null;
+	}
+
+	// a footer written (its mode, its words; words emptied leave an empty footer) or taken away (null)
+	containFooterSet(nodeId, footer) {
+		if (!this.nodeIsContainer(nodeId)) { this.message = 'Only a container has a footer.'; return false; }
+		return this.changeApply(documentNext => {
+			const path = [...this.nodePathGet(nodeId), 'contain', 'footer'];
+			if (footer) documentNext.setIn(path, documentNext.createNode(containFooterWrite(footer)));
+			else if (documentNext.hasIn(path)) documentNext.deleteIn(path);
+		});
+	}
+
+	// an empty footer, a message its words are typed into (the canvas opens them); false: it has one
+	containFooterAdd(nodeId) { return !this.containFooterGet(nodeId) && this.containFooterSet(nodeId, { mode: 'text', text: '' }); }
+	containFooterRemove(nodeId) { return Boolean(this.containFooterGet(nodeId)) && this.containFooterSet(nodeId, null); }
+
+	// why a node cannot go into a container, or '' when it can: itself, one holding it, a background
+	// drawn around others, a node pinned to the viewport
+	nodeContainReasonGet(containerId, nodeId) {
+		if (!this.nodeIsContainer(containerId)) return 'It holds nothing.';
+		const node = this.nodeGet(nodeId);
+		if (!node || nodeId === containerId) return 'It cannot hold itself.';
+		if (node.around) return 'A block drawn around others is not held.';
+		if (node.pin !== undefined) return 'A node pinned to the view is not held.';
+		for (let id = this.containerOfGet(containerId); id; id = this.containerOfGet(id)) if (id === nodeId) return 'It holds this container.';
+		return '';
+	}
+
+	// a node put into a container at an index of what it holds (the end when absent): taken out of the
+	// container it was in, so the same command reorders and moves from one container to another
+	nodeContainSet(containerId, nodeId, index = null) {
+		if (this.kind !== 'diagram' || this.isStructureFixed) return false;
+		const reason = this.nodeContainReasonGet(containerId, nodeId);
+		if (reason) { this.message = reason; return false; }
+		const container = this.nodeGet(containerId);
+		const listBefore = container.contain?.nodeIdList ?? [];
+		const listWithout = listBefore.filter(id => id !== nodeId);
+		const at = Math.max(0, Math.min(listWithout.length, index ?? listWithout.length));
+		const listNext = [...listWithout.slice(0, at), nodeId, ...listWithout.slice(at)];
+		const fromId = this.containerOfGet(nodeId);
+		if (fromId === containerId && listNext.join('\u0000') === listBefore.join('\u0000')) return true;
+		return this.changeApply(documentNext => {
+			if (fromId && fromId !== containerId) {
+				const from = this.nodeGet(fromId);
+				documentNext.setIn([...this.nodePathGet(fromId), 'contain', 'nodeIdList'], documentNext.createNode(from.contain.nodeIdList.filter(id => id !== nodeId)));
+			}
+			documentNext.setIn([...this.nodePathGet(containerId), 'contain'], documentNext.createNode({ ...(container.contain ?? {}), nodeIdList: listNext }));
+		});
+	}
+
+	// a node taken out of its container, standing where it was let go (position), a node of its own
+	nodeContainRelease(nodeId, position) {
+		const containerId = this.containerOfGet(nodeId);
+		if (!containerId || !position) return false;
+		const container = this.nodeGet(containerId);
+		return this.changeApply(documentNext => {
+			documentNext.setIn([...this.nodePathGet(containerId), 'contain', 'nodeIdList'], documentNext.createNode(container.contain.nodeIdList.filter(id => id !== nodeId)));
+			documentNext.setIn([...this.nodePathGet(nodeId), 'position'], documentNext.createNode({ x: Math.round(position.x), y: Math.round(position.y) }));
+		});
+	}
+
 	// the backgrounds drawn around a node (their around names it): [{ node, isAlone }], isAlone when
 	// it is the only one they frame
 	nodeAroundListOf(nodeId) {
@@ -1111,6 +1288,15 @@ export class DiagramEditStore {
 			documentNext.deleteIn([...path, 'around']);
 			documentNext.setIn([...path, 'position'], documentNext.createNode({ x: Math.round(box.x), y: Math.round(box.y) }));
 			documentNext.setIn([...path, 'size'], documentNext.createNode({ width: Math.max(sizeMin.width ?? 1, Math.round(box.width)), height: Math.max(sizeMin.height ?? 1, Math.round(box.height)) }));
+		}
+		// a node held by a container leaves its list; a container taken away leaves what it held where it
+		// is drawn, each a node of its own (nothing moves)
+		const containerId = this.containerOfGet(nodeId);
+		if (containerId) documentNext.setIn([...this.nodePathGet(containerId), 'contain', 'nodeIdList'], documentNext.createNode(this.nodeGet(containerId).contain.nodeIdList.filter(id => id !== nodeId)));
+		for (const heldId of this.nodeGet(nodeId)?.contain?.nodeIdList ?? []) {
+			if (!this.nodeGet(heldId)) continue;
+			const box = boxOf(heldId);
+			documentNext.setIn([...this.nodePathGet(heldId), 'position'], documentNext.createNode({ x: Math.round(box.x), y: Math.round(box.y) }));
 		}
 		this.endpointsDetach(documentNext, endpoint => endpoint.nodeId === nodeId, positionGet);
 		documentNext.deleteIn(this.nodePathGet(nodeId));
@@ -1301,6 +1487,52 @@ export class DiagramEditStore {
 		if (reason) { this.message = reason; return false; }
 		const value = endpointIsDangling(endpoint) ? { position: { x: Math.round(endpoint.position.x), y: Math.round(endpoint.position.y) } } : { nodeId: endpoint.nodeId, handleId: endpoint.handleId };
 		return this.changeApply(documentNext => documentNext.setIn(['connections', index, role], documentNext.createNode(value)));
+	}
+
+	// ---------- the label of a line (card-diagram-impl.md#the-label-of-a-line) ----------
+	// A line has a label or has none, and a label may have no words: two states, kept apart. A label is
+	// added empty (its words typed in place after), its words changed by connectionSet(..., 'label', text)
+	// (emptied, it stays), and taken away whole, its place along the line with it
+	connectionLabelIsPresent(connectionId) { return this.connectionGet(connectionId)?.label != null; }
+	connectionLabelAdd(connectionId) {
+		const index = this.connections.findIndex(connection => connection.id === connectionId);
+		if (index < 0) return false;
+		if (this.connections[index].label != null) return true;
+		return this.changeApply(documentNext => documentNext.setIn(['connections', index, 'label'], documentNext.createNode({ text: '' })));
+	}
+	connectionLabelRemove(connectionId) {
+		const index = this.connections.findIndex(connection => connection.id === connectionId);
+		if (index < 0) return false;
+		if (this.connections[index].label == null) return true;
+		return this.changeApply(documentNext => documentNext.deleteIn(['connections', index, 'label']));
+	}
+
+	// where its label stands along the line: free (no isPositionSet: where it was written or last placed,
+	// an arranger may place it again) or set by the author (isPositionSet, a part of the line's length
+	// from 0 at its start to 1 at its end), which no arranger changes (diagramArrangeRun). Setting writes
+	// the part and drops a distance a band gave it; freeing keeps where it stands. groupKey: typed in steps
+	connectionLabelPositionIsSet(connectionId) { return this.connectionGet(connectionId)?.label?.isPositionSet === true; }
+	connectionLabelPositionSet(connectionId, position, { groupKey = null } = {}) {
+		const index = this.connections.findIndex(connection => connection.id === connectionId);
+		if (index < 0) return false;
+		const label = this.connections[index].label;
+		if (label == null) { this.message = 'The line has no label: add one first.'; return false; }
+		const value = Number(position);
+		if (!Number.isFinite(value)) { this.message = 'The position is a number from 0 to 1.'; return false; }
+		const part = Math.round(Math.min(1, Math.max(0, value)) * 1000) / 1000;
+		if (label.isPositionSet === true && label.position === part && label.distance === undefined) return true;
+		return this.changeApply(documentNext => {
+			const path = ['connections', index, 'label'];
+			documentNext.setIn([...path, 'position'], part);
+			documentNext.setIn([...path, 'isPositionSet'], true);
+			if (documentNext.hasIn([...path, 'distance'])) documentNext.deleteIn([...path, 'distance']);
+		}, { groupKey });
+	}
+	connectionLabelPositionFree(connectionId) {
+		const index = this.connections.findIndex(connection => connection.id === connectionId);
+		if (index < 0) return false;
+		if (this.connections[index].label?.isPositionSet !== true) return true;
+		return this.changeApply(documentNext => documentNext.deleteIn(['connections', index, 'label', 'isPositionSet']));
 	}
 
 	// the presentation of a connection: label, lineType, stroke, strokeWidth,

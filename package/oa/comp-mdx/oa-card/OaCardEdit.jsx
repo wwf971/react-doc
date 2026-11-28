@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { computed, observable, toJS } from 'mobx';
-import { ArrowLeftToLine, ArrowRightToLine, Check, Plus, Trash2 } from '../../../../main/frontend/UICommon.js';
+import { ArrowDown, ArrowLeftToLine, ArrowRightToLine, ArrowUp, Check, GripVertical, ListPlus, Pencil, Plus, Trash2 } from '../../../../main/frontend/UICommon.js';
 import { StoreContext } from '../../../../main/frontend/src/store/context.js';
 import { EditActions } from '../../../../main/comp-doc/edit/EditActions.jsx';
 import { EditButtonGroup } from '../../../../main/comp-doc/edit/EditButtonGroup.jsx';
@@ -13,7 +13,7 @@ import { useCell } from '../../../../main/comp-doc/cell/use-cell.js';
 import { oaTimeFormat, oaTimeTextOf } from '../time/oa-time.js';
 import { oaPreferenceGet, oaTimePeriodsOf } from '../time/oa-config.js';
 import { OaTimePicker } from '../time/OaTimePicker.jsx';
-import { oaCardFieldNormalize, oaCardFormatOf, oaCardListOf, oaCardRawBuild, oaCardRead, oaCardSpanOf, oaCardTimeShownOf, oaCardValueFieldList, oaCardValueIsSet } from './oa-card-data.js';
+import { oaCardEntryAdd, oaCardEntryKeyReason, oaCardEntryListOf, oaCardEntryMove, oaCardEntryRemove, oaCardEntryRename, oaCardEntryValueSet, oaCardFieldIsHead, oaCardFieldNormalize, oaCardFormatOf, oaCardListOf, oaCardRawBuild, oaCardRead, oaCardSpanOf, oaCardTimeShownOf, oaCardValueFieldList, oaCardValueIsSet } from './oa-card-data.js';
 import { OaStatus, oaStatusMenuEntryList } from '../status/OaStatus.jsx';
 import { oaStatusChangeAdd } from '../status/oa-status.js';
 
@@ -36,8 +36,15 @@ import { oaStatusChangeAdd } from '../status/oa-status.js';
 //              open. In a block of a document, in the bar of the block (the card edited is that block);
 //              in place, outside the card over its top right corner while the card is worked with (the
 //              pointer on it, a value of it open): a diagram shows no control on every card at once
-//   remove     the floating group of a value open (Delete), its right-click menu, or kept empty
-//   the link   no place of its own in the card (Join): a click on Join types it in a field under Join
+//   remove     the floating group of a value open (Delete), its right-click menu, or kept empty; an
+//              entry is taken away (Delete), never emptied away: emptied, it stands, its value to fill
+//   entries    (oa-card-data.js: a card is its entries) every one stands while the card is edited, in
+//              its order: its label typed where it stands (a name the kind knows makes it that standard
+//              entry), the value of one of its own typed beside it; a row dragged by its grip (at its left,
+//              under the mark of the card, over none of its words) goes where its line says; its
+//              right-click menu moves it up or down, renames it, takes it away. The + adds the standard
+//              entries not there yet, and an entry of its own, a name given it, its name typed at once
+//   the link   an entry (Link); Join, a click on it, types it in its row
 //
 // Nothing moves as the mode opens: what exists only for editing floats (the +, the groups of a value,
 // the picker, the menus); a value added takes its room as it is set. Every change is reported as the
@@ -59,7 +66,7 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 	// the values in the form the card reads them, so the controls show what the card showed
 	const readNormalized = () => {
 		const card = oaCardRead(kind, data);
-		for (const id of Object.keys(card)) card[id] = oaCardFieldNormalize(kind, id, card[id], { card, preference });
+		for (const { id } of kind.fieldList) card[id] = oaCardFieldNormalize(kind, id, card[id], { card, preference });
 		return card;
 	};
 	const [draft] = useState(() => observable(readNormalized()));
@@ -67,6 +74,8 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 	// the picker of a value open (the time), and an entry of a list being added ({ id, index })
 	const [pickerId, pickerIdSet] = useState('');
 	const [entryNew, entryNewSet] = useState(null);
+	// a row dragged by its grip: { key, indexFrom, dropIndex } (dropIndex: before which row it would go)
+	const [entryDrag, entryDragSet] = useState(null);
 	const cellStore = useContext(StoreContext)?.cellStore;
 	const session = config.edit?.session ?? {};
 	const isLocked = session.status === 'submitting';
@@ -80,9 +89,23 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 	const keyOpenComputed = useMemo(() => computed(() => cellStore?.field?.key), [cellStore]);
 	const keyOpen = keyOpenComputed.get();
 	const isOpen = (id) => keyOpen === keyOf(id);
-	// a value stands in the card while it is written, or while its control is open (just added)
+	// a value stands in the card while it is written, or while its control is open (just added); an entry
+	// written stands with no text too
 	const isShown = (id) => oaCardValueIsSet(card[id]) || isOpen(id) || pickerId === id || entryNew?.id === id;
-	const addList = oaCardValueFieldList(kind).filter((field) => field.id !== 'title' && !isShown(field.id));
+	const entryListShown = oaCardEntryListOf(kind, card, isShown);
+	const entryFieldIdSet = new Set(entryListShown.map((entry) => entry.fieldId).filter(Boolean));
+	const addList = oaCardValueFieldList(kind).filter((field) => field.id !== 'title' && !isShown(field.id) && !entryFieldIdSet.has(field.id));
+	// the card changed as a whole (its entries): written as the block's yaml
+	const cardSet = (cardNext) => {
+		if (!cardNext) return;
+		if (isInPlace) {
+			const raw = oaCardRawBuild(kind, cardNext);
+			if (raw !== oaCardRawBuild(kind, card)) void onEvent?.('editDraftChange', { raw });
+			return;
+		}
+		for (const key of Object.keys(cardNext)) draft[key] = cardNext[key];
+		void onEvent?.('editDraftChange', { raw: oaCardRawBuild(kind, draft) });
+	};
 	const fieldSet = (id, value) => {
 		const valueKept = oaCardFieldNormalize(kind, id, value, { card, preference });
 		if (isInPlace) {
@@ -91,6 +114,12 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 		}
 		draft[id] = valueKept;
 		void onEvent?.('editDraftChange', { raw: oaCardRawBuild(kind, draft) });
+	};
+	// a value of the head emptied, an entry taken away (its row goes with it)
+	const valueRemove = (id) => {
+		const entry = entryListShown.find((one) => one.fieldId === id);
+		if (entry && !oaCardFieldIsHead(fieldById[id])) cardSet(oaCardEntryRemove(kind, card, entry.key));
+		else fieldSet(id, '');
 	};
 	// a value added: it stands in its place, its control open (a text empty, the picker, a first entry)
 	const valueAdd = (id) => {
@@ -124,7 +153,7 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 					placeholder={field.placeholder || field.label} className={`oa-card-field is-${id}${isOpenNow ? ' nodrag nopan' : ''}`}
 					fieldKey={keyOf(id)} ariaLabel={field.label} onCommit={(text) => fieldSet(id, text)} onContextMenu={contextMenuOf(id)} />
 				{isOpenNow && id !== 'title' && !isLocked ? (
-					<OaCardValueTools actionList={[{ id: 'delete', Icon: Trash2, title: `Delete ${labelOf(id)}`, isDanger: true, act: () => { cellStore?.fieldClose(keyOf(id)); fieldSet(id, ''); } }]} />
+					<OaCardValueTools actionList={[{ id: 'delete', Icon: Trash2, title: `Delete ${labelOf(id)}`, isDanger: true, act: () => { cellStore?.fieldClose(keyOf(id)); valueRemove(id); } }]} />
 				) : null}
 			</span>
 		);
@@ -192,6 +221,112 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 			)} />
 	);
 
+	// ---------- the entries: a label typed (a rename), the value of one of its own, a row moved ----------
+
+	const entryKeyFieldKey = (key) => keyOf(`entry-key:${key}`);
+	const entryValueFieldKey = (key) => keyOf(`entry-value:${key}`);
+	// the label of an entry, typed where it stands: a rename (a name the kind knows makes it that entry)
+	const entryKeyRender = (entry, label) => {
+		const fieldKey = entryKeyFieldKey(entry.key);
+		const isOpenNow = keyOpen === fieldKey;
+		return (
+			<span className="oa-card-value">
+				<CellField cell={cellPlain} value={label} isEditable={!isLocked} placeholder="a name" className={`oa-card-field oa-card-entry-key-field${isOpenNow ? ' nodrag nopan' : ''}`}
+					fieldKey={fieldKey} ariaLabel={`The name of ${label}`} onContextMenu={entryContextMenuOf(entry)}
+					onCommit={(text) => {
+						const keyNew = String(text ?? '').trim();
+						if (keyNew === label) return undefined;
+						const reason = oaCardEntryKeyReason(kind, card, keyNew, entry.key);
+						if (reason) return { code: -1, message: reason };
+						cardSet(oaCardEntryRename(kind, card, entry.key, keyNew));
+						return undefined;
+					}} />
+				{isOpenNow && !isLocked ? <OaCardValueTools actionList={[{ id: 'delete', Icon: Trash2, title: `Delete ${label}`, isDanger: true, act: () => { cellStore?.fieldClose(fieldKey); cardSet(oaCardEntryRemove(kind, card, entry.key)); } }]} /> : null}
+			</span>
+		);
+	};
+	// the value of an entry of its own, typed beside its label
+	const entryValueRender = (entry) => {
+		const fieldKey = entryValueFieldKey(entry.key);
+		const isOpenNow = keyOpen === fieldKey;
+		return (
+			<span className="oa-card-value">
+				<CellField cell={cellPlain} value={entry.value ?? ''} isEditable={!isLocked} placeholder="its value" className={`oa-card-field oa-card-entry-value-field${isOpenNow ? ' nodrag nopan' : ''}`}
+					fieldKey={fieldKey} ariaLabel={`The value of ${entry.key}`} onContextMenu={entryContextMenuOf(entry)}
+					onCommit={(text) => cardSet(oaCardEntryValueSet(kind, card, entry.key, text))} />
+				{isOpenNow && !isLocked ? <OaCardValueTools actionList={[{ id: 'delete', Icon: Trash2, title: `Delete ${entry.key}`, isDanger: true, act: () => { cellStore?.fieldClose(fieldKey); cardSet(oaCardEntryRemove(kind, card, entry.key)); } }]} /> : null}
+			</span>
+		);
+	};
+	// an entry of its own added: a name given it (Entry, Entry 2 ...), its name typed at once
+	const entryOwnAdd = (index) => {
+		const cardNext = oaCardEntryAdd(kind, card, Number.isInteger(index) ? { index } : {});
+		if (!cardNext) return;
+		const entry = cardNext.entryList.find((one) => !card.entryList?.some((before) => before.key === one.key) && one.fieldId === null);
+		cardSet(cardNext);
+		if (entry) cellStore?.fieldOpen(entryKeyFieldKey(entry.key), entry.key);
+	};
+	const entryMove = (indexFrom, indexTo) => cardSet(oaCardEntryMove(kind, card, indexFrom, indexTo));
+	// the right-click of a row: its own menu (move it, rename it, take it away), not the card's
+	function entryContextMenuOf(entry) {
+		if (isLocked) return undefined;
+		return (event) => {
+			event.preventDefault();
+			event.stopPropagation();
+			menuSet({ point: { x: event.clientX, y: event.clientY }, entryKey: entry.key });
+		};
+	}
+	// a row dragged by its grip: the line shows where it goes, among the rows as they stood when it was
+	// taken; let go, it moves there, one change; Escape gives it up
+	const entryDragBegin = (event, entry, indexFrom) => {
+		if (isLocked || event.button !== 0) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const grip = event.currentTarget;
+		const rowList = [...(grip.closest('.oa-card-entry-list')?.querySelectorAll(':scope > .oa-card-entry') ?? [])];
+		const midList = rowList.map((row) => { const rect = row.getBoundingClientRect(); return rect.top + rect.height / 2; });
+		const dropIndexAt = (clientY) => midList.filter((mid) => mid < clientY).length;
+		let state = { key: entry.key, indexFrom, dropIndex: indexFrom };
+		entryDragSet(state);
+		grip.setPointerCapture?.(event.pointerId);
+		const move = (moveEvent) => {
+			const dropIndex = dropIndexAt(moveEvent.clientY);
+			if (dropIndex !== state.dropIndex) { state = { ...state, dropIndex }; entryDragSet(state); }
+		};
+		const end = (endEvent) => {
+			window.removeEventListener('pointermove', move, true);
+			window.removeEventListener('pointerup', end, true);
+			window.removeEventListener('pointercancel', end, true);
+			window.removeEventListener('keydown', keyDown, true);
+			entryDragSet(null);
+			if (endEvent?.type !== 'pointerup') return;
+			const indexTo = state.dropIndex > state.indexFrom ? state.dropIndex - 1 : state.dropIndex;
+			if (indexTo !== state.indexFrom) entryMove(state.indexFrom, indexTo);
+		};
+		const keyDown = (keyEvent) => { if (keyEvent.key === 'Escape') { keyEvent.preventDefault(); keyEvent.stopPropagation(); end(keyEvent); } };
+		window.addEventListener('pointermove', move, true);
+		window.addEventListener('pointerup', end, true);
+		window.addEventListener('pointercancel', end, true);
+		window.addEventListener('keydown', keyDown, true);
+	};
+	const entryEdit = {
+		keyRender: entryKeyRender,
+		valueRender: entryValueRender,
+		dropIndex: entryDrag && entryDrag.dropIndex !== entryDrag.indexFrom && entryDrag.dropIndex !== entryDrag.indexFrom + 1 ? entryDrag.dropIndex : null,
+		rowPropsOf: (entry) => ({
+			'data-entry-key': entry.key,
+			className: `oa-card-entry${entryDrag?.key === entry.key ? ' is-dragged' : ''}`,
+			onContextMenu: entryContextMenuOf(entry),
+		}),
+		// the grip of a row: at its left, in the column under the mark (over none of the card's words)
+		rowEndOf: (entry, index) => (isLocked ? null : (
+			<button type="button" className="oa-card-entry-grip nodrag nopan" title="Drag to move it among the entries; right-click for more" aria-label={`Move ${entry.key}`}
+				onPointerDown={(event) => entryDragBegin(event, entry, index)} onContextMenu={entryContextMenuOf(entry)}>
+				<GripVertical aria-hidden="true" />
+			</button>
+		)),
+	};
+
 	const valueRender = (id) => {
 		const field = fieldById[id];
 		if (field.kind === 'status') {
@@ -213,7 +348,19 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 		return `${label}: ${oaTimeFormat(spanShown, formatOne)}`;
 	};
 	const menuValueField = menu?.valueId ? fieldById[menu.valueId] : null;
-	const menuItemList = menu ? [
+	const menuEntryIndex = menu?.entryKey !== undefined ? entryListShown.findIndex((entry) => entry.key === menu.entryKey) : -1;
+	const menuEntry = menuEntryIndex >= 0 ? entryListShown[menuEntryIndex] : null;
+	const menuEntryRow = menuEntry ? (menuEntry.fieldId ? fieldById[menuEntry.fieldId].row ?? 'pair' : 'pair') : null;
+	const menuItemList = menuEntry ? [
+		// a row right-clicked: its place among the entries, its name, it
+		docMenuEntryBuild('entryUp', ArrowUp, 'Move up', { reason: menuEntryIndex === 0 ? 'It is the first entry.' : '' }),
+		docMenuEntryBuild('entryDown', ArrowDown, 'Move down', { reason: menuEntryIndex === entryListShown.length - 1 ? 'It is the last entry.' : '' }),
+		docMenuSeparatorBuild('rule-entry-move'),
+		...(menuEntryRow === 'pair' ? [docMenuEntryBuild('entryRename', Pencil, 'Rename')] : []),
+		docMenuEntryBuild('entryOwnAfter', ListPlus, 'Add an entry after it'),
+		docMenuSeparatorBuild('rule-entry-delete'),
+		docMenuEntryBuild('entryRemove', Trash2, `Delete ${menuEntry.fieldId && menuEntry.key === menuEntry.fieldId ? fieldById[menuEntry.fieldId].label.toLowerCase() : menuEntry.key}`, { isDanger: true }),
+	] : menu ? [
 		// an entry of a list right-clicked: around it, and it
 		...(Number.isInteger(menu.entryIndex) ? [
 			docMenuEntryBuild('entryBefore', ArrowLeftToLine, 'Add one before'),
@@ -222,6 +369,7 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 		] : []),
 		...(menuValueField?.kind === 'time' ? [docMenuEntryBuild('pick', null, 'Choose the time…')] : []),
 		...addList.map((field) => docMenuEntryBuild(`add:${field.id}`, Plus, `Add ${field.label.toLowerCase()}`)),
+		...(menu.isAdd ? [docMenuSeparatorBuild('rule-own'), docMenuEntryBuild('entryOwn', ListPlus, 'Add an entry of its own')] : []),
 		// a time: how it is written, the card's own or the package's
 		...(menuValueField?.kind === 'time' ? kind.fieldList.filter((field) => field.kind === 'choice').flatMap((field) => [
 			docMenuSeparatorBuild(`rule-${field.id}`),
@@ -249,12 +397,18 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 		else if (action === 'entryBefore') entryNewAt(menuBefore.valueId, menuBefore.entryIndex);
 		else if (action === 'entryAfter') entryNewAt(menuBefore.valueId, menuBefore.entryIndex + 1);
 		else if (action === 'entryDelete') fieldSet(menuBefore.valueId, entryList.filter((_, one) => one !== menuBefore.entryIndex).join(', '));
-		else if (action === 'delete') fieldSet(id, '');
+		else if (action === 'delete') valueRemove(id);
+		else if (action === 'entryOwn') entryOwnAdd();
+		else if (action === 'entryUp') entryMove(menuEntryIndex, menuEntryIndex - 1);
+		else if (action === 'entryDown') entryMove(menuEntryIndex, menuEntryIndex + 1);
+		else if (action === 'entryRename' && menuEntry) cellStore?.fieldOpen(entryKeyFieldKey(menuEntry.key), menuEntry.fieldId && menuEntry.key === menuEntry.fieldId ? fieldById[menuEntry.fieldId].label : menuEntry.key);
+		else if (action === 'entryOwnAfter') entryOwnAdd(menuEntryIndex + 1);
+		else if (action === 'entryRemove' && menuEntry) cardSet(oaCardEntryRemove(kind, card, menuEntry.key));
 		else if (action === 'set') fieldSet(id, value);
 	};
 	// the +: the values not written yet, in a menu at the button
-	const add = addList.length && !isLocked ? {
-		title: `Add a value: ${addList.map((field) => field.label.toLowerCase()).join(', ')}`,
+	const add = !isLocked ? {
+		title: `Add a value: ${[...addList.map((field) => field.label.toLowerCase()), 'an entry of its own'].join(', ')}`,
 		open: (event) => {
 			const rect = event.currentTarget.getBoundingClientRect();
 			menuSet({ point: { x: rect.left, y: rect.bottom + 4 }, isAdd: true });
@@ -267,8 +421,9 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 	const edit = {
 		isShown,
 		add: isInPlace ? add : null,
-		// the link: no place of its own in the card, typed in a field floating under Join
-		...(fieldById.url ? { link: { isOpen: isOpen('url'), open: () => valueAdd('url'), field: textRender('url') } } : {}),
+		// the link: an entry; Join, clicked, types it in its row
+		...(fieldById.url ? { link: { isOpen: false, open: () => valueAdd('url'), field: null } } : {}),
+		entry: entryEdit,
 		format,
 	};
 	const cardDrawn = <Render card={card} valueRender={valueRender} cellText={cellText} preference={preference} isEditing edit={edit} />;

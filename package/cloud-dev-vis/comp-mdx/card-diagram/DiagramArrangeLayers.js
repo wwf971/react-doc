@@ -61,8 +61,10 @@ export function routeTurn(route) {
 function linesRoute(diagram, geometry, options, isDown) {
 	const scene = diagramLineSceneGet(diagram, isDown ? geometryTurn(geometry) : geometry, options);
 	// a band of labels as wide as its labels (labelBand: true): the width of each line's label, a little room around it
-	const labelWidthById = options.labelBand === true ? Object.fromEntries((diagram.connections ?? []).filter((connection) => connection.label?.text).map((connection) => [connection.id, labelBandWidthOf([connection.label.text])])) : {};
-	const { routeById, reportList, labelDistanceById } = diagramLinesRoute({ ...scene, measureType: 'step', laneMargin: options.laneMargin, labelBand: options.labelBand, labelWidthById });
+	// a label whose position the author set is not put in a band, nor counted for its width
+	const labelFixedIdList = (diagram.connections ?? []).filter((connection) => connection.label?.isPositionSet === true).map((connection) => connection.id);
+	const labelWidthById = options.labelBand === true ? Object.fromEntries((diagram.connections ?? []).filter((connection) => connection.label?.text && !labelFixedIdList.includes(connection.id)).map((connection) => [connection.id, labelBandWidthOf([connection.label.text])])) : {};
+	const { routeById, reportList, labelDistanceById } = diagramLinesRoute({ ...scene, measureType: 'step', laneMargin: options.laneMargin, labelBand: options.labelBand, labelWidthById, labelFixedIdList });
 	const routeByIdDrawn = isDown ? Object.fromEntries(Object.entries(routeById).map(([id, route]) => [id, routeTurn(route)])) : routeById;
 	const reportListDrawn = [...scene.reportList, ...reportList].map((report) => (isDown && report.kind === 'skipped' && /top or bottom/.test(report.message) ? { ...report, message: `${report.connectionId}: both of its ends leave a card through its left or right side, which lanes between rows do not route` } : report));
 	const labels = diagramLabelsPlace(diagram, geometry, routeByIdDrawn, { ...options, labelDistanceById });

@@ -1,4 +1,5 @@
 import { routeNormalize, routeTypeHasAnchors } from './DiagramRoute.js';
+import { CONTAIN_FOOTER_HEIGHT, containFooterRead } from './DiagramContainFooter.js';
 import { CARD_FOOTER_ANCHOR } from './TableCardSchema.js';
 import { nodeStyleRead } from './DiagramNodeStyle.js';
 import { nodeSizeModeListOf, nodeSizeModeOf } from './DiagramNodeResize.js';
@@ -75,6 +76,34 @@ function rendererRead(value, field, placement, resolve, registry) {
 	return { renderer: { type }, contract };
 }
 
+// the anchors of a node: the parts of it a node handle may stand on, each with the sides it offers.
+// What its kind offers (contract.anchorListGet), its body always (every side), and the footer of a
+// card (a kind with a schema): the part a line leaving its bottom leaves from (handleAnchorDrawnOf),
+// drawn when it says so or a handle stands on it. data: normalized by the kind
+function anchorListBuild(contract, data, isCard, id) {
+	if (typeof contract.anchorListGet !== 'function') throw new Error(`${id}: renderer requires anchorListGet.`);
+	const anchors = [...list(contract.anchorListGet(data), `${id}.anchors`)];
+	const anchorsById = unique(anchors, `${id}.anchors`);
+	if (!anchorsById.has('body')) anchors.push({ id: 'body', sideList: sides });
+	if (isCard && !anchorsById.has(CARD_FOOTER_ANCHOR)) anchors.push({ id: CARD_FOOTER_ANCHOR, sideList: ['left', 'right', 'bottom'] });
+	for (const anchor of anchors) {
+		if (!Array.isArray(anchor.sideList) || !anchor.sideList.length || anchor.sideList.some(side => !sides.includes(side))) throw new Error(`${id}: invalid sides for anchor "${anchor.id}".`);
+	}
+	return anchors;
+}
+
+// the anchors of a node as written (the raw node of a draft), read as validation reads them: [] when
+// its renderer is not known here (DiagramNodeHandle.js: the parts a handle is put on in the editor)
+export function nodeAnchorListOf(node, registry, resolve) {
+	try {
+		const { renderer, contract } = rendererRead(node?.renderer, 'renderer', 'visualizationNode', resolve, registry);
+		const data = contract.dataNormalize ? contract.dataNormalize(node.data ?? {}) : node.data ?? {};
+		return anchorListBuild(contract, data, Boolean(renderer.type && registry?.kindByType[renderer.type]?.schema), node.id ?? 'node');
+	} catch {
+		return [];
+	}
+}
+
 export function viewportNormalize(value = {}, height = 620) {
 	mapping(value, 'viewport');
 	if (['x', 'y', 'zoomRange'].some(key => own(value, key))) throw new Error('Use viewport.view for the camera and viewport.zoom for zoom limits.');
@@ -135,7 +164,7 @@ export function diagramLegacyConvert(value, height = 620) {
 	};
 	const connections = list(value.relationships ?? [], 'relationships').map(relationship => {
 		const isForward = (nodesById.get(relationship.source?.tableId)?.position.x ?? 0) <= (nodesById.get(relationship.target?.tableId)?.position.x ?? 0);
-		return { id: relationship.id, source: endpoint(relationship.source, 'out', isForward ? 'right' : 'left'), target: endpoint(relationship.target, 'in', isForward ? 'left' : 'right'), label: { text: String(relationship.label || '') } };
+		return { id: relationship.id, source: endpoint(relationship.source, 'out', isForward ? 'right' : 'left'), target: endpoint(relationship.target, 'in', isForward ? 'left' : 'right'), ...(relationship.label ? { label: { text: String(relationship.label) } } : {}) };
 	});
 	return { version: 1, viewport: { size: { height } }, nodes, connections };
 }
@@ -201,17 +230,9 @@ export function diagramNormalize(input, registry, resolve, height = 620) {
 		depthRead(node.depth, id);
 		// its colors (DiagramNodeStyle.js): the keys its kind draws
 		nodeStyleRead(node.style, id, renderer.type ? registry?.kindByType[renderer.type] : undefined, renderer.type ?? renderer.component);
-		if (typeof contract.anchorListGet !== 'function') throw new Error(`${id}: renderer requires anchorListGet.`);
-		const anchors = [...list(contract.anchorListGet(data), `${id}.anchors`)];
-		const anchorsById = unique(anchors, `${id}.anchors`);
-		if (!anchorsById.has('body')) anchors.push({ id: 'body', sideList: sides });
-		// a card (a kind with a schema) has a footer under its rows: the part a line leaving its
-		// bottom leaves from (handleAnchorDrawnOf), drawn when it says so or a handle stands on it
 		const isCard = Boolean(renderer.type && registry?.kindByType[renderer.type]?.schema);
-		if (isCard && !anchorsById.has(CARD_FOOTER_ANCHOR)) anchors.push({ id: CARD_FOOTER_ANCHOR, sideList: ['left', 'right', 'bottom'] });
-		for (const anchor of anchors) {
-			if (!Array.isArray(anchor.sideList) || !anchor.sideList.length || anchor.sideList.some(side => !sides.includes(side))) throw new Error(`${id}: invalid sides for anchor "${anchor.id}".`);
-		}
+		const anchors = anchorListBuild(contract, data, isCard, id);
+		const anchorsById = new Map(anchors.map(anchor => [anchor.id, anchor]));
 		if (own(node, 'display')) throw new Error(`${id}.display is not read: a node is drawn as its kind, and a mark is a kind of its own.`);
 		const size = mapping(node.size ?? {}, `${id}.size`);
 		const sizeResolved = { width: dimension(size.width, `${id}.width`), height: dimension(size.height, `${id}.height`) };
@@ -254,7 +275,21 @@ export function diagramNormalize(input, registry, resolve, height = 620) {
 			if (contract.isBackground !== true) throw new Error(`${id}: only a background (a color block) is drawn around other nodes.`);
 			return { ...node, id, renderer, data, anchors, handles, isBackground: true, around: aroundRead(node.around, id), size: { width: 1, height: 1 }, sizeDefault, position: { x: 0, y: 0 } };
 		}
-		return { ...node, id, renderer, data, anchors, handles, isBackground: contract.isBackground === true, size: sizeResolved, sizeDefault, ...widthFit, ...anchorSideDrawn, ...anchorBottomDrawn, ...anchorBodyDrawn, position: node.position === undefined || node.position === 'auto' ? 'auto' : point(node.position, `${id}.position`) };
+		// a container (a kind laying out others: card-diagram-impl.md#a-container): the nodes it holds in
+		// place, in their order, how its kind lays them out, and its footer (DiagramContainFooter.js),
+		// whose room the bottom inset of its layout keeps, whatever the layout
+		let contain = {};
+		if (node.contain !== undefined) {
+			if (typeof contract.containLayoutOf !== 'function') throw new Error(`${id}: only a container (a stack) holds other nodes (contain).`);
+			const containInput = mapping(node.contain, `${id}.contain`);
+			const nodeIdList = list(containInput.nodeIdList ?? [], `${id}.contain.nodeIdList`).map((idOther) => text(idOther, `${id}.contain.nodeIdList`));
+			if (nodeIdList.includes(id)) throw new Error(`${id}.contain cannot name the node itself.`);
+			if (new Set(nodeIdList).size !== nodeIdList.length) throw new Error(`${id}.contain names a node twice.`);
+			const footer = containFooterRead(containInput.footer, id);
+			const layout = containLayoutRead(contract.containLayoutOf(data), id);
+			contain = { contain: { nodeIdList, footer, layout: footer ? { ...layout, inset: { ...layout.inset, bottom: layout.inset.bottom + layout.footerHeight } } : layout } };
+		}
+		return { ...node, id, renderer, data, anchors, handles, isBackground: contract.isBackground === true, size: sizeResolved, sizeDefault, ...widthFit, ...anchorSideDrawn, ...anchorBottomDrawn, ...anchorBodyDrawn, ...contain, position: node.position === undefined || node.position === 'auto' ? 'auto' : point(node.position, `${id}.position`) };
 	});
 	// a node pinned to a corner of the viewport (a legend) is not on the canvas: it stays in its
 	// corner while the camera moves, takes no line and has no place in a layout or in the bounds of
@@ -270,6 +305,7 @@ export function diagramNormalize(input, registry, resolve, height = 620) {
 			if (other.around) throw new Error(`${node.id}.around names ${idOther}, which is itself around other nodes.`);
 		}
 	}
+	containCheck(nodes, nodesById);
 	const connectionDefault = mapping(defaults.connection ?? {}, 'defaults.connection');
 	if (['id', 'source', 'target'].some(key => own(connectionDefault, key))) throw new Error('Connection defaults cannot contain identity or endpoints.');
 	const countByHandle = new Map();
@@ -297,6 +333,9 @@ export function diagramNormalize(input, registry, resolve, height = 620) {
 		if (typeof label.text !== 'string' || number(label.position, `${id}.label.position`, 0) > 1) throw new Error(`${id}: invalid label.`);
 		// distance: px along the line from its source, read instead of position (a band of labels)
 		if (label.distance !== undefined) number(label.distance, `${id}.label.distance`, 0);
+		// isPositionSet: its place along the line is the author's, which no arranger changes; absent, it
+		// is free, standing where it was written or last placed (card-diagram-impl.md#the-label-of-a-line)
+		if (label.isPositionSet !== undefined && typeof label.isPositionSet !== 'boolean') throw new Error(`${id}.label.isPositionSet must be true or false.`);
 		let route = own(connection, 'route') ? connection.route : connectionDefault.route;
 		if (route != null) {
 			if (renderer.type === 'polyline') list(mapping(route, `${id}.route`).waypoints, `${id}.waypoints`).forEach(item => point(item, `${id}.waypoint`));
@@ -304,7 +343,10 @@ export function diagramNormalize(input, registry, resolve, height = 620) {
 			else if (typeof contract.routeValidate === 'function') contract.routeValidate(route);
 			else throw new Error(`${id}: renderer does not accept route data.`);
 		}
-		const result = { ...connectionDefault, ...connection, id, ...endpoints, renderer, style, label, route, data: mapping(connection.data ?? connectionDefault.data ?? {}, `${id}.data`), markerStart: connection.markerStart ?? connectionDefault.markerStart ?? 'none', markerEnd: connection.markerEnd ?? connectionDefault.markerEnd ?? 'arrowClosed', isAnimated: connection.isAnimated ?? connectionDefault.isAnimated ?? false };
+		// a label is there when the line writes one, its words empty or not: an empty label is kept, a
+		// line without one has none (hasLabel); absent words read as ''
+		const hasLabel = (own(connection, 'label') && connection.label != null) || Boolean(label.text);
+		const result = { ...connectionDefault, ...connection, id, ...endpoints, renderer, style, label, hasLabel, route, data: mapping(connection.data ?? connectionDefault.data ?? {}, `${id}.data`), markerStart: connection.markerStart ?? connectionDefault.markerStart ?? 'none', markerEnd: connection.markerEnd ?? connectionDefault.markerEnd ?? 'arrowClosed', isAnimated: connection.isAnimated ?? connectionDefault.isAnimated ?? false };
 		if (![result.markerStart, result.markerEnd].every(marker => markerTypes.includes(marker))) throw new Error(`${id}: invalid marker.`);
 		depthRead(result.depth, id);
 		if (typeof result.isAnimated !== 'boolean') throw new Error(`${id}: isAnimated must be boolean.`);
@@ -340,6 +382,55 @@ export function nodeSizePlacedOf(size, sizePlaced) {
 }
 
 // the size of a node as drawn: what is written, else what was measured, else its default
+// what a kind says of how it lays out what it holds (contract.containLayoutOf(data)): the room around
+// them inside its box (inset: a number for every side, or { top, right, bottom, left }: the top
+// holds its title), the gap between two of them, the height of its body holding none
+function containLayoutRead(input, id) {
+	const value = mapping(input ?? {}, `${id}.contain.layout`);
+	const insetInput = value.inset ?? 0;
+	const inset = typeof insetInput === 'number'
+		? { top: insetInput, right: insetInput, bottom: insetInput, left: insetInput }
+		: Object.fromEntries(['top', 'right', 'bottom', 'left'].map((side) => [side, number(insetInput[side] ?? 0, `${id}.contain.inset.${side}`, 0)]));
+	const direction = value.direction ?? 'column';
+	if (!CONTAIN_DIRECTION_LIST.includes(direction)) throw new Error(`${id}: a container lays out what it holds as ${CONTAIN_DIRECTION_LIST.join(', ')}.`);
+	const columnCount = direction === 'grid' ? number(value.columnCount ?? 2, `${id}.contain.columnCount`, 1) : 1;
+	if (!Number.isInteger(columnCount)) throw new Error(`${id}: the number of columns of a grid is a whole number.`);
+	// footerHeight: the height of its footer, when it has one (its inset at the bottom then grows by it)
+	return { direction, columnCount, inset, gap: number(value.gap ?? 8, `${id}.contain.gap`, 0), heightEmpty: number(value.heightEmpty ?? 48, `${id}.contain.heightEmpty`, 0), footerHeight: number(value.footerHeight ?? CONTAIN_FOOTER_HEIGHT, `${id}.contain.footerHeight`, 0) };
+}
+
+// how a container lays out what it holds: one under another, side by side, or in a grid of columns
+export const CONTAIN_DIRECTION_LIST = ['column', 'row', 'grid'];
+
+// what containers hold: every node named is a node of the diagram, held by one container at most,
+// not a background drawn around others, and no container holds itself through another
+function containCheck(nodes, nodesById) {
+	const containerById = new Map();
+	for (const node of nodes) {
+		for (const idOther of node.contain?.nodeIdList ?? []) {
+			const other = nodesById.get(idOther);
+			if (!other) throw new Error(`${node.id}.contain names ${idOther}, which is not a node.`);
+			if (other.around) throw new Error(`${node.id}.contain names ${idOther}, which is drawn around other nodes.`);
+			if (containerById.has(idOther)) throw new Error(`${idOther} is held by two containers: ${containerById.get(idOther)} and ${node.id}.`);
+			containerById.set(idOther, node.id);
+		}
+	}
+	for (const node of nodes) {
+		const seen = new Set([node.id]);
+		for (let id = containerById.get(node.id); id; id = containerById.get(id)) {
+			if (seen.has(id)) throw new Error(`${node.id}: containers hold each other in a circle.`);
+			seen.add(id);
+		}
+	}
+}
+
+// the container holding each node: Map nodeId -> containerId
+export function diagramContainerMapGet(nodes) {
+	const map = new Map();
+	for (const node of nodes ?? []) for (const id of node.contain?.nodeIdList ?? []) map.set(id, node.id);
+	return map;
+}
+
 function nodeDimensionsGet(node, measurements) {
 	return { width: node.size.width === 'auto' ? measurements[node.id]?.width ?? node.sizeDefault.width : node.size.width, height: node.size.height === 'auto' ? measurements[node.id]?.height ?? node.sizeDefault.height : node.size.height };
 }
@@ -370,14 +461,30 @@ function aroundRead(input, id) {
 // answers is kept as placedById.get(id), for whoever draws over the diagram. A node it places has
 // no place in the automatic layout and its own `position` is not read. override: Map id -> { x, y },
 // the place of a node while it is dragged, so what follows it follows it there
-export function diagramPlacesGet(nodes, layout, measurements = {}, override) {
+//
+// A **container** (a node with `contain`, a kind laying out others: card-diagram-impl.md#a-container)
+// places the nodes it holds inside its box after its title, one under another, side by side or in
+// a grid (its layout's direction), each as wide as its cell (a node as wide as its words keeps its
+// width), and takes its size by its size mode: following
+// them (fit, wrap) or given (tall, box: what does not fit its body is clipped, and scrolled by
+// option.scrollById: Map containerId -> px). A reader may see one whose height is given at its full
+// height (option.heightFullIdSet: Set of containerId, the reader's, never saved): its height then
+// follows what it holds, as if none were given. A node it holds has no place of its own; dragged, it
+// follows the pointer (override). Answered as containById: Map containerId -> { x, y, width, height,
+// isHeightGiven (as written), isHeightFull, direction, columnCount, innerWidth, contentHeight,
+// bodyLeft, bodyTop, bodyHeight, scroll, scrollMax, slotList: [{ id, x, y, width, height }] } and
+// clipById: Map nodeId -> { top, bottom, isHidden } for a node cut by the body of its container
+// (containClipStyleOf: the style that cuts it)
+export function diagramPlacesGet(nodes, layout, measurements = {}, override, { scrollById, heightFullIdSet } = {}) {
 	const placerList = layout.placerList ?? [];
-	const isPlaced = node => placerList.some(placer => placer.isPlaced(node.id));
+	const containerOf = diagramContainerMapGet(nodes);
+	const isPlaced = node => containerOf.has(node.id) || placerList.some(placer => placer.isPlaced(node.id));
 	const positions = diagramPositionsBaseGet(nodes.filter(node => !node.around && !isPlaced(node)), layout, measurements);
 	const sizeById = new Map();
 	const placedById = new Map();
 	for (const placer of placerList) placedById.set(placer.id, placer.place({ nodes, positions, sizeById, sizeOf: node => nodeDimensionsGet(node, measurements), override }));
 	const byId = new Map(nodes.map(node => [node.id, node]));
+	const { containById, clipById } = containPlace(nodes, byId, containerOf, positions, sizeById, measurements, override, scrollById, heightFullIdSet);
 	for (const node of nodes) {
 		if (!node.around) continue;
 		const rectList = node.around.nodeIdList.flatMap((idOther) => {
@@ -392,7 +499,112 @@ export function diagramPlacesGet(nodes, layout, measurements = {}, override) {
 		positions.set(node.id, { x, y });
 		sizeById.set(node.id, { width: Math.max(...rectList.map(rect => rect.x + rect.width)) + right - x, height: Math.max(...rectList.map(rect => rect.y + rect.height)) + bottom - y });
 	}
-	return { positions, sizeById, placedById };
+	return { positions, sizeById, placedById, containById, clipById };
+}
+
+// the containers of a diagram, laid out (diagramPlacesGet): sizes bottom-up (a container in another
+// is sized first), places top-down from the containers no other holds
+function containPlace(nodes, byId, containerOf, positions, sizeById, measurements, override, scrollById, heightFullIdSet) {
+	const containById = new Map();
+	const clipById = new Map();
+	const containerList = nodes.filter(node => node.contain);
+	if (!containerList.length) return { containById, clipById };
+	// the width a node takes of itself in a container whose width follows: as written, else its
+	// default (never what it was stretched to, so a container shrinks when its widest node does)
+	const widthOwnOf = node => (node.contain ? sizeOf(node).width : typeof node.size.width === 'number' ? node.size.width : node.isWidthFit ? measurements[node.id]?.width ?? node.sizeDefault.width : node.sizeDefault.width);
+	const heightOf = node => (node.size.height === 'auto' ? measurements[node.id]?.height ?? node.sizeDefault.height : node.size.height);
+	const memo = new Map();
+	// its size and where each node it holds stands in its body ({ x, y } from the body's top left
+	// corner, the size it is given): cells in rows of columnCount (a column: one, a row: all of them),
+	// as wide as an equal share of a width given, else as the widest node (a row: each its own width)
+	function sizeOf(container, widthGiven) {
+		const key = `${container.id}|${widthGiven ?? ''}`;
+		if (memo.has(key)) return memo.get(key);
+		const { inset, gap, heightEmpty, direction, columnCount } = container.contain.layout;
+		const childList = container.contain.nodeIdList.map(id => byId.get(id)).filter(Boolean);
+		const widthWritten = widthGiven ?? (typeof container.size.width === 'number' ? container.size.width : null);
+		const columns = direction === 'row' ? Math.max(1, childList.length) : columnCount;
+		const isOwnWidth = direction === 'row' && widthWritten === null;
+		const widthMinInner = container.sizeDefault.width - inset.left - inset.right;
+		const cellWidth = widthWritten !== null ? Math.max(1, (widthWritten - inset.left - inset.right - gap * (columns - 1)) / columns)
+			: Math.max(direction === 'column' ? widthMinInner : 1, ...childList.map(widthOwnOf));
+		const slotList = [];
+		let rowTop = 0;
+		let x = 0;
+		let rowHeight = 0;
+		childList.forEach((child, index) => {
+			const column = index % columns;
+			if (column === 0 && index > 0) { rowTop += rowHeight + gap; rowHeight = 0; x = 0; }
+			const width = child.isWidthFit || isOwnWidth ? widthOwnOf(child) : cellWidth;
+			const height = child.contain ? sizeOf(child, width).height : heightOf(child);
+			slotList.push({ child, x: isOwnWidth ? x : column * (cellWidth + gap), y: rowTop, width, height });
+			x += width + gap;
+			rowHeight = Math.max(rowHeight, height);
+		});
+		const contentHeight = childList.length ? rowTop + rowHeight : heightEmpty;
+		const contentWidth = isOwnWidth ? Math.max(widthMinInner, x - gap) : childList.length || widthWritten !== null ? cellWidth * columns + gap * (columns - 1) : widthMinInner;
+		const innerWidth = widthWritten !== null ? Math.max(1, widthWritten - inset.left - inset.right) : contentWidth;
+		// a height given, unless its reader sees it at its full height
+		const isHeightGiven = typeof container.size.height === 'number';
+		const isHeightFull = isHeightGiven && Boolean(heightFullIdSet?.has(container.id));
+		const height = isHeightGiven && !isHeightFull ? container.size.height : inset.top + contentHeight + inset.bottom;
+		const size = { width: widthWritten ?? innerWidth + inset.left + inset.right, height, isHeightGiven, isHeightFull, innerWidth, contentHeight, slotList };
+		memo.set(key, size);
+		return size;
+	}
+	function place(container, widthGiven) {
+		const origin = positions.get(container.id);
+		if (!origin) return;
+		const size = sizeOf(container, widthGiven);
+		const { inset, direction, columnCount } = container.contain.layout;
+		sizeById.set(container.id, { width: size.width, height: size.height });
+		const bodyLeft = origin.x + inset.left;
+		const bodyTop = origin.y + inset.top;
+		const bodyHeight = Math.max(0, size.height - inset.top - inset.bottom);
+		const scrollMax = Math.max(0, size.contentHeight - bodyHeight);
+		const scroll = Math.min(scrollMax, Math.max(0, scrollById?.get(container.id) ?? 0));
+		const slotList = [];
+		for (const slot of size.slotList) {
+			const { child } = slot;
+			const x = bodyLeft + slot.x;
+			const y = bodyTop + slot.y - scroll;
+			slotList.push({ id: child.id, x, y, width: slot.width, height: slot.height });
+			const held = override?.get(child.id);
+			positions.set(child.id, held ? { x: held.x, y: held.y } : { x, y });
+			sizeById.set(child.id, child.contain ? { width: slot.width, height: slot.height } : { width: slot.width });
+			// cut by the body of its container where it scrolls out of it (not while it is dragged)
+			if (!held && scrollMax + scroll > 0) {
+				const top = Math.max(0, bodyTop - y);
+				const bottom = Math.max(0, y + slot.height - (bodyTop + bodyHeight));
+				if (top > 0 || bottom > 0) clipById.set(child.id, { top, bottom, isHidden: top + bottom >= slot.height });
+			}
+			if (child.contain) place(child, slot.width);
+		}
+		containById.set(container.id, { x: origin.x, y: origin.y, width: size.width, height: size.height, isHeightGiven: size.isHeightGiven, isHeightFull: size.isHeightFull, direction, columnCount, innerWidth: size.innerWidth, contentHeight: size.contentHeight, bodyLeft, bodyTop, bodyHeight, scroll, scrollMax, slotList });
+	}
+	for (const container of containerList) if (!containerOf.has(container.id)) place(container);
+	return { containById, clipById };
+}
+
+// the style cutting a node a container holds where it scrolls out of the container's body (clip:
+// clipById of diagramPlacesGet), {} when nothing of it is cut: above and below only, its sides open
+// (what stands out of them: its handles, its controls beside the container); wholly out, hidden
+export function containClipStyleOf(clip) {
+	if (!clip) return {};
+	return { clipPath: `inset(${Math.round(clip.top)}px -100vmax ${Math.round(clip.bottom)}px -100vmax)`, ...(clip.isHidden ? { visibility: 'hidden' } : {}) };
+}
+
+// where a node would go among what a container holds, at a point of the diagram (its drop): the
+// index of the first of the others standing after the point, in the order they are read (rows top
+// to bottom, then left to right). placed: the container as placed (containById); exceptId: the node
+// dragged, not counted
+export function containIndexAt(placed, point, exceptId = null) {
+	const slotList = (placed?.slotList ?? []).filter(slot => slot.id !== exceptId);
+	if (!point) return slotList.length;
+	const isBefore = slot => (placed.direction === 'column'
+		? slot.y + slot.height / 2 < point.y
+		: slot.y + slot.height < point.y || (point.y >= slot.y && slot.x + slot.width / 2 < point.x));
+	return slotList.filter(isBefore).length;
 }
 
 function diagramPositionsBaseGet(nodes, layout, measurements) {

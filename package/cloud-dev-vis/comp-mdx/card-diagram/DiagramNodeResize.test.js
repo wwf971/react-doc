@@ -93,7 +93,8 @@ test('the four size modes: read from the size, in the words of a kind, each resi
 	// a kind's own words over the defaults, an unknown mode left out
 	const contract = registry.kindByType['card-comp'].contract;
 	assert.deepEqual(nodeSizeModeListOf(contract).map(mode => [mode.id, mode.label]), [['fit', 'Its own size'], ['wrap', 'A width, its height follows'], ['tall', 'A height, its width follows'], ['box', 'A width and a height']]);
-	assert.deepEqual(nodeSizeModeListOf({ sizeModeList: ['fit', 'nothing', { id: 'wrap', label: 'Wrapped' }] }).map(mode => mode.label), ['Fits the words', 'Wrapped']);
+	// the default words are those of every node (free, a fixed width …); a kind says them its own way
+	assert.deepEqual(nodeSizeModeListOf({ sizeModeList: ['fit', 'nothing', { id: 'wrap', label: 'Wrapped' }] }).map(mode => mode.label), ['Its own size', 'Wrapped']);
 	const comp = (id, size) => nodeOf(id, 'card-comp', { ...(size ? { size } : {}), data: { comp: 'Code', lang: 'text', raw: 'a' } });
 	const graph = diagramNormalize(diagramOf([
 		comp('fit'), comp('wrap', { width: 240, height: 'auto' }), comp('tall', { height: 160 }), comp('box', { width: 240, height: 160 }),

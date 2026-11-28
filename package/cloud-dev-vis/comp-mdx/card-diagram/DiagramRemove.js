@@ -19,8 +19,8 @@ import { cardIconTextStrip } from './CardIconTokenData.js';
 //     undoHint?      how it is taken back, when not by the keys of the editor (a scene: in its tree)
 //
 // What is selected is read off the path of the editor, the deepest thing first, and nothing in the
-// middle of a list: a line (by itself, or of a card), an anchor of a line, a row, a field of a card,
-// the card itself (its own tab). A cell, a list of a collection (after a row was removed the path is
+// middle of a list: a line (by itself, or of a card), an anchor of a line, a node handle open in the
+// mode of its handles, a row, a field of a card, the card itself (its own tab). A cell, a list of a collection (after a row was removed the path is
 // the list of rows: a second Delete must not take the card) and a standalone card take nothing.
 // A feature of the editor answers first for what it focuses, or for a node it places
 // (a session's removalGet: card-diagram-impl.md#features).
@@ -84,6 +84,18 @@ export function diagramRemovalOf(store, { positionGet, boxGet } = {}) {
 	if (store.isStructureFixed || !display.nodeId || display.view === 'list') return null;
 	const node = store.nodeGet(display.nodeId);
 	const schema = node ? cardSchemaGet(node, store.registry) : null;
+	// a node handle open in the mode of its handles: its lines move to another handle of the same part
+	// that takes them, else keep a free end (DiagramEditStore.handleRemove)
+	if (display.handleId) {
+		const plan = store.handleRemovePlanGet(node.id, display.handleId);
+		const movedList = plan.filter(item => item.handleIdTo);
+		const freeCount = plan.length - movedList.length;
+		const toList = [...new Set(movedList.map(item => item.handleIdTo))];
+		const dependentList = [];
+		if (movedList.length) dependentList.push({ id: 'lines-moved', count: movedList.length, label: plural(movedList.length, 'line'), effect: `${movedList.length === 1 ? 'moves' : 'move'} to the handle${toList.length === 1 ? '' : 's'} ${toList.map(id => `"${id}"`).join(', ')}` });
+		if (freeCount) dependentList.push({ id: 'lines-free', count: freeCount, label: plural(freeCount, 'line'), effect: freeCount === 1 ? 'keeps a free end where the handle was' : 'each keeps a free end where the handle was' });
+		return { key: `handle:${node.id}/${display.handleId}`, kind: 'handle', what: `the handle "${display.handleId}" of "${nodeWordsOf(node)}"`, dependentList, run: () => store.handleRemove(node.id, display.handleId, positionGet) };
+	}
 	// a row of a card: the lines on its handles keep a free end
 	if (display.rowId && !display.fieldId) {
 		const row = store.rowGet(node.id, display.rowId);

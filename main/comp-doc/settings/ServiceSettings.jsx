@@ -1489,7 +1489,9 @@ const InstanceCreate = observer(function InstanceCreate({ templateIdInitial, isT
 // come from (the logging infra instance, or the kernel's own buffer while
 // no logging instance answers)
 const LogArea = observer(function LogArea() {
-  const { serviceStore } = useDocStores();
+  const { serviceStore, componentConfig } = useDocStores();
+  // a number dragged sideways, typed or stepped: the host's number value (react-comp-misc NumValue)
+  const NumValue = componentConfig?.NumValue;
   const log = serviceStore.settings.log;
   const [query, querySet] = useState(() => ({ ...log.query }));
   const [logIdOpen, logIdOpenSet] = useState('');
@@ -1585,18 +1587,31 @@ const LogArea = observer(function LogArea() {
         </label>
         <label>
           limit
-          <input
-            className="doc-service-log-text doc-service-log-limit"
-            type="number"
-            min={1}
-            max={1000}
-            value={query.limit ?? 100}
-            aria-label="limit"
-            onChange={(event) => querySet({ ...query, limit: Number(event.target.value) || 100 })}
-            onBlur={() => {
-              if ((query.limit ?? 100) !== (log.query.limit ?? 100)) void serviceStore.logQuery(query);
-            }}
-          />
+          {NumValue ? (
+            <NumValue
+              data={{ value: query.limit ?? 100 }}
+              config={{ min: 1, max: 1000, step: 1, className: 'doc-service-log-limit' }}
+              onEvent={(type, data) => {
+                if (type !== 'valueChangeAttempt') return;
+                const queryNext = { ...query, limit: data.value };
+                querySet(queryNext);
+                void serviceStore.logQuery(queryNext);
+              }}
+            />
+          ) : (
+            <input
+              className="doc-service-log-text doc-service-log-limit"
+              type="number"
+              min={1}
+              max={1000}
+              value={query.limit ?? 100}
+              aria-label="limit"
+              onChange={(event) => querySet({ ...query, limit: Number(event.target.value) || 100 })}
+              onBlur={() => {
+                if ((query.limit ?? 100) !== (log.query.limit ?? 100)) void serviceStore.logQuery(query);
+              }}
+            />
+          )}
         </label>
       </div>
       <div className="doc-service-settings-muted">

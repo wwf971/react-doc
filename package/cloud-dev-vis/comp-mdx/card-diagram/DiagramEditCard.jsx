@@ -91,7 +91,7 @@ export const DiagramEditCardContent = observer(function DiagramEditCardContent({
 			{onClose ? <button type="button" className="doc-button-icon" aria-label="Close" title="Close (Esc)" onClick={onClose}><X size={13} /></button> : null}
 		</div>
 		{model.tabList.length ? <div className="doc-vis-card-tabs" role="tablist">
-			{model.tabList.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={tab.id === model.tabId} className="doc-vis-card-tab" disabled={tab.isDisabled} title={tab.isDisabled ? tab.disabledReason : undefined} onClick={() => editor.navigate(tab.path)}>{tab.label}</button>)}
+			{model.tabList.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={tab.id === model.tabId} className="doc-vis-card-tab" disabled={tab.isDisabled} title={tab.isDisabled ? tab.disabledReason : undefined} onClick={() => (tab.open ? tab.open() : editor.navigate(tab.path))}>{tab.label}</button>)}
 		</div> : null}
 		{model.segmentList.length ? <div className="doc-vis-card-path doc-path" data-plain="">
 			{PathBar
@@ -122,17 +122,24 @@ export const DiagramEditCardBody = observer(function DiagramEditCardBody({ model
 const propertyPathBuild = (section, property) => `${section.id}.${property.id}`;
 
 // the PropEditor nodes of a detail view: a group per section, a custom
-// item for the note and the actions of a section
+// item for the note and the actions of a section. A section whose
+// properties are in an order the author gives (section.reorder: the entries
+// of a card holding a component) has them dragged by a handle before each,
+// and a property taken away (property.remove) a remove button beside it
 function detailNodeListBuild(sectionList, propertyById) {
 	return sectionList.flatMap(section => {
 		const children = [];
 		if (section.propertyList.length) {
 			children.push({
-				id: section.id, type: 'group', label: section.label, isCollapsible: false,
+				id: section.id, type: 'group', label: section.label, isCollapsible: false, isChildrenDraggable: Boolean(section.reorder),
 				children: section.propertyList.map(property => {
 					const propertyId = propertyPathBuild(section, property);
 					propertyById[propertyId] = propertyMetaBuild(propertyId, property);
-					return { id: property.id, type: 'property', propertyId };
+					const leadingControlList = [
+						...(section.reorder ? [{ id: 'drag', type: 'drag', title: 'Drag to move it', ariaLabel: `Move ${property.label}` }] : []),
+						...(property.remove ? [{ id: 'remove', type: 'action', iconName: 'delete', kind: 'danger', title: property.removeTitle ?? `Remove ${property.label}`, ariaLabel: `Remove ${property.label}` }] : []),
+					];
+					return { id: property.id, type: 'property', propertyId, ...(leadingControlList.length ? { leadingControlList } : {}) };
 				}),
 			});
 		}
@@ -253,7 +260,26 @@ const PropEditorView = observer(function PropEditorView({ PropEditor, model, sto
 				const isChanged = property.set(eventData.valueNext);
 				return isChanged ? { code: 0 } : { code: -1, message: store.message || 'The change was not applied.' };
 			}
-			if (view.type !== 'list') return { code: 0 };
+			if (view.type !== 'list') {
+				// a section in an order of its own: its properties dragged (as the items of a list), and
+				// one taken away (its remove button)
+				const sectionOf = groupPath => view.sectionList.find(section => section.reorder && (groupPath === section.id || String(groupPath).endsWith(`.${section.id}`) || String(groupPath).endsWith(`/${section.id}`)));
+				if (type === 'propertyDirectDragStart' && sectionOf(eventData.groupPath)) dragStateSet({ [eventData.groupPath]: { isDragging: true, itemIdDragged: eventData.itemId, indexFrom: eventData.indexFrom, indexDrop: eventData.indexFrom } });
+				else if (type === 'propertyDirectDragPreview') dragStateSet(previous => previous[eventData.groupPath] ? { [eventData.groupPath]: { ...previous[eventData.groupPath], indexDrop: eventData.indexDrop } } : previous);
+				else if (type === 'propertyDirectDragDrop') {
+					const state = dragStateByGroupPath[eventData.groupPath];
+					const section = sectionOf(eventData.groupPath);
+					if (state && section) {
+						const indexTo = state.indexDrop > state.indexFrom ? state.indexDrop - 1 : state.indexDrop;
+						if (indexTo !== state.indexFrom) section.reorder.move(state.indexFrom, indexTo);
+					}
+					dragStateSet({});
+				} else if (type === 'propertyDirectDragClear') dragStateSet({});
+				else if (type === 'propertyDirectItemAction' && eventData.actionId === 'remove') {
+					for (const section of view.sectionList) section.propertyList.find(property => property.id === eventData.itemId && property.remove)?.remove();
+				}
+				return { code: 0 };
+			}
 			// the list: its items dragged (the PropEditor reports the drag, the
 			// card keeps its state and moves the item on drop) and removed
 			if (type === 'propertyDirectDragStart') dragStateSet({ [eventData.groupPath]: { isDragging: true, itemIdDragged: eventData.itemId, indexFrom: eventData.indexFrom, indexDrop: eventData.indexFrom } });
@@ -294,7 +320,17 @@ const PlainView = observer(function PlainView({ model, store, editor }) {
 	return <>
 		{view.sectionList.map(section => <div key={section.id} className="doc-vis-card-section">
 			{section.label ? <div className="doc-vis-card-section-label">{section.label}</div> : null}
-			{section.propertyList.map(property => <PlainProperty key={property.id} property={property} isLocked={editor.isLocked || property.isReadOnly === true} />)}
+			{section.propertyList.map((property, index) => (section.reorder || property.remove
+				// a section in an order of its own: each property moved up or down, or taken away, beside it
+				? <div key={property.id} className="doc-vis-list-row">
+					{section.reorder ? <>
+						<button type="button" className="doc-button-icon" title="Move up" aria-label={`Move ${property.label} up`} disabled={editor.isLocked || index === 0} onClick={() => section.reorder.move(index, index - 1)}><ArrowUp size={12} /></button>
+						<button type="button" className="doc-button-icon" title="Move down" aria-label={`Move ${property.label} down`} disabled={editor.isLocked || index === section.propertyList.length - 1} onClick={() => section.reorder.move(index, index + 1)}><ArrowDown size={12} /></button>
+					</> : null}
+					{property.remove ? <button type="button" className="doc-button-icon" title={property.removeTitle ?? `Remove ${property.label}`} aria-label={`Remove ${property.label}`} disabled={editor.isLocked} onClick={() => property.remove()}><Trash2 size={12} /></button> : null}
+					<PlainProperty property={property} isLocked={editor.isLocked || property.isReadOnly === true} />
+				</div>
+				: <PlainProperty key={property.id} property={property} isLocked={editor.isLocked || property.isReadOnly === true} />))}
 			{section.note ? <p className="doc-note doc-vis-card-note">{section.note}</p> : null}
 			{section.actionList.length ? <ActionsComp data={{ actionList: section.actionList }} config={{ isReadOnly: editor.isLocked }} /> : null}
 		</div>)}
@@ -302,10 +338,15 @@ const PlainView = observer(function PlainView({ model, store, editor }) {
 });
 
 function PlainProperty({ property, isLocked }) {
+	// a number dragged sideways, typed or stepped: the host's number value (react-comp-misc NumValue);
+	// the browser's number input only where a host gives none
+	const NumValue = useDocStores().componentConfig?.NumValue;
 	let control;
 	if (property.kind === 'bool') control = <CheckValue label="" isChecked={Boolean(property.value)} isLocked={isLocked} onChange={property.set} />;
 	else if (property.kind === 'enum') control = <ValueMenu label={property.label} value={property.value} values={property.values} valueLabels={property.valueLabels} isSearchable={property.isSearchable} isLocked={isLocked} onChange={property.set} />;
-	else if (property.kind === 'number') control = <input type="number" className="doc-vis-card-number" value={property.value} min={property.min} max={property.max} step={property.step} disabled={isLocked} onChange={event => property.set(Number(event.target.value))} />;
+	else if (property.kind === 'number') control = NumValue
+		? <NumValue data={{ value: property.value }} config={{ min: property.min, max: property.max, step: property.step ?? 1, isDisabled: isLocked || property.isReadOnly === true, align: 'right' }} onEvent={(type, data) => { if (type === 'valueChangeAttempt') property.set(data.value); }} />
+		: <input type="number" className="doc-vis-card-number" value={property.value} min={property.min} max={property.max} step={property.step} disabled={isLocked} onChange={event => property.set(Number(event.target.value))} />;
 	else if (property.kind === 'color') control = <DiagramColorValue label={property.label} value={property.value} swatchList={property.swatchList} isDefaultOffered={property.isDefaultOffered} defaultLabel={property.defaultLabel} isNoneOffered={property.isNoneOffered} isLocked={isLocked} onChange={property.set} />;
 	else control = <TextValue key={`${property.id}:${property.isReadOnly}`} label={property.label} value={String(property.value ?? '')} isLocked={isLocked} isMultiline={property.isMultiline} placeholder={property.placeholder} onChange={property.set} />;
 	return <label className="doc-vis-field"><span className="doc-vis-field-label">{property.label}</span>{control}</label>;

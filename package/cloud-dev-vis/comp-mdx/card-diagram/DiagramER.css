@@ -619,6 +619,52 @@
 	font-weight: 500;
 }
 
+/* the label of a line (DiagramEdgeLabel.jsx): its words in a box with a solid edge, html over the
+   lines at its place along the line, the same read and edited. The edge of every label of a line,
+   on the canvas, in a static scene and in a block of scenes (--doc-vis-label-edge) */
+.doc-er-diagram-flow, .doc-diagram-static, .doc-switch {
+	--doc-vis-label-edge: color-mix(in srgb, var(--color-fd-foreground) 24%, var(--color-fd-border));
+}
+
+.doc-vis-edge-label-at {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 0;
+	height: 0;
+	pointer-events: none;
+}
+
+.doc-vis-edge-label {
+	position: absolute;
+	top: 0;
+	left: 0;
+	box-sizing: border-box;
+	min-width: 1.6rem;
+	min-height: 1.4em;
+	padding: 0 0.35rem;
+	border: 1px solid var(--doc-vis-label-edge, var(--color-fd-border));
+	border-radius: 4px;
+	background: var(--color-fd-background);
+	color: color-mix(in srgb, var(--color-fd-foreground) 75%, var(--color-fd-muted-foreground));
+	font-family: ui-sans-serif, system-ui, sans-serif;
+	font-size: 12px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.4;
+	text-align: center;
+	white-space: nowrap;
+	transform: translate(-50%, -50%);
+	pointer-events: none;
+}
+
+.doc-vis-edge-label.is-selected {
+	border-color: var(--doc-vis-focus, #2563eb);
+}
+
+.doc-vis-edge-label[data-search='match'] { background: rgb(250 204 21 / 55%); }
+.doc-vis-edge-label[data-search='current'] { background: rgb(249 115 22 / 55%); }
+
 .doc-er-diagram-flow .react-flow__controls {
 	border: 1px solid var(--color-fd-border);
 	border-radius: 0.4rem;
@@ -1142,7 +1188,8 @@ div.doc-diagram-search-bar {
 	left: 0;
 	top: 0;
 	padding: 0 0.3rem;
-	border-radius: 0.2rem;
+	border: 1px solid var(--doc-vis-label-edge, var(--color-fd-border));
+	border-radius: 4px;
 	background: color-mix(in srgb, var(--color-fd-background) 90%, transparent);
 	color: color-mix(in srgb, var(--color-fd-foreground) 70%, var(--color-fd-muted-foreground));
 	font-family: ui-sans-serif, system-ui, sans-serif;
@@ -1175,3 +1222,120 @@ div.doc-diagram-search-bar {
 /* the words of a label stay on one line while they are typed: the pill grows with them */
 .doc-card-label .doc-vis-text, .doc-card-label .doc-vis-cell { display: inline-block; width: auto; }
 .doc-card-label .doc-vis-text .editable-value-container .value-text-viewport .editable-value-text, .doc-card-label .doc-vis-text-plain, .doc-card-label .doc-vis-cell-value { width: auto; white-space: nowrap; }
+
+/* ---------- a stack (CardStack.jsx, card-diagram-impl.md#a-container) ----------
+   the look of the scrolling stack of the switch layer (.doc-switch-stack): a frame in its tone, a
+   title bar; the cards it holds are nodes of the diagram drawn over its body, so the body itself is
+   empty but for what the editor shows there (a line where a card would go, a hint when it is empty) */
+.doc-card-stack {
+	--doc-card-stack-tone: #475569;
+	position: relative;
+	box-sizing: border-box;
+	width: 100%;
+	height: 100%;
+	min-height: calc(var(--doc-card-stack-inset-top, 40px) + var(--doc-card-stack-inset-bottom, 10px));
+	border: 1px solid color-mix(in srgb, var(--doc-card-stack-tone) 40%, var(--color-fd-border));
+	border-radius: 0.55rem;
+	background: color-mix(in srgb, var(--doc-card-stack-tone) 5%, var(--color-fd-background));
+	box-shadow: 0 2px 10px rgb(15 23 42 / 8%);
+	font-family: ui-sans-serif, system-ui, sans-serif;
+}
+.doc-card-stack[data-tone='blue'] { --doc-card-stack-tone: #2563eb; }
+.doc-card-stack[data-tone='teal'] { --doc-card-stack-tone: #0d9488; }
+.doc-card-stack[data-tone='green'] { --doc-card-stack-tone: #16a34a; }
+.doc-card-stack[data-tone='amber'] { --doc-card-stack-tone: #d97706; }
+.doc-card-stack[data-tone='red'] { --doc-card-stack-tone: #dc2626; }
+.doc-card-stack[data-tone='violet'] { --doc-card-stack-tone: #7c3aed; }
+
+.doc-card-stack-title {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	height: calc(var(--doc-card-stack-inset-top, 40px) - 8px);
+	padding: 0 0.7rem;
+	border-bottom: 1px solid color-mix(in srgb, var(--doc-card-stack-tone) 18%, var(--color-fd-border));
+	color: var(--color-fd-foreground);
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.3;
+	white-space: nowrap;
+}
+.doc-card-stack-icon { flex: none; color: var(--doc-card-stack-tone); }
+.doc-card-stack-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.doc-card-stack-count {
+	flex: none;
+	margin-left: auto;
+	padding: 0 0.4rem;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--doc-card-stack-tone) 12%, transparent);
+	color: color-mix(in srgb, var(--doc-card-stack-tone) 80%, var(--color-fd-foreground));
+	font-size: 11px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.6;
+}
+
+/* the footer of a container (ContainFooter.jsx, card-diagram-impl.md#the-footer-of-a-container): a
+   strip across the bottom of its box, in the room the engine kept for it, whatever the layout; in
+   the tone of the container (--doc-contain-footer-tone, a stack: its own) */
+.doc-contain-footer {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding: 0 0.7rem;
+	border-top: 1px solid color-mix(in srgb, var(--doc-contain-footer-tone, #475569) 18%, var(--color-fd-border));
+	border-radius: 0 0 calc(0.55rem - 1px) calc(0.55rem - 1px);
+	background: color-mix(in srgb, var(--doc-contain-footer-tone, #475569) 8%, var(--color-fd-background));
+	color: var(--color-fd-muted-foreground);
+	font-family: ui-sans-serif, system-ui, sans-serif;
+	font-size: 12px;
+	line-height: 1.3;
+	white-space: nowrap;
+}
+.doc-card-stack .doc-contain-footer { --doc-contain-footer-tone: var(--doc-card-stack-tone); }
+.doc-contain-footer-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* its reader: a height given seen at its full height, or at that height again (HEIGHT_FULL_WORDS) */
+.doc-card-stack-height {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	margin-left: auto;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: color-mix(in srgb, var(--doc-card-stack-tone) 80%, var(--color-fd-foreground));
+	cursor: pointer;
+}
+.doc-card-stack-count ~ .doc-card-stack-height { margin-left: 0; }
+.doc-card-stack-height:hover,
+.doc-card-stack-height[aria-pressed='true'] { background: color-mix(in srgb, var(--doc-card-stack-tone) 12%, transparent); }
+
+/* what does not fit its body scrolls under the wheel: a thin track on its right edge says where */
+.doc-card-stack-scroll {
+	position: absolute;
+	top: var(--doc-card-stack-inset-top, 40px);
+	right: 3px;
+	bottom: var(--doc-card-stack-inset-bottom, 10px);
+	width: 3px;
+	border-radius: 2px;
+	background: color-mix(in srgb, var(--doc-card-stack-tone) 10%, transparent);
+	pointer-events: none;
+}
+.doc-card-stack-scroll > span {
+	position: absolute;
+	left: 0;
+	right: 0;
+	border-radius: 2px;
+	background: color-mix(in srgb, var(--doc-card-stack-tone) 45%, transparent);
+}

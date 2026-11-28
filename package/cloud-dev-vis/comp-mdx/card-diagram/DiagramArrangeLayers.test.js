@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diagramArrangeApply } from './DiagramArrange.js';
+import { diagramArrangeApply, diagramArrangeRun } from './DiagramArrange.js';
 import { labelLengthOf, routeOverlapListGet, routePathPolylineGet, routePolylineLengthGet, routePolylinePointAt, routeResolve } from './DiagramRoute.js';
 import { anchorPointOnOutline, diagramNormalize, endpointKeyOf, handleAnchorDrawnOf } from './DiagramERData.js';
 import { cardDiagramNodeKindList, cardDiagramNodeRegistry } from './card-diagram-node-registry.js';
 import { nodeRegistryBuild } from './node-registry.js';
 import { anchorPointEstimate, diagramGeometryEstimateBuild } from './DiagramArrangeOutline.js';
-import { labelBandWidthOf } from './DiagramLabelPlace.js';
+import { labelBandWidthOf, labelPositionListPlace } from './DiagramLabelPlace.js';
 import { diagramArrangerLanesAcross, diagramArrangerLanesDown, diagramArrangerLayers, routeTurn } from './DiagramArrangeLayers.js';
 import { cardMarkContractBuild, cardMarkRectOf } from './CardMarkData.js';
 
@@ -216,4 +216,45 @@ test('lanes-across with a margin: a line turns that far from its card, and from 
 	const laneList = diagram.connections.map((connection) => 300 + connection.route.anchorList[0].x);
 	for (const lane of laneList) assert.ok(lane >= 232 - 0.5 && lane <= 280 + 0.5, String(lane));
 	assert.equal(new Set(laneList).size, 2);
+});
+
+// card-diagram-impl.md#the-label-of-a-line: a label whose position the author set is out of the reach of
+// every arranger; a free one is placed as ever, keeping clear of it
+test('a label whose position is set is placed by no arranger: dropped at the gate, fixed for the placer, kept out of a band', () => {
+	// the gate: whatever an arranger answers for a set label is dropped, for any arranger
+	const diagram = systemBuild();
+	diagram.connections = diagram.connections.map((connection) => (connection.id === 'upload' ? { ...connection, label: { text: 'signed url', position: 0.2, isPositionSet: true } } : { ...connection, label: { text: connection.id } }));
+	const answerAll = { id: 'all', label: 'All', arrange: (value) => ({ labelPositionById: Object.fromEntries(value.connections.map((connection) => [connection.id, 0.9])), labelDistanceById: { upload: 30, call: 30 } }) };
+	const run = diagramArrangeRun(diagram, answerAll, { geometry: diagramGeometryEstimateBuild(diagram, { registry }) });
+	assert.equal('upload' in run.labelPositionById, false);
+	assert.equal('upload' in run.labelDistanceById, false);
+	assert.equal(run.labelPositionById.call, 0.9);
+	// the arrangers placing labels: the set label stays as written, the others are placed
+	for (const arranger of [diagramArrangerLayers, diagramArrangerLanesDown, diagramArrangerLanesAcross]) {
+		const { diagram: arranged } = diagramArrangeApply(diagram, arranger, { registry });
+		assert.deepEqual(arranged.connections.find((connection) => connection.id === 'upload').label, { text: 'signed url', position: 0.2, isPositionSet: true }, arranger.id);
+	}
+	// the placer: a set label does not move, and a free one on the same run keeps clear of it
+	const line = (id, extra) => ({ id, d: 'M 0 20 L 400 20', text: 'a label', ...extra });
+	const placed = labelPositionListPlace({ lineList: [line('set', { positionFixed: 0.5 }), line('free', { position: 0.5 })] });
+	assert.equal('set' in placed.positionById, false);
+	assert.ok(Math.abs(placed.positionById.free - 0.5) > 0.1, `the free one moved off: ${placed.positionById.free}`);
+	// a band of labels holds the free labels, never the set one
+	const cardTall = (id, x, side, offsetList) => ({ id, renderer: { type: 'card-brief' }, position: { x, y: 0 }, size: { width: WIDTH, height: 240 }, data: { title: id, icon: 'database' },
+		handles: offsetList.map((offset, index) => ({ id: `h${index}`, direction: side === 'right' ? 'out' : 'in', anchor: { side, offset } })) });
+	const nodes = [cardTall('left', 0, 'right', [0.2, 0.4, 0.6, 0.8]), cardTall('right', 420, 'left', [0.8, 0.6, 0.4, 0.2])];
+	const connections = [0, 1, 2, 3].map((index) => ({ id: `l${index}`, source: { nodeId: 'left', handleId: `h${index}` }, target: { nodeId: 'right', handleId: `h${index}` }, renderer: { type: 'smoothstep' }, label: index === 1 ? { text: 'rule 1', position: 0.8, isPositionSet: true } : { text: `rule ${index}` } }));
+	const { diagram: banded } = diagramArrangeApply({ version: 1, nodes, connections }, diagramArrangerLanesAcross, { registry, laneMargin: 10, labelBand: true });
+	assert.deepEqual(banded.connections.map((connection) => connection.label.distance), [labelBandWidthOf(['rule 0']) / 2, undefined, labelBandWidthOf(['rule 2']) / 2, labelBandWidthOf(['rule 3']) / 2]);
+	assert.deepEqual(banded.connections[1].label, { text: 'rule 1', position: 0.8, isPositionSet: true });
+});
+
+test('a node a container holds is placed by its container: no arranger moves it', () => {
+	const diagram = systemBuild();
+	diagram.nodes = [...diagram.nodes, { id: 'stack', renderer: { type: 'card-stack' }, position: { x: 0, y: 400 }, size: { width: 320, height: 'auto' }, data: { title: 'Stack' }, contain: { nodeIdList: ['table', 'role'] } }];
+	const moveAll = { id: 'move-all', label: 'Move all', arrange: (value) => ({ positionById: Object.fromEntries(value.nodes.map((node) => [node.id, { x: 1, y: 1 }])) }) };
+	const run = diagramArrangeRun(diagram, moveAll, { geometry: diagramGeometryEstimateBuild(diagram, { registry }) });
+	assert.equal('table' in run.positionById, false);
+	assert.equal('role' in run.positionById, false);
+	assert.ok('stack' in run.positionById && 'page' in run.positionById);
 });

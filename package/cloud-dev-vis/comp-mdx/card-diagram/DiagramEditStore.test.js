@@ -13,6 +13,7 @@ import { DiagramERStore, diagramViewStateGet } from './DiagramERStore.js';
 import { powerAutomateSourceDefaultCreate } from '../power-platform/PowerAutomateNodeSource.js';
 import { businessRuleSourceDefaultCreate } from '../power-platform/BusinessRuleNodeSource.js';
 import { diagramNormalize, endpointIsDangling } from './DiagramERData.js';
+import { diagramRemovalOf } from './DiagramRemove.js';
 import { dataverseEntityNodeRegistry, powerPlatformNodeRegistry } from '../power-platform/power-platform-node-registry.js';
 
 // the engine is tested on the registry of the Power Platform series, which
@@ -869,4 +870,263 @@ test('depth: a number of a node or a line and the four moves, each one step an u
 	assert.equal(fixed.depthMove({ nodeId: 'a' }, 'front'), false);
 	assert.throws(() => diagramNormalize({ version: 1, nodes: [{ id: 'a', renderer: { type: 'card-note' }, data: { title: 'A' }, depth: 'high' }] }, registry), /a\.depth must be a number/);
 	assert.throws(() => diagramNormalize({ version: 1, nodes: [], connections: [{ id: 'l', source: { position: { x: 0, y: 0 } }, target: { position: { x: 9, y: 9 } }, depth: '1' }] }, registry), /l\.depth must be a number/);
+});
+
+
+// ---------- the handles of a node (card-diagram-impl.md#the-handles-of-a-node) ----------
+
+function noteSourceCreate() {
+	return JSON.stringify({ version: 1, nodes: [
+		{ id: 'a', renderer: { type: 'card-note' }, position: { x: 0, y: 0 }, data: { title: 'A' } },
+		{ id: 'b', renderer: { type: 'card-note' }, position: { x: 400, y: 0 }, data: { title: 'B' }, handles: [{ id: 'in', direction: 'in', anchor: { side: 'left' } }] },
+	], connections: [] });
+}
+
+test('the handles of a node are added, moved, turned, hidden and removed, each one step undone', () => {
+	const store = new DiagramEditStore(noteSourceCreate(), 'diagram', undefined, cardDiagramNodeRegistry);
+	// a note written without handles takes one: on its freest side, in the middle
+	assert.equal(store.handleAdd('a'), 'body-right');
+	assert.deepEqual(store.nodeGet('a').handles, [{ id: 'body-right', direction: 'both', anchor: { side: 'right' } }]);
+	assert.equal(store.handleAdd('a'), 'body-left');
+	// moved to another side and along it, its id kept
+	assert.equal(store.handleAnchorSet('a', 'body-right', { side: 'bottom', offset: 0.3 }), true);
+	assert.deepEqual(store.nodeGet('a').handles[0].anchor, { side: 'bottom', offset: 0.3 });
+	assert.equal(store.handleAnchorSet('a', 'body-right', { offset: 0.3 }), true, 'a place it has already: nothing to write');
+	assert.equal(store.handleAnchorSet('a', 'nothing', { offset: 0.1 }), false);
+	assert.equal(store.handleAdd('a', { target: 'row/x' }), null);
+	assert.match(store.message, /no part "row\/x"/);
+	// a line leaves it: it can no longer take lines in only
+	const lineId = store.connectionCreate({ nodeId: 'a', handleId: 'body-right' }, { nodeId: 'b', handleId: 'in' });
+	assert.ok(lineId);
+	assert.equal(store.handleDirectionSet('a', 'body-right', 'in'), false);
+	assert.match(store.message, /leaves this handle/);
+	assert.equal(store.handleDirectionSet('a', 'body-right', 'out'), true);
+	assert.equal(store.handleMarkerHiddenSet('a', 'body-right', true), true);
+	assert.equal(store.nodeGet('a').handles[0].isMarkerHidden, true);
+	// taken away: its line moves to the other handle of the body, which takes lines both ways
+	assert.equal(store.handleRemove('a', 'body-right', positionGet), true);
+	assert.deepEqual(store.connectionGet(lineId).source, { nodeId: 'a', handleId: 'body-left' });
+	assert.deepEqual(store.nodeGet('a').handles.map(handle => handle.id), ['body-left']);
+	// seven steps, each undone in turn, and done again
+	for (let step = 0; step < 7; step++) assert.equal(store.undo(), true);
+	assert.equal(store.isDirty, false);
+	assert.equal(store.nodeGet('a').handles, undefined);
+	assert.equal(store.redo(), true);
+	assert.deepEqual(store.nodeGet('a').handles.map(handle => handle.id), ['body-right']);
+});
+
+test('the tab Handles lists the handles of any node, opens one, and Delete takes the one open', () => {
+	const source = JSON.parse(noteSourceCreate());
+	source.nodes[0].handles = [{ id: 'in', direction: 'in', anchor: { side: 'left' } }, { id: 'out', direction: 'out', anchor: { side: 'right' } }];
+	source.connections = [{ id: 'ab', source: { nodeId: 'a', handleId: 'out' }, target: { nodeId: 'b', handleId: 'in' } }];
+	const store = new DiagramEditStore(JSON.stringify(source), 'diagram', undefined, cardDiagramNodeRegistry);
+	const editor = { store, change: operation => operation(), handlePositionGet: positionGet, navigate: path => store.pathSet(path) };
+	store.pathSet([{ kind: 'node', id: 'a' }, { kind: 'handles' }]);
+	assert.equal(store.display.tab, 'handle');
+	assert.equal(store.display.view, 'list');
+	assert.deepEqual(store.handleModeGet('a'), { handleId: null });
+	assert.equal(store.handleModeGet('b'), null);
+	let model = cardModelBuild(editor);
+	// a note has no rows: no tab of rows, columns or cells
+	assert.deepEqual(model.tabList.map(tab => tab.id), ['table', 'line', 'handle']);
+	assert.equal(model.tabId, 'handle');
+	assert.deepEqual(model.view.itemList.map(item => [item.name, item.badge, item.sub]), [['in', 'In', 'Left side, at 0.5'], ['out', 'Out', 'Right side, at 0.5 · 1 line']]);
+	// by its place in the list, as by its id
+	store.pathSet([{ kind: 'node', id: 'a' }, { kind: 'handles' }, { kind: 'handle', index: 1 }]);
+	assert.deepEqual(store.path, [{ kind: 'node', id: 'a' }, { kind: 'handles' }, { kind: 'handle', id: 'out' }]);
+	assert.deepEqual(store.handleModeGet('a'), { handleId: 'out' });
+	model = cardModelBuild(editor);
+	const propertyOf = id => model.view.sectionList[0].propertyList.find(property => property.id === id);
+	assert.deepEqual(propertyOf('side').values, ['left', 'right', 'top', 'bottom']);
+	assert.equal(propertyOf('side').set('top'), true);
+	assert.equal(store.nodeGet('a').handles[1].anchor.side, 'top');
+	assert.deepEqual(model.segmentList.map(segment => segment.name), ['a', 'Handles', 'out']);
+	// Delete: its line cannot go to "in" (it leaves), so it keeps a free end
+	const removal = diagramRemovalOf(store, { positionGet });
+	assert.equal(removal.kind, 'handle');
+	assert.deepEqual(removal.dependentList.map(item => [item.id, item.count]), [['lines-free', 1]]);
+	assert.equal(removal.run(), true);
+	assert.equal(endpointIsDangling(store.connectionGet('ab').source), true);
+	// the handle gone, the path is its list again; a list takes nothing
+	assert.deepEqual(store.path, [{ kind: 'node', id: 'a' }, { kind: 'handles' }]);
+	assert.equal(diagramRemovalOf(store, { positionGet }), null);
+	// a handle that is not there leads to the list
+	store.pathSet([{ kind: 'node', id: 'a' }, { kind: 'handles' }, { kind: 'handle', id: 'gone' }]);
+	assert.deepEqual(store.path, [{ kind: 'node', id: 'a' }, { kind: 'handles' }]);
+});
+
+test('a card with rows keeps its tabs of rows beside the tab Handles; a line by itself has none', () => {
+	const store = new DiagramEditStore(sourceCreate(), 'diagram', undefined, registry);
+	const editor = { store, change: operation => operation(), handlePositionGet: positionGet, navigate: path => store.pathSet(path) };
+	store.select('table');
+	assert.deepEqual(cardModelBuild(editor).tabList.map(tab => tab.id), ['table', 'row', 'column', 'cell', 'line', 'handle']);
+	// a handle on a column of a Dataverse table: its part is named by the column
+	store.pathSet([{ kind: 'node', id: 'table' }, { kind: 'handles' }, { kind: 'handle', id: 'email-out' }]);
+	const part = cardModelBuild(editor).view.sectionList[0].propertyList.find(property => property.id === 'part');
+	assert.equal(part.value, 'column/email');
+	assert.match(part.valueLabels['column/email'], /Email/);
+	store.selectConnection('link');
+	assert.equal(cardModelBuild(editor).tabList.some(tab => tab.id === 'handle'), false);
+});
+
+test('a label is added empty, its words typed and emptied without losing it, and taken away whole', () => {
+	const source = JSON.parse(noteSourceCreate());
+	source.nodes[0].handles = [{ id: 'out', direction: 'out', anchor: { side: 'right' } }];
+	source.connections = [{ id: 'ab', source: { nodeId: 'a', handleId: 'out' }, target: { nodeId: 'b', handleId: 'in' } }];
+	const store = new DiagramEditStore(JSON.stringify(source), 'diagram', undefined, cardDiagramNodeRegistry);
+	const editor = { store, change: operation => operation(), handlePositionGet: positionGet, navigate: path => store.pathSet(path) };
+	assert.equal(store.connectionLabelIsPresent('ab'), false);
+	store.selectConnection('ab');
+	const lineSection = () => cardModelBuild(editor).view.sectionList.find(section => section.id === 'line');
+	assert.deepEqual(lineSection().actionList.map(action => action.id), ['label-add']);
+	assert.equal(lineSection().propertyList.some(property => property.id === 'label'), false);
+	assert.equal(store.connectionLabelAdd('ab'), true);
+	assert.deepEqual(store.connectionGet('ab').label, { text: '' });
+	assert.equal(store.connectionSet('ab', 'label', 'reads'), true);
+	assert.equal(store.connectionSet('ab', 'label', ''), true);
+	// emptied, it is still a label
+	assert.deepEqual(store.connectionGet('ab').label, { text: '' });
+	assert.equal(store.connectionLabelIsPresent('ab'), true);
+	assert.deepEqual(lineSection().actionList.map(action => action.id), ['label-remove']);
+	assert.equal(store.connectionLabelRemove('ab'), true);
+	assert.equal(store.connectionGet('ab').label, undefined);
+	// every step undone: back to a line without a label, then the label again
+	assert.equal(store.undo(), true);
+	assert.deepEqual(store.connectionGet('ab').label, { text: '' });
+	while (store.undo());
+	assert.equal(store.connectionGet('ab').label, undefined);
+	assert.equal(store.isDirty, false);
+});
+
+test('the position of a label is free or set; set, it is a part of the line, typed or dropped, freed in place', () => {
+	const source = JSON.parse(noteSourceCreate());
+	source.nodes[0].handles = [{ id: 'out', direction: 'out', anchor: { side: 'right' } }];
+	source.connections = [{ id: 'ab', source: { nodeId: 'a', handleId: 'out' }, target: { nodeId: 'b', handleId: 'in' }, label: { text: 'reads', distance: 40 } }];
+	const store = new DiagramEditStore(JSON.stringify(source), 'diagram', undefined, cardDiagramNodeRegistry);
+	const editor = { store, change: operation => operation(), handlePositionGet: positionGet, navigate: path => store.pathSet(path), labelPartGet: () => 0.25 };
+	store.selectConnection('ab');
+	const propertyOf = id => cardModelBuild(editor).view.sectionList.find(section => section.id === 'line').propertyList.find(property => property.id === id);
+	// free: where it stands now (a band's distance said as a part), typed words through the card
+	assert.equal(propertyOf('labelPositionState').value, 'free');
+	assert.equal(propertyOf('labelPosition').value, 0.25);
+	assert.equal(propertyOf('label').set('then'), true);
+	assert.equal(store.connectionGet('ab').label.text, 'then');
+	// set where it stands: the part written, the distance dropped
+	assert.equal(propertyOf('labelPositionState').set('set'), true);
+	assert.deepEqual(store.connectionGet('ab').label, { text: 'then', position: 0.25, isPositionSet: true });
+	// a part typed, kept between 0 and 1
+	assert.equal(propertyOf('labelPosition').set(1.7), true);
+	assert.equal(store.connectionGet('ab').label.position, 1);
+	assert.equal(store.connectionLabelPositionSet('ab', 0.3333), true);
+	assert.equal(store.connectionGet('ab').label.position, 0.333);
+	assert.equal(store.connectionLabelPositionSet('ab', 'x'), false);
+	// freed: it stands where it is, an arranger may place it
+	assert.equal(store.connectionLabelPositionFree('ab'), true);
+	assert.deepEqual(store.connectionGet('ab').label, { text: 'then', position: 0.333 });
+	assert.equal(store.connectionLabelPositionIsSet('ab'), false);
+	// a line without a label has no position to set
+	assert.equal(store.connectionLabelRemove('ab'), true);
+	assert.equal(store.connectionLabelPositionSet('ab', 0.5), false);
+	assert.match(store.message, /no label/);
+	while (store.undo());
+	assert.equal(store.isDirty, false);
+});
+
+// card-diagram-impl.md#a-container: a card selected or found in a stack that scrolls is brought
+// into view in it, and its controls stand beside the stack, at its top
+test('a stack scrolls to a card it holds, and says where its controls stand', () => {
+	const noteOf = id => ({ id, renderer: { type: 'card-note' }, position: { x: 900, y: 900 }, size: { width: 200, height: 60 }, data: { title: id } });
+	const source = { version: 1, nodes: [
+		{ id: 's', renderer: { type: 'card-stack' }, position: { x: 100, y: 50 }, size: { width: 320, height: 120 }, data: { title: 'Stack' }, contain: { nodeIdList: ['a', 'b', 'c'] } },
+		noteOf('a'), noteOf('b'), noteOf('c'), noteOf('free'),
+	], connections: [] };
+	const canvas = new DiagramERStore(JSON.stringify(source), undefined, 620, cardDiagramNodeRegistry);
+	// its body: 120 - 40 - 10 = 70 high; three cards of 60 and two gaps of 8: 196, so 126 scrolls
+	assert.equal(canvas.containPlaced.get('s').scrollMax, 126);
+	assert.equal(canvas.containReveal('a'), false, 'in view already: nothing moves');
+	assert.equal(canvas.containReveal('c'), true);
+	assert.equal(canvas.containPlaced.get('s').scroll, 126, 'its bottom at the bottom of the body');
+	assert.equal(canvas.containReveal('b'), true);
+	assert.equal(canvas.containPlaced.get('s').scroll, 68, 'its top at the top of the body');
+	assert.equal(canvas.containReveal('free'), false, 'a node no container holds');
+	// beside the stack: from the card's left edge to 8 past the stack's right edge
+	assert.deepEqual(canvas.containHeldOf('b'), { containerId: 's', besideLeft: 100 + 320 - 110 + 8 });
+	assert.equal(canvas.containHeldOf('free'), null);
+	// its reader sees it at its full height: as high as what it holds, nothing scrolls; then at its height again
+	assert.equal(canvas.containHeightFullSet('s', true), true);
+	assert.deepEqual([canvas.containPlaced.get('s').height, canvas.containPlaced.get('s').scrollMax, canvas.containPlaced.get('s').isHeightFull], [40 + 196 + 10, 0, true]);
+	assert.equal(canvas.nodeList.find(node => node.id === 's').style.height, 246);
+	assert.equal(canvas.containHeightFullSet('s', true), false, 'already');
+	assert.equal(canvas.containHeightFullSet('free', true), false, 'no height given: nothing to see at full height');
+	canvas.containHeightFullClear();
+	assert.deepEqual([canvas.containPlaced.get('s').height, canvas.containPlaced.get('s').isHeightFull], [120, false]);
+});
+
+// card-diagram-impl.md#the-footer-of-a-container: added empty, its message typed, removed; kept as
+// what the container holds changes
+test('a container gets a footer, its message written, and loses it', () => {
+	const source = { version: 1, nodes: [
+		{ id: 's', renderer: { type: 'card-stack' }, position: { x: 0, y: 0 }, size: { width: 320, height: 'auto' }, data: { title: 'Stack' }, contain: { nodeIdList: [] } },
+		{ id: 'a', renderer: { type: 'card-note' }, position: { x: 400, y: 0 }, data: { title: 'A' } },
+	], connections: [] };
+	const store = new DiagramEditStore(JSON.stringify(source), 'diagram', undefined, cardDiagramNodeRegistry);
+	assert.equal(store.containFooterGet('s'), null);
+	assert.equal(store.containFooterAdd('s'), true);
+	assert.deepEqual(store.nodeGet('s').contain.footer, { mode: 'text' }, 'an empty footer: no words written');
+	assert.deepEqual(store.containFooterGet('s'), { mode: 'text', text: '' });
+	assert.equal(store.containFooterAdd('s'), false, 'it has one');
+	assert.equal(store.containFooterSet('s', { mode: 'text', text: 'Due {{icon:clock}} Friday' }), true);
+	assert.deepEqual(store.nodeGet('s').contain.footer, { mode: 'text', text: 'Due {{icon:clock}} Friday' });
+	// what it holds changes: the footer stays
+	assert.equal(store.nodeContainSet('s', 'a'), true);
+	assert.deepEqual(store.nodeGet('s').contain, { nodeIdList: ['a'], footer: { mode: 'text', text: 'Due {{icon:clock}} Friday' } });
+	assert.equal(store.nodeContainRelease('a', { x: 500, y: 0 }), true);
+	assert.equal(store.containFooterGet('s').text, 'Due {{icon:clock}} Friday');
+	// emptied, it stays; removed, it is gone
+	assert.equal(store.containFooterSet('s', { mode: 'text', text: '' }), true);
+	assert.deepEqual(store.nodeGet('s').contain.footer, { mode: 'text' });
+	assert.equal(store.containFooterRemove('s'), true);
+	assert.equal(store.nodeGet('s').contain.footer, undefined);
+	assert.equal(store.containFooterRemove('s'), false);
+	// only a container has one
+	assert.equal(store.containFooterSet('a', { mode: 'text', text: 'x' }), false);
+	assert.match(store.message, /Only a container/);
+	while (store.undo());
+	assert.equal(store.isDirty, false);
+});
+
+test('a card put into a stack, moved among what it holds, taken out, and a stack removed leaving its cards', () => {
+	const source = { version: 1, nodes: [
+		{ id: 's', renderer: { type: 'card-stack' }, position: { x: 0, y: 0 }, size: { width: 320, height: 'auto' }, data: { title: 'Stack' }, contain: { nodeIdList: [] } },
+		{ id: 'a', renderer: { type: 'card-note' }, position: { x: 400, y: 0 }, data: { title: 'A' } },
+		{ id: 'b', renderer: { type: 'card-note' }, position: { x: 400, y: 200 }, data: { title: 'B' }, handles: [{ id: 'in', direction: 'in', anchor: { side: 'left' } }] },
+	], connections: [] };
+	const store = new DiagramEditStore(JSON.stringify(source), 'diagram', undefined, cardDiagramNodeRegistry);
+	assert.equal(store.nodeIsContainer('s'), true);
+	assert.equal(store.nodeIsContainer('a'), false);
+	assert.equal(store.nodeContainSet('s', 'a'), true);
+	assert.equal(store.nodeContainSet('s', 'b', 0), true);
+	assert.deepEqual(store.nodeGet('s').contain.nodeIdList, ['b', 'a']);
+	assert.equal(store.containerOfGet('a'), 's');
+	// moved among what it holds: the same command
+	assert.equal(store.nodeContainSet('s', 'b', 1), true);
+	assert.deepEqual(store.nodeGet('s').contain.nodeIdList, ['a', 'b']);
+	// refused: itself, a stack holding it
+	assert.equal(store.nodeContainSet('s', 's'), false);
+	assert.match(store.nodeContainReasonGet('a', 'b'), /holds nothing/);
+	// out: a node of its own where it was let go
+	assert.equal(store.nodeContainRelease('a', { x: 600.4, y: 80 }), true);
+	assert.deepEqual(store.nodeGet('s').contain.nodeIdList, ['b']);
+	assert.deepEqual(store.nodeGet('a').position, { x: 600, y: 80 });
+	// the stack removed: what it held stays where it is drawn
+	assert.equal(store.nodeRemove('s', positionGet, { boxGet: id => ({ x: 11, y: 22, width: 300, height: 60, id }) }), true);
+	assert.equal(store.nodeGet('s'), undefined);
+	assert.deepEqual(store.nodeGet('b').position, { x: 11, y: 22 });
+	// a node it held removed leaves its list
+	while (store.undo());
+	assert.equal(store.nodeContainSet('s', 'a'), true);
+	assert.equal(store.nodeRemove('a', positionGet), true);
+	assert.deepEqual(store.nodeGet('s').contain.nodeIdList, []);
+	while (store.undo());
+	assert.equal(store.isDirty, false);
 });

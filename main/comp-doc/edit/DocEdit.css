@@ -717,6 +717,16 @@
 /* the search field of the insert menu (.doc-search-field, shared:
    src/css/search.css); its results float below it over the rows of the
    menu, so typing never changes the menu's height */
+/* the path of a family of components over its members found (registry/comp-family.js: Meeting › Instance) */
+.doc-edit-insert-family {
+  padding: 0.35rem 0.5rem 0.05rem;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .doc-edit-insert-result-list {
   position: absolute;
   top: calc(100% + 2px);

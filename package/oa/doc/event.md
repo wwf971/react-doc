@@ -27,18 +27,20 @@ timeFormat: short                   # optional: how its time is written (doc/tim
 
 Its time is said as finely as it is known: a time of day, a part of a day (`2026-11-28 evening`), several days (`2026-11-28~11-30`), a month or a part of one (`2026-12 late`), a year ([Times](./time.md#granularity)).
 
-In edit mode, type `/event` in a paragraph, or find it in the insert menu. Everything is done on the card, as for every card of oa ([Editing one](./meeting-zoom.md#editing-one)): a click on a text types it, a click on the time opens its picker, the **+** adds a value not written yet, and a value open is deleted from its group beside the card (or its right-click menu). The people are one entry each: click one to type it, its group adds one before or after it or deletes it (a name typed with commas makes several).
+In edit mode, type `/event` in a paragraph, or find it in the insert menu. Everything is done on the card, as for every card of oa ([Editing one](./meeting.md#entries)): a click on a text types it, a click on the time opens its picker, the **+** adds a value not written yet, and a value open is deleted from its group beside the card (or its right-click menu). The people are one entry each: click one to type it, its group adds one before or after it or deletes it (a name typed with commas makes several).
 
 ## Special types of event
 
-An event is a kind the other cards at a time are made from (`oaEventKindCreate`, `comp-mdx/oa-card/oa-card-data.js`). A [Zoom reservation](./meeting-zoom.md#a-reservation) is an event whose place is the link joining it, a [Zoom instance](./meeting-zoom.md#an-instance) one whose place is its number (its time optional); a class of an [online course](./course-online.md) is an event with a teacher and the link of the class. The rules they share: [Standards of oa](./standards.md). They share the fields of an event (what, when, who, a description, the status), so whatever reads an event reads them too, and each says what it is a special type of (`expose.oaTypeList: ['event']`).
+An event is a kind the other cards at a time are made from (`oaEventKindCreate`, `comp-mdx/oa-card/oa-card-data.js`). A [meeting reservation](./meeting.md#a-reservation) is an event at a time with the link joining it, a [meeting instance](./meeting.md#an-instance) one joined by its number or its link (its time optional), each on its service (Zoom, Microsoft Teams, Google Meet, General); a class of an [online course](./course-online.md) is an event with a teacher and the link of the class. The rules they share: [Standards of oa](./standards.md). They share the fields of an event (what, when, who, a description, the status), so whatever reads an event reads them too, and each says what it is a special type of (`expose.oaTypeList: ['event']`).
 
 | | title | time | people | place | its own | status |
 | --- | --- | --- | --- | --- | --- | --- |
 | `EventGeneral` | what it is | ✓ | ✓ | ✓ | | ✓ |
-| `MeetingZoomReservation` | the meeting | ✓ | ✓ | the link (Join) | | ✓ |
+| `MeetingReservation…` | the meeting | ✓ | ✓ | ✓ | the link (Join), its number or code | ✓ |
 | `CourseOnlineReservation` | the course | ✓ | ✓ | the link (Join) | teacher | ✓ |
-| `MeetingZoomInstance` | whose room | optional | ✓ | its number (Join) | meeting ID, passcode | ✓ |
+| `MeetingInstance…` | whose room | optional | ✓ | ✓ | the link (Join), its number and passcode, or code | ✓ |
+
+Every one of them is a card of entries: what the table names are its standard entries, and any other key written is an entry of its own, in the order written ([A card is its entries](./README.md#a-card-is-its-entries)).
 
 ## Its status
 

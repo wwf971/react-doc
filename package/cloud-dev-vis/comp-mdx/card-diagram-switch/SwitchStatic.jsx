@@ -3,7 +3,7 @@ import { observer } from 'mobx-react-lite';
 import { DiagramRenderContext, DiagramSearchPathContext } from '../card-diagram/DiagramRender.jsx';
 import { DiagramStaticLabel, DiagramStaticLineLayers, DiagramStaticNode, pathLabelPointAt, pathPointAt } from '../card-diagram/DiagramStatic.jsx';
 import { depthKeyOfNode, depthZIndexTopGet, diagramDepthZIndexMapOf } from '../card-diagram/DiagramDepth.js';
-import { endpointIsDangling } from '../card-diagram/DiagramERData.js';
+import { endpointIsDangling, nodeSizePlacedOf } from '../card-diagram/DiagramERData.js';
 import { switchPresentationBuild } from './SwitchData.js';
 
 // A scene drawn without React Flow (card-diagram-flexible-switch.md#embedding): the
@@ -16,15 +16,24 @@ import { switchPresentationBuild } from './SwitchData.js';
 // `pathOwner` reaches the cards below: the scene they belong to. `depth` is how deep the scene
 // is embedded (its presentation, with depthMax of the block): a scene deeper than depthMax is
 // not drawn, and what holds it draws a note instead (switchPresentationChildIsDrawn).
+//
+// A container of the scene (a stack: card-diagram-impl.md#a-container) and what it holds stand as
+// the canvas model of the scene places them (SwitchStore.entryPlacesGet: scrolled, seen at full
+// height as there), what it holds cut where it does not fit; the container reads how it was placed
+// from that canvas model (the render context's canvasStore, read only here: a copy never scrolls)
 export const SwitchContext = createContext(null);
 export { pathLabelPointAt, pathPointAt };
 
 export const SwitchStaticScene = observer(function SwitchStaticScene({ store, path, depth = 0, isEmbedded = false, pathEmbedder = null }) {
 	const parent = useContext(SwitchContext);
-	const { config, registry } = useContext(DiagramRenderContext);
+	const contextOuter = useContext(DiagramRenderContext);
+	const { config, registry } = contextOuter;
 	const markerId = `doc-switch-arrow-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
 	const [geometryById, geometrySet] = useState({});
 	const entry = store.entryGet(path);
+	// the containers of this scene, not those of the scene on the canvas (whose canvas the context of
+	// the canvas gives): placed by this scene's canvas model, read only
+	const contextRender = useMemo(() => ({ ...contextOuter, canvasStore: entry ? { get containPlaced() { return entry.canvas.containPlaced; } } : null }), [contextOuter, entry]);
 	const onGeometry = useCallback((id, handleList, size) => {
 		store.measurementSet(path, id, size);
 		geometrySet((previous) => {
@@ -37,7 +46,14 @@ export const SwitchStaticScene = observer(function SwitchStaticScene({ store, pa
 	if (!entry?.canvas.graph) return null;
 	if (depth > depthMax) return null;
 	void store.measureVersion;
-	const positions = store.entryPositionsGet(entry);
+	void entry.canvas.containPlaced;
+	const places = store.entryPlacesGet(entry);
+	const positions = places.positions;
+	// a node a container holds is as wide as its cell, a container as large as what it holds makes it
+	const nodeDrawnOf = (node) => {
+		if (node.around) return { ...node, size: store.nodeSizeOf(entry, node) };
+		return (node.contain || entry.canvas.containerOf.has(node.id)) && places.sizeById.has(node.id) ? { ...node, size: nodeSizePlacedOf(node.size, places.sizeById.get(node.id)) } : node;
+	};
 	const nodeList = entry.canvas.graph.nodes.filter((node) => node.renderer.type !== 'scene-box');
 	// what is drawn over what: the z-index of each card and line, from their depths (card-diagram/DiagramDepth.js)
 	const zIndexByKey = diagramDepthZIndexMapOf(entry.canvas.graph);
@@ -60,16 +76,18 @@ export const SwitchStaticScene = observer(function SwitchStaticScene({ store, pa
 	});
 	return (
 		<SwitchContext.Provider value={context}>
+			<DiagramRenderContext.Provider value={contextRender}>
 			<DiagramSearchPathContext.Provider value={path}>
 			<div className="doc-switch-static">
 				<DiagramStaticLineLayers className="doc-switch-static-lines" lineList={lineList} zIndexByKey={zIndexByKey} markerId={markerId} />
 				{titleNode && titleRect ? <DiagramStaticNode className="doc-switch-static-node" key={titleNode.id} id={titleNode.id} node={titleNode} position={titleRect} config={config} registry={registry} onGeometry={onGeometry} /> : null}
 				{nodeList.map((node) => (
-					<DiagramStaticNode className="doc-switch-static-node" key={node.id} id={node.id} node={node.around ? { ...node, size: store.nodeSizeOf(entry, node) } : node} position={positions.get(node.id) ?? { x: 0, y: 0 }} zIndex={zIndexByKey.get(depthKeyOfNode(node.id))} config={config} registry={registry} onGeometry={onGeometry} />
+					<DiagramStaticNode className="doc-switch-static-node" key={node.id} id={node.id} node={nodeDrawnOf(node)} position={positions.get(node.id) ?? { x: 0, y: 0 }} zIndex={zIndexByKey.get(depthKeyOfNode(node.id))} clip={places.clipById.get(node.id)} config={config} registry={registry} onGeometry={onGeometry} />
 				))}
 				{lineList.filter(({ connection }) => connection.label.text).map(({ connection, source, target }) => <DiagramStaticLabel className="doc-switch-edge-label" key={connection.id} connection={connection} source={source} target={target} zIndex={zIndexLabel} />)}
 			</div>
 			</DiagramSearchPathContext.Provider>
+			</DiagramRenderContext.Provider>
 		</SwitchContext.Provider>
 	);
 });

@@ -1,4 +1,4 @@
-import { Boxes, SquareDashedMousePointer, Table2 } from '../../../../main/frontend/UICommon.js';
+import { Boxes, Rows3, SquareDashedMousePointer, Table2 } from '../../../../main/frontend/UICommon.js';
 import { nodeRegistryBuild } from './node-registry.js';
 import { cardNoteHeightEstimate, tableCardNormalize, tableCardAnchorListGet } from './TableCardData.js';
 import { tableCardSchema } from './TableCardSchema.js';
@@ -15,6 +15,7 @@ import { SceneBoxCard } from './SceneBoxCard.jsx';
 import { CardMatrix } from './CardMatrix.jsx';
 import { cardMatrixNormalize, cardMatrixWidthGet } from './CardMatrixData.js';
 import { ColorBlock, colorBlockNormalize, colorBlockSearchMatch } from './ColorBlock.jsx';
+import { CARD_STACK_DIRECTION_LABEL, CARD_STACK_SIZE_MODE_LIST, CardStack, cardStackDirectionList, cardStackLayoutOf, cardStackNormalize, cardStackSearchMatch, cardStackToneList } from './CardStack.jsx';
 import { cardIconTextBuild } from './CardIconTokenData.js';
 import { CardIndex } from './CardIndex.jsx';
 import { cardIndexHeightGet, cardIndexNormalize, cardIndexSearchMatch, cardIndexWidthGet } from './CardIndexData.js';
@@ -225,6 +226,32 @@ export const colorBlockNodeKind = {
 	},
 };
 
+// a container (CardStack.jsx, card-diagram-impl.md#a-container): cards dragged into it stay cards and
+// stand one under another in it; its title typed where it stands, its box by the four size modes
+export const cardStackNodeKind = {
+	type: 'card-stack',
+	label: 'Stack',
+	contract: {
+		dataNormalize: cardStackNormalize, anchorListGet: () => [{ id: 'body', sideList: sideAllList }],
+		sizeDefault: { width: 300, height: 140 }, sizeMin: { width: 120, height: 80 },
+		sizeModeList: CARD_STACK_SIZE_MODE_LIST, containLayoutOf: cardStackLayoutOf,
+		searchMatch: cardStackSearchMatch,
+		propertyList: [
+			{ id: 'title', label: 'Title', kind: 'text' },
+			{ id: 'tone', label: 'Tone', kind: 'enum', valueDefault: 'slate', values: cardStackToneList, valueLabels: Object.fromEntries(cardStackToneList.map(tone => [tone, tone[0].toUpperCase() + tone.slice(1)])) },
+			{ id: 'direction', label: 'Layout', kind: 'enum', valueDefault: 'column', values: cardStackDirectionList, valueLabels: CARD_STACK_DIRECTION_LABEL },
+			{ id: 'columnCount', label: 'Columns', kind: 'number', valueDefault: 2, min: 1, step: 1, isShownGet: data => data.direction === 'grid' },
+			{ id: 'gap', label: 'Gap', kind: 'number', valueDefault: 8, min: 0, step: 1 },
+		],
+	},
+	schema: null,
+	Card: CardStack,
+	create: {
+		description: 'A container: cards dragged into it stand one under another (or side by side, or in a grid), and stay cards. Its title is typed where it stands.', icon: Rows3, keywordList: ['stack', 'container', 'group', 'list', 'column', 'row', 'grid', 'box'],
+		nodeCreate: idNext => ({ id: idNext('stack'), renderer: { type: 'card-stack' }, size: { width: 320, height: 'auto' }, data: { title: 'Stack', tone: 'slate' }, contain: { nodeIdList: [] }, handles: [] }),
+	},
+};
+
 // many things as small cards of their names in a grid, each opening what it stands for
 // (CardIndexData.js). written by a generator of views, not offered by the editor
 export const cardIndexNodeKind = {
@@ -283,7 +310,7 @@ export const cardCompNodeKind = {
 		searchMatch: (node, helper) => ([node.data?.comp, node.data?.raw].some(value => helper.test(value)) ? { partList: [], childList: [], isWhole: true } : null),
 		// its values one by one, when its component offers them, and its data as text (CardCompData.js);
 		// the definition of its component is the page's, asked of the editor
-		cardSectionListGet: ({ nodeId, node, store, editor, change }) => cardCompSectionListBuild({ nodeId, node, store, change, definition: node.data?.comp ? editor?.compDefinitionGet?.(node.data.comp) ?? null : null }),
+		cardSectionListGet: ({ nodeId, node, store, editor, change }) => cardCompSectionListBuild({ nodeId, node, store, change, definition: node.data?.comp ? editor?.compDefinitionGet?.(node.data.comp) ?? null : null, compFamilyListGet: editor?.compFamilyListGet }),
 		// a holder when its component holds others (expose.hold: a weekly timetable): a card of a
 		// component dropped on it is taken into its data (CardCompHold.js, DiagramNodeTake.js)
 		nodeTakeReasonGet: cardCompTakeReasonGet,
@@ -297,7 +324,7 @@ export const cardCompNodeKind = {
 	},
 };
 
-export const cardDiagramNodeKindList = [tableNodeKind, operatorNodeKind, cardNoteNodeKind, cardBriefNodeKind, cardLabelNodeKind, cardThreeDotsNodeKind, cardDatabaseNodeKind, cardIconNodeKind, cardCaptionNodeKind, cardMatrixNodeKind, sceneBoxNodeKind, colorBlockNodeKind, cardIndexNodeKind, cardLegendNodeKind, cardGraphNodeKind, cardCompNodeKind];
+export const cardDiagramNodeKindList = [tableNodeKind, operatorNodeKind, cardNoteNodeKind, cardBriefNodeKind, cardLabelNodeKind, cardThreeDotsNodeKind, cardDatabaseNodeKind, cardIconNodeKind, cardCaptionNodeKind, cardMatrixNodeKind, sceneBoxNodeKind, colorBlockNodeKind, cardIndexNodeKind, cardLegendNodeKind, cardGraphNodeKind, cardCompNodeKind, cardStackNodeKind];
 
 // the features of the diagrams of the base series: the parametric canvas (card-diagram-parametric-canvas.md).
 // a series lists the ones its diagrams have in its own registry

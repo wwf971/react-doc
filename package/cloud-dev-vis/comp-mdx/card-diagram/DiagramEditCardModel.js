@@ -7,6 +7,8 @@ import { nodeSizeModeListOf, nodeSizeModeOf } from './DiagramNodeResize.js';
 import { DEPTH_MOVE_LABEL, DEPTH_MOVE_LIST } from './DiagramDepth.js';
 import { cardTabList, tabPathGet, pathLabelListGet, rowNameGet, selectionPathBuild } from './DiagramEditPath.js';
 import { routeAnchorPointGet, routeDirectionFacingList, routeEndPointGet, routeResolve, routeTypeHasAnchors, routeTypeIsBezier, ROUTE_DIRECTION_LIST } from './DiagramRoute.js';
+import { HANDLE_DIRECTION_LABEL, HANDLE_DIRECTION_LIST, HANDLE_SIDE_LABEL, HANDLE_OFFSET_STEP } from './DiagramNodeHandle.js';
+import { CONTAIN_FOOTER_MODE_LABEL, CONTAIN_FOOTER_MODE_LIST } from './DiagramContainFooter.js';
 
 // The content of the edit card for the current path (DiagramEditCard.jsx),
 // as data. The card renders it with the host's PropEditor, or with a plain
@@ -16,7 +18,10 @@ import { routeAnchorPointGet, routeDirectionFacingList, routeEndPointGet, routeR
 // list of a collection.
 //
 //   model      { title, kindLabel, tabList, tabId, segmentList, view }
-//   tab        { id, label, isDisabled, disabledReason, path }
+//   tab        { id, label, isDisabled, disabledReason, path, open() }
+//              a tab is a mode of the thing (card-diagram-impl.md#object-first-then-its-mode); open() is
+//              what a click does: a tab of the path leaves any mode of a feature and goes to its path, a
+//              tab of a feature (session.cardTabListGet: the reference points of a member) enters its mode
 //   segment    { name, path }                                  the path bar
 //              a segment or an item of a card that is not of the path (a feature's own: a mode of a
 //              thing) says open() in the place of path: what a click on it does
@@ -46,14 +51,7 @@ export function cardModelBuild(editor) {
 	const display = store.display;
 	if (!display) return null;
 	if (store.isStructureFixed) return cardModelFixedBuild(editor);
-	// a feature of the editor may answer the card of what is focused itself, while the thing is in
-	// a mode of the feature's own (a session's cardModelGet: the reference points of a member of a
-	// parametric group, in the place of its settings); its tabs, segments and items say what a click
-	// on them opens (open)
-	for (const session of editor.featureList ?? []) {
-		const own = session.cardModelGet?.(display, editor);
-		if (own) return own;
-	}
+	const featureList = editor.featureList ?? [];
 	const path = store.path;
 	const change = operation => { let result = false; editor.change(() => { result = operation(); }); return result; };
 	const positionGet = editor.handlePositionGet;
@@ -72,14 +70,30 @@ export function cardModelBuild(editor) {
 		cell: 'Cell',
 		line: node ? 'Lines' : 'Line',
 	};
-	const tabList = cardTabList.map(id => {
+	labelByTab.handle = 'Handles';
+	// the tabs of the path, those the thing can have: a node without rows has no tab of rows, columns
+	// or cells, and a line by itself no tab of handles (one of a node). A click leaves any mode of a
+	// feature first, so the tab shows what it says
+	const featureModeLeave = () => featureList.forEach(session => session.modeLeave?.());
+	const tabList = cardTabList.filter(id => (id === 'handle' ? Boolean(node) : !node || schema || !['row', 'column', 'cell'].includes(id))).map(id => {
 		const tabPath = tabPathGet(display, id);
 		let reason = '';
 		if (!tabPath) reason = display.principal === 'connection' ? 'The line is selected by itself; click a card for its tabs.' : 'Click a cell of the card, or pick a row and then one of its fields.';
 		else if (['row', 'column', 'cell'].includes(id) && !schema) reason = 'This node has no rows or columns.';
-		else if (id === 'line' && store.kind !== 'diagram') reason = 'A standalone card has no lines.';
-		return { id, label: labelByTab[id], isDisabled: Boolean(reason), disabledReason: reason, path: tabPath };
+		else if ((id === 'line' || id === 'handle') && store.kind !== 'diagram') reason = 'A standalone card has no lines.';
+		return { id, label: labelByTab[id], isDisabled: Boolean(reason), disabledReason: reason, path: tabPath, open: () => { featureModeLeave(); editor.navigate(tabPath); } };
 	});
+	// the tabs features add for the thing: each a mode of the feature's own (the reference points of a
+	// member of a parametric group), entered by its open()
+	const featureTabList = node ? featureList.flatMap(session => session.cardTabListGet?.(display, editor) ?? []) : [];
+	tabList.push(...featureTabList.map(tab => ({ id: tab.id, label: tab.label, isDisabled: Boolean(tab.isDisabled), disabledReason: tab.disabledReason ?? '', path: null, open: tab.open })));
+	// a feature may answer the card of what is focused itself, while the thing is in a mode of the
+	// feature's own (a session's cardModelGet), under the same tabs; its segments and items say what a
+	// click on them opens (open)
+	for (const session of featureList) {
+		const own = session.cardModelGet?.(display, editor);
+		if (own) return { ...own, tabList: own.tabList?.length ? own.tabList : tabList, tabId: featureTabList.find(tab => tab.isActive)?.id ?? own.tabId };
+	}
 	const segmentList = pathLabelListGet(path, store).map((name, index) => ({ name, path: path.slice(0, index + 1) }));
 	const model = { title, kindLabel, tabList, tabId: display.tab, segmentList, view: { type: 'detail', sectionList: [] } };
 
@@ -153,12 +167,31 @@ export function cardModelBuild(editor) {
 			}),
 		};
 	};
+	// the label of a line, when it has one: its words, and where it stands along the line, free (an
+	// arranger may place it) or set by the author (arrangers leave it), as a part of the line's length
+	const labelPropertyListOf = (lineConnection) => {
+		const lineId = lineConnection.id;
+		const label = lineConnection.label;
+		const isSet = label.isPositionSet === true;
+		const partNow = editor.labelPartGet?.(lineId) ?? label.position ?? 0.5;
+		return [
+			{ id: 'label', label: 'Label', kind: 'text', value: label.text ?? '', placeholder: 'No words: an empty label', set: value => change(() => store.connectionSet(lineId, 'label', value)) },
+			{ id: 'labelPositionState', label: 'Position', kind: 'enum', value: isSet ? 'set' : 'free', values: ['free', 'set'], valueLabels: { free: 'Free', set: 'Set' },
+				set: value => change(() => (value === 'set' ? store.connectionLabelPositionSet(lineId, partNow) : store.connectionLabelPositionFree(lineId))) },
+			{ id: 'labelPosition', label: 'Position ratio', kind: 'number', value: isSet ? label.position ?? 0.5 : partNow, min: 0, max: 1, step: 0.01,
+				set: (value) => { const part = Number(value); return Number.isFinite(part) && change(() => store.connectionLabelPositionSet(lineId, part, { groupKey: `label-position:${lineId}` })); } },
+		];
+	};
 	const lineSectionList = lineConnection => {
 		const lineSet = (field, value, option) => change(() => store.connectionSet(lineConnection.id, field, value, option));
 		const endText = endpoint => endpointIsDangling(endpoint) ? `free at ${endpoint.position.x}, ${endpoint.position.y}` : `${store.nodeGet(endpoint.nodeId)?.data?.name ?? endpoint.nodeId} / ${endpoint.handleId}`;
 		return [
-			{ id: 'line', label: 'Line', propertyList: [
-				{ id: 'label', label: 'Label', kind: 'text', value: lineConnection.label?.text ?? '', set: value => lineSet('label', value) },
+			// its label: there or not, its words (emptied, the label stays), where it stands; all also on the line itself
+			{ id: 'line', label: 'Line', note: lineConnection.label != null ? 'Position ratio: where the label stands along the line, 0 at its start, 1 at its end. Free, an arranger may place it; set (by typing it, or dragging the label along the line), arrangers leave it.' : '', actionList: lineConnection.label != null
+				? [{ id: 'label-remove', label: 'Remove label', act: () => change(() => store.connectionLabelRemove(lineConnection.id)) }]
+				: [{ id: 'label-add', label: 'Add label', act: () => change(() => store.connectionLabelAdd(lineConnection.id)) }],
+			propertyList: [
+				...(lineConnection.label != null ? labelPropertyListOf(lineConnection) : []),
 				{ id: 'lineType', label: 'Line type', kind: 'enum', value: lineConnection.renderer?.type ?? 'smoothstep', values: lineTypeList, valueLabels: lineTypeLabels, set: value => lineSet('lineType', value) },
 				{ id: 'stroke', label: 'Color', kind: 'color', value: lineConnection.style?.stroke ?? '#64748b', swatchList: LINE_STROKE_SWATCH_LIST, set: (value, option) => lineSet('stroke', value, option) },
 				{ id: 'strokeWidth', label: 'Thickness', kind: 'number', value: lineConnection.style?.strokeWidth ?? 1.5, min: 0.5, max: 12, step: 0.5, set: value => lineSet('strokeWidth', value) },
@@ -166,7 +199,7 @@ export function cardModelBuild(editor) {
 				{ id: 'markerStart', label: 'Start arrow', kind: 'enum', value: lineConnection.markerStart ?? 'none', values: markerTypeList, valueLabels: markerLabels, set: value => lineSet('markerStart', value) },
 				{ id: 'markerEnd', label: 'End arrow', kind: 'enum', value: lineConnection.markerEnd ?? 'arrowClosed', values: markerTypeList, valueLabels: markerLabels, set: value => lineSet('markerEnd', value) },
 				{ id: 'isAnimated', label: 'Animated', kind: 'bool', value: Boolean(lineConnection.isAnimated), set: value => lineSet('isAnimated', value) },
-			], actionList: [] },
+			] },
 			...routeSectionList(lineConnection),
 			{ id: 'ends', label: 'Ends', note: 'Drag an end of the line to move it to another handle, or let it go free.', propertyList: [
 				{ id: 'source', label: 'From', kind: 'text', value: endText(lineConnection.source), isReadOnly: true, set: () => false },
@@ -435,6 +468,66 @@ export function cardModelBuild(editor) {
 		};
 	};
 
+	// ---- the handles of the node (card-diagram-impl.md#the-handles-of-a-node) ----
+	// the list, or one handle: the part it stands on, its side and place along it, which way lines go
+	// through it, how many it takes. On the canvas meanwhile: its handles named, dragged along the
+	// edge, a + where one may be added (DiagramRender.jsx)
+	const handlesPath = [{ kind: 'node', id: nodeId }, { kind: 'handles' }];
+	const handleViewBuild = () => {
+		const handleList = store.nodeHandleListGet(nodeId);
+		const anchorList = store.nodeAnchorListGet(nodeId);
+		const partLabelOf = (target) => {
+			if (target === 'body') return 'The node';
+			if (target === 'header') return 'Its title line';
+			if (target === 'footer') return 'Its footer';
+			const rowId = schema && target.startsWith(`${schema.anchorPrefix}/`) ? target.slice(schema.anchorPrefix.length + 1) : null;
+			const row = rowId ? rows.find(item => item.id === rowId) : undefined;
+			return row ? `${schema.labelRow} "${rowNameGet(row, schema) || row.id}"` : target;
+		};
+		const lineCountOf = handleId => store.handleConnectionCountGet(nodeId, handleId);
+		const add = { id: 'handle-add', label: 'Add handle', isDisabled: store.kind !== 'diagram', reason: 'A standalone card has no lines.', act: () => Boolean(editor.handleAdd ? editor.handleAdd(nodeId) : change(() => store.handleAdd(nodeId))) };
+		const handle = display.handleId ? handleList.find(item => item.id === display.handleId) : null;
+		if (!handle) {
+			return {
+				type: 'list', id: 'handles', label: `Handles (${handleList.length})`,
+				itemList: handleList.map((item) => {
+					const count = lineCountOf(item.id);
+					return {
+						id: item.id, name: item.id, badge: HANDLE_DIRECTION_LABEL[item.direction],
+						sub: [item.anchor.target === 'body' ? '' : partLabelOf(item.anchor.target), `${HANDLE_SIDE_LABEL[item.anchor.side]} side, at ${item.anchor.offset}`, count ? `${count} line${count === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '),
+						isSelected: false, path: [...handlesPath, { kind: 'handle', id: item.id }], isRemovable: true, removeReason: '',
+					};
+				}),
+				isReorderable: false, reorderReason: 'Handles have no order: each stands where its part, side and place say.',
+				move: () => false,
+				remove: id => change(() => store.handleRemove(nodeId, id, positionGet)),
+				add,
+				note: handleList.length ? 'On the canvas: drag a handle along the edge to move it; click + where a new one may go.' : 'No handle: a line has nowhere to attach. Add one here, or click + on an edge of the node.',
+				sectionList: [],
+			};
+		}
+		const anchor = anchorList.find(item => item.id === handle.anchor.target);
+		const count = lineCountOf(handle.id);
+		const set = command => change(command);
+		return { type: 'detail', sectionList: [
+			{ id: 'handle', label: 'Handle', actionList: [],
+				note: 'Offset ratio: where it stands along its side, 0 at the top or left end, 1 at the bottom or right end. On the canvas, drag the handle along the edge, or round a corner to another side. Square shown: its square is drawn when the diagram is read (its lines end there either way).',
+				propertyList: [
+					...(anchorList.length > 1 ? [{ id: 'part', label: 'On', kind: 'enum', value: handle.anchor.target, values: anchorList.map(item => item.id), valueLabels: Object.fromEntries(anchorList.map(item => [item.id, partLabelOf(item.id)])), isSearchable: anchorList.length > 8, set: value => set(() => store.handleAnchorSet(nodeId, handle.id, { target: value })) }] : []),
+					{ id: 'side', label: 'Side', kind: 'enum', value: handle.anchor.side, values: anchor?.sideList ?? [handle.anchor.side], valueLabels: HANDLE_SIDE_LABEL, set: value => set(() => store.handleAnchorSet(nodeId, handle.id, { side: value })) },
+					{ id: 'offset', label: 'Offset ratio', kind: 'number', value: handle.anchor.offset, min: 0, max: 1, step: HANDLE_OFFSET_STEP, set: (value) => { const offset = Number(value); return Number.isFinite(offset) && set(() => store.handleAnchorSet(nodeId, handle.id, { offset }, { groupKey: `handle-offset:${nodeId}/${handle.id}` })); } },
+					{ id: 'direction', label: 'Lines', kind: 'enum', value: handle.direction, values: HANDLE_DIRECTION_LIST, valueLabels: HANDLE_DIRECTION_LABEL, set: value => set(() => store.handleDirectionSet(nodeId, handle.id, value)) },
+					{ id: 'accepts', label: 'Takes', kind: 'enum', value: handle.attachPolicy, values: ['multiple', 'single'], valueLabels: { multiple: 'Many lines', single: 'One line' }, set: value => set(() => store.handleAttachPolicySet(nodeId, handle.id, value)) },
+					{ id: 'shown', label: 'Square shown', kind: 'bool', value: !handle.isMarkerHidden, set: value => set(() => store.handleMarkerHiddenSet(nodeId, handle.id, !value)) },
+				] },
+			{ id: 'handle-actions', label: '',
+				note: count ? `${count} line${count === 1 ? ' ends' : 's end'} here. In: lines arrive, out: they leave.` : 'No line ends here yet: drag from it to draw one. In: lines arrive, out: they leave.',
+				propertyList: [], actionList: [
+					{ id: 'handle-remove', label: 'Remove handle', kind: 'danger', act: () => (editor.removeAsk ? editor.removeAsk() : change(() => store.handleRemove(nodeId, handle.id, positionGet))) },
+				] },
+		] };
+	};
+
 	switch (display.tab) {
 		case 'table': {
 			if (display.isViews) {
@@ -443,7 +536,8 @@ export function cardModelBuild(editor) {
 			}
 			const sectionList = [];
 			// a card: the properties of its schema; what is no card: those of its kind and those its data declares (a label carrying settings)
-			const nodePropertyList = schema ? schema.nodePropertyList : nodePropertyListGet(node, store.registry).filter(definition => definition.isDeclared || definition.id !== 'name' || node.data.name !== undefined);
+			// a property of a kind may say when it is shown at all (isShownGet(data): the columns of a stack in a grid)
+			const nodePropertyList = schema ? schema.nodePropertyList : nodePropertyListGet(node, store.registry).filter(definition => (definition.isDeclared || definition.id !== 'name' || node.data.name !== undefined) && (!definition.isShownGet || definition.isShownGet(node.data)));
 			sectionList.push({ id: 'node', label: schema?.labelNode ?? 'Node', propertyList: nodePropertyList.map(definition => ({ ...propertyOf(definition, node.data, (id, value) => store.fieldSet(nodeId, null, id, value)), min: definition.min, max: definition.max, step: definition.step, placeholder: definition.placeholder, isReadOnly: definition.isReadOnly === true })), actionList: [] });
 			if (schema) {
 				const viewCurrent = store.cardViewGet(nodeId);
@@ -463,6 +557,16 @@ export function cardModelBuild(editor) {
 						{ id: 'row-display', label: 'Choose rows and row breaks', act: () => editor.navigate([{ kind: 'node', id: nodeId }, { kind: 'rowDisplay' }]) },
 					],
 				});
+			}
+			// a container: its footer (DiagramContainFooter.js), what it shows by its mode; also added,
+			// typed and removed where it stands on the canvas
+			if (store.kind === 'diagram' && store.nodeIsContainer?.(nodeId)) {
+				const footer = store.containFooterGet(nodeId);
+				sectionList.push({ id: 'container-footer', label: 'Footer', propertyList: [
+					{ id: 'footer-mode', label: 'Shows', kind: 'enum', value: footer ? footer.mode : 'none', values: ['none', ...CONTAIN_FOOTER_MODE_LIST], valueLabels: { none: 'No footer', ...CONTAIN_FOOTER_MODE_LABEL },
+						set: value => change(() => (value === 'none' ? store.containFooterRemove(nodeId) : store.containFooterSet(nodeId, { mode: value, text: footer?.text ?? '' }))) },
+					...(footer?.mode === 'text' ? [{ id: 'footer-text', label: 'Message', kind: 'text', value: footer.text, placeholder: 'No words: an empty footer', set: value => change(() => store.containFooterSet(nodeId, { mode: 'text', text: value })) }] : []),
+				], actionList: [] });
 			}
 			const size = sizeSectionOf(nodeId);
 			if (size) sectionList.push(size);
@@ -488,7 +592,27 @@ export function cardModelBuild(editor) {
 			// a feature of the editor (node-registry.js: feature) may place the node, and then says where
 			// it stands in its own sections; its own position is then nothing to remember or lock
 			const featureList = editor.featureList ?? [];
-			if (store.kind === 'diagram' && !featureList.some(session => session.nodeIsPlaced?.(nodeId))) {
+			// a node a container holds: its place is the container's, which says where it stands among the
+			// others; it is taken out on the canvas (dragged out, or its right-click), or here
+			const containerId = store.kind === 'diagram' ? store.containerOfGet(nodeId) : null;
+			if (containerId) {
+				const container = store.nodeGet(containerId);
+				const heldList = container.contain?.nodeIdList ?? [];
+				const containerName = store.containerNameGet(containerId) || containerId;
+				const index = heldList.indexOf(nodeId);
+				sectionList.push({ id: 'contain', label: 'Position', propertyList: [], note: `Held by "${containerName}", ${index + 1} of ${heldList.length}: its place is the container's. Drag it among the others, or out of it.`, actionList: [
+					{ id: 'contain-up', label: 'Move up', isDisabled: index <= 0, reason: 'Already first.', act: () => change(() => store.nodeContainSet(containerId, nodeId, index - 1)) },
+					{ id: 'contain-down', label: 'Move down', isDisabled: index >= heldList.length - 1, reason: 'Already last.', act: () => change(() => store.nodeContainSet(containerId, nodeId, index + 1)) },
+					{ id: 'contain-out', label: `Take out of "${containerName}"`, act: () => {
+						const containerPosition = editor.nodePositionGet?.(containerId);
+						const containerSize = editor.nodeSizeGet?.(containerId);
+						const nodePosition = editor.nodePositionGet?.(nodeId);
+						const position = containerPosition && containerSize ? { x: containerPosition.x + containerSize.width + 32, y: nodePosition?.y ?? containerPosition.y } : nodePosition ?? { x: 0, y: 0 };
+						return change(() => store.nodeContainRelease(nodeId, position));
+					} },
+				] });
+			}
+			if (store.kind === 'diagram' && !containerId && !featureList.some(session => session.nodeIsPlaced?.(nodeId))) {
 				const isRemembered = Boolean(node.position && node.position !== 'auto');
 				sectionList.push({ id: 'position', label: 'Position', propertyList: [
 					{ id: 'remember', label: 'Remember', kind: 'bool', value: isRemembered, isReadOnly: Boolean(node.isPositionLocked), set: value => change(() => store.positionRememberSet(nodeId, value, editor.nodePositionGet(nodeId))) },
@@ -496,8 +620,11 @@ export function cardModelBuild(editor) {
 				], actionList: [] });
 			}
 			for (const session of featureList) sectionList.push(...(session.cardSectionListGet?.({ kind: 'node', nodeId }, editor) ?? []));
-			// what its kind says of a node beside its properties (a card holding a component: its data as text)
-			sectionList.push(...(store.registry?.kindByType[node.renderer?.type]?.contract.cardSectionListGet?.({ nodeId, node, store, editor, change }) ?? []));
+			// what its kind says of a node beside its properties (a card holding a component: its data as text);
+			// a section saying what the node is (isLead: the kind of a component in its family) comes first
+			const kindSectionList = store.registry?.kindByType[node.renderer?.type]?.contract.cardSectionListGet?.({ nodeId, node, store, editor, change }) ?? [];
+			sectionList.unshift(...kindSectionList.filter(section => section.isLead));
+			sectionList.push(...kindSectionList.filter(section => !section.isLead));
 			sectionList.push({ id: 'node-actions', label: '', propertyList: [], actionList: [
 				...(schema ? [rowInsertAction('row-add', `Add ${labelRowLower}`)] : []),
 				...(schema ? [columnInsertAction('column-add', `Add ${labelFieldLower}`)] : []),
@@ -610,6 +737,10 @@ export function cardModelBuild(editor) {
 				return model;
 			}
 			model.view = lineViewBuild(connection);
+			return model;
+		}
+		case 'handle': {
+			model.view = handleViewBuild();
 			return model;
 		}
 		default:

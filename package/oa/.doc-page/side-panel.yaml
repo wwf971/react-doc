@@ -7,8 +7,8 @@ sidePanelById:
         children:
           - doc: ~oa/doc/event.md
             text: Events
-          - doc: ~oa/doc/meeting-zoom.md
-            text: Zoom meetings
+          - doc: ~oa/doc/meeting.md
+            text: Meetings
           - doc: ~oa/doc/course-online.md
             text: Online courses
           - doc: ~oa/doc/timetable-week.md

@@ -1,4 +1,4 @@
-import { oaEventKindCreate } from '../oa-card/oa-card-data.js';
+import { OA_CARD_URL_FIELD, oaEventKindCreate } from '../oa-card/oa-card-data.js';
 
 // A reservation of an online course (doc/course-online.md): one class of a course at a time, an event of
 // a special type (doc/event.md): the fields of an event, its teacher after its time, the link of the
@@ -21,8 +21,12 @@ export const COURSE_ONLINE_RESERVATION = oaEventKindCreate({
 		place: null,
 	},
 	fieldAfterById: {
-		time: [{ id: 'teacher', label: 'Teacher', placeholder: 'who gives it' }],
-		people: [{ id: 'url', label: 'Link', placeholder: 'e.g. https://meet.example.com/abc-defg' }],
+		time: [{ id: 'teacher', label: 'Teacher', placeholder: 'who gives it', row: 'line', iconName: 'teacher', nameList: ['Instructor', 'Lecturer'] }],
+		people: [{ ...OA_CARD_URL_FIELD, placeholder: 'e.g. https://meet.example.com/abc-defg' }],
 	},
 	sourceRaw: 'title: Online course\ntime: ',
+	// what draws it (OaCard.jsx): its tone, its title when none is written, Join's link
+	tone: 'course',
+	titleDefault: 'Online course',
+	joinUrlOf: (card) => (/^https?:\/\//.test(String(card.url ?? '').trim()) ? card.url.trim() : ''),
 });

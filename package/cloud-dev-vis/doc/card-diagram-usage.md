@@ -52,6 +52,7 @@ Reach for a card that exists before drawing one of your own: each already knows 
 | a step of a process | `operator`; in a column mapping `operator-mapping`, `operator-text`, `operator-abandon` | a label and a note; the mapping operators are the steps a column goes through |
 | a short fact: a title, a line of text, a few figures | `card-note` | a tone; the default for anything that is not a table |
 | an item in a list (a file, a batch, a table among many) | `card-brief` | a pill: an icon, a title, a line of figures; as wide as its words with `isWidthFit` |
+| cards kept together under a title, one under another, side by side or in a grid (a week of meetings, the steps of a phase) | `card-stack` | a container: cards dragged into it stay cards (edited, connected) and stand one under another, side by side or in a grid; its title typed where it stands; its box by the four size modes, scrolling what does not fit a height given ([A stack](#a-stack)) |
 | a few settings of the whole diagram, or of something with no card of its own | `card-label` | a pill as wide as its words (*Settings*); what it carries is the `propertyList` of its data, shown and changed in the edit card beside it ([labels](card-diagram-impl.md#labels)): not a card of settings |
 | what a diagram says of each row of a card (how a column is compared, what an option is written as) | `fieldExtraList` of the card | a further column of the card itself, a choice or a text ([the table card](card-diagram-impl.md#the-table-card)): not a second card beside it, nor words on its lines |
 | what a long series leaves out | `card-three-dots` | "298 batches" between the first and the last; a line may leave the dots, without the square of a handle (`isMarkerHidden`) |
@@ -91,6 +92,48 @@ The blocks the slash mode of a document puts are typed the same way, with their 
 A card holds one component, or none. Reach for it when what the card says is already a component (a meeting, a task list); for a short fact, a `card-note` is lighter. How it works: [card-diagram-impl.md](card-diagram-impl.md#a-component-in-a-card).
 
 **A component holding others** (a weekly timetable of oa) is one node with what it holds. While the diagram is edited, drag a card onto it to put it in (the timetable is framed green while it takes it, in the warning color with the reason while it does not), and drag an entry out of it to make it a card again; each is a step Ctrl/⌘ + Z takes back. How it works: [A node holding others](card-diagram-impl.md#a-node-holding-others).
+
+## Where lines attach: the handles of a node
+
+A line starts and ends on a **node handle**, a small square on an edge of a card. Each node says its own handles: where each stands (the part of the card, a side, a place along it) and which way lines go through it.
+
+```yaml
+handles:
+  - { id: in, direction: in, anchor: { side: left } }                       # the middle of the left edge
+  - { id: out, direction: out, anchor: { side: right } }
+  - { id: below, direction: both, anchor: { side: bottom, offset: 0.25 } } # a quarter along the bottom edge
+```
+
+**In the editor, select the card first, then open its handles** (a thing first, then what to change of it: [Object first, then its mode](card-diagram-impl.md#object-first-then-its-mode)): the tab **Handles** of its edit card, **Handles…** of its right-click menu, or a double-click on one of its handles. Its handles are then named on the canvas; a **+** on each edge adds one there; a handle is dragged along the edge, or round a corner onto another side, and its lines follow; a click opens it in the card, where its side, its place, which way lines go (in, out, both) and how many it takes are set, and Delete takes it away (its lines move to another handle of the card that takes them, else keep a free end). Every kind has this, a note or a shape as well as a table. The details: [The handles of a node](card-diagram-impl.md#the-handles-of-a-node).
+
+## A stack
+
+```yaml
+nodes:
+  - id: week
+    renderer: { type: card-stack }
+    position: { x: 0, y: 0 }
+    size: { width: 320, height: auto }          # a width, its height follows its cards
+    data: { title: '{{icon:list-todo}} This week', tone: blue }
+    contain:
+      nodeIdList: [standup, review]              # top to bottom
+      footer: { mode: text, text: Two this week } # optional: a message across its bottom
+  - { id: standup, renderer: { type: card-note }, data: { title: Stand-up } }   # no position: the stack places it
+  - { id: review, renderer: { type: card-note }, data: { title: Review } }
+```
+
+A stack holds cards **in place**: they stay cards of the diagram, edited, selected and connected as ever, and it stands them one under another (each as wide as it), side by side (`direction: row`) or in a grid (`direction: grid`, `columnCount`): **Layout** of its edit card. In the editor, a card dragged onto it goes in where the line between its cards says, dragged among them it is reordered, dragged out (or **Take out of …** of its right-click menu) it is a card of its own again; a meeting dragged out of a timetable and dropped on it goes straight in; its title is typed where it stands. Its box is one of [the four size modes](card-diagram-impl.md#size-modes) (**Box** of its edit card): its own size, a width (its height follows), a height, a width and a height, what does not fit a height given scrolling under the wheel; a card selected in the tree or found by the search is scrolled into view, and a reader may see it at its full height (the button in its title bar, *Its height follows what it holds*: for that reader, never saved). The controls of a card it holds stand beside it, never over the card above. It may have a **footer**, a strip across its bottom whatever its layout, showing a message (its words and icons typed where they stand; more kinds of footer will follow): **+ Footer** under a stack selected adds it, its right-click menu adds or removes it. It is drawn the same in a scene of the switch layer, on its canvas or inside a card. Details: [A container](card-diagram-impl.md#a-container).
+
+## The label of a line
+
+```yaml
+connections:
+  - { id: a-b, source: { nodeId: a, handleId: out }, target: { nodeId: b, handleId: in }, label: { text: then } }
+  - { id: a-c, source: { nodeId: a, handleId: out }, target: { nodeId: c, handleId: in } }                       # no label
+  - { id: b-c, source: { nodeId: b, handleId: out }, target: { nodeId: c, handleId: in }, label: { text: '' } }  # a label, no words yet
+```
+
+A line has a label or has none; a label with no words is still a label (read, nothing is drawn; edited, an empty box to type in). Where a label stands is **free** (an arranger may place it) or **set** (`isPositionSet: true` with `position`, its position ratio from 0 at the start of the line to 1 at its end: no arranger moves it); in the editor a label dragged along its line is set where it is dropped, and the lock beside it frees it again. Write `label` only when the line has one. Its words are typed on the line in the editor: a click on the label types them, **+ Label** on a line selected adds one, the button above the label of a line selected (or **Remove label** of its right-click menu) takes it away; emptying the words keeps it. An icon goes among the words as in every label of a canvas (`/icon`, `{{icon:NAME}}`). Details: [The label of a line](card-diagram-impl.md#the-label-of-a-line).
 
 ## Lines out of the bottom of a card: the footer
 

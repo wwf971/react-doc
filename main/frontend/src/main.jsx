@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { ColorPicker, ConfigPanel, EditableValueComp, Menu, PathBar, PropEditor, ScrollHorizontal, SegmentedControl, createColorPickerStore } from '@wwf971/react-comp-misc';
+import { ColorPicker, ConfigPanel, EditableValueComp, Menu, NumValue, PathBar, PropEditor, ScrollHorizontal, SegmentedControl, createColorPickerStore } from '@wwf971/react-comp-misc';
 import * as docSource from 'virtual:doc-source';
 import { DocPageMdx } from './DocPageMdx.jsx';
 // the panel component that frames the popups of the page is host
@@ -106,8 +106,10 @@ createRoot(document.getElementById('root')).render(
       // toolbar through the injected horizontal scroller, moved by the mouse
       // wheel without a scrollbar (no ScrollHorizontal: the toolbar wraps); a color of one's own in
       // the diagram's edit card through the injected color picker and the factory of its store (no
-      // ColorPicker: the browser's color input)
-      components: { ColorPicker, ConfigPanel, EditableValueComp, Menu, PathBar, PropEditor, ScrollHorizontal, SegmentedControl, colorPickerStoreCreate: createColorPickerStore },
+      // ColorPicker: the browser's color input); a number on its own (the limit of the log of a
+      // service, a number of the edit card drawn without PropEditor) through the injected number
+      // value, dragged sideways, typed or stepped (no NumValue: the browser's number input)
+      components: { ColorPicker, ConfigPanel, EditableValueComp, Menu, NumValue, PathBar, PropEditor, ScrollHorizontal, SegmentedControl, colorPickerStoreCreate: createColorPickerStore },
       // Index contributes its translations to the language selector and
       // its titles/descriptions to the search index. both maps are keyed by
       // author-facing tag name, so the compatibility tag DocIndex is listed too.

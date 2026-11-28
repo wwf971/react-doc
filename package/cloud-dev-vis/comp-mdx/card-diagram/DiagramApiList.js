@@ -6,6 +6,7 @@ import { diagramCanvasFind, diagramCanvasListGet } from './DiagramCanvasRegistry
 import { lineTypeList } from './DiagramERData.js';
 import { ROUTE_DIRECTION_LIST, routeOverlapListGet, routePathPolylineGet, routeResolve, routeTypeHasAnchors, routeTypeIsBezier } from './DiagramRoute.js';
 import { DEPTH_MOVE_LIST, depthTargetOfKey } from './DiagramDepth.js';
+import { HANDLE_DIRECTION_LIST, HANDLE_SIDE_LIST } from './DiagramNodeHandle.js';
 
 // The apis a diagram component exposes (doc_page_impl_api.md#the-apis-of-a-component,
 // card-diagram-connection-line.md#the-apis): what the edit card does to a connection line,
@@ -30,6 +31,13 @@ const placeParamList = [
 	{ name: 'offsetY', type: 'number', description: 'its offset from the point at "along" on the line between the ends' },
 ];
 const viewParam = { name: 'viewId', type: 'string', description: 'the view it is about; the default one when absent' };
+const nodeParam = { name: 'nodeId', type: 'string', isRequired: true, description: 'the id of the node' };
+const nodeHandleParam = { name: 'handleId', type: 'string', isRequired: true, description: 'the id of the node handle (nodeHandleListGet lists them)' };
+const nodeHandlePlaceParamList = [
+	{ name: 'target', type: 'string', description: 'the part of the node it stands on: body (the node as a whole), header, footer, or a row (row/<id>, column/<id> …; nodeHandleListGet lists the parts)' },
+	{ name: 'side', type: 'string', valueList: HANDLE_SIDE_LIST, description: 'the side of that part; one the part offers' },
+	{ name: 'offset', type: 'number', description: 'where along the side, 0 to 1: the top or left end is 0' },
+];
 const handleValueParam = { name: 'value', type: 'any', description: `right-angled: ${ROUTE_DIRECTION_LIST.join(', ')} or null for auto; curve: { x, y } or null for none` };
 
 // the diagram block an api works on, and how to read and change it
@@ -285,6 +293,49 @@ export function diagramApiListBuild(registry) {
 			if (depth === undefined) { store.message = 'Say its depth, or a move.'; return false; }
 			return store.depthSet(target, depth);
 		}),
+		// ---- the node handles of a node (card-diagram-impl.md#the-handles-of-a-node) ----
+		readApi({
+			name: 'nodeHandleListGet',
+			label: 'Read the handles of a node, where lines attach',
+			description: 'Each handle with the part of the node it stands on, its side and place along it, which way lines go through it, how many it takes and the lines on it; and the parts the node offers, each with its sides.',
+			paramList: [nodeParam],
+		}, (store, { nodeId }) => (store.nodeGet(nodeId)
+			? {
+				handleList: store.nodeHandleListGet(nodeId).map(handle => ({ id: handle.id, direction: handle.direction, anchor: handle.anchor, attachPolicy: handle.attachPolicy, isMarkerHidden: handle.isMarkerHidden === true, lineList: store.handleConnectionListGet(nodeId, handle.id).map(item => ({ connectionId: item.connection.id, role: item.role })) })),
+				partList: store.nodeAnchorListGet(nodeId).map(anchor => ({ id: anchor.id, sideList: anchor.sideList })),
+			}
+			: { code: -1, message: `no node "${nodeId}"` })),
+		changeApi({
+			name: 'nodeHandleAdd',
+			label: 'Add a handle to a node',
+			description: 'On a part of the node (its body when absent), on a side (the freest when absent), at a place along it (the middle of the widest gap when absent). Answers its id, made of the part and the side.',
+			paramList: [nodeParam, ...nodeHandlePlaceParamList, { name: 'direction', type: 'string', valueList: HANDLE_DIRECTION_LIST, description: 'in: lines arrive, out: they leave, both (the default)' }],
+		}, (store, { nodeId, target, side, offset, direction }) => store.handleAdd(nodeId, { target: target ?? 'body', side: side ?? null, offset: offset ?? null, direction: direction ?? 'both' })),
+		changeApi({
+			name: 'nodeHandleSet',
+			label: 'Change a handle of a node',
+			description: 'Its place (part, side, offset: its lines follow), which way lines go through it, how many it takes, whether its square is drawn when read. Only what is given changes; a direction a line on it does not allow is refused.',
+			paramList: [nodeParam, nodeHandleParam, ...nodeHandlePlaceParamList, { name: 'direction', type: 'string', valueList: HANDLE_DIRECTION_LIST, description: 'in, out or both' }, { name: 'attachPolicy', type: 'string', valueList: ['multiple', 'single'], description: 'many lines, or one' }, { name: 'isMarkerHidden', type: 'boolean', description: 'its square not drawn when read' }],
+		}, (store, { nodeId, handleId, target, side, offset, direction, attachPolicy, isMarkerHidden }) => {
+			if ([target, side, offset].some(value => value !== undefined) && !store.handleAnchorSet(nodeId, handleId, { target, side, offset })) return false;
+			if (direction !== undefined && !store.handleDirectionSet(nodeId, handleId, direction)) return false;
+			if (attachPolicy !== undefined && !store.handleAttachPolicySet(nodeId, handleId, attachPolicy)) return false;
+			if (isMarkerHidden !== undefined && !store.handleMarkerHiddenSet(nodeId, handleId, isMarkerHidden)) return false;
+			return true;
+		}),
+		changeApi({
+			name: 'nodeHandleRemove',
+			label: 'Remove a handle of a node',
+			description: 'Each line on it moves to another handle of the same part that takes it, else keeps a free end where the handle was. Answers where each line went.',
+			paramList: [nodeParam, nodeHandleParam],
+		}, (store, { nodeId, handleId }) => {
+			const plan = store.handleRemovePlanGet(nodeId, handleId).map(item => ({ connectionId: item.connection.id, role: item.role, handleIdTo: item.handleIdTo }));
+			return store.handleRemove(nodeId, handleId) ? { lineList: plan } : false;
+		}),
+		changeApi({ name: 'connectionLabelSet', label: 'Set or remove the label of a connection line', description: 'A line has a label or has none, and a label may have no words: text "" keeps an empty label, null takes the label away. Its words are a cell text (an icon: {{icon:NAME}}).', paramList: [connectionParam, { name: 'text', type: 'any', isRequired: true, description: 'the words of its label ("" for an empty label), or null for none' }] },
+			(store, { connectionId, text }) => (text === null ? store.connectionLabelRemove(connectionId) : store.connectionSet(connectionId, 'label', String(text)))),
+		changeApi({ name: 'connectionLabelPositionSet', label: 'Set or free where the label of a connection line stands', description: 'Its position ratio: a part of the line\'s length, 0 at its start, 1 at its end. Set, no arranger moves it; null frees it (it stands where it is until an arranger places it).', paramList: [connectionParam, { name: 'position', type: 'any', isRequired: true, description: 'a number from 0 to 1, or null to free it' }] },
+			(store, { connectionId, position }) => (position === null ? store.connectionLabelPositionFree(connectionId) : store.connectionLabelPositionSet(connectionId, position))),
 		changeApi({ name: 'connectionLineTypeSet', label: 'Set the line type of a connection', description: 'A route is kept between the right-angled types and dropped on any other change.', paramList: [connectionParam, { name: 'lineType', type: 'string', isRequired: true, valueList: lineTypeList, description: 'the line type' }] },
 			(store, { connectionId, lineType }) => store.connectionSet(connectionId, 'lineType', lineType)),
 		changeApi({ name: 'connectionAnchorAdd', label: 'Add an anchor to a connection line', description: 'On the line nearest to a place (x, y; a curve keeps its shape), or at a place as the data keeps it (along, offsetX, offsetY). Answers the id of the anchor.', paramList: [connectionParam, ...placeParamList, { name: 'index', type: 'number', description: 'its place among the anchors, with along: the end of the list when absent' }, { name: 'handleIn', type: 'any', description: handleValueParam.description }, { name: 'handleOut', type: 'any', description: handleValueParam.description }, { name: 'isCoupled', type: 'boolean', description: 'a curve: its handles on one straight line (default true)' }] },

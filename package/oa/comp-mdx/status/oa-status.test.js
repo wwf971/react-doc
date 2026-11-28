@@ -51,7 +51,7 @@ test('a moment is read, shown with its zone, and typed loosely', () => {
 test('an event and its special types share the fields of an event, its status among them', () => {
 	const fieldIdOf = (kind) => kind.fieldList.map((field) => field.id);
 	assert.deepEqual(fieldIdOf(EVENT_GENERAL), ['title', 'time', 'people', 'place', 'description', 'statusHistory', 'timeFormat', 'timeClock']);
-	assert.deepEqual(fieldIdOf(MEETING_ZOOM_RESERVATION), ['title', 'time', 'people', 'url', 'description', 'statusHistory', 'timeFormat', 'timeClock']);
+	assert.deepEqual(fieldIdOf(MEETING_ZOOM_RESERVATION), ['title', 'time', 'people', 'place', 'url', 'meetingId', 'passcode', 'description', 'statusHistory', 'timeFormat', 'timeClock']);
 	assert.deepEqual(fieldIdOf(COURSE_ONLINE_RESERVATION), ['title', 'time', 'teacher', 'people', 'url', 'description', 'statusHistory', 'timeFormat', 'timeClock']);
 	for (const kind of [EVENT_GENERAL, MEETING_ZOOM_RESERVATION, COURSE_ONLINE_RESERVATION]) assert.deepEqual(kind.typeList, ['event']);
 });

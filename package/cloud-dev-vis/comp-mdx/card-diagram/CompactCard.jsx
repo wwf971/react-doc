@@ -1,6 +1,7 @@
 import { observer } from 'mobx-react-lite';
+import { CARD_ICON_BY_NAME } from './CardIconName.js';
 import {
-	Archive, ArrowRightLeft, Book, Ellipsis, EllipsisVertical, Boxes, Check, CircleAlert, Cloud, Database, FileCheck, FileSpreadsheet, FileText, Filter, FolderIcon, Hash, History, Key, Layers, LayoutDashboard, LinkIcon, ListChecks, ListTodo, Network, Package, Play, Plug, Plus, RefreshCw, Search, Send, Server, Settings, ShieldCheck, Split, Table2, TableProperties, TriangleAlert, Waypoints, Workflow, Zap,
+	Ellipsis, EllipsisVertical, Boxes, Settings,
 } from '../../../../main/frontend/UICommon.js';
 import { CardCell } from './TableCard.jsx';
 
@@ -21,13 +22,8 @@ import { CardCell } from './TableCard.jsx';
 //
 // an icon is named by a word of ICON_BY_NAME; tone: blue, teal, green, amber, red,
 // violet, slate. a value is typed through CardCell, as in every card
-export const CARD_ICON_BY_NAME = {
-	archive: Archive, 'arrow-right-left': ArrowRightLeft, book: Book, boxes: Boxes, check: Check, alert: CircleAlert, cloud: Cloud, dashboard: LayoutDashboard, database: Database,
-	'file-check': FileCheck, 'file-spreadsheet': FileSpreadsheet, file: FileText, filter: Filter, folder: FolderIcon, hash: Hash, history: History, key: Key, layers: Layers, link: LinkIcon,
-	'list-checks': ListChecks, 'list-todo': ListTodo, network: Network, package: Package, play: Play, plug: Plug, plus: Plus, refresh: RefreshCw, search: Search, send: Send,
-	server: Server, settings: Settings, shield: ShieldCheck, split: Split, table: Table2, 'table-properties': TableProperties, warning: TriangleAlert, waypoints: Waypoints,
-	workflow: Workflow, zap: Zap,
-};
+// the icons a card or a label names by a word (CardIconName.js), here as before for whoever reads them from here
+export { CARD_ICON_BY_NAME };
 
 export const CardNote = observer(function CardNote({ node, editor, nodeId }) {
 	const content = editor?.store.nodeGet(nodeId)?.data ?? node.data;

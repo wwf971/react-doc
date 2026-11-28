@@ -1,8 +1,8 @@
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { DiagramNodeContent, connectionPathBuild, handlePointMeasure, useDiagramSearchMark } from './DiagramRender.jsx';
+import { DiagramNodeContent, DiagramRenderContext, connectionPathBuild, handlePointMeasure, useDiagramSearchMark } from './DiagramRender.jsx';
 import { nodeStyleVarsOf } from './DiagramNodeStyle.js';
-import { diagramNormalize, diagramPlacesGet, endpointIsDangling, handleAnchorDrawnOf, nodeSizePlacedOf } from './DiagramERData.js';
+import { containClipStyleOf, diagramNormalize, diagramPlacesGet, endpointIsDangling, handleAnchorDrawnOf, nodeSizePlacedOf } from './DiagramERData.js';
 import { labelLengthOf, routePathPolylineGet } from './DiagramRoute.js';
 import { DiagramPinLayer } from './DiagramPinLayer.jsx';
 import { useNodeOverflowWatch } from './DiagramNodeOverflow.js';
@@ -17,11 +17,16 @@ import { depthKeyOfNode, depthLineLevelListGet, depthZIndexTopGet, diagramDepthZ
 //   DiagramStaticNode    one card: placed by its parent, measuring its anchors; the geometry
 //                        goes up once it changes, not per frame
 //                        zIndex: what it is drawn over (DiagramDepth.js: the depth of its node); a
-//                        background under the lines when absent
+//                        background under the lines when absent; clip: where a container holding
+//                        it cuts it (clipById of diagramPlacesGet)
 //   DiagramStaticLine    one line between two measured ends
 //   DiagramStaticLineLayers   the lines of a diagram: an svg per level of depth that has lines
 //   DiagramStaticLabel   the label of a line, at its place along it
 //   DiagramStatic        a whole diagram, from its data
+//
+// A container drawn still (a stack: card-diagram-impl.md#a-container) reads how it was placed from
+// the render context's canvasStore, as on a canvas: the drawing gives it what it placed
+// ({ containPlaced }, read only: nothing scrolls), and cuts what it holds where it does not fit
 const pathElement = () => document.createElementNS('http://www.w3.org/2000/svg', 'path');
 
 // a point along a line, by the part of its length (the label of a line)
@@ -39,7 +44,7 @@ export function pathLabelPointAt(d, label) {
 	return path.getPointAtLength(labelLengthOf(path.getTotalLength(), label));
 }
 
-export const DiagramStaticNode = observer(function DiagramStaticNode({ id, node, position, config, registry, onGeometry, zIndex, className = 'doc-diagram-static-node' }) {
+export const DiagramStaticNode = observer(function DiagramStaticNode({ id, node, position, config, registry, onGeometry, zIndex, clip = null, className = 'doc-diagram-static-node' }) {
 	const root = useRef(null);
 	// the box scrolls only what its card really holds beyond it (DiagramNodeOverflow.js)
 	const contentRef = useRef(null);
@@ -79,7 +84,7 @@ export const DiagramStaticNode = observer(function DiagramStaticNode({ id, node,
 	const visualization = useMemo(() => ({ nodeId: id, size: node.size, isEdit: false, anchorRef }), [id, node.size, anchorRef]);
 	const width = node.isWidthFit ? 'max-content' : node.size.width === 'auto' ? node.sizeDefault.width : node.size.width;
 	return (
-		<div ref={root} className={className} data-id={id} data-link={node.link ? '' : undefined} data-search={searchMark.state ?? undefined} style={{ left: position.x, top: position.y, width, height: node.size.height === 'auto' ? undefined : node.size.height, zIndex: (zIndex ?? (node.isBackground ? -1 : 0)) || undefined, pointerEvents: node.isBackground ? 'none' : undefined }}>
+		<div ref={root} className={className} data-id={id} data-link={node.link ? '' : undefined} data-search={searchMark.state ?? undefined} style={{ left: position.x, top: position.y, width, height: node.size.height === 'auto' ? undefined : node.size.height, zIndex: (zIndex ?? (node.isBackground ? -1 : 0)) || undefined, pointerEvents: node.isBackground ? 'none' : undefined, ...containClipStyleOf(clip) }}>
 			<div ref={contentRef} className="doc-vis-node-content not-prose" style={nodeStyleVarsOf(node)}>
 				<DiagramNodeContent id={id} node={node} config={config} registry={registry} anchorRef={anchorRef} visualization={visualization} />
 			</div>
@@ -169,6 +174,10 @@ export const DiagramStatic = observer(function DiagramStatic({ diagram, registry
 	// the words of the lines stay over every card, also one with a depth
 	const zIndexLabel = depthZIndexTopGet(zIndexByKey) ? depthZIndexTopGet(zIndexByKey) + 1 : 0;
 	const place = useMemo(() => (graph ? diagramPlacesGet(graph.nodes, graph.layout, geometry.sizeById) : null), [graph, geometry.sizeById]);
+	// its containers, as placed here, for their cards (only where it has some: a context of its own
+	// would draw every card again at each measure)
+	const contextOuter = useContext(DiagramRenderContext);
+	const contextRender = useMemo(() => (place?.containById.size ? { ...contextOuter, canvasStore: { containPlaced: place.containById } } : contextOuter), [contextOuter, place]);
 	const lineList = useMemo(() => {
 		if (!graph) return [];
 		const endOf = (endpoint) => {
@@ -206,15 +215,17 @@ export const DiagramStatic = observer(function DiagramStatic({ diagram, registry
 		if (node && !node.isBackground) onNodeClick(node, event);
 	} : undefined;
 	return (
+		<DiagramRenderContext.Provider value={contextRender}>
 		<div className={`doc-diagram-static not-prose${className ? ` ${className}` : ''}`} style={{ width: box.width, height: box.height }} onClick={nodeClick}>
 			<div className="doc-diagram-static-world" style={{ transform: `translate(${-box.x}px, ${-box.y}px)` }}>
 				<DiagramStaticLineLayers className="doc-diagram-static-lines" lineList={lineList} zIndexByKey={zIndexByKey} markerId={markerId} />
 				{graph.nodes.filter((node) => node.renderer.type !== 'scene-box').map((node) => (
-					<DiagramStaticNode key={node.id} id={node.id} node={place.sizeById.has(node.id) ? { ...node, size: nodeSizePlacedOf(node.size, place.sizeById.get(node.id)) } : node} position={place.positions.get(node.id) ?? { x: 0, y: 0 }} zIndex={zIndexByKey.get(depthKeyOfNode(node.id))} config={config} registry={registry} onGeometry={onGeometry} />
+					<DiagramStaticNode key={node.id} id={node.id} node={place.sizeById.has(node.id) ? { ...node, size: nodeSizePlacedOf(node.size, place.sizeById.get(node.id)) } : node} position={place.positions.get(node.id) ?? { x: 0, y: 0 }} zIndex={zIndexByKey.get(depthKeyOfNode(node.id))} clip={place.clipById.get(node.id)} config={config} registry={registry} onGeometry={onGeometry} />
 				))}
 				{lineList.filter(({ connection }) => connection.label.text).map(({ connection, source, target }) => <DiagramStaticLabel key={connection.id} connection={connection} source={source} target={target} zIndex={zIndexLabel} />)}
 			</div>
 			<DiagramPinLayer pinList={graph.pinList} registry={registry} config={config} />
 		</div>
+		</DiagramRenderContext.Provider>
 	);
 });

@@ -150,6 +150,13 @@ span.doc-cell-field[data-editable][data-empty] {
   vertical-align: top;
 }
 
+/* a value read on one line stays on one line while it is typed (CellField: data-nowrap): the
+   surface keeps its spaces and grows sideways, as the value it replaces, never wrapping */
+.doc-cell-field[data-open][data-nowrap] > .doc-cell-edit {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
 /* why a save was refused: under the field, floating, so nothing moves */
 .doc-cell-field-message {
   position: absolute;

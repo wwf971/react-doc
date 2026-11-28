@@ -3,7 +3,7 @@ import { Trash2 } from '../../../../main/frontend/UICommon.js';
 import { cellTokenDefine } from '../../../../main/comp-doc/cell/cell-define.js';
 import { slashActionDefine } from '../../../../main/comp-doc/slash/slash-define.js';
 import { slashEffect } from '../../../../main/frontend/src/lib/doc-slash.js';
-import { CARD_ICON_BY_NAME } from './CompactCard.jsx';
+import { CARD_ICON_BY_NAME } from './CardIconName.js';
 import { CARD_ICON_SIGIL, cardIconTextBuild, cardIconTextStrip, cardIconTokenBuild } from './CardIconTokenData.js';
 
 // An icon in the text of a card (card-diagram-impl.md#icons-in-a-text): a token of the cell edit

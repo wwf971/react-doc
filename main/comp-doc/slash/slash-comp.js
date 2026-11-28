@@ -25,7 +25,7 @@ export function slashActionByIdCompBuild({ compById = {}, configDoc } = {}) {
     const definition = compDefinitionNormalize(compDefinitionGet(compById, compId));
     if (!definition) continue;
     const meta = compMetaGet(definition);
-    if (!meta.slashName || meta.isNotInDoc || meta.isAssetOnly) continue;
+    if (!meta.slashName || meta.isNotInDoc || meta.isAssetOnly || !meta.isListed) continue;
     compIdDoneSet.add(compId);
     actionById[`comp/${compName}`] = slashActionDefine({
       name: meta.slashName,

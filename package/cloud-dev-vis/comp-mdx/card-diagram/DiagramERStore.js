@@ -1,16 +1,22 @@
 import { applyNodeChanges, MarkerType } from '@xyflow/react';
 import { yamlParse } from '../../../../main/frontend/src/lib/yaml.js';
-import { makeAutoObservable, observable } from 'mobx';
-import { diagramNormalize, diagramPlacesGet, viewportNormalize, endpointIsDangling, pointNodeIdBuild } from './DiagramERData.js';
+import { comparer, computed, makeAutoObservable, observable } from 'mobx';
+import { WHEEL_GESTURE_MS } from './CanvasWheelGuard.js';
+import { containClipStyleOf, diagramContainerMapGet, diagramNormalize, diagramPlacesGet, viewportNormalize, endpointIsDangling, pointNodeIdBuild } from './DiagramERData.js';
 import { depthKeyOfConnection, depthKeyOfNode, depthZIndexTopGet, diagramDepthZIndexMapGet } from './DiagramDepth.js';
 
 // the style of a node on the canvas: its size as written, or what places it says (sizePlaced: a
 // background drawn around other nodes, a node a placer sizes: diagramPlacesGet)
-function nodeStyleOf(node, sizePlaced) {
+// clip: a node a container holds, cut where it scrolls out of the container's body ({ top, bottom,
+// isHidden }: diagramPlacesGet), so nothing of it is drawn or reached past the container above or
+// below; its sides stay open (containClipStyleOf)
+function nodeStyleOf(node, sizePlaced, clip) {
 	if (node.around) return { width: sizePlaced?.width ?? 1, height: sizePlaced?.height ?? 1 };
 	const height = sizePlaced?.height ?? (node.size.height === 'auto' ? undefined : node.size.height);
-	return { width: sizePlaced?.width ?? (node.isWidthFit ? 'max-content' : node.size.width === 'auto' ? node.sizeDefault.width : node.size.width), ...(height === undefined ? {} : { height }) };
+	const clipStyle = containClipStyleOf(clip);
+	return { width: sizePlaced?.width ?? (node.isWidthFit ? 'max-content' : node.size.width === 'auto' ? node.sizeDefault.width : node.size.width), ...(height === undefined ? {} : { height }), ...clipStyle };
 }
+const styleIsSame = (a, b) => (a?.width === b?.width && a?.height === b?.height && a?.clipPath === b?.clipPath && a?.visibility === b?.visibility);
 
 const viewStates = new WeakMap();
 
@@ -60,6 +66,16 @@ class DiagramERStore {
 	// placer places while it is dragged (Map id -> { x, y }), which what follows it follows
 	placed = new Map();
 	placeOverride = null;
+	// the containers of the diagram as last placed (Map id -> { innerWidth, contentHeight, bodyTop,
+	// bodyHeight, scroll, scrollMax, slotList }: diagramPlacesGet), read by their cards; how far each
+	// is scrolled (Map id -> px) and which a reader sees at full height (Set of id), the reader's,
+	// never saved; the container of each node held
+	containPlaced = new Map();
+	containScrollById = new Map();
+	containHeightFullIdSet = new Set();
+	containScrollTimeById = new Map();
+	containHeldBoxById = new Map();
+	containerOf = new Map();
 	// while words are typed in the editor (placeHoldSet), a size measured moves nothing: the places
 	// follow when the typing pauses or ends, as the draft does (card-diagram-impl.md#history)
 	isPlaceHeld = false;
@@ -77,7 +93,7 @@ class DiagramERStore {
 		// the graph, the measurements and the temporary positions are plain data:
 		// nothing renders from them, and the nodes handed to React Flow are
 		// built from the graph, so they must not be observable proxies
-		makeAutoObservable(this, { rendererResolve: false, registry: false, graph: observable.ref, viewport: observable.ref, measurements: false, positionsTemporary: false, placed: observable.ref, placeOverride: false, isPlaceHeld: false, isPlacePending: false, nodeList: observable.shallow, edgeList: observable.shallow }, { autoBind: true });
+		makeAutoObservable(this, { rendererResolve: false, registry: false, graph: observable.ref, viewport: observable.ref, measurements: false, positionsTemporary: false, placed: observable.ref, containPlaced: observable.ref, containScrollById: false, containHeightFullIdSet: false, containScrollTimeById: false, containHeldBoxById: false, containerOf: false, placeOverride: false, isPlaceHeld: false, isPlacePending: false, nodeList: observable.shallow, edgeList: observable.shallow }, { autoBind: true });
 		this.sourceLoad(source);
 	}
 
@@ -104,8 +120,10 @@ class DiagramERStore {
 			const data = this.source.trimStart().startsWith('{') ? jsonOrYamlParse(this.source) : yamlParse(this.source);
 			this.graph = diagramNormalize(data, this.registry, this.rendererResolve, this.height);
 			this.viewport = this.graph.viewport;
-			const { positions, sizeById, placedById } = diagramPlacesGet(this.graph.nodes, this.graph.layout, this.measurements);
+			this.containerOf = diagramContainerMapGet(this.graph.nodes);
+			const { positions, sizeById, placedById, containById, clipById } = diagramPlacesGet(this.graph.nodes, this.graph.layout, this.measurements, null, { scrollById: this.containScrollById, heightFullIdSet: this.containHeightFullIdSet });
 			this.placed = placedById;
+			this.containPlaced = containById;
 			this.isPlacePending = false;
 			// what is drawn over what (DiagramDepth.js): the z-index of each node and line, from their
 			// depths; a diagram that writes none gets the numbers it always had. A free end is over
@@ -154,7 +172,7 @@ class DiagramERStore {
 						...(isSizeAuthoredChanged ? beforeWithoutSize : before),
 						id: node.id, type: 'visualizationNode', position: before && !isPositionAuthoredChanged && !isPlaced ? before.position : positions.get(node.id),
 						zIndex: zIndexByKey.get(depthKeyOfNode(node.id)) ?? 0,
-						style: nodeStyleOf(node, sizeById.get(node.id)),
+						style: nodeStyleOf(node, sizeById.get(node.id), clipById.get(node.id)),
 						...(node.around || node.isDerived ? { draggable: false } : {}),
 						data: { node },
 					};
@@ -181,6 +199,8 @@ class DiagramERStore {
 		let isPlacedMoved = false;
 		for (const change of changes) {
 			if (change.type !== 'position' || !change.position) continue;
+			// a container dragged: what it holds goes with it at once
+			if (this.graph?.nodes.some(node => node.id === change.id && node.contain)) isPlacedMoved = true;
 			if (this.nodeIsPlaced(change.id)) {
 				// a node a placer places, dragged: what follows it follows it at once. the place is
 				// kept until the draft says where it goes (sourceLoad) or the drag is given up (placeOverrideClear)
@@ -191,8 +211,83 @@ class DiagramERStore {
 		if (isPlacedMoved) this.placesApply();
 	}
 
+	// where a node a container holds stands in it, for its card: { containerId, besideLeft } (the
+	// offset from the node to the right edge of the container, in its units), null when nothing holds
+	// it. Read per node, compared by content, so a card is drawn again only when its own place changes
+	containHeldOf(nodeId) {
+		let box = this.containHeldBoxById.get(nodeId);
+		if (!box) {
+			box = computed(() => {
+				const containPlaced = this.containPlaced;
+				const containerId = this.containerOf.get(nodeId);
+				const placed = containerId ? containPlaced.get(containerId) : null;
+				const slot = placed?.slotList.find(item => item.id === nodeId);
+				return slot ? { containerId, besideLeft: Math.round(placed.x + placed.width - slot.x + 8) } : null;
+			}, { equals: comparer.structural });
+			this.containHeldBoxById.set(nodeId, box);
+		}
+		return box.get();
+	}
+
+	// what a container holds brought into view in it (a card selected in the tree, found by a search):
+	// each container holding it, from the nearest out, scrolled as little as shows it. true when one moved
+	containReveal(nodeId) {
+		let isMoved = false;
+		for (let id = nodeId, containerId = this.containerOf.get(id); containerId; id = containerId, containerId = this.containerOf.get(id)) {
+			const placed = this.containPlaced.get(containerId);
+			const slot = placed?.slotList.find(item => item.id === id);
+			if (!slot || placed.scrollMax <= 0) continue;
+			const top = slot.y - placed.bodyTop;
+			const shift = top < 0 || slot.height > placed.bodyHeight ? top : Math.max(0, top + slot.height - placed.bodyHeight);
+			const next = Math.min(placed.scrollMax, Math.max(0, placed.scroll + shift));
+			if (Math.abs(next - placed.scroll) < 0.5) continue;
+			this.containScrollById.set(containerId, next);
+			isMoved = true;
+		}
+		if (isMoved) this.placesApply();
+		return isMoved;
+	}
+
 	nodeIsPlaced(id) {
-		return Boolean(this.graph?.layout.placerList?.some(placer => placer.isPlaced(id)));
+		return this.containerOf.has(id) || Boolean(this.graph?.layout.placerList?.some(placer => placer.isPlaced(id)));
+	}
+
+	// a container scrolled by its reader (a wheel over it, when its cards do not fit its body): by
+	// delta px, kept within what it can scroll. true when the wheel is the container's: it moved, or
+	// it reached its end within the same gesture (as a scroll area of a card: CanvasWheelGuard.js), so
+	// the rest of a gesture does not zoom or pan the canvas
+	containScrollBy(id, delta) {
+		const placed = this.containPlaced.get(id);
+		if (!placed || placed.scrollMax <= 0) return false;
+		const now = performance.now();
+		const next = Math.min(placed.scrollMax, Math.max(0, placed.scroll + delta));
+		if (Math.abs(next - placed.scroll) < 0.5) {
+			if (now - (this.containScrollTimeById.get(id) ?? -Infinity) >= WHEEL_GESTURE_MS) return false;
+			this.containScrollTimeById.set(id, now);
+			return true;
+		}
+		this.containScrollTimeById.set(id, now);
+		this.containScrollById.set(id, next);
+		this.placesApply();
+		return true;
+	}
+
+	// a container whose height is given, seen by its reader at its full height (its height follows
+	// what it holds, nothing scrolls) or at its height again: the reader's, never saved, and never
+	// in the editor, where its box is the author's (containHeightFullClear as the editor opens).
+	// true when that changed
+	containHeightFullSet(id, isFull) {
+		if (isFull === this.containHeightFullIdSet.has(id) || (isFull && !this.containPlaced.get(id)?.isHeightGiven)) return false;
+		if (isFull) this.containHeightFullIdSet.add(id);
+		else this.containHeightFullIdSet.delete(id);
+		this.placesApply();
+		return true;
+	}
+
+	containHeightFullClear() {
+		if (this.containHeightFullIdSet.size === 0) return;
+		this.containHeightFullIdSet.clear();
+		this.placesApply();
 	}
 
 	// a place held while something a placer knows by a key of its own is dragged (the anchor of a
@@ -230,13 +325,15 @@ class DiagramERStore {
 		if (!this.graph) return;
 		try {
 			const nodes = this.graph.nodes.map(node => this.positionsTemporary[node.id] ? { ...node, position: this.positionsTemporary[node.id] } : node);
-			const { positions, sizeById, placedById } = diagramPlacesGet(nodes, this.graph.layout, this.measurements, this.placeOverride);
+			const { positions, sizeById, placedById, containById, clipById } = diagramPlacesGet(nodes, this.graph.layout, this.measurements, this.placeOverride, { scrollById: this.containScrollById, heightFullIdSet: this.containHeightFullIdSet });
 			this.placed = placedById;
+			this.containPlaced = containById;
 			this.nodeList = this.nodeList.map(node => {
 				if (node.type !== 'visualizationNode') return node;
 				const position = positions.get(node.id);
-				const style = sizeById.has(node.id) ? nodeStyleOf(node.data.node, sizeById.get(node.id)) : null;
-				const isSizeSame = !style || (node.style?.width === style.width && node.style?.height === style.height);
+				const isClipped = clipById.has(node.id) || Boolean(node.style?.clipPath);
+				const style = sizeById.has(node.id) || isClipped ? nodeStyleOf(node.data.node, sizeById.get(node.id), clipById.get(node.id)) : null;
+				const isSizeSame = !style || styleIsSame(node.style, style);
 				if (position && node.position?.x === position.x && node.position?.y === position.y && isSizeSame) return node;
 				return { ...node, ...(position ? { position } : {}), ...(isSizeSame ? {} : { style }) };
 			});

@@ -239,6 +239,21 @@ export class ParametricEditStore {
 	// of the card of its settings (DiagramEditCardModel.js: a session may answer the card)
 	cardModelGet(target, editor) { return target?.nodeId ? modeCardModelBuild(this, editor) : null; }
 
+	// the tab of the mode of reference points in the card of a node that is a member of a group, beside
+	// the tabs of the framework (card-diagram-impl.md#object-first-then-its-mode): a click enters the
+	// mode, from whatever tab the card showed
+	cardTabListGet(display, editor) {
+		if (display?.principal !== 'node' || !display.nodeId) return [];
+		const at = this.memberOfNode(display.nodeId);
+		if (!at) return [];
+		const mode = this.modeShown;
+		return [{
+			id: 'parametric-reference', label: 'Reference points',
+			isActive: mode?.kind === 'referencePoint' && mode.groupId === at.groupId && mode.memberId === at.memberId,
+			open: () => { editor.navigate([{ kind: 'node', id: display.nodeId }]); this.referencePointModeEnter(at.groupId, at.memberId); },
+		}];
+	}
+
 	// what can be done on the empty canvas or with a thing (the panel of a double-click and of a right-click)
 	createActionListGet(target, editor) { return actionListBuild(this, target, editor, this.toolIconGet); }
 

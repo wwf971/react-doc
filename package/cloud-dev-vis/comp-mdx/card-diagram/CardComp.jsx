@@ -118,7 +118,11 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 	// the card is the document its component is in: edited while the diagram is (a diagram whose
 	// structure is given changes no card); read, it is the page's document, written through the block
 	// of the diagram where the page can write it
-	const readChangeWrite = useContext(DiagramRenderContext)?.readChangeWrite;
+	const { readChangeWrite, canvasStore } = useContext(DiagramRenderContext) ?? {};
+	// held by a container (card-diagram-impl.md#a-container): what floats for the card as a whole stands
+	// beside the container, at the card's top, not over its top edge, where it would cover the title of
+	// the container or the card above. The offset to the right edge of the container, in its units
+	const besideLeft = editor ? canvasStore?.containHeldOf?.(nodeId)?.besideLeft ?? null : null;
 	const isCardWritable = Boolean(store) && !isFixed;
 	const sourcePath = stores?.docStore?.docCurrentPath ?? '';
 	const docStatePage = !store && readChangeWrite ? stores?.editStore?.docStateServiceGet?.(sourcePath) : undefined;
@@ -263,10 +267,13 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 	const hold = isReleasing ? {
 		dragMove: (key, point) => {
 			const release = point ? releaseOf(key, point) : null;
-			const take = release?.flowPoint ? editor.nodeTakeTargetGet({ dropped: { id: '', ...release.released }, point: release.flowPoint, exceptIdList: [nodeId] }) : null;
+			let take = release?.flowPoint ? editor.nodeTakeTargetGet({ dropped: { id: '', ...release.released }, point: release.flowPoint, exceptIdList: [nodeId] }) : null;
+			// a container: a card of its own in it, where its line says (card-diagram-impl.md#a-container)
+			if (take?.isContain && !take.reason) take = { ...take, index: editor.containIndexAt?.(take.nodeId, release.flowPoint) ?? null };
 			const before = store.interaction?.type === 'holdDrag' ? store.interaction.take ?? null : undefined;
-			if (before === undefined || (before?.nodeId ?? '') !== (take?.nodeId ?? '') || (before?.reason ?? '') !== (take?.reason ?? '')) store.interactionSet({ type: 'holdDrag', nodeId, take });
+			if (before === undefined || (before?.nodeId ?? '') !== (take?.nodeId ?? '') || (before?.reason ?? '') !== (take?.reason ?? '') || (before?.index ?? null) !== (take?.index ?? null)) store.interactionSet({ type: 'holdDrag', nodeId, take });
 			if (!take) return { text: 'Let go: a card of its own here', isRefused: false };
+			if (take.isContain) return { text: `Let go: a card of its own in ${store.containerNameGet?.(take.nodeId) || 'the container'}`, isRefused: false };
 			const label = editor.compDefinitionGet(store.nodeGet(take.nodeId)?.data?.comp)?.expose?.meta?.label ?? take.nodeId;
 			return take.reason ? { text: `${label} does not take it: ${take.reason}`, isRefused: true } : { text: `Let go: taken by ${label}`, isRefused: false };
 		},
@@ -316,7 +323,7 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 			    component floats what is its own (the bar of its editor in a session; in place, what it has
 			    for itself as a whole, its +), so the two never stand over each other */}
 			{editor ? (
-				<div className="doc-card-comp-over nodrag nopan">
+				<div className={`doc-card-comp-over nodrag nopan${besideLeft !== null ? ' is-beside' : ''}`} style={besideLeft !== null ? { left: besideLeft } : undefined}>
 					{/* its group steps aside while something is dragged (a card over a holder: the mark of the
 					    holder stands where the group was, DiagramNodeTake.js) */}
 					{isSelected && !session && !isFixed && definition && !isDragging ? (

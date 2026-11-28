@@ -1,6 +1,6 @@
 # Weekly timetables
 
-`TimetableWeek` is seven days of hours holding cards at a time (an [event](./event.md), a [Zoom reservation](./meeting-zoom.md#a-reservation), an [online course](./course-online.md)), each where its own time is, at a precision of five minutes; an entry with a status shows it as a dot in its tone, a cancelled one struck through. A time said less finely is placed by the [range it refers to](./time.md#granularity): a part of a day (an evening) as a box over its hours, its edge dashed; one day or several in the row of whole days under the heads; a month or a year has no place in a week, and is refused. It holds the cards whole: each entry is a block of its component, kept in the timetable's data, and a click on an entry shows the card itself.
+`TimetableWeek` is seven days of hours holding cards at a time (an [event](./event.md), a [meeting reservation](./meeting.md#a-reservation), an [online course](./course-online.md)), each where its own time is, at a precision of five minutes; an entry with a status shows it as a dot in its tone, a cancelled one struck through. A time said less finely is placed by the [range it refers to](./time.md#granularity): a part of a day (an evening) as a box over its hours, its edge dashed; one day or several in the row of whole days under the heads; a month or a year has no place in a week, and is refused. It holds the cards whole: each entry is a block of its component, kept in the timetable's data, and a click on an entry shows the card itself.
 
 <!--renderComp=TimetableWeek-->
 ```yaml
@@ -8,12 +8,12 @@ title: Team week
 week: 2026-11-23
 zone: +09
 entryList:
-  - comp: MeetingZoomReservation
+  - comp: MeetingReservationZoom
     raw: |
       title: Sprint planning
       time: 2026-11-23 10:00~11:00 +09
       url: https://zoom.us/j/81234567890
-  - comp: MeetingZoomReservation
+  - comp: MeetingReservationZoom
     raw: |
       title: Design review
       time: 2026-11-25 13:30~14:15 +09
@@ -22,7 +22,7 @@ entryList:
       title: Japanese for beginners
       time: 2026-11-26 19:00~20:30 +09
       teacher: Ms. Sato
-  - comp: MeetingZoomReservation
+  - comp: MeetingReservationZoom
     raw: |
       title: 1:1
       time: 2026-11-25 13:45~14:15 +09
@@ -51,7 +51,7 @@ week: 2026-11-23          # the first day of the week it is bound to; or "every"
 zone: +09                 # optional: the zone it is drawn in, else its first card's
 hours: 08:00~20:00        # optional: the hours shown at least (8 to 20), widened to show every card
 entryList:                # the cards, as blocks: their component and their data
-  - comp: MeetingZoomReservation
+  - comp: MeetingReservationZoom
     raw: |
       title: Sprint planning
       time: 2026-11-23 10:00~11:00 +09
@@ -80,7 +80,7 @@ entryList:
     raw: |
       title: Piano
       time: Tue 10:00~10:45 +09
-  - comp: MeetingZoomReservation
+  - comp: MeetingReservationZoom
     raw: |
       title: Stand-up
       time: Fri 09:30~09:45 +09
@@ -126,7 +126,7 @@ nodes:
         week: 2026-11-23
         zone: +09
         entryList:
-          - comp: MeetingZoomReservation
+          - comp: MeetingReservationZoom
             raw: |
               title: Sprint planning
               time: 2026-11-23 10:00~11:00 +09
@@ -146,7 +146,7 @@ nodes:
     position: { x: 620, y: 150 }
     size: { width: 240, height: auto }
     data:
-      comp: MeetingZoomReservation
+      comp: MeetingReservationZoom
       lang: yaml
       raw: |
         title: Design review
@@ -156,7 +156,7 @@ nodes:
     position: { x: 620, y: 290 }
     size: { width: 240, height: auto }
     data:
-      comp: MeetingZoomReservation
+      comp: MeetingReservationZoom
       lang: yaml
       raw: |
         title: Retrospective
@@ -180,7 +180,7 @@ nodes:
     position: { x: 620, y: 600 }
     size: { width: 240, height: auto }
     data:
-      comp: MeetingZoomInstance
+      comp: MeetingInstanceZoom
       lang: yaml
       raw: |
         title: Team room

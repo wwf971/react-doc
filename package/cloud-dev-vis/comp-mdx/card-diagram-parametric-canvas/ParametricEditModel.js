@@ -169,6 +169,9 @@ function sizeSectionBuild(session, groupId, memberId, editor) {
 // a free element the groups it can join
 export function nodeSectionListBuild(session, nodeId, editor) {
 	const at = session.memberOfNode(nodeId);
+	// a node a container holds is placed by its container (card-diagram-impl.md#a-container): the
+	// card of the editor says so, and it joins no group while it is held
+	if (!at && session.store.containerOfGet?.(nodeId)) return [];
 	if (!at) {
 		return [{ id: 'parametric-free', label: 'Placement', propertyList: [], note: 'A free element: its place is its own. In a group its place follows from the members it is put under.', actionList: [
 			...session.groupList.map(group => ({ id: `group-join-${group.id}`, label: `Add to ${group.name || 'the group'}`, act: () => changeOf(editor, () => session.memberAdd(group.id, nodeId)) })),

@@ -91,7 +91,7 @@ export const textNodeKind = {
 		dataNormalize: textNodeNormalize, anchorListGet: () => [{ id: 'body', sideList: sideAllList }],
 		// its box (DiagramNodeResize.js: size modes): fits its words (no size, nothing to resize), or
 		// a width they wrap at (its width resized, its height following); the edit card switches
-		sizeDefault: { width: 120, height: 24 }, isWidthFit: true, sizeModeList: ['fit', 'wrap'],
+		sizeDefault: { width: 120, height: 24 }, isWidthFit: true, sizeModeList: [{ id: 'fit', label: 'Fits the words', note: 'The box follows the words; Shift + Enter breaks a line.' }, { id: 'wrap', label: 'A width, the words wrap' }],
 		styleList: ['fill'], propertyList: textNodePropertyList, searchMatch: shapeTextSearchMatch,
 	},
 	schema: null,

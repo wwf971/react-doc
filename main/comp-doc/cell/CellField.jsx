@@ -1,4 +1,4 @@
-import { useContext, useId, useRef } from 'react';
+import { useContext, useId, useLayoutEffect, useRef } from 'react';
 import { observer } from 'mobx-react-lite';
 import { StoreContext } from '../../frontend/src/store/context.js';
 import { useEditOutsidePointer } from '../edit/use-edit-outside-pointer.js';
@@ -26,6 +26,10 @@ import './Cell.css';
 // Nothing moves when it opens: the surface stands in the box of the value, in
 // its type, and what exists only while it is open floats (the reason of a
 // refused save). One field is open on the page at a time (DocCellStore.field).
+// It also breaks its lines as the value read does: where the value stands on one
+// line (a label of a canvas, a title: white-space nowrap or pre around it), the
+// words typed stay on one line and the field grows sideways, never wrapping to
+// the width it had (data-nowrap, read from where it stands once it is open).
 //
 //   cell              the cell of the component (useCell)
 //   value             the text kept in the data
@@ -64,6 +68,15 @@ export const CellField = observer(function CellField({
   useEditOutsidePointer(rootRef, isOpen, commit);
   // inside a line the surface is an inline box, so the line does not break around it
   const isInline = Tag === 'span';
+  // open: whether the value around it is read on one line (what it inherits), so typing keeps it
+  // there; marked on the element before the paint, whether a click or a command opened it
+  useLayoutEffect(() => {
+    const element = rootRef.current;
+    if (!isOpen || !element) return;
+    const whiteSpace = getComputedStyle(element).whiteSpace;
+    if (whiteSpace === 'nowrap' || whiteSpace === 'pre') element.setAttribute('data-nowrap', '');
+    else element.removeAttribute('data-nowrap');
+  }, [isOpen]);
 
   if (!isOpen) {
     const isClickable = isEditable && Boolean(cellStore);

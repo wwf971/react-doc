@@ -67,6 +67,8 @@ export function cardCompEntryListBuild({ compById = {}, configDoc } = {}) {
 				sourceForObjectGet: (objectRef) => sourceOf(template, template.textForObjectGet(objectRef)),
 			} : {}),
 			isFlowCanvas: compMetaGet(definition).isFlowCanvas === true,
+			// where it stands in a family of components (comp-family.js): the create panel gathers a family
+			...(template.family ? { family: template.family, familyLeaf: template.familyLeaf } : {}),
 			slashName,
 			wordList: [template.compName, cardCompSlashNameOf(template.compName), ...(template.slashNameList ?? [])],
 			...(Number.isFinite(width) && width > 0 ? { sizeDefault: { width } } : {}),

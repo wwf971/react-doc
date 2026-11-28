@@ -227,15 +227,43 @@ button.oa-card-join {
 	opacity: 0.8;
 }
 
-.oa-card-code-list {
-	display: grid;
-	grid-template-columns: max-content minmax(0, 1fr);
-	align-items: center;
-	gap: 0.05em 0.6em;
-	margin: 0;
+/* ---------- the entries of a card (OaCardEntryList): its rows one under another ---------- */
+.oa-card-entry-list {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 0.15em;
+	margin-top: 0.05em;
 }
 
-.oa-card-code-list dt {
+/* a row: across the card (a time, who, where), or its label at the left and its value at the right */
+.oa-card-entry {
+	position: relative;
+	min-width: 0;
+}
+.oa-card-entry[data-row="time"],
+.oa-card-entry[data-row="line"] {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 0.5em;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.9em;
+	font-variant-numeric: tabular-nums;
+}
+/* a value is read whole: where the card is too narrow for both, it goes under its label, at the right */
+.oa-card-entry[data-row="pair"] {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	column-gap: 0.6em;
+}
+
+/* the label: as the labels of a form of the page, small and quiet; broken between its words only */
+.oa-card-entry-key {
+	flex: 0 1 auto;
+	min-width: 0;
 	color: var(--color-fd-muted-foreground);
 	font-size: 0.78em;
 	font-weight: 500;
@@ -243,16 +271,115 @@ button.oa-card-join {
 	text-transform: uppercase;
 }
 
-.oa-card-code-list dd {
+/* a name being typed is drawn as it is typed (the surface reads its text as drawn: in capitals, a name
+   typed Room would be kept ROOM) */
+.oa-card-entry-key .doc-cell-field[data-open] {
+	text-transform: none;
+	letter-spacing: normal;
+}
+
+/* its value at the right of its row (main/diagram-design-design.md principle 14), what acts on it after it */
+.oa-card-entry-value {
+	display: flex;
+	flex: 1 0 auto;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.3em;
+	max-width: 100%;
+	margin-left: auto;
+	text-align: right;
+}
+
+/* a value on its line, whole (812 3456 7890); a text longer than the card breaks between its words */
+.oa-card-entry-value > .oa-card-code {
+	min-width: 0;
+	overflow-wrap: normal;
+}
+
+.oa-card-copy-slot { flex: none; width: 1.5em; }
+
+.oa-card-entry-link {
+	/* a link is the one value cut at its end (its copy button gives it whole): it asks no width of the row */
+	contain: inline-size;
+	flex: 1 1 0;
+	text-align: right;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--oa-card-accent);
+	font-size: 0.92em;
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.oa-card-entry-link:hover { text-decoration: underline; }
+
+/* a row dragged among the others: a line where it would go */
+.oa-card-entry-drop {
+	height: 0;
+	margin: -0.1em 0;
+	border-top: 2px solid var(--oa-card-accent);
+	border-radius: 1px;
+}
+.oa-card-entry.is-dragged { opacity: 0.45; }
+
+/* the grip of a row while the card is edited: at its left, in the column under the mark, over none of
+   the card's words; seen while the row is pointed at (or the grip has the focus) */
+.oa-card-entry-grip {
+	position: absolute;
+	top: 50%;
+	right: 100%;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.1em;
+	height: 1.5em;
+	margin-right: 0.55em;
+	padding: 0;
+	border: 0;
+	border-radius: 0.3em;
+	background: none;
+	color: var(--color-fd-muted-foreground);
+	cursor: grab;
+	opacity: 0;
+	transform: translateY(-50%);
+	touch-action: none;
+}
+.oa-card-entry-grip svg { width: 0.95em; height: 0.95em; }
+.oa-card-entry:hover > .oa-card-entry-grip,
+.oa-card-entry-grip:focus-visible,
+.oa-card-entry.is-dragged > .oa-card-entry-grip { opacity: 1; }
+.oa-card-entry-grip:hover { background: var(--color-fd-accent); color: var(--color-fd-foreground); }
+.oa-card-entry.is-dragged > .oa-card-entry-grip { cursor: grabbing; }
+
+/* where the kind stands in its hierarchy, over the title: Meeting › Instance (the service is the mark) */
+.oa-card-family {
 	display: flex;
 	align-items: center;
-	gap: 0.3em;
-	min-width: 0;
-	margin: 0;
+	gap: 0.35em;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.72em;
+	font-weight: 600;
+	letter-spacing: 0.07em;
+	line-height: 1.2;
+	text-transform: uppercase;
 }
+.oa-card-family > span { display: inline-flex; align-items: center; gap: 0.35em; }
+.oa-card-family-rule { opacity: 0.6; font-weight: 400; }
+
+/* a brand's mark keeps its own colors, on a white tile */
+.oa-card-tile.is-logo { background: #fff; }
+.oa-card-tile.is-logo svg { width: 1.6em; height: 1.6em; }
+
+.oa-card[data-tone="teams"] { --oa-card-accent: #5059c9; }
+.oa-card[data-tone="googleMeet"] { --oa-card-accent: #00832d; }
+.oa-card[data-tone="meeting"] { --oa-card-accent: #475467; }
+.dark .oa-card[data-tone="teams"] { --oa-card-accent: #9ca2f5; }
+.dark .oa-card[data-tone="googleMeet"] { --oa-card-accent: #4cc27a; }
+.dark .oa-card[data-tone="meeting"] { --oa-card-accent: #b0bac9; }
 
 .oa-card-code {
 	min-width: 0;
+	text-align: right;
 	font-size: 0.95em;
 	font-variant-numeric: tabular-nums;
 	letter-spacing: 0.01em;

@@ -26,7 +26,7 @@ timeFormat: short                      # optional: how its time is written (doc/
 
 ## Writing and editing one
 
-In edit mode, type `/course-online-reservation` (or `/course-reservation`, `/online-course`) in a paragraph, or find it in the insert menu. A click on the card opens its edit mode **Fields**, everything done on the card as for the [Zoom cards](./meeting-zoom.md#editing-one): a click on a text types it, the **+** adds a value not written yet (a time, a teacher, people, a link, a description, a status), a value open is deleted from its group beside the card (or its right-click menu), **Join** types the link.
+In edit mode, type `/course-online-reservation` (or `/course-reservation`, `/online-course`) in a paragraph, or find it in the insert menu. A click on the card opens its edit mode **Fields**, everything done on the card as for the [meeting cards](./meeting.md#entries): a click on a text types it, the **+** adds a value not written yet (a time, a teacher, people, a link, a description, a status), a value open is deleted from its group beside the card (or its right-click menu), **Join** types the link.
 
 The time is chosen in its picker (a click on it: [Choosing a time](./time.md#choosing-a-time)), shown in its format with its length, and its right-click menu chooses the format.
 

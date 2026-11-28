@@ -22,6 +22,7 @@ import { commentMarkerParse } from '../../../../main/frontend/src/lib/remark-com
 import { assetRefLangIs } from '../../../../main/frontend/src/lib/doc-asset-ref.js';
 import { codeInfoLangGet } from '../../../../main/frontend/src/lib/rehype-code-view.js';
 import { blockFenceRead } from '../../../../main/frontend/src/lib/doc-block-fence.js';
+import { compFamilySwitchLevelList } from '../../../../main/comp-doc/registry/comp-family.js';
 
 export const CARD_COMP_TYPE = 'card-comp';
 
@@ -127,10 +128,18 @@ export function cardCompDataOf(entry) {
 //                 id, text) }); each typed is written into the draft as the component writes it, one
 //                 step per field. A field of kind enum (valueList, valueLabels: a property of how it is
 //                 drawn, a time format) is a choice
+//   its kind      a component standing in a family (expose.meta.family: Meeting › Instance › Zoom):
+//                 one choice per level under its root, its siblings there; one chosen switches the
+//                 card to that component, its data kept (store.nodeCompSwitch). A tag of before
+//                 (meta.isListed false) says its new one, and gives it (main/comp-doc/registry/comp-family.js)
+//   its entries   a component whose data is entries in an order of its own (expose.dataFields.entries:
+//                 a meeting card's): one field each, in their order, dragged to another place, taken away
+//                 by the button beside it, one added by Add an entry (a name given it, typed on the card)
 //   its data      the text of its data, as a block of it holds it in a document; for data held in an
 //                 asset item, the reference to it
-// definition: the component's, as the page resolves it (null: a component the page lacks). Pure
-export function cardCompSectionListBuild({ nodeId, node, store, change, definition }) {
+// definition: the component's, as the page resolves it (null: a component the page lacks);
+// compFamilyListGet(): [{ tagName, meta }] the components of the page in a family, offered. Pure
+export function cardCompSectionListBuild({ nodeId, node, store, change, definition, compFamilyListGet }) {
 	const data = node.data ?? {};
 	if (!data.comp) return [];
 	const dataFields = definition?.expose?.dataFields;
@@ -147,6 +156,30 @@ export function cardCompSectionListBuild({ nodeId, node, store, change, definiti
 			return store.nodeCompViewSet(nodeId, props, { isTile: cardCompViewIsTile(definition, props) });
 		}),
 	}] : [];
+	// its kind, along its family (Meeting › Instance › Zoom), its data kept
+	const meta = definition?.expose?.meta;
+	if (meta?.family?.length && meta.familyLeaf && compFamilyListGet) {
+		const levelList = compFamilySwitchLevelList({ tagName: data.comp, meta }, compFamilyListGet());
+		const isFormer = meta.isListed === false;
+		if (levelList.length || isFormer) {
+			sectionList.push({
+				id: 'comp-kind', label: 'Kind', isLead: true,
+				note: isFormer && meta.tagNow
+					? `${data.comp} is a name of before: the card is drawn as ${meta.tagNow}, which it may take (its data kept).`
+					: 'Another of its kind, chosen here: the card keeps its data, which the other reads its way.',
+				propertyList: levelList.map(level => ({
+					id: `comp-kind-${level.index}`, label: level.label, kind: 'enum', value: level.valueId,
+					values: level.optionList.map(option => option.id),
+					valueLabels: Object.fromEntries(level.optionList.map(option => [option.id, option.label])),
+					set: (value) => {
+						const option = level.optionList.find(one => one.id === value);
+						return Boolean(option) && change(() => store.nodeCompSwitch(nodeId, option.tagName));
+					},
+				})),
+				actionList: isFormer && meta.tagNow ? [{ id: 'comp-kind-now', label: `Use ${meta.tagNow}`, act: () => change(() => store.nodeCompSwitch(nodeId, meta.tagNow)) }] : [],
+			});
+		}
+	}
 	if (dataFields?.fieldList?.length && !isAssetRef) {
 		const valueById = dataFields.valueListGet({ raw: data.raw ?? '', lang: data.lang ?? 'yaml', ...(data.props ?? {}) }) ?? {};
 		sectionList.push({
@@ -166,7 +199,30 @@ export function cardCompSectionListBuild({ nodeId, node, store, change, definiti
 			}))],
 			actionList: [],
 		});
-	} else if (viewPropertyList.length) {
+	}
+	// its entries, in their order (expose.dataFields.entries)
+	const entries = dataFields?.entries;
+	if (entries && !isAssetRef) {
+		const dataNowOf = () => {
+			const dataNow = store.nodeGet(nodeId)?.data ?? data;
+			return { raw: dataNow.raw ?? '', lang: dataNow.lang ?? 'yaml', ...(dataNow.props ?? {}) };
+		};
+		const write = (raw, groupKey) => raw !== null && raw !== undefined && store.nodeCompDataSet(nodeId, { raw }, groupKey ? { groupKey } : {});
+		const entryList = entries.listGet(dataNowOf()) ?? [];
+		sectionList.push({
+			id: 'comp-entries', label: entries.label ?? 'Entries',
+			note: entryList.length ? 'In the order the card shows them: drag one to move it. A name is typed on the card (a click on it).' : 'None yet.',
+			reorder: { move: (indexFrom, indexTo) => change(() => write(entries.rawWithMove(dataNowOf(), indexFrom, indexTo))) },
+			propertyList: entryList.map(entry => ({
+				id: `comp-entry-${entry.key}`, label: entry.label, kind: 'text', value: entry.value ?? '', placeholder: entry.placeholder ?? '',
+				set: (value) => change(() => write(entries.rawWithValue(dataNowOf(), entry.key, value), `comp-entry:${nodeId}/${entry.key}`)),
+				remove: () => change(() => write(entries.rawWithRemove(dataNowOf(), entry.key))),
+				removeTitle: `Take ${entry.label} away`,
+			})),
+			actionList: [{ id: 'comp-entry-add', label: 'Add an entry', act: () => change(() => write(entries.rawWithAdd(dataNowOf()))) }],
+		});
+	}
+	if (viewPropertyList.length && !(dataFields?.fieldList?.length && !isAssetRef)) {
 		sectionList.push({ id: 'comp-values', label, note: 'How the card draws it: the views of a block of it in a document.', propertyList: viewPropertyList, actionList: [] });
 	}
 	sectionList.push(isAssetRef ? {

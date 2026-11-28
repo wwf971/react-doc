@@ -1,10 +1,35 @@
-# Zoom meetings: a reservation (a meeting at a time) and an instance (a number and a passcode), kept
-# as a card in a document, or held by a card of a card diagram (card-comp of cloud-dev-vis).
-# doc/meeting-zoom.md is what an author reads.
+# The meeting cards (doc/meeting.md): Meeting, then Instance (joined at any time) or Reservation (at a
+# time), then the service: Zoom, Microsoft Teams, Google Meet, General (any other, or a room). Kept as a
+# card in a document, or held by a card of a card diagram (card-comp of cloud-dev-vis).
 compList:
+  - tagName: MeetingInstanceZoom
+    entry: ./meeting-comp.js
+    export: meetingInstanceZoomDefine
+  - tagName: MeetingInstanceTeams
+    entry: ./meeting-comp.js
+    export: meetingInstanceTeamsDefine
+  - tagName: MeetingInstanceGoogleMeet
+    entry: ./meeting-comp.js
+    export: meetingInstanceGoogleMeetDefine
+  - tagName: MeetingInstanceGeneral
+    entry: ./meeting-comp.js
+    export: meetingInstanceGeneralDefine
+  - tagName: MeetingReservationZoom
+    entry: ./meeting-comp.js
+    export: meetingReservationZoomDefine
+  - tagName: MeetingReservationTeams
+    entry: ./meeting-comp.js
+    export: meetingReservationTeamsDefine
+  - tagName: MeetingReservationGoogleMeet
+    entry: ./meeting-comp.js
+    export: meetingReservationGoogleMeetDefine
+  - tagName: MeetingReservationGeneral
+    entry: ./meeting-comp.js
+    export: meetingReservationGeneralDefine
+  # the tags of before: blocks and cards written with them are drawn as the Zoom ones; offered nowhere
   - tagName: MeetingZoomReservation
-    entry: ./meeting-zoom-comp.js
+    entry: ./meeting-comp.js
     export: meetingZoomReservationDefine
   - tagName: MeetingZoomInstance
-    entry: ./meeting-zoom-comp.js
+    entry: ./meeting-comp.js
     export: meetingZoomInstanceDefine

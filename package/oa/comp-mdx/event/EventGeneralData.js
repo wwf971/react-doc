@@ -14,4 +14,6 @@ export const EVENT_GENERAL = oaEventKindCreate({
 	name: 'event',
 	label: 'Event',
 	sourceRaw: 'title: Event\ntime: ',
+	tone: 'event',
+	titleDefault: 'Event',
 });

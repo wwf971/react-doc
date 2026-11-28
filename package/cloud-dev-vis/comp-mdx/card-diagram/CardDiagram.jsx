@@ -30,7 +30,7 @@ import { DiagramSearchStore } from './DiagramSearchStore.js';
 import { diagramSceneSearch } from './DiagramSearch.js';
 import { DiagramSearchBar, useDiagramSearchHost } from './DiagramSearchView.jsx';
 import { diagramCanvasGeometryBuild, diagramCanvasLineListGet, diagramCanvasRegister, diagramCanvasEndsGet } from './DiagramCanvasRegistry.js';
-import { routePathPolylineGet } from './DiagramRoute.js';
+import { labelLengthOf, routePathPolylineGet, routePolylineLengthGet } from './DiagramRoute.js';
 
 // A diagram of nodes and connections on a pannable, zoomable canvas
 // (card-diagram-impl.md), drawn with the node registry of its component type
@@ -108,6 +108,8 @@ export const DiagramERView = observer(function DiagramERView({ data = {}, config
 	}, [store, registry]); // eslint-disable-line react-hooks/exhaustive-deps
 	const isReadWritable = !editor && typeof onEvent === 'function';
 	const context = useMemo(() => ({ config, registry, editor, measurementSet: store.measurementSet, edgeGeometry: edgeGeometry.current, search, canvasStore: store, ...(isReadWritable ? { readChangeWrite } : {}) }), [config, registry, editor, store, search, isReadWritable, readChangeWrite]);
+	// in the editor a container's box is the author's: a reader's full height of one ends as it opens
+	useEffect(() => { if (editor) store.containHeightFullClear(); }, [editor, store]);
 
 	useEffect(() => {
 		if (store.source !== sourceDiagram) store.sourceLoad(sourceDiagram, Boolean(editor));
@@ -144,7 +146,7 @@ export const DiagramERView = observer(function DiagramERView({ data = {}, config
 				<CanvasStill still={still} />
 				<ReactFlowProvider>
 					<DiagramRenderContext.Provider value={context}><DiagramERCanvas store={store} viewState={viewState} isEditing={Boolean(editor)} /></DiagramRenderContext.Provider>
-					<DiagramSearchHost search={search} hostRef={viewportRef} label={data.title || 'Diagram'} versionGet={() => store.graphVersion} />
+					<DiagramSearchHost search={search} hostRef={viewportRef} label={data.title || 'Diagram'} versionGet={() => store.graphVersion} revealPrepare={(item) => { if (item?.nodeId) store.containReveal(item.nodeId); }} />
 				</ReactFlowProvider>
 			</div>
 		</figure>
@@ -159,9 +161,10 @@ function diagramNodeRectOf(store, nodeId) {
 }
 
 // the search of a diagram: a find scope of the page, its bar, the camera brought to what is current
-const DiagramSearchHost = observer(function DiagramSearchHost({ search, hostRef, label, versionGet }) {
+// a card a container holds is first scrolled into view in it (revealPrepare: DiagramERStore.containReveal)
+const DiagramSearchHost = observer(function DiagramSearchHost({ search, hostRef, label, versionGet, revealPrepare }) {
 	const rf = useReactFlow();
-	useDiagramSearchHost({ hostRef, search, label, versionGet, cameraGet: () => rf.getViewport(), cameraSet: (camera) => { void rf.setViewport(camera, { duration: 220 }); } });
+	useDiagramSearchHost({ hostRef, search, label, versionGet, revealPrepare, cameraGet: () => rf.getViewport(), cameraSet: (camera) => { void rf.setViewport(camera, { duration: 220 }); } });
 	return <DiagramSearchBar search={search} />;
 });
 
@@ -292,7 +295,7 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 				// a line with a label: the box of its words, so its card stands beside what was clicked.
 				// holdKey: the words change as its card changes them (a reason typed); the card keeps
 				// the width it first had (DiagramEditCard.jsx), so it does not creep while typing
-				const label = wrapper.current?.querySelector(`.react-flow__edge[data-id="${CSS.escape(id)}"] .react-flow__edge-textwrapper`);
+				const label = wrapper.current?.querySelector(`.doc-vis-edge-label[data-edge-id="${CSS.escape(id)}"]`);
 				const labelRect = label?.getBoundingClientRect();
 				if (labelRect?.width) return { left: labelRect.left, right: labelRect.right, top: labelRect.top, bottom: labelRect.bottom, width: labelRect.width, height: labelRect.height, zoom: getViewport().zoom, holdKey: `line:${id}` };
 				const geometry = edgeGeometry?.get(id);
@@ -308,6 +311,13 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 				return { left, right, top, bottom, width: right - left, height: bottom - top };
 			},
 			edgeEndsGet: (id, connection) => diagramCanvasEndsGet(edgeGeometry, id, connection),
+			// where the label of a line stands now, as a part of the line as drawn (0 at its start, 1 at its
+			// end): a label placed at a distance (a band) said as a part; null before the line is drawn
+			edgeLabelPartGet: (id, connection) => {
+				const d = edgeGeometry?.get(id)?.d;
+				const length = d ? routePolylineLengthGet(routePathPolylineGet(d)) : 0;
+				return length > 0 ? Math.round((labelLengthOf(length, connection?.label) / length) * 1000) / 1000 : null;
+			},
 			// the box of a line as drawn, in units of the canvas: of its path, with its bends
 			edgeBoxGet: (id) => {
 				const d = edgeGeometry?.get(id)?.d;
@@ -326,6 +336,10 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 			// for the features of the editor (node-registry.js: feature): what a placer answered the
 			// last time the nodes were placed, a dragged place given up, and a box of the canvas on the screen
 			placedGet: placerId => store.placed.get(placerId),
+			// a container as last placed (DiagramERData.js: containPlace): its body and where what it holds stands
+			containPlacedGet: id => store.containPlaced.get(id) ?? null,
+			// a node a container holds scrolled into view in it (DiagramERStore.containReveal)
+			containReveal: id => store.containReveal(id),
 			nodeSizeGet: id => store.measurements[id] ?? null,
 			placeOverrideSet: (key, position) => store.placeOverrideSet(key, position),
 			placeOverrideClear: () => store.placeOverrideClear(),

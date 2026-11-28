@@ -23,9 +23,13 @@
 // reason } (reason '' when it takes it), or null when none answers
 //   idListAt     the ids of the nodes whose box holds the point, topmost first (canvas.nodeIdListAt)
 //   exceptIdList what is not asked (the node dropped, the node letting go)
+// A container (card-diagram-impl.md#a-container) answers too: a node dropped on it goes into it as a
+// node it holds (isContain: true; where among them is the editor's: index), not into its data; a thing
+// let go by a holder (no id yet: a meeting out of a timetable) becomes a node it holds there
 export function nodeTakeTargetGet({ store, registry, editor, dropped, idListAt, exceptIdList = [] }) {
 	for (const nodeId of idListAt) {
 		if (exceptIdList.includes(nodeId)) continue;
+		if (store.nodeIsContainer?.(nodeId)) return { nodeId, reason: dropped?.id ? store.nodeContainReasonGet(nodeId, dropped.id) : '', isContain: true };
 		const holder = store.nodeGet(nodeId);
 		const contract = holder ? registry?.kindByType[holder.renderer?.type]?.contract : null;
 		if (!contract?.nodeTakeReasonGet) continue;
@@ -66,5 +70,6 @@ function reasonCachedGet({ holder, dropped, editor, contract }) {
 
 // what a mark over a node says
 export function nodeTakeMarkText(mark) {
-	return mark.reason ? `Not taken here: ${mark.reason}` : 'Let go: it takes it';
+	if (mark.reason) return `Not taken here: ${mark.reason}`;
+	return mark.isContain ? 'Let go: it goes in here' : 'Let go: it takes it';
 }

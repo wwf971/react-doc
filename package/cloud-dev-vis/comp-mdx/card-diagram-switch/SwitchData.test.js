@@ -109,7 +109,7 @@ test('a direct stack focus path determines presentation and its focused frame de
 
 test('static root snapshots use focused titles while embedded copies hide them', () => {
 	const node = { id: 'stack', renderer: { type: 'scene-stack' }, position: { x: 0, y: 0 }, size: { width: 300, height: 200 }, data: { titleBar: { text: 'Focused title', isVisibleEmbedded: false }, itemList: [] }, handles: [] };
-	const store = { entryGet: () => ({ canvas: { graph: { nodes: [node], connections: [] } } }), entryPositionsGet: () => new Map(), stackKey: (path, id) => `${path}|${id}` };
+	const store = { entryGet: () => ({ canvas: { graph: { nodes: [node], connections: [] }, containPlaced: new Map(), containerOf: new Map() } }), entryPlacesGet: () => ({ positions: new Map(), sizeById: new Map(), clipById: new Map(), containById: new Map() }), stackKey: (path, id) => `${path}|${id}` };
 	const context = { config: {}, registry: { kindByType: { 'scene-stack': sceneStackNodeKind } } };
 	const render = (props = {}) => renderToStaticMarkup(createElement(DiagramRenderContext.Provider, { value: context }, createElement(SwitchStaticScene, { store, path: '/report', ...props })));
 	assert.match(render(), /Focused title/);

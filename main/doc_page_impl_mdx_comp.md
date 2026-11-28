@@ -32,7 +32,8 @@ a component definition (compDefine)
     │   ├── meta                     facts: label, description, isReadOnly, isEditSourceAccepted, isInsertCommon,
     │   │                            isEditEnterButtonOnly, isAssetOnly, isEditAssetAccepted, isNotInDoc,
     │   │                            isEditSlashEnabled, slashName, slashAliasList, isFlowCanvas, assetSaveMode,
-    │   │                            insertObjectPick, configDefineList, configPackage, any key of its own
+    │   │                            insertObjectPick, configDefineList, configPackage, family, familyLeaf
+    │   │                            (#a-family-of-components), isListed, tagNow, any key of its own
     │   ├── icon                     a component drawing its icon at any size
     │   ├── viewModeList             the ways its data is displayed, one default (config.viewMode)
     │   ├── editModeList             the ways its data is edited in place (+ the built-in source mode)
@@ -55,7 +56,12 @@ a component definition (compDefine)
         │                            second way only (doc_page_impl_edit.md#editability-everything-a-reader-sees-is-edited-where-it-stands):
         │                            { fieldList: [{ id, label, placeholder?, isMultiline?, kind?: enum, valueList?,
         │                            valueLabels? }], valueListGet(data), rawWithValue(data, id, text) } (the edit card
-        │                            of a card holding it; a field of kind enum is a property chosen, a time format)
+        │                            of a card holding it; a field of kind enum is a property chosen, a time format);
+        │                            entries?: its data as entries in an order of its own (a card of oa: package/oa/
+        │                            doc/README.md#a-card-is-its-entries): { label, listGet(data) -> [{ key, label, value,
+        │                            isStandard, placeholder }], rawWithValue(data, key, text), rawWithMove(data, from, to),
+        │                            rawWithRemove(data, key), rawWithAdd(data), rawWithRename(data, key, keyNew),
+        │                            keyReason(data, key, keyNew) }, each rawWith… the text changed or null (nothing)
         ├── timeItem                 of the oa package: it is at a time, { spanGet, spanSet, titleGet }, for whoever
         │                            collects times (package/oa/doc/time.md#a-card-at-a-time: a weekly timetable)
         ├── blockViewList            the views a block of it is drawn in, written as view= on its marker (not view
@@ -526,6 +532,25 @@ Both would be rules the page could only keep while it is the one writing. A bloc
 A component may change its own block without an editor session: its data (`dataReplaceRequest { raw }`, [Component awareness](#component-awareness)) or the props of its marker (`blockPropSetRequest { props }`: the named props replace those of the same name, `null` or `''` removes one; a value holding `,`, a line break or `-->` is refused, since it belongs in the data). The edit layer finds the block by its index in edit mode (`source.blockIndex`, given by the edit body) and, **in reading mode**, by the marker line of its block (`source.sourceLine`, which the registry boundary puts in every event of a block), reading the document and building its model first; so a component switches what its block shows the same way while the document is read or edited, wherever the page can write (on the development server), and gets the reason where it cannot. Both requests are of the edit domain and go through its one write path (`operationApply`: the hash of the text, the history, the component states of the lines).
 
 The props are the block's in both data forms: the marker keeps them when the data is an asset reference, so an asset-backed block takes props, and changes them, exactly as an inline one; its data, shared by every block reading the item, is not touched by them. This is the place for a parameter of one block (a title, a view, a filter) over data that several blocks share. The apis `doc/blockDataSet` and `doc/blockPropSet` make the same two changes from the palette or a caller outside the page ([Unified api registry](doc_page_impl_api.md)). The entry component of the frontend objects keeps the mode and the parameters of its item in its data and switches them this way ([Switching what the block shows](doc_page_impl_obj_frontend.md#the-entry-component)).
+
+## A family of components
+
+**Components that are kinds of one thing say where they stand in its hierarchy**, and the page draws the hierarchy as one, never only in their names (`expose.meta.family`, `meta.familyLeaf`; `comp-doc/registry/comp-family.js`). The meeting cards of oa are one:
+
+```text
+Meeting                              meta.family     [{ id: meeting, label: Meeting }, { id: instance, label: Instance }]
+├── Instance                         meta.familyLeaf { id: zoom, label: Zoom, order: 0 }
+│   ├── Zoom  Microsoft Teams  Google Meet  General
+└── Reservation
+    └── Zoom  Microsoft Teams  Google Meet  General
+```
+
+- **`family`** is the path of the family from its root (`[{ id, label, note? }]`), **`familyLeaf`** the component's own place among its siblings (`{ id, label, note?, order? }`: `order`, its place in the menus). Checked at registration: an id of letters, digits, `_` and `-`, a label; a leaf needs a family.
+- **The menus gather a family** (`compFamilyGroupList`): in the search of the insert menu and the create panel of a card diagram, the members found stand together under their path (*Meeting › Instance*), each named by its leaf (*Zoom*), at the place of the first of them; the common chips of the insert menu show a family as one chip (*Meeting…*), a click finding its members; the add menu of a weekly timetable keeps them together between rules.
+- **A card holding one switches it along its family** (`compFamilySwitchLevelList`): its edit card leads with **Kind**, one choice per level under the root (*Meeting ›* Instance or Reservation; *Meeting › Instance ›* Zoom, Teams, Google Meet, General); one chosen is the component standing there with every other place kept (else the first standing there), the card's data kept as it is (`nodeCompSwitch`): the other component reads it its way.
+- **The card says it too**: what a component draws of where it stands is its own (a card of oa: *Meeting › Instance* over its title, the service its mark).
+
+**A tag of before** (`meta.isListed: false`, `meta.tagNow`: the tag that took its place) is drawn wherever a block or a card is written with it, and offered by no menu (the insert menu, the slash menu, the create panel, a timetable's add menu); the edit card of a card holding one says so and gives it its new tag (**Use …**). The two Zoom cards of before (`MeetingZoomInstance`, `MeetingZoomReservation`) are such tags.
 
 ## A component holding others
 

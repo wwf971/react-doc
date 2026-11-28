@@ -48,11 +48,23 @@ export function nodeResizeHandlePointListOf(box, axisList) {
 //   box    a width and a height; both resized
 // what does not fit an axis given is the kind's to show: a component in a card scrolls it
 // (card-diagram-impl.md#a-component-in-a-card)
+// The four are the size modes of every node, whatever it is (free, a fixed width, a fixed height,
+// a fixed width and height: card-diagram-impl.md#size-modes): a kind lists those it has and may say
+// them in its own words (a text: "Fits the words"), never a mode of its own or a flag beside its size
 export const NODE_SIZE_MODE_BY_ID = {
-	fit: { id: 'fit', label: 'Fits the words', note: 'The box follows the words; Shift + Enter breaks a line.', sizeText: 'no size', axisList: [] },
-	wrap: { id: 'wrap', label: 'A width, the words wrap', note: '', sizeText: 'a width alone', axisList: ['width'] },
-	tall: { id: 'tall', label: 'A height, the width follows', note: '', sizeText: 'a height alone', axisList: ['height'] },
+	fit: { id: 'fit', label: 'Its own size', note: 'As large as what it holds: nothing to resize.', sizeText: 'no size', axisList: [] },
+	wrap: { id: 'wrap', label: 'A width, its height follows', note: '', sizeText: 'a width alone', axisList: ['width'] },
+	tall: { id: 'tall', label: 'A height, its width follows', note: '', sizeText: 'a height alone', axisList: ['height'] },
 	box: { id: 'box', label: 'A width and a height', note: '', sizeText: 'a width and a height', axisList: ['width', 'height'] },
+};
+
+// A reader of a container whose height is given (tall, box) may see it at its full height: its
+// height then follows what it holds, as in wrap or fit, for that reader only and never saved
+// (DiagramERStore.containHeightFullSet; the scrolling stack of the switch layer, stackHeightFullSet).
+// What the button switching it says, in the words of the modes above, by what a click does
+export const HEIGHT_FULL_WORDS = {
+	toFull: { label: 'Its height follows what it holds', title: 'Its height follows what it holds: all of it shown, nothing scrolls (for you, not saved)' },
+	toGiven: { label: 'Back to its height', title: 'Back to the height it is given: what does not fit scrolls' },
 };
 
 // the modes a kind lists, each with its words: [{ id, label, note, sizeText, axisList }]

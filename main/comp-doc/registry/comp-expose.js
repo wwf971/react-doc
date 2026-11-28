@@ -41,7 +41,15 @@ import { PORTAL_DEVICE_LIST, PORTAL_SWITCHER_PLACE_LIST } from '../../frontend/s
 //                  doc_page_impl_edit.md#creating-a-block-naming-an-object),
 //                  configDefineList (the shape of its component-level config,
 //                  doc_page_impl_config.md#component-level-config), label,
-//                  description, and any further key the component adds
+//                  description, family and familyLeaf (where it stands in a
+//                  family of components: family the path from its root,
+//                  [{ id, label, note? }], familyLeaf its own place among its
+//                  siblings { id, label, note?, order? (its place among them) }: Meeting › Instance › Zoom;
+//                  the menus group a family, the edit card of a card holding
+//                  one switches it to a sibling: doc_page_impl_mdx_comp.md#a-family-of-components),
+//                  isListed (false: offered by no menu, a block or a card written
+//                  with it still drawn: a tag of before, its new one tagNow),
+//                  and any further key the component adds
 //   icon           a component drawing the component's icon in any size
 //                  (comp-icon.jsx: the drawing keeps the largest square);
 //                  without one, the page draws compIconDefault
@@ -162,7 +170,19 @@ const metaDefault = Object.freeze({
   slashName: undefined,
   slashAliasList: [],
   isFlowCanvas: false,
+  family: null,
+  familyLeaf: null,
+  isListed: true,
+  tagNow: '',
 });
+
+// a place of a family of components ({ id, label, note? }), read and checked; place names it in an error
+function compFamilyPlaceRead(one, place) {
+  if (!one || typeof one !== 'object' || !/^[A-Za-z][A-Za-z0-9_-]*$/.test(String(one.id ?? '')) || typeof one.label !== 'string' || !one.label) {
+    throw new Error(`compDefine: ${place} must be { id, label, note? }: an id of letters, digits, "_" and "-", a label.`);
+  }
+  return { id: String(one.id), label: one.label, ...(typeof one.note === 'string' && one.note ? { note: one.note } : {}), ...(Number.isFinite(one.order) ? { order: one.order } : {}) };
+}
 
 // a name typed after "/" (doc_page_impl_edit_slash.md): one word of letters, digits, "_" and "-"
 const SLASH_NAME_REGEX = /^[A-Za-z][A-Za-z0-9_-]*$/;
@@ -379,6 +399,14 @@ function metaNormalize(meta) {
       throw new Error(`compDefine: expose.meta.slashName and slashAliasList are words typed after "/": letters, digits, "_" and "-" (got ${JSON.stringify(name)}).`);
     }
   }
+  if (meta.family !== undefined && meta.family !== null && !Array.isArray(meta.family)) {
+    throw new Error('compDefine: expose.meta.family must be the path of its family from the root: [{ id, label, note? }].');
+  }
+  const family = (meta.family ?? []).map((one, index) => compFamilyPlaceRead(one, `expose.meta.family[${index}]`));
+  if (meta.familyLeaf !== undefined && meta.familyLeaf !== null && !family.length) {
+    throw new Error('compDefine: expose.meta.familyLeaf is its place in a family: give the family too.');
+  }
+  const familyLeaf = meta.familyLeaf ? compFamilyPlaceRead(meta.familyLeaf, 'expose.meta.familyLeaf') : null;
   const pick = meta.insertObjectPick;
   if (pick !== undefined && (!pick || typeof pick !== 'object' || !Array.isArray(pick.typeList) || pick.typeList.length === 0)) {
     throw new Error('compDefine: expose.meta.insertObjectPick must be { typeList: [type id, ...], isCreateOffered? }.');
@@ -400,6 +428,10 @@ function metaNormalize(meta) {
     slashName: meta.slashName === undefined ? undefined : String(meta.slashName),
     slashAliasList: (meta.slashAliasList ?? []).map(String),
     isFlowCanvas: meta.isFlowCanvas === true,
+    family: family.length ? family : null,
+    familyLeaf,
+    isListed: meta.isListed !== false,
+    tagNow: typeof meta.tagNow === 'string' ? meta.tagNow : '',
   };
 }
 

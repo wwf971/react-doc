@@ -250,7 +250,9 @@ A registered renderer draws a component made to be a node. The kind `card-comp` 
 | the document it is in | the card: `config.docState` is handed by the card. While the diagram is edited it is the card's own, edited and writable into the draft (not where the structure is given); while the diagram is read it is the page's, and what the component writes (its data, `dataReplaceRequest`; the props of its block, `blockPropSetRequest`) goes into the block of the diagram, as a block of a document writes itself in reading mode (`readChangeWrite` of the canvas: the command of the edit store applied to the diagram's text, which its block writes; one write of the page, in its history). A diagram drawn by something that writes no block (a host without one) refuses, with the reason |
 | edited in place | a component with an edit mode offered in place (`isInPlace` of the mode, [Component edit mode](../../../main/doc_page_impl_edit.md#component-edit-mode)) is drawn in it while the diagram is edited, `config.edit.isInPlace`: a click on a value types it where it stands, a value not written yet is added on the card (its `+`), one is removed there (kept empty, its right-click menu), a value with no place of its own is typed at what stands for it (the Join of a Zoom card: a field floating under it), each value reported written into the draft at once, a step of its own ([Editability](../../../main/doc_page_impl_edit.md#editability-everything-a-reader-sees-is-edited-where-it-stands): the component does it all, the card only gives the place). No session, no bar of its own; an undo changes its data under it, which it reads anew (the Zoom cards: *Fields*). `config.edit.isSelected` says whether its card is the one selected: what the component floats for itself as a whole (its `+`) is shown on that card, outside it, and on another only while the pointer is on it or a value of it is open; nothing it floats covers the words of a card ([Diagram design](../../../main/diagram-design-design.md)) |
 | edited in a mode | the card selected shows a floating group (`EditButtonGroup`) with a button per other edit mode of its component; one chosen draws the component with `config.isEdit` and `config.edit`, as a block in a document is, its own bar in a floating area over the card (`DocEditBlockFloatContext`) |
+| its kind | for a component of a family (`expose.meta.family`: Meeting › Instance › Zoom), the edit card **leads** with **Kind** (a section `isLead` comes first): one choice per level under the root, its siblings there; one chosen switches the card to that component, its data kept (`store.nodeCompSwitch`; `editor.compFamilyListGet()`: the components of the page in a family, offered). A tag of before (`meta.isListed: false`) says so and offers its new one (**Use …**). ([A family of components](../../../main/doc_page_impl_mdx_comp.md#a-family-of-components)) |
 | its values | a second way only: the edit card's section named after the component, a field per value, when the component offers its data value by value (`expose.dataFields`: `fieldList`, `valueListGet`, `rawWithValue`; `CardCompData.js: cardCompSectionListBuild`); the editor resolves the component (`editor.compDefinitionGet`). The card itself is where values are added, changed and removed (above) |
+| its entries | a second way only, for a component whose data is entries in an order of its own (`dataFields.entries`: a card of oa, [A card is its entries](../../oa/doc/README.md#a-card-is-its-entries)): the section **Entries**, one field each in their order, **dragged to another place** (a section with `reorder.move(from, to)`: the PropEditor's drag handle before each; the plain form, up and down), taken away by the button beside it (`property.remove`), **Add an entry** at its end; each a step |
 | its text | the edit card's section **Its data** (**Its data as text** beside its values): `raw` as a text |
 | a component the page lacks | a notice in the card at its size (*No component X on this page*), the data kept, the menu offering another one in the editor; never the page's error box at the size of a document |
 
@@ -342,7 +344,7 @@ Several things of a node are grabbed or pointed at, by different parts of the fr
 
 | Word | Of | Is | Written | Where |
 | --- | --- | --- | --- | --- |
-| **node handle** | a node | where a connection line leaves or arrives (a small square on the card) | `handles` of the node | [below](#handles-and-anchors) |
+| **node handle** | a node | where a connection line leaves or arrives (a small square on the card) | `handles` of the node | [below](#handles-and-anchors); edited in [the mode of its handles](#the-handles-of-a-node) |
 | **anchor** of a card | a node | a part of the card a node handle stands on: its body, its header, a row, its footer | `anchor: { target, side, offset }` of a handle; `contract.anchorListGet` | [below](#handles-and-anchors) |
 | **anchor point**, **anchor handle** | a line | a point a line's route passes through, and how the line runs there | `route.anchorList`, `handleIn`, `handleOut` | [Connection Lines](card-diagram-connection-line.md) |
 | **reference point** | a member of a parametric group | a point of it that a constraint places or measures from: its default one, or one defined by parameters on its outline (an edge, a direction, a corner, a line of a locator) | `point`, `pointParent`, `pointA`, `pointB` of a constraint; `referencePointList`, `referencePointDefault` of a member | [the parametric canvas](card-diagram-parametric-canvas.md#reference-points) |
@@ -407,7 +409,7 @@ An anchor may hold multiple handles. The planned visual editor flags exact overl
 
 The React Flow adapter derives runtime source/target handles from `direction`. A `both` handle uses separate runtime source and target IDs mapped back to the same authored ID. Side and position are not part of those IDs. After row reordering, resizing, or an anchor change, the adapter remeasures anchors and calls React Flow's `updateNodeInternals`.
 
-Connection creation and reconnection use the same validation: the source allows `out`, the target allows `in`, both handles exist, both ends are not the same handle, and a `single` handle has room. `both` allows either role. The core does not impose database type matching, acyclicity, or cardinality; a diagram-specific validator may add those rules. Deleting a connected handle, row, or node never leaves a reference to something gone and never discards a connection silently: the connections are moved to the handle on the other side of the same anchor when one exists, and otherwise **detached**, each end becoming a free end ([Connections](#connections)) placed a little away from where the handle was.
+Connection creation and reconnection use the same validation: the source allows `out`, the target allows `in`, both handles exist, both ends are not the same handle, and a `single` handle has room. `both` allows either role. The core does not impose database type matching, acyclicity, or cardinality; a diagram-specific validator may add those rules. Deleting a connected handle, row, or node never leaves a reference to something gone and never discards a connection silently: a handle removed hands each of its connections to another handle of the same anchor that takes it (the one on another side first, as the left and right of a row; a handle taking one line takes one), and a connection nothing takes is **detached**, its end becoming a free end ([Connections](#connections)) placed a little away from where the handle was. A row or a node removed detaches the connections on its handles. How an author changes the handles in the editor: [The handles of a node](#the-handles-of-a-node).
 
 ## Marks
 
@@ -471,6 +473,115 @@ The new schema uses one rule: missing `position` or `position: auto` requests la
 ### Around other nodes
 
 A background (a kind with `contract.isBackground`, the `color-block`) may be placed and sized by what it holds instead of by numbers: `around: { nodeIdList, padding? }`, the padding a number or `{ top, right, bottom, left }`. Its rect is the union of the rects of those nodes **as drawn**, measured sizes included, plus its padding (`diagramPlacesGet`, which `diagramPositionsGet` answers the positions of), so a frame around cards of `height: auto` (a stack at full height, a table) grows as they do. Its own `position` and `size` are not read, and it does not move by hand. It cannot name itself, a node that does not exist, or another node drawn around others. The canvas (`DiagramERStore`) resolves it when the diagram is read and again with every measurement; the switch layer through `entryPositionsGet` and `nodeSizeOf`, for the canvas, the static scenes and the boxes alike.
+
+### A container
+
+A **container** holds other nodes **in place**: they stay nodes of the diagram, each edited, selected, connected and searched as ever, with its row in the tree of the panel, and the container lays them out. It is the other way of holding than [a node holding others](#a-node-holding-others), where what is dropped becomes data of the holder and stops being a node: the user chose that a card dropped into a container stays a card.
+
+<!--renderComp=DiagramText-->
+```text
+┌ ▤ This week ───────────────── 2 ┐   a stack (card-stack): a title typed where it stands,
+│ ┌───────────────────────────┐   │   the count of what it holds
+│ │ 📅 Zoom meeting  Mon 10:00 │   │   the cards it holds, nodes of the diagram, one under
+│ └───────────────────────────┘   │   another, each as wide as its body
+│ ┌───────────────────────────┐   │
+│ │ 📹 Zoom meeting            │   │
+│ └───────────────────────────┘   │
+└─────────────────────────────────┘
+```
+
+```yaml
+- id: week
+  renderer: { type: card-stack }
+  position: { x: 0, y: 0 }
+  size: { width: 320, height: auto }        # a size mode: here a width, its height follows
+  data: { title: This week, tone: blue }     # direction: row | grid, columnCount: 3 (a grid) lay it out otherwise
+  contain: { nodeIdList: [zoom-1, zoom-2] }  # what it holds, in the order it is read: their own position is not read
+```
+
+**The engine knows no container by name.** A kind is one when its contract says how it lays out what it holds (`contract.containLayoutOf(data)`: `{ direction, columnCount, inset, gap, heightEmpty }`, its layout and the room around what it holds inside its box, its title in the top inset); only such a kind may write `contain`. Validation refuses a name that is not a node, a node held by two containers, containers holding each other in a circle, a background drawn around others.
+
+**Placed by the engine** (`DiagramERData.js`: `containPlace`, in `diagramPlacesGet`, after the placers of the features and before the backgrounds drawn around others): sizes bottom-up (a container in another is sized first), places top-down. What it holds stands in **cells** after its top inset, at the gap of its kind, read in rows from left to right and the rows from the top (a node as wide as its words keeps its width):
+
+| Layout (`direction`) | Its cells |
+| --- | --- |
+| one under another (`column`, the default) | one column, each **as wide as its body** |
+| side by side (`row`) | one row: an equal share of a width given; with its own size, each node its own width, the container as wide as all of them |
+| a grid (`grid`, `columnCount`, 2 when absent) | rows of that many cells, an equal share of a width given, else as wide as its widest node; each row as high as its highest |
+
+The box of the container follows [its size mode](#size-modes):
+
+| Mode | Its box | What it holds |
+| --- | --- | --- |
+| its own size (`fit`) | as wide as its widest node, as high as all of them | all shown |
+| a width (`wrap`) | its width; its height follows | take its width, all shown |
+| a height (`tall`), a width and a height (`box`) | given | what does not fit its body is **clipped** (the `clip-path` of their nodes, `containClipStyleOf`, so nothing of them is drawn or reached past it) and **scrolls under the wheel**: over the container or over a card it holds, the card's own scrolling first; at its end the rest of the gesture is still its own (`WHEEL_GESTURE_MS`), so the canvas neither zooms nor pans. How far it is scrolled is the reader's (`DiagramERStore.containScrollById`), never saved |
+
+**Its reader may see a height given at its full height**: a button in its title bar (*Its height follows what it holds* / *Back to its height*, `HEIGHT_FULL_WORDS` of `DiagramNodeResize.js`, the words of the scrolling stack of the switch layer too) places it as if its height followed what it holds (`diagramPlacesGet` option `heightFullIdSet`; `DiagramERStore.containHeightFullSet`), for that reader only, never saved. It is shown where a height is given and something does not fit, or at full height; never in the editor, where the box is the author's (opening the editor ends it: `containHeightFullClear`), nor where it is drawn still. It is a way of reading, not a size mode: the four stay the only modes ([Size modes](#size-modes)).
+
+**Drawn everywhere a diagram is.** A container reads how it was placed from the render context's `canvasStore` (`containPlaced`, and on a canvas `containScrollBy`, `containHeightFullSet`):
+
+- a canvas (`CardDiagram.jsx`): its canvas model;
+- the canvas of the switch layer (`SwitchCanvas.jsx`): the canvas model of the scene shown (`SwitchStore.flowCanvasGet`). The switch keeps its own list of nodes, so what its containers placed anew (a scroll, a full height, a card measured) is carried into it (`flowContainRefresh`, on `containPlaced`);
+- a drawing without a canvas (`DiagramStatic.jsx`, a scene drawn still in the switch layer: `SwitchStatic.jsx`, inside a card or an item of a scrolling stack): what that drawing placed, read only (nothing scrolls there), its held nodes sized to their cells and cut where they do not fit (`DiagramStaticNode` `clip`). A still scene is placed as its canvas model places it (`SwitchStore.entryPlacesGet`: scrolled and at full height as there), so every drawing of a scene agrees.
+
+A container is drawn **under what it holds and the lines**, as a background is (`DiagramDepth.js`), without being a background for arrangers. **No arranger moves what it holds**: `diagramArrangeRun` drops whatever an arranger answers for it, as for a locked card.
+
+**Edited** (`DiagramVisualEdit.jsx`, `DiagramNodeTake.js`):
+
+- **Into it**: a node dragged over a container marks it (the mark of a drop on a holder: *Let go: it goes in here*) and a line between its cards where it would go: across, between two cards one under another; upright, before a card side by side or in a grid (`containIndexAt(placed, point)`: before the first card standing after the point, in the order they are read). The line is drawn over every node (the viewport portal of React Flow), so the card dragged never covers it. Let go, it goes in there (`nodeContainSet(containerId, nodeId, index)`), one step. The same gesture **reorders** it among the others, and moves it from one container to another.
+- **From a holder into it**: what [a node holding others](#a-node-holding-others) lets go (a meeting dragged out of a timetable) dropped on a container is a card of its own **in it**, at the place its line marks (*Let go: a card of its own in This week*); one step with the holder's data written without it (`nodeRelease(holderId, holderData, released, { containerId, index })`).
+- **Out of it**: dragged out and let go elsewhere, it is a node of its own where it was dropped (`nodeContainRelease`); also by **Take out of …** of its right-click menu, and its edit card. While dragged it follows the pointer and the others keep their places.
+- **Its edit card**: where it stands (*Held by "This week", 1 of 2*), *Move up*, *Move down*, *Take out*; no position to remember or lock, and no parametric group to join while held. A property of a kind shown only for some of its data says so (`isShownGet(data)`: *Columns* of a stack only for a grid).
+- **Its controls**: what floats over the top edge of a selected card (the group of a card holding a component) would cover the card above it or the container's title; for a card a container holds it stands **beside the container**, at the card's top (`DiagramERStore.containHeldOf(nodeId)`: `{ containerId, besideLeft }`, one computed per node), and the card comes to the front while it is shown. A card cut by the body keeps its sides open (its `clip-path` cuts above and below only), so its handles and these controls stay drawn.
+- **Brought into view**: a card selected (the canvas, the tree of the panel) or found by the search of the canvas is first scrolled into view in the containers holding it, nested ones too (`DiagramERStore.containReveal(nodeId)`: its top at the body's top when it is above or taller than the body, else its bottom at the bottom), and the camera then moves as it does for any node.
+- **The container moved**: what it holds goes with it at once. **Removed**: what it held stays where it is drawn, each a node of its own; a node it held removed leaves its list.
+
+<a id="the-footer-of-a-container"></a>**The footer of a container.** Every container may have one footer: a strip across the bottom of its box, under what it holds **whatever its layout** (one under another, side by side, a grid). It is part of the container contract, not of a kind (`DiagramContainFooter.js`):
+
+```yaml
+contain:
+  nodeIdList: [mon, tue]
+  footer: { mode: text, text: '{{icon:history}} Due Friday' }   # absent: no footer
+```
+
+- **What it shows is its mode.** The first is `text`, a message: words and icons, typed where it stands with the cell editing kit (no styles of words, as every label of a canvas). More modes are planned ([TODO](../../../main/doc_page_impl_TODO.md#container-footer-modes)); a mode is a word of `CONTAIN_FOOTER_MODE_LIST` and a drawing in `ContainFooter.jsx`, never a flag of a kind. A footer without words is still a footer, an empty strip: having none and having an empty one are two states, as for the label of a line.
+- **Its room is the engine's**: validation reads it (`containFooterRead`) and the bottom inset of the layout grows by its height (`footerHeight` of the layout, 28 unless `containLayoutOf` says otherwise), so what it holds is laid out, scrolled and cut above it in every layout and size mode. The kind draws it there (`ContainFooter`), the same in every host: a canvas, the switch layer, a drawing without a canvas.
+- **Edited in place** ([canvas edit in place](#working-inside-a-thing-selects-it)): a container selected without one shows **+ Footer** under the middle of its bottom edge (over the canvas, clear of the frame of what is selected), which adds an empty one and opens its words; a click on its words types them and selects the container; its right-click menu has *Add footer* or *Remove footer*. Its edit card has a section **Footer** (*Shows*: *No footer*, *A message*; *Message*). Commands: `containFooterGet`, `containFooterSet(nodeId, footer | null)`, `containFooterAdd`, `containFooterRemove`; the commands of what it holds keep it.
+- **Found by a search** through its words, as the title of a stack is (`cardStackSearchMatch`).
+
+**The stack** (`card-stack`, `CardStack.jsx`) is the container of the base series: its title a cell of the cell editing kit (words and icons, typed where it stands), a tone, a gap, its layout (*One under another*, *Side by side*, *A grid* and its *Columns*), the four size modes; the count of what it holds in its title bar; in the editor, *Drag cards here* while it is empty, and a thin track on its right edge where it scrolls. It has the look of the **scrolling stack of the switch layer** (`scene-stack`, [A scrolling stack](card-diagram-flexible-switch.md#a-scrolling-stack)), its read-only counterpart for generated scenes, which draws scenes and cards inside its own scrolling area as data of the stack.
+
+```text
+DiagramERData.js     contain read and checked (containLayoutRead, containCheck); containPlace in
+                     diagramPlacesGet: positions, sizeById, containById, clipById
+DiagramERStore.js    containPlaced (read by the cards), containScrollBy, containReveal, containHeldOf,
+                     containHeightFullSet / Clear, the clip of a node held (containClipStyleOf)
+DiagramStatic.jsx    a container drawn still: canvasStore { containPlaced }, DiagramStaticNode clip
+SwitchStore.js       entryPlacesGet (scroll, full height), flowCanvasGet, flowContainRefresh;
+                     SwitchCanvas.jsx gives canvasStore, SwitchStatic.jsx what a still scene placed
+DiagramEditStore     nodeContainSet, nodeContainRelease, containerOfGet, containerNameGet,
+                     nodeContainReasonGet; nodeRelease into a container; nodeRemoveWrite keeps
+                     containers right
+DiagramNodeTake.js   a container answers a drop (isContain); the editor says where (containIndexAt)
+DiagramContainFooter.js  its footer: modes, read and written; ContainFooter.jsx draws it (+ Footer)
+CardStack.jsx        the stack; card-diagram-node-registry.js: cardStackNodeKind
+```
+
+### Size modes
+
+**Every node takes its box in one of four size modes**, read from its size as written, never from a flag beside it (`DiagramNodeResize.js`):
+
+| Mode | Written | In the words of the user | Resize handles change |
+| --- | --- | --- | --- |
+| `fit` | no size | free: as large as what it holds | nothing |
+| `wrap` | a width alone | a fixed width, its height following | the width |
+| `tall` | a height alone | a fixed height, its width following | the height |
+| `box` | a width and a height | a fixed width and height | both |
+
+**One system for every kind.** A kind whose box may follow what it holds or be given lists the modes it has (`contract.sizeModeList`, from these four, its first the one a node without a size takes), each in its own words if it wishes (a text: *Fits the words*; a stack: *A width, its height follows*); the edit card offers them as **Box**, with the width and the height its mode gives, and the resize handles change what its mode gives. What does not fit a box given is the kind's to show, the same way in every kind: a component in a card scrolls it, a stack scrolls what it holds. **A kind never adds a mode of its own, a flag for its height or a toggle of its own for it**; a new need is a new word for one of the four, or a change of the four for every kind. Kinds listing them: `text` (fit, wrap), `card-comp` and `card-stack` (all four). A kind listing none keeps the rule of resizing for what it is (a card as high as its content: its width; a shape: both).
+
+A reader's full height is a way of reading, not a size of the data: a stack (`card-stack`) whose height is given may be seen by its reader at its full height, and the switch layer's scrolling stack keeps that choice per presentation; both say it in the same words (`HEIGHT_FULL_WORDS`: *Its height follows what it holds*, *Back to its height*).
 
 ### Nodes pinned to the viewport
 
@@ -555,7 +666,7 @@ Connections have their own IDs and refer to `{ nodeId, handleId }` at each end. 
 | --- | --- |
 | `id`, `source`, `target` | Required identity and endpoints. Connection IDs are unique within the diagram. An endpoint is a handle `{ nodeId, handleId }` or a **free end** `{ position: { x, y } }` in diagram coordinates; either end may be free, and a free end is drawn as a small ring exactly where it was left. |
 | `renderer` | Internal line renderer `{ type }` or registered `{ component }`. |
-| `label` | `{ text, position, distance? }`, where position is a fraction along the path, default 0.5; `distance`, px along the path from the source, is read instead when given (the labels of a band, standing one under another: [Labels](card-diagram-arrange.md#labels)). Omission means no label. |
+| `label` | `{ text, position, distance?, isPositionSet? }`, where position is a fraction along the path, default 0.5; `distance`, px along the path from the source, is read instead when given (the labels of a band, standing one under another: [Labels](card-diagram-arrange.md#labels)). Omission means **no label**; a label written with no words (`label: { text: '' }`) is **a label without words**, another state ([The label of a line](#the-label-of-a-line)). |
 | `style` | Validated presentation fields: `stroke`, positive `strokeWidth`, and optional `strokeDasharray`. |
 | `markerStart`, `markerEnd` | `none`, `arrow`, or `arrowClosed`. Defaults: no start marker and a closed end arrow. |
 | `isAnimated` | Boolean, default false. |
@@ -564,6 +675,29 @@ Connections have their own IDs and refer to `{ nodeId, handleId }` at each end. 
 | `data` | Optional custom-renderer content, separate from the standard fields. |
 
 Effective values come from built-in defaults, then `defaults.connection`, then the connection itself. Merge `style` and `label` by property. Replace `renderer` and `route` as whole values, so a custom component never inherits a competing internal `type`. An explicit empty label text hides an inherited label; `route: null` clears inherited routing. Identity and endpoints cannot be specified in defaults.
+
+### The label of a line
+
+A line **has a label or has none**, and a label **may have no words**. The two states are kept apart in the data, in the editor and in the apis: a line without a label writes no `label` (`hasLabel: false` once read), a label without words writes `label: { text: '' }` (`hasLabel: true`). Emptying the words of a label keeps the label; taking it away is a step of its own. A generator writes a label only when it has words.
+
+| | Read | Edited |
+| --- | --- | --- |
+| no label | nothing | the line selected: a **+ Label** where its label would stand, which adds an empty label and opens it |
+| a label without words | nothing | an empty box, its placeholder faint in it, typed at a click |
+| a label with words | its words in a box with a solid edge | the same box, its words typed at a click; the line selected: a button above it taking the label away |
+
+**Its words are a cell of the cell editing kit** (`DiagramEdgeLabel.jsx`), as every label of a canvas: words and icons (`/icon`, `{{icon:NAME}}`), no styles of words yet ([TODO](../../../main/doc_page_impl_TODO.md#edit-cell-style-canvas)). A click on them opens them for typing and makes the line what is selected; Enter or a click elsewhere keeps them, Escape puts them back. The label is html over the lines at its place along the line (`EdgeLabelRenderer`), drawn the same read and edited; the one of the line selected stands over the cards, with its controls. A right-click on it is a right-click on the line, whose menu has **Add label** or **Remove label**; the edit card repeats both, and its words. The commands: `connectionLabelAdd`, `connectionSet(id, 'label', text)`, `connectionLabelRemove`; the api `connectionLabelSet { text }` (`null` takes it away). Where the structure of the draft is given, a label is drawn as read.
+
+**Where it stands along the line is free or set**, two states:
+
+| | Written | What arrangers do | On the canvas, the line selected |
+| --- | --- | --- | --- |
+| **free** (the default) | no `isPositionSet`; `position` (or the `distance` a band gave it) is where it stands now | may place it again, as any label they place | the open lock of its group |
+| **set** | `isPositionSet: true` and `position`, its **position ratio**: a part of the line's length, 0 at its start, 1 at its end | never move it: whatever an arranger answers for it is dropped (`diagramArrangeRun`), the placer counts it as fixed and keeps the other labels clear of it, a band of labels leaves it out | the pressed lock of its group |
+
+It is set by **dragging the label along its line**: it slides to the place of the line nearest the pointer (to a hundredth of the line, a thousandth with Shift), its position ratio under it, and dropped it is written as one step; a press that does not move is a click, and types its words. It is also set where it stands by the lock of its group, **Set label position** of the right-click menu, or the edit card: **Position** (Free, Set) and **Position ratio** (a number from 0 to 1, typed: set). Freed (the lock again, **Free label position**, the edit card), it stands where it is until an arranger places it. The ratio is of the line as it runs: a line rerouted keeps its set label at the same part of its length. The commands: `connectionLabelPositionSet(id, ratio)`, `connectionLabelPositionFree(id)`; the api `connectionLabelPositionSet { position }` (`null` frees it).
+
+A label with a solid edge is the look of every label of a line: on the canvas, in a static scene and in a block of scenes (`--doc-vis-label-edge`).
 
 Internal renderer types are `straight`, `bezier`, `step`, `smoothstep`, and `polyline`. `smoothstep` is the default. The first four use React Flow path helpers and reroute from the current endpoints. `step`, `smoothstep` and `bezier` can also have a route of anchor points, which follow the ends and are the way to shape a line by hand: their whole design is in [Connection Lines](card-diagram-connection-line.md). `polyline` is the older manual-route renderer, with fixed points:
 
@@ -672,9 +806,64 @@ It has three anchors: `icon`, the mark, where the lines of a graph end; `text` (
 | `create` | The create panel, at a canvas position. |
 | `isDirty`, `saveTarget` | As before: the draft compared with the initial text; `asset` or `inline`. |
 
+### Object first, then its mode
+
+In a drawing program such as Photoshop or Illustrator **the tool comes first**: the author picks a tool (the pen, the direct selection, the anchor point tool), and it acts on whatever the pointer meets, on every object of the canvas. The editor of the framework goes the other way, by design: **the author selects a thing first, then chooses which of its parts to work on.**
+
+<!--renderComp=DiagramText-->
+```text
+a drawing program              this editor
+tool  ─►  any object           thing  ─►  one of its modes
+(pen, anchor point, …)         (a card)   Node · Rows · Lines · Handles · Reference points
+the tool says what a click     the thing says what it has: a mode is a tab of its edit card,
+does, on every object          and what the canvas shows of that thing while the tab is open
+```
+
+A thing has several sorts of parts: its words and properties, its rows, its lines, its handles where lines attach, its reference points, the lines of a locator. Each sort is a **mode of the thing**, and the modes are **the tabs of its edit card**. While a mode is open the canvas shows that sort of part **of that thing alone** (named, grabbed, a **+** where one may be added), and nothing else of it is grabbed (no line starts from it, no resize handle is drawn); the rest of the canvas is as before. A mode is left by another tab, Escape step by step, or another thing selected. It is state of the editor, never a step of the history; what is changed in it is.
+
+**Every mode is reached two ways**: from the edit card (its tab, and a button where a section of the card speaks of it) and from the thing on the canvas (a gesture on one of its parts, such as a double-click on a handle or a click on a chevron of a locator, and the right-click menu of the thing).
+
+Why the thing comes first:
+
+- **The thing says what can be done with it.** A card with rows has a tab of rows, a member of a parametric group a tab of reference points, a line by itself none of handles. A tool bar would have to offer every sort of part to every thing, and be wrong for most.
+- **The scope is seen.** On a canvas of many cards, a global "handle tool" would draw the handles of every card at once, and a click on any card would do what the tool says, which the author has to remember. A mode of the selected thing draws the parts of one thing, and every other thing behaves as always.
+- **One selection.** The path is the selection and the mode at once (a tab is a place in the path), so the card, the canvas and Escape agree on where the author is.
+
+The one exception is creating: the tool bar of the parametric canvas arms a tool, and the next gesture on the canvas makes a new thing ([Creating](card-diagram-parametric-canvas.md#creating)). A tool only creates; it never changes what is there, and once made the new thing is selected and edited in its own modes.
+
+A feature adds a mode of its own as a tab (`cardTabListGet` of its session, `{ id, label, isActive, open() }`): its card stands under the same tabs (`cardModelGet`), and choosing a tab of the path leaves it (`modeLeave`). A new sort of part of a thing is made a mode the same way, never a tool of the bar: a tab of the card, what the canvas shows while it is open, and a gesture on the thing that opens it.
+
+### The handles of a node
+
+Where lines attach to a node ([Handles and Anchors](#handles-and-anchors)) is the tab **Handles** of its edit card, a mode like any other, offered for every node of a diagram (with rows or without; a standalone card has no lines and the tab is greyed). Its path is `node(id) > handles`, and `> handle(id)` for one of them.
+
+| Where | What |
+| --- | --- |
+| the list | every handle: its id, which way lines go through it, its part, side and place, how many lines it has; **Add handle** (on the freest side of the node, in the middle of the widest gap); the remove button of an item |
+| one handle | **On** (the part: the node, its title line, a row, its footer; offered when the node has more than its body), **Side** (those the part offers), **Along the side** (0 to 1: the top or left end is 0), **Lines** (in, out, both), **Takes** (many lines, one), **Square shown** (`isMarkerHidden`), and **Remove handle** |
+| the canvas | every handle of the node named beside it, outside the edge; the one open ringed; a **+** on each edge of the node, in the middle of the widest gap between the handles there, adding one where it stands; the node brought to the front while the mode lasts, so no neighbour covers its handles; no resize handle |
+| a click on a handle | opens it in the card |
+| a drag of a handle | moves it along the edges of its part, round a corner onto another side; it snaps to twentieths of the side (hundredths with Shift); its lines follow as it moves; dropped, it is written as one step and opened |
+| Delete | takes away the handle open, saying first what becomes of its lines ([Removing what is selected](#removing-what-is-selected)) |
+
+It is entered from the tab, from **Handles…** of the right-click menu of the node, and by a **double-click on a handle** of a node outside the mode (that handle open). Outside the mode a handle is what it always was: a click steps through its lines, a drag draws a line. A row of a table also keeps its own **+** at its edges and the switches of its handles in the tab of the row: a quicker way for the common case.
+
+```text
+DiagramNodeHandle.js       pure: handles read with their defaults, a free side and a free place, a new id
+                           (the part and the side: body-right, email-left), the side and place a point
+                           means (handlePlaceOfPoint), where the lines of a handle removed go
+DiagramEditStore           handleAdd, handleAnchorSet, handleDirectionSet, handleMarkerHiddenSet,
+                           handleAttachPolicySet, handleRemove (handleRemovePlanGet), handleSideSet
+                           (the switches of a row); nodeAnchorListGet: the parts a node offers, read as
+                           validation reads them; handleModeGet(nodeId): the mode, read per node
+DiagramEditCardModel.js    the tab: the list and one handle
+DiagramRender.jsx          the canvas in the mode (DiagramNode): names, +, the drag
+DiagramApiList.js          nodeHandleListGet, nodeHandleAdd, nodeHandleSet, nodeHandleRemove
+```
+
 ### The path of the edit card
 
-The path (`DiagramEditPath.js`) is a list of segments: a root (`node(id)` or `connection(id)`), then a collection of the card (`rows`, `fields`, `lines`) or a property (`prop(id)`), then an item of the collection (`row`, `field`, `line`, named by `id`, `index` or `name`), and under a row a `field` for the cell. `pathResolve(path, store)` turns a path into its **display** (`principal`, `nodeId`, `connectionId`, `rowId`, `fieldId`, `propId`, `tab`, `view: detail | list`) and its canonical form, following redirects: an item that does not exist goes to its collection, a collection a card does not have goes to the card, a root that is gone goes to nothing, and the store's `redirectRuleList` (`(display, path, store) => path | null`, a hook for hosts) is applied after the built-in redirects, with a hop limit so a wrong rule ends at the root. A collection may be spelled with the card's own word for it (`columns` for the rows of a Dataverse table, the fields of a generic table), and `pathParse` / `pathFormat` give the text form (`node(id=customer) > rows > index=1`). `tabPathGet(display, tab)` is where a tab leads: the subject the display has for it, or its list; `selectionPathBuild` is the path of a click on the canvas.
+The path (`DiagramEditPath.js`) is a list of segments: a root (`node(id)` or `connection(id)`), then a collection of the card (`rows`, `fields`, `lines`, `handles`) or a property (`prop(id)`), then an item of the collection (`row`, `field`, `line`, `handle`, named by `id`, `index` or `name`), and under a row a `field` for the cell. `pathResolve(path, store)` turns a path into its **display** (`principal`, `nodeId`, `connectionId`, `rowId`, `fieldId`, `propId`, `handleId`, `tab`, `view: detail | list`) and its canonical form, following redirects: an item that does not exist goes to its collection, a collection a card does not have goes to the card, a root that is gone goes to nothing, and the store's `redirectRuleList` (`(display, path, store) => path | null`, a hook for hosts) is applied after the built-in redirects, with a hop limit so a wrong rule ends at the root. A collection may be spelled with the card's own word for it (`columns` for the rows of a Dataverse table, the fields of a generic table), and `pathParse` / `pathFormat` give the text form (`node(id=customer) > rows > index=1`). `tabPathGet(display, tab)` is where a tab leads: the subject the display has for it, or its list; `selectionPathBuild` is the path of a click on the canvas.
 
 The store keeps the path canonical: `pathSet` resolves what it is given, and every successful `changeApply` re-resolves (`pathNormalize`), so the display is always of things in the draft. Commands that create focus their result; commands that remove go to the list the thing was in. `cardTabSet`, `select`, `selectConnection`, `handleClick` (the rotation through the connections of a handle, ending on the card's `lines` list) and `pathUp` (Escape) are all `pathSet` in other words.
 
@@ -684,11 +873,13 @@ The store keeps the path canonical: `pathSet` resolves what it is given, and eve
 
 **A text is typed with the host's control** (`config.components.EditableValueComp`), **or, where the host injects none, with a plain one of the framework's own** (`TextPlain` of `DiagramValueControls.jsx`, to the same contract: every keystroke reaches the draft, Enter ends a text of one line, Escape puts back what it was), so a diagram drawn outside a doc page, in an app, is typed in all the same. A control drawn before its canvas shows it takes the focus as soon as it can.
 
-**Rows, columns, handles.** Rows are inserted at an index, moved and removed (`rowInsert`, `rowMove`, `rowRemove`); columns of a generic table likewise (`columnInsert`, `columnMove`, `columnRemove`, `columnLabelSet`), the values of a removed column dropped from every row. A handle is added or removed per side of an anchor (`handleSideSet`; the **+** at the row edges adds one), with the reroute-or-detach rule above; `handleAttachPolicySet` sets its policy.
+**Rows, columns, handles.** Rows are inserted at an index, moved and removed (`rowInsert`, `rowMove`, `rowRemove`); columns of a generic table likewise (`columnInsert`, `columnMove`, `columnRemove`, `columnLabelSet`), the values of a removed column dropped from every row. The handles of any node are added, moved, turned and removed in the mode of its handles ([The handles of a node](#the-handles-of-a-node)); on a row, a handle is also switched per side (`handleSideSet`; the **+** at the row edges adds one), with the reroute-or-detach rule above.
 
 **Arranging.** `arrangeApply` writes what an [arranger](card-diagram-arrange.md) answers into the draft as one step. The arrangers a component offers come from its node registry (`arrangerList`).
 
 **Connections.** A click on a handle rotates the selection through the connections attached to it and back to none (`handleClick`), keeping the card selected. A drag from a handle starts a new line (`connect` interaction) unless a connection at that handle is selected, or the handle takes one line and has it: then the drag detaches that end and carries it (`detach`), drawn by the custom connection line from the line's other end. React Flow's edge anchors move an end (`reconnect`); a free end is a hidden point node whose dot can also be dragged, snapping to the nearest handle within reach on drop. Every drop goes through one validation (`endpointAttachReasonGet`: direction, same handle, attach policy), and a drop that is refused or lands on nothing leaves the end free where it was dropped (`connectionEndpointSet`). **A line carried by one end and dropped on a handle that takes only its other end moves that other end there**: picked up where it leaves a row and dropped on a row taking arrivals, the line has a new target, which is what the gesture means. A new line is oriented so that it leaves a handle that can send and enters one that can receive (`connectionOrient`). `connectionSet` changes the presentation fields; `connectionRemove` deletes.
+
+<a id="working-inside-a-thing-selects-it"></a>**Working inside a thing selects it.** The content of a node and the node itself are not two contexts to switch between: a click anywhere in a node makes it the thing selected (its frame, its resize handles, its edit card, its row in the tree of the panel), **also a click its content keeps for itself**, such as a value of a component in a card opened for typing (a formula, a field of a Zoom card), which stops the click before the canvas sees it. `DiagramNode` takes the click before its content (`onClickCapture`), and only when the node is not selected already, so a click on a part of it (a row, a cell, a handle) still goes where it goes. The same holds for a line: a click on its label selects it. So the author never hunts for the edge of a card to reach its settings, and the panel always shows where the author is. Escape steps out as everywhere: the value open, then the node, then nothing.
 
 <a id="the-selection-and-resizing"></a>**The selection and resizing.** The node selected is marked by one frame on its box (`data-selected`, `--doc-vis-focus`), for every kind, and has **resize handles** on that frame wherever its box can change (`DiagramResizeHandles.jsx`, drawn by `DiagramNode` beside the content). What they change is one rule for every node, read from the node, so no kind asks for them (`DiagramNodeResize.js`): a node drawn to a size (a width and a height written: a shape, a color block, a database, a scene embedded) changes both; a node as high as its content (a table, a note, a resource card) its width, its height following the content; a node as wide as its words (a label), drawn around others, derived or pinned, nothing. A kind for which the rule is wrong says so (`contract.resizeAxisList`: an icon its width; the matrix, a mark and what a generator writes, nothing). A kind whose box follows what it holds lists its **size modes** instead (`contract.sizeModeList`, the first that of a node with no size; an entry is an id, or `{ id, label, note }` in the kind's own words, `nodeSizeModeListOf`), and is resized as its mode says: `fit`, no size written, as wide and as high as what it holds (a text: its words, lines broken only where they say), nothing to resize (the box is derived from what it holds); `wrap`, a width alone, what it holds taking that width (a text wraps within it, a long word too) and the height following, its width resized; `tall`, a height alone, as wide as what it holds, its height resized; `box`, a width and a height, both resized. What does not fit an axis given is the kind's to show: a component in a card scrolls it ([A component in a card](#a-component-in-a-card)). The mode is read from the size as written, never written beside it, and a size in a mode the kind does not list is refused, naming the modes it takes. The edit card switches between them (**Size** › **Box**, in the kind's words, with a number for each axis the mode gives, its note under them; `nodeSizeModeSet` writes the box the node has as drawn, so nothing moves); the text of the parametric canvas has `fit` (its default) and `wrap`, a card holding a component all four. What is read must wrap as what is typed: an editable field breaks long words by itself, so the read words break them too, else the lines seen while typing vanish once the field closes and the words run out of the box and its fill. Corners are circles, the middle of an edge a pill where no node handle stands, each edge a thin strip along its length. With both axes a corner keeps the ratio of the box, Shift held reshaping it freely, also in the middle of a drag, or the other way round: the component config key `DiagramResizeCorner` (`ratio`, the default, or `free`), declared by every diagram component and a block of scenes. With one axis the corners are drawn as ever and act as the edges of that axis. While the drag lasts the interaction is `resize` (the edit card hides); when the pointer goes up the box is written as one step: the axes that change, the place only when it moved (a node placed by the layout stays so; one locked in place grows from its right and bottom edges only), not below the minimum of the kind (`editor.nodeResize`: a feature placing the node writes it its own way, else `DiagramEditStore.nodeResize`).
 
@@ -720,7 +911,7 @@ The states know nothing of a diagram and the panel nothing of what they ask for:
 
 **A graph made by a generator.** `DiagramEditStore.graphSet({ nodes, connections }, { selectId? })` replaces the nodes and the connections whole, as one step of the history: for whoever makes a piece of graph outside the editor (a source of the create panel bringing a card with its lines, a diagram made again from its data) and answers for what it leaves out. It goes through `changeApply`, so an invalid graph is refused with its reason and an undo puts everything back.
 
-**Removing a node** detaches its connections (free ends where its handles were) and deletes the node; nothing is refused for being connected. A background drawn around it (`around`) no longer frames it, and one that framed it alone keeps the box it has, written as its own place and size (`DiagramEditStore.nodeRemoveWrite`, which a feature removing a node of its own uses too).
+**Removing a node** detaches its connections (free ends where its handles were) and deletes the node; nothing is refused for being connected. A background drawn around it (`around`) no longer frames it, and one that framed it alone keeps the box it has, written as its own place and size; a container holding it lets it go, and a container removed leaves what it held where it is drawn ([A container](#a-container)) (`DiagramEditStore.nodeRemoveWrite`, which a feature removing a node of its own uses too).
 
 <a id="removing-what-is-selected"></a>**Removing what is selected.** **Delete** or **Backspace** takes away the one thing selected (`editor.removeAsk`, `DiagramRemove.js`), as the edit card's *Remove* does. When other things depend on it, it first says what goes and what becomes of each, beside the thing (`DiagramRemoveConfirm.jsx`), and nothing happens until the author answers:
 
@@ -739,6 +930,7 @@ The states know nothing of a diagram and the panel nothing of what they ask for:
 | a field (a column) of a card whose fields are its own | the column | rows have a value in it |
 | a line, by itself or of a card | the line | never |
 | an anchor of a line | the anchor | never |
+| a node handle open in the mode of its handles | the handle | lines are on it: which move to another handle of its part, which keep a free end |
 | what a feature selects (a group, a layout, a node it places, a thing open in a mode) | what the feature says (`removalGet` of its session) | the feature says |
 
 - **One thing, the deepest selected.** A cell is typed, not removed; a list of a collection takes nothing, so after a row is removed (the path then is the list of rows) a second Delete does not take the card; a key held down takes nothing more; a draft whose structure is given takes lines alone; a standalone card nothing.

@@ -157,7 +157,7 @@ const adapterMappingTable = {
 				const nodeId = `${DEFAULT_PREFIX}${columnMapping.target}`;
 				nodes.push({ id: nodeId, renderer: { type: 'operator-text' }, position: { x: 680, y: yDefault }, size: { width: 210, height: 'auto' }, data: { name: model.system.labels?.defaultValue ?? 'Default value', description: columnMapping.label ?? '' }, handles: [handleOf('right', 'out', 'right')] });
 				yDefault += 100;
-				connections.push({ id, source: { nodeId, handleId: 'right' }, target: { nodeId: 'target', handleId: `col-${columnMapping.target}` }, label: { text: '' } });
+				connections.push({ id, source: { nodeId, handleId: 'right' }, target: { nodeId: 'target', handleId: `col-${columnMapping.target}` } });
 			}
 		}
 		return yamlStringify({

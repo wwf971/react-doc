@@ -36,7 +36,7 @@ Applying it in the editor is one step of the history, so one undo puts every car
 
 **It owns the routes it answers.** The whole route of a line is replaced: its anchors are removed and created anew, whoever made them, and its end handles go too. This is what makes an arranger simple and its result predictable, and it is why applying one by hand is a thing to do on purpose, with undo behind it. Marking some anchors as out of its reach is [on the TODO list](../../../main/doc_page_impl_TODO.md#route-fixed-anchor).
 
-It cannot change a locked card (`isPositionLocked`), or a line outside `connectionIdList`: `diagramArrangeRun` takes those out of whatever it answers.
+It cannot change a locked card (`isPositionLocked`), a card a container holds (its place is the container's: [A container](card-diagram-impl.md#a-container)), a label whose position the author set (`label.isPositionSet`: [Labels](#labels)), or a line outside `connectionIdList`: `diagramArrangeRun` takes those out of whatever it answers.
 
 ## The contract
 
@@ -278,7 +278,7 @@ Lines are placed one after another and each is **checked against those already p
 
 ## Labels
 
-An arranger may answer where the label of a line goes (`labelPositionById`), as a part of the line's length, the same number as `label.position`. `labelPositionListPlace` in `comp-mdx/card-diagram/DiagramLabelPlace.js` works it out from rectangles and paths alone, for any arranger and any line type:
+An arranger may answer where the label of a line goes (`labelPositionById`), as a part of the line's length, the same number as `label.position`. **Only a free label**: a label whose position the author set (`label.isPositionSet`, [The label of a line](card-diagram-impl.md#the-label-of-a-line)) is out of reach of every arranger. Whatever an arranger answers for it, a part or a distance, is dropped by `diagramArrangeRun`, as a move of a locked card is, so an arranger of another package cannot move it either; the placer below counts it as fixed (`positionFixed`), the other labels keeping clear of it; a band of labels leaves it out. An arranger that reroutes its line leaves it at the same part of the line's length. Which arrangers place labels: `layers`, `lanes-down`, `lanes-across`, `er-columns`, `er-lanes`, `er-spread` (all through `diagramLabelsPlace`); `outline`, `rows`, `blocks` and `scatter` place none. `labelPositionListPlace` in `comp-mdx/card-diagram/DiagramLabelPlace.js` works it out from rectangles and paths alone, for any arranger and any line type:
 
 ```text
 each label tries places along its line, about one per 16 px, and the place the author wrote

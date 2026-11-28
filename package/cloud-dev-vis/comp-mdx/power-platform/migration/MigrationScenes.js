@@ -175,6 +175,9 @@ function embedNodeBuild({ id, x, y, width, height, scene, title, subtitle, icon,
 
 const handleOf = (id, direction, side, target = 'body') => ({ id, direction, anchor: { target, side } });
 const lineOf = (id, source, target, extra = {}) => ({ id, source: { nodeId: source[0], handleId: source[1] }, target: { nodeId: target[0], handleId: target[1] }, ...extra });
+// the label of a line when it has words: a line without them has none (a label kept empty is a
+// label of its own, card-diagram-impl.md#the-label-of-a-line)
+const lineLabelOf = text => (text ? { label: { text } } : {});
 
 const heightOfTable = (table) => TABLE_HEIGHT_HEAD + table.columnList.length * TABLE_HEIGHT_ROW;
 // an option set card as tall as it draws (ErGeometry: its title and labels wrapped), and the room under it
@@ -894,14 +897,14 @@ function sceneMappingTableBuild(model, pair) {
 			nodes.push({ id, renderer: { type: 'operator-text' }, position: { x: xTarget - 280, y: yDefault }, size: { width: OPERATOR_WIDTH.text, height: 'auto' }, data: { name: labelOf(model, 'defaultValue'), description: columnMapping.label ?? '' }, handles: [handleOf('right', 'out', 'right')] });
 			yDefault += 100;
 			handleTarget.push(handleOf(`column-${columnMapping.target}`, 'in', 'left', `column/${columnMapping.target}`));
-			connections.push(lineOf(`column:${columnMapping.key}`, [id, 'right'], [tableNodeId(target.db, target.logical), `column-${columnMapping.target}`], { style, label: { text: '', position: 0.5 }, link }));
+			connections.push(lineOf(`column:${columnMapping.key}`, [id, 'right'], [tableNodeId(target.db, target.logical), `column-${columnMapping.target}`], { style, link }));
 		}
 	});
 	// a mapping of the table as a whole, with no mapping of its columns: one line between the tables
 	if (columnMappingList.length === 0 && mapping.isTableLevel) {
 		handleSource.push(handleOf('table', 'out', 'right'));
 		handleTarget.push(handleOf('table', 'in', 'left'));
-		connections.push(lineOf(`table:${mapping.key}`, [tableNodeId(source.db, source.logical), 'table'], [tableNodeId(target.db, target.logical), 'table'], { style: { stroke: COLOR_MAPPING, strokeWidth: 2 }, label: { text: mapping.label ?? '', position: 0.5 } }));
+		connections.push(lineOf(`table:${mapping.key}`, [tableNodeId(source.db, source.logical), 'table'], [tableNodeId(target.db, target.logical), 'table'], { style: { stroke: COLOR_MAPPING, strokeWidth: 2 }, ...lineLabelOf(mapping.label) }));
 	}
 	const local = localChoiceBuild(model, { columnMappingList, source, target, xTarget, y: Math.max(yDefault, heightMax + 70 + (isAbandon ? 90 : 0)), isPair: true });
 	nodes.unshift(
@@ -974,7 +977,7 @@ function sceneMappingColumnBuild(model, pair, columnSegment) {
 		nodes.push(tableNodeBuild(target, { x, y: 0, width: widthSource, handleList: [...handleTarget, ...local.handleBySide.target], ...tableAroundOf(model, target, columnMapping.target) }));
 		const last = nodeList[nodeList.length - 1];
 		if (last) connections.push(lineOf('line:out', [last.id, 'right'], [tableNodeId(target.db, target.logical), 'in'], { style: lineStyle }));
-		else if (source && columnMapping.source) connections.push(lineOf('line:direct', [tableNodeId(source.db, source.logical), 'out'], [tableNodeId(target.db, target.logical), 'in'], { style: lineStyle, label: { text: columnMapping.label ?? '' } }));
+		else if (source && columnMapping.source) connections.push(lineOf('line:direct', [tableNodeId(source.db, source.logical), 'out'], [tableNodeId(target.db, target.logical), 'in'], { style: lineStyle, ...lineLabelOf(columnMapping.label) }));
 	}
 	nodes.push(...local.nodes);
 	connections.push(...local.connections);
@@ -1010,7 +1013,7 @@ function sceneMappingChoiceBuild(model, pair) {
 		if (option.to === null || option.to === undefined) return;
 		handleSource.push(handleOf(`o${option.from}`, 'out', 'right', `row/o${option.from}`));
 		if (!handleTarget.some((handle) => handle.id === `o${option.to}`)) handleTarget.push(handleOf(`o${option.to}`, 'in', 'left', `row/o${option.to}`));
-		connections.push(lineOf(`option:${index}`, [`option-source`, `o${option.from}`], [`option-target`, `o${option.to}`], { style: { stroke: COLOR_CHOICE, strokeWidth: 1.5 }, label: { text: option.note ?? '' } }));
+		connections.push(lineOf(`option:${index}`, [`option-source`, `o${option.from}`], [`option-target`, `o${option.to}`], { style: { stroke: COLOR_CHOICE, strokeWidth: 1.5 }, ...lineLabelOf(option.note) }));
 	});
 	const nodes = [
 		genericTableNodeBuild({ id: 'option-source', x: 0, y: 0, width: 300, name: source.name, subtitle: source.logical, tone: 'violet', fieldList, rowList: source.optionList.map(rowOf), handleList: handleSource, columnTemplate: '4.5rem 1fr', isCompact: false }),
@@ -1387,9 +1390,9 @@ function sceneVerifyFlowBuild(model) {
 	);
 	for (const id of batchIdList) connections.push(lineOf(`verify-set:${id}`, [id, 'out'], ['verify-set', 'in'], { style: flowLineOf(id) }));
 	connections.push(
-		lineOf('verify-go', ['verify-set', 'out'], ['verify-compare', 'in'], { style: { stroke: '#16a34a', strokeWidth: 1.25 }, label: { text: String(numberText(stat.matched) ?? '') } }),
-		...targetList.map((node, index) => lineOf(`verify-read:${node.id}`, [node.id, 'out'], ['verify-compare', 'read'], { style: FLOW_LINE, ...(index === 0 ? { label: { text: textOf(flow.compare, 'readLabel', '') } } : {}) })),
-		lineOf('verify-out', ['verify-set', 'down'], ['verify-exception', 'in'], { style: { stroke: '#dc2626', strokeWidth: 1.25 }, label: { text: String(numberText(stat.exception) ?? '') } }),
+		lineOf('verify-go', ['verify-set', 'out'], ['verify-compare', 'in'], { style: { stroke: '#16a34a', strokeWidth: 1.25 }, ...lineLabelOf(String(numberText(stat.matched) ?? '')) }),
+		...targetList.map((node, index) => lineOf(`verify-read:${node.id}`, [node.id, 'out'], ['verify-compare', 'read'], { style: FLOW_LINE, ...(index === 0 ? lineLabelOf(textOf(flow.compare, 'readLabel', '')) : {}) })),
+		lineOf('verify-out', ['verify-set', 'down'], ['verify-exception', 'in'], { style: { stroke: '#dc2626', strokeWidth: 1.25 }, ...lineLabelOf(String(numberText(stat.exception) ?? '')) }),
 		lineOf('verify-report-exception', ['verify-exception', 'out'], ['verify-report', 'in'], { style: FLOW_LINE }),
 	);
 	const yStart = yMiddle + 40 - heightChecks / 2;

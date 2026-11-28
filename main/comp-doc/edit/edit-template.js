@@ -103,7 +103,8 @@ export function editTemplateListBuild({ configDoc, compById, docPath, docFormat,
     const definition = compDefinitionNormalize(compDefinitionGet(compById, compId));
     if (!definition) continue;
     const meta = compMetaGet(definition);
-    if (meta.isNotInDoc) continue;
+    // not offered: a block of it cannot stand in a document, or a tag of before (isListed false)
+    if (meta.isNotInDoc || !meta.isListed) continue;
     const source = sourceDefaultSafeGet(definition, {
       compName,
       docPath,
@@ -125,6 +126,8 @@ export function editTemplateListBuild({ configDoc, compById, docPath, docFormat,
       ...(meta.isAssetOnly ? { assetSource: source } : {}),
       ...(source.text === undefined ? { source } : {}),
       isFlowCanvas: meta.isFlowCanvas,
+      // where it stands in a family of components (comp-family.js): the menus gather a family
+      ...(meta.family && meta.familyLeaf ? { family: meta.family, familyLeaf: meta.familyLeaf } : {}),
       slashNameList: meta.slashName ? [meta.slashName, ...meta.slashAliasList] : [],
       ...(meta.insertObjectPick ? {
         objectPick: meta.insertObjectPick,

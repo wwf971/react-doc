@@ -1,5 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
+import { reaction } from 'mobx';
 import { Background, Controls, EdgeLabelRenderer, ReactFlow, ReactFlowProvider, useNodesInitialized, useReactFlow, useStoreApi } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Check, CircleAlert, LoaderCircle } from '../../../../main/frontend/UICommon.js';
@@ -65,7 +66,8 @@ const SwitchEdge = observer(function SwitchEdge(props) {
 	const rf = useReactFlow();
 	const commandOpen = (event) => { if (store) switchCommandOpenAt(store, rf, event, { kind: 'line', connection }); };
 	const hasLabel = Boolean(connection.label?.text);
-	const dataBase = useMemo(() => (hasLabel ? { ...props.data, connection: { ...connection, label: { ...connection.label, text: '' } } } : props.data), [hasLabel, props.data, connection]);
+	// the framework draws no label of its own here (DiagramEdgeLabel.jsx): this one is drawn below
+	const dataBase = useMemo(() => (hasLabel ? { ...props.data, connection: { ...connection, hasLabel: false, label: { ...connection.label, text: '' } } } : props.data), [hasLabel, props.data, connection]);
 	// the pointer on the line or on its label marks both, the line whole, as it may run far from
 	// its label. the state is this line's own, so entering a line renders that line alone. not
 	// while a transition moves everything
@@ -326,7 +328,13 @@ export const SwitchCanvas = observer(function SwitchCanvas({ store, config, regi
 		measurementSet: (id, size) => store.measurementSet(store.pathFlow, id, size),
 		edgeGeometry: new Map(),
 		sceneBox: { get isAdjust() { return store.isBoxAdjust; }, resizeEnd: (nodeId, params) => store.boxCommit(nodeId, params) },
+		// the canvas model of the scene on the canvas: a container (card-stack) reads how it is placed
+		// there, scrolls under the wheel and is seen at its full height by its reader
+		get canvasStore() { return store.flowCanvasGet(); },
 	}), [config, registry, store, search]);
+	// what a container of the scene on the canvas placed anew (scrolled, seen at full height, a card it
+	// holds measured) moves its nodes on the canvas
+	useEffect(() => reaction(() => [store.pathFlow, store.flowCanvasGet()?.containPlaced], () => store.flowContainRefresh()), [store]);
 	// the scene shown, for the check of its lines (DiagramCanvasRegistry.js). only those it
 	// shows are looked at: the geometry of a scene left stays behind
 	useEffect(() => diagramCanvasRegister({

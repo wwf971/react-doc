@@ -2,7 +2,7 @@
 
 A connection line of a [card diagram](card-diagram-usage.md) can be shaped by hand: **anchor points** the line passes through, with **handles** that say how it runs at each of them, as in a vector drawing tool. This document is the design, the implementation and the guide for using them. It is the one place about them; other documents point here.
 
-Two words are easily mixed up. In this document an **anchor handle**, or just a handle, belongs to an anchor point of a line. A **node handle** is the small rounded square on a card where lines attach. A line starts and ends on node handles; anchors and their handles are what happens in between.
+Two words are easily mixed up. In this document an **anchor handle**, or just a handle, belongs to an anchor point of a line. A **node handle** is the small rounded square on a card where lines attach. A line starts and ends on node handles; anchors and their handles are what happens in between. Node handles are changed in the mode of a node's handles ([The handles of a node](card-diagram-impl.md#the-handles-of-a-node)); this document is about the line.
 
 ```text
  ┌──────┐ node handle                     handleIn, an arrow back to where the line came from

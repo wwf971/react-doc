@@ -302,3 +302,18 @@ test('the estimate of a card with rows behind a break: closed one line, open a b
 	assert.equal(endOf(closed, 'after'), head + 32 + 24 + 16);
 });
 
+
+// card-diagram-impl.md#the-label-of-a-line: a label whose position the author set is placed by none of them
+test('labels: a label whose position is set stays as written under every ER arranger, the others placed', () => {
+	const diagram = diagramAcross();
+	const [first, ...rest] = diagram.connections;
+	const setLabel = { text: 'set here', position: 0.15, isPositionSet: true };
+	const marked = { ...diagram, connections: [{ ...first, label: setLabel }, ...rest.map((connection) => ({ ...connection, label: { text: connection.id } }))] };
+	for (const arranger of erArrangerList) {
+		const { labelPositionById } = diagramArrangeRun(marked, arranger);
+		assert.equal(first.id in labelPositionById, false, `${arranger.id}: the set label is not answered`);
+		assert.ok(rest.every((connection) => connection.id in labelPositionById), `${arranger.id}: the free labels are placed`);
+		const { diagram: result } = diagramArrangeApply(marked, arranger);
+		assert.deepEqual(result.connections[0].label, setLabel, arranger.id);
+	}
+});
