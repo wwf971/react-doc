@@ -73,6 +73,7 @@ export {
   LayoutList,
   LocateFixed,
   Link as LinkIcon,
+  Link2,
   List as ListIcon,
   ListChecks,
   ListChevronsDownUp,

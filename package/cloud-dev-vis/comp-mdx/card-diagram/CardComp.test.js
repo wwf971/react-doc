@@ -187,40 +187,40 @@ test('the view of a card is a prop of its block, chosen in its edit card; Defaul
   assert.equal(store.nodeGet(tile).size.width, 'auto');
 });
 
-// a component whose data must be an asset item (a spreadsheet): its item made first, the card holding
-// the reference, and what it writes going to the item
+// a component whose data must be an asset item (a spreadsheet): its item made first, in the folder of
+// the diagram (the home), the card holding the reference, and what it writes going to the item
 test('a card of an asset-only component holds the reference to an item made for it, and writes into the item', async () => {
   const callList = [];
   const assetStore = {
     isWritable: true,
     writeUnavailableReason: '',
-    itemCreate: async (input) => { callList.push(['create', input.store, input.lang, input.text, input.component.name]); return { code: 0, data: { item: { itemId: 'w1item' } } }; },
-    itemGet: () => ({ lang: 'json' }),
     itemMetaSet: async (...args) => { callList.push(['meta', ...args]); return { code: 0 }; },
+    itemGet: () => ({ lang: 'json' }),
     itemUpdate: async (store, itemId, data, mode, note, dependencyList, versionMetadata) => { callList.push(['update', store, itemId, data.text, versionMetadata]); return { code: 0, message: '' }; },
     refQuery: () => ({}),
   };
+  const home = { isAvailable: true, reason: '', itemIdOwn: 'w0diagram', isManaged: () => true, itemCreate: async (input) => { callList.push(['create', input.comp, input.lang, input.text]); return { code: 0, itemId: 'w1item' }; }, itemWrite: async () => ({ code: 0 }), textGet: () => ({ status: 'loading' }) };
   const entry = { compName: 'ExcelUniver', label: 'Spreadsheet', isAssetOnly: true, source: { lang: 'json', raw: '{"sheets":{}}' } };
-  const result = await cardCompAssetEntryCreate({ assetStore, entry, compById: {}, docPath: 'example/a.md' });
+  const result = await cardCompAssetEntryCreate({ home, entry, compById: {} });
   assert.equal(result.code, 0);
-  assert.deepEqual(callList[0], ['create', 'local', 'json', '{"sheets":{}}', 'ExcelUniver']);
+  assert.deepEqual(callList[0], ['create', 'ExcelUniver', 'json', '{"sheets":{}}']);
   assert.deepEqual(result.data.entry.source, { lang: 'asset', raw: 'store: local\nitemId: w1item\n' });
   const store = storeMake();
   const id = store.nodeCompAdd(result.data.entry, { x: 0, y: 0 });
   assert.deepEqual(store.nodeGet(id).data, { comp: 'ExcelUniver', lang: 'asset', raw: 'store: local\nitemId: w1item\n' });
-  // the edit card offers the reference, not the data
+  // the edit card offers the reference, not the data (no home: it reads as an item kept elsewhere)
   store.select(id);
   const editor = { store, change: fn => fn(), navigate: () => {}, featureList: [], compDefinitionGet: () => ({ expose: { meta: { label: 'Spreadsheet', isAssetOnly: true } } }) };
   const dataSection = cardModelBuild(editor).view.sectionList.find(one => one.id === 'comp-data');
   assert.equal(dataSection.propertyList[0].label, 'reference');
-  // what the component saves goes into the item, in its save mode
+  // read, what the component saves goes into the item, in its save mode
   const write = await cardCompAssetWrite({ assetStore, reference: store.nodeGet(id).data.raw, compName: 'ExcelUniver', raw: '{"sheets":{"a":{}}}', versionMetadata: { engine: 'univer' } });
   assert.equal(write.code, 0);
   assert.deepEqual(callList.at(-1), ['update', 'local', 'w1item', '{"sheets":{"a":{}}}', { engine: 'univer' }]);
-  // where the store cannot be written, nothing is made, and the reason is said
-  const refused = await cardCompAssetEntryCreate({ assetStore: { ...assetStore, isWritable: false, writeUnavailableReason: 'the store is read-only' }, entry, compById: {} });
+  // a diagram with no folder for items of its cards makes none, and says why
+  const refused = await cardCompAssetEntryCreate({ home: { ...home, isAvailable: false, reason: 'This diagram is written in its document.' }, entry, compById: {} });
   assert.equal(refused.code, -1);
-  assert.match(refused.message, /read-only/);
+  assert.match(refused.message, /written in its document/);
   assert.equal(callList.filter(call => call[0] === 'create').length, 1);
 });
 

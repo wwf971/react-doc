@@ -20,6 +20,7 @@ import { DiagramEditStore } from './DiagramEditStore.js';
 import { DiagramNode, DiagramPointNode, DiagramCreateNode, DiagramEdge, DiagramConnectionLine, DiagramRenderContext } from './DiagramRender.jsx';
 import { DiagramPinLayer } from './DiagramPinLayer.jsx';
 import { useDocStores } from '../../../../main/frontend/src/store/context.js';
+import { useDocEventSubscribe } from '../../../../main/comp-doc/registry/use-doc-event.js';
 import { compDefinitionNormalize, compIdResolve } from '../../../../main/comp-doc/registry/comp-registry.js';
 import './DiagramER.css';
 import { DiagramVisualEdit } from './DiagramVisualEdit.jsx';
@@ -147,11 +148,29 @@ export const DiagramERView = observer(function DiagramERView({ data = {}, config
 				<ReactFlowProvider>
 					<DiagramRenderContext.Provider value={context}><DiagramERCanvas store={store} viewState={viewState} isEditing={Boolean(editor)} /></DiagramRenderContext.Provider>
 					<DiagramSearchHost search={search} hostRef={viewportRef} label={data.title || 'Diagram'} versionGet={() => store.graphVersion} revealPrepare={(item) => { if (item?.nodeId) store.containReveal(item.nodeId); }} />
+					{editor ? null : <DiagramPartReveal store={store} config={config} />}
 				</ReactFlowProvider>
 			</div>
 		</figure>
 	);
 });
+
+// a place inside the diagram asked for (placeReveal, doc_page_impl_nav_backlink.md#going-to-a-backlink):
+// a card the page goes to (part node:{id}: a use of an item a card names, followed from the asset panel)
+// brought into the middle of the canvas, out of a container first; the page then rings the card
+// (data-doc-link-target, CardComp.jsx)
+function DiagramPartReveal({ store, config }) {
+	const rf = useReactFlow();
+	useDocEventSubscribe(config, 'placeReveal', (data) => {
+		const nodeId = /(?:^|\/)node:(.+)$/.exec(String(data?.part ?? ''))?.[1];
+		if (!nodeId || !store.nodeList.some((node) => node.id === nodeId)) return undefined;
+		store.containReveal(nodeId);
+		const rect = diagramNodeRectOf(store, nodeId);
+		void rf.setCenter(rect.x + rect.width / 2, rect.y + rect.height / 2, { zoom: rf.getViewport().zoom, duration: 220 });
+		return { code: 0 };
+	});
+	return null;
+}
 
 // where a node is drawn, for the order of what a search found
 function diagramNodeRectOf(store, nodeId) {

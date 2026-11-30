@@ -143,6 +143,28 @@ export function assetUsageListScan(text, docPath) {
   return usageList;
 }
 
+// a use of an item named in the data of a component block rather than by a
+// block of its own (a card of a diagram holding a reference,
+// card-diagram-impl.md#cards-in-asset-items), as the component's extractor
+// reports it (doc-source-dependency.ts: assetRefList): at the block, one step
+// finer, the part of it (node:{id}) and the component reading the item
+//
+//   { place, compName, componentId: '',
+//     reference,
+//     holder: { compName, part, label } }   the block's component, where in it
+export function assetUsageNestedBuild(text, docPath, { blockLine, holderCompName, compName, part, label = '', raw }) {
+  const lineList = String(text ?? '').replace(REGEX_FRONTMATTER, '').split(/\r?\n/);
+  const indexMarker = blockLine - 1;
+  const fragment = indexMarker >= 0 && indexMarker < lineList.length ? anchorIdBeforeGet(lineList, indexMarker) : '';
+  return {
+    place: docPlaceBuild({ docPath, sourceLine: blockLine, fragment }),
+    compName: String(compName ?? ''),
+    componentId: '',
+    reference: assetRefParse(raw),
+    holder: { compName: String(holderCompName ?? ''), part: String(part ?? ''), label: String(label ?? '') },
+  };
+}
+
 // the line of the closing fence of an opening fence, or the last line when
 // the block is not closed (it runs to the end of the document)
 function fenceCloseIndexFind(lineList, indexStart, fence) {

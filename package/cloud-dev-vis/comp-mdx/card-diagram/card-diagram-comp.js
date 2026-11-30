@@ -5,6 +5,7 @@ import { cardDiagramSourceDefaultCreate } from './DiagramERSource.js';
 import { CardDiagram } from './CardDiagram.jsx';
 import { diagramApiListBuild } from './DiagramApiList.js';
 import { cardDiagramNodeRegistry } from './card-diagram-node-registry.js';
+import { CARD_DIAGRAM_ASSET_MANAGE } from './CardCompAssetHome.js';
 
 // What a card diagram and a standalone card expose through their registry
 // definitions (compDefine expose, doc_page_impl_mdx_comp.md#what-a-component-exposes),
@@ -21,6 +22,10 @@ export const cardDiagramMetaShared = {
 	// since React Flow reads the handles of a node from everything inside it
 	// (card-diagram-impl.md#a-component-in-a-card)
 	isFlowCanvas: true,
+	// a diagram kept in an item fully manages the items of its cards: they name it as their manager,
+	// role card; by convention they lie in its folder, card-diagram-{its id}
+	// (card-diagram-impl.md#cards-in-asset-items, doc_page_impl_asset.md#managed-items)
+	assetManage: CARD_DIAGRAM_ASSET_MANAGE,
 };
 
 // what a corner of a node drawn to a size does when it is dragged in the editor (DiagramResizeHandles.jsx):

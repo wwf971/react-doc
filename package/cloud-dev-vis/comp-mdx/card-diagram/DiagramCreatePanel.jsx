@@ -13,6 +13,8 @@ import { cardCompBlockReaderListBuild, cardCompEntryListBuild } from './CardComp
 import { compFamilyGroupList } from '../../../../main/comp-doc/registry/comp-family.js';
 import { CARD_COMP_TYPE, cardCompDataOfBlockSource, cardCompViewIsTile } from './CardCompData.js';
 import { cardCompAssetEntryCreate } from './CardCompAsset.js';
+import { objectSlashActionBuild } from '../../../../main/comp-doc/object/object-slash.js';
+import { ASSET_REF_LANG, assetRefTextBuild } from '../../../../main/frontend/src/lib/doc-asset-ref.js';
 import { compIdResolve } from '../../../../main/comp-doc/registry/comp-registry.js';
 import { compDefinitionGet } from '../../../../main/comp-doc/registry/comp-definition.js';
 
@@ -210,7 +212,7 @@ export const DiagramCreatePanel = observer(function DiagramCreatePanel({ positio
 	const compCardAdd = async (compEntry, positionGiven, editorGiven) => {
 		let entryCard = compEntry;
 		if (compEntry.isAssetOnly) {
-			const result = await cardCompAssetEntryCreate({ assetStore: stores?.assetStore, entry: compEntry, compById: stores?.compById, configDoc: stores?.sourceStore?.configDoc, docPath: stores?.docStore?.docCurrentPath ?? '' });
+			const result = await cardCompAssetEntryCreate({ home: editorGiven.store.assetHome, entry: compEntry, compById: stores?.compById, configDoc: stores?.sourceStore?.configDoc });
 			if (result.code !== 0) throw new Error(result.message);
 			entryCard = result.data.entry;
 		}
@@ -272,11 +274,29 @@ export const DiagramCreatePanel = observer(function DiagramCreatePanel({ positio
 	// by the field (onBlockInsert) as the card's
 	// isBlockOnly: the field takes a block alone (a card holds it), so an action putting a formula among
 	// words in a document answers a block of math here (slash-define.js: block)
-	const slashContext = useMemo(() => ({ sourcePath: stores?.docStore?.docCurrentPath ?? '', configValueGet: key => stores?.configStore?.valueDocGet?.(stores?.docStore?.docCurrentPath ?? '', key), isBlockOnly: true }), [stores?.docStore?.docCurrentPath, stores?.configStore]);
+	const slashContext = useMemo(() => ({ sourcePath: stores?.docStore?.docCurrentPath ?? '', configValueGet: key => stores?.configStore?.valueDocGet?.(stores?.docStore?.docCurrentPath ?? '', key), isBlockOnly: true, object: stores?.objectStore }), [stores?.docStore?.docCurrentPath, stores?.configStore, stores?.objectStore]);
+	// /object, as in a document (doc_page_impl_obj.md#writing-a-reference): a type, an object, what is
+	// inside it. Chosen, a card showing it at the place of the panel: an asset item made for a component
+	// is a card of that component reading the item, a link (card-diagram-impl.md#cards-in-asset-items);
+	// any other object a card drawn by ObjectView, as the search of the panel adds it
+	const objectRefTake = (ref) => {
+		const match = /^asset:([^/]+)\/(.+)$/.exec(String(ref));
+		const item = match ? stores?.assetStore?.itemGet?.(match[1], match[2]) : null;
+		if (item?.component?.name) {
+			editor.change(() => editor.store.nodeCompAdd({ compName: item.component.name, source: { lang: ASSET_REF_LANG, raw: `${assetRefTextBuild({ store: match[1], itemId: match[2] })}\n` } }, position));
+		} else {
+			editor.change(() => editor.store.nodeComponentAdd('ObjectView', { object: ref }, position, 'object'));
+		}
+		editor.createClose();
+	};
+	const objectRefTakeRef = useRef(objectRefTake);
+	objectRefTakeRef.current = objectRefTake;
+	const objectAction = useMemo(() => (stores?.objectStore ? objectSlashActionBuild({ refTake: ref => objectRefTakeRef.current(ref) }) : null), [stores?.objectStore]);
 	const blockActionList = blockActionListOf(isCompOffered, slashStore);
 	const slashActionList = useMemo(() => {
 		const nameSet = new Set();
 		const list = [];
+		if (objectAction) { list.push(objectAction); nameSet.add(objectAction.name); for (const alias of objectAction.aliasList ?? []) nameSet.add(alias); }
 		const entryAllList = [...actionList.filter(action => !action.isDisabled).map(action => ({ ...action, id: `action:${action.id}`, action })), ...kindAllList];
 		for (const entry of entryAllList) {
 			const name = String(entry.slashName ?? (entry.action ? entry.action.id : entry.id)).replace(/^tool:/, '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^[^A-Za-z]+/, '');
@@ -286,7 +306,7 @@ export const DiagramCreatePanel = observer(function DiagramCreatePanel({ positio
 			list.push(slashActionDefine({ name, label: entry.label, description: entry.description ?? '', icon: entry.icon, scope, run: () => { setTimeout(() => chooseRef.current(entry)); return slashEffect.replace(''); } }));
 		}
 		return list;
-	}, [actionList, kindAllList.map(entry => entry.id).join(' '), blockActionList.map(action => action.name).join(' ')]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [actionList, kindAllList.map(entry => entry.id).join(' '), blockActionList.map(action => action.name).join(' '), objectAction]); // eslint-disable-line react-hooks/exhaustive-deps
 	const slash = useEditSlashConfig({ actionList: slashActionList, context: slashContext });
 	const highlightList = (session?.result?.tokenList ?? []).map(token => token.valueLower).filter(Boolean);
 	const wordList = queryWords.toLowerCase().split(/\s+/).filter(Boolean);

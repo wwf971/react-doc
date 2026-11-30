@@ -10,6 +10,7 @@ import { diagramArrangeRun } from './DiagramArrange.js';
 import { cardRowDisplayIdListOf, cardRowDisplayWithout, cardViewDefaultGet, cardViewListGet, cardViewListPrune, cardViewRowListGet, cardViewSourceOf } from './TableCardData.js';
 import { routeAnchorCoupleSet, routeAnchorHandleSet, routeAnchorHandlesPull, routeAnchorIdNext, routeAnchorInsertAt, routeAnchorMove, routeAnchorPlaceOf, routeAnchorRemove, routeCompact, routeEndHandleSet, routeNormalize, routeTypeFamilyGet, routeTypeHasAnchors } from './DiagramRoute.js';
 import { CARD_COMP_TYPE, CARD_COMP_WIDTH, cardCompDataOf, cardCompNodeCreate } from './CardCompData.js';
+import { CARD_ASSET_CACHE_KEY, CARD_ASSET_PENDING_CREATE, CARD_ASSET_PENDING_KEY, DIAGRAM_CARD_DATA_KEY, cardCompPendingOf, cardCompReferenceOf, diagramCardDataModeOf } from './CardCompAssetHome.js';
 import { cardIconTextStrip } from './CardIconTokenData.js';
 import { containFooterWrite } from './DiagramContainFooter.js';
 import { DEPTH_MOVE_LIST, DEPTH_MOVE_NOTHING_REASON, depthKeyOfTarget, depthRectIsOverlapping, depthTargetOfKey, diagramDepthMove, diagramDepthOrderListGet } from './DiagramDepth.js';
@@ -107,6 +108,9 @@ export class DiagramEditStore {
 	// a cell asked to open its menu once it is drawn (an editor opened on it): { nodeId, rowId, field }
 	cellOpenWanted = null;
 	saveTarget = 'asset';
+	// where the data of the cards of the diagram may lie (CardCompAssetHome.js): the host's home, set by
+	// the editor (assetHomeSet); null where none is known (the cards hold their data inline)
+	assetHome = null;
 	message = '';
 	rawShown = '';
 	valueShownCurrent = '';
@@ -141,7 +145,7 @@ export class DiagramEditStore {
 		this.history = new EditHistory({ isSame: (a, b) => a.valueCurrent === b.valueCurrent });
 		// what is read off the path is compared by content: a change of the draft that leaves the
 		// selection as it was notifies nobody (every node reads the selection)
-		makeAutoObservable(this, { documentDraft: false, resolve: false, registry: false, scope: false, history: false, path: observable.ref, redirectRuleList: false, routeDraft: observable.ref, removal: observable.ref, shownTimer: false, itemComputedByKey: false, display: computed.struct, selection: computed.struct, arrangerUnavailableIdList: computed.struct, depthOrderList: computed.struct }, { autoBind: true });
+		makeAutoObservable(this, { assetHome: observable.ref, documentDraft: false, resolve: false, registry: false, scope: false, history: false, path: observable.ref, redirectRuleList: false, routeDraft: observable.ref, removal: observable.ref, shownTimer: false, itemComputedByKey: false, display: computed.struct, selection: computed.struct, arrangerUnavailableIdList: computed.struct, depthOrderList: computed.struct }, { autoBind: true });
 	}
 
 	// ---------- the draft ----------
@@ -225,6 +229,70 @@ export class DiagramEditStore {
 
 	historyClear() { this.history.clear(); }
 
+	// ---------- the data of cards in asset items (card-diagram-impl.md#cards-in-asset-items) ----------
+
+	assetHomeSet(home) { this.assetHome = home ?? null; }
+
+	// what the editor says beside its Save (a failure of the host or of the items of its cards)
+	messageSet(message) { this.message = String(message ?? ''); }
+
+	// where the data of a new card goes, as the diagram says (cardData: asset, the default, | inline)
+	get cardDataMode() { return this.kind === 'diagram' ? diagramCardDataModeOf(this.value) : 'inline'; }
+
+	// whether a new card gets an item the diagram manages on Save: the diagram says asset and the host
+	// lets it manage items
+	get isCardAssetDefault() { return this.cardDataMode === 'asset' && Boolean(this.assetHome?.isAvailable); }
+
+	// one step: absent (asset) or inline
+	cardDataModeSet(mode) {
+		if (this.kind !== 'diagram' || this.isStructureFixed || !['asset', 'inline'].includes(mode) || mode === this.cardDataMode) return false;
+		return this.changeApply(documentNext => {
+			if (mode === 'inline') documentNext.set(DIAGRAM_CARD_DATA_KEY, 'inline');
+			else documentNext.delete(DIAGRAM_CARD_DATA_KEY);
+		});
+	}
+
+	// the data of a new card: to be an item of the diagram's folder on Save, where that is the default
+	cardDataOfNew(data) {
+		if (!this.isCardAssetDefault || !data?.comp || cardCompReferenceOf(data)) return data;
+		return { ...data, [CARD_ASSET_PENDING_KEY]: CARD_ASSET_PENDING_CREATE };
+	}
+
+	// the data of the item a managed card names, changed (its component's report, a text typed): kept in
+	// the card until Save writes it into the item (assetPending: { lang, raw }); the reference stays
+	nodeCompAssetDataSet(nodeId, { raw, lang } = {}, { groupKey = `comp:${nodeId}` } = {}) {
+		const node = this.nodeGet(nodeId);
+		if (!node || node.renderer?.type !== CARD_COMP_TYPE || !cardCompReferenceOf(node.data) || raw === undefined) return false;
+		const pendingBefore = cardCompPendingOf(node.data);
+		const langNext = String(lang || (typeof pendingBefore === 'object' && pendingBefore ? pendingBefore.lang : '') || 'yaml');
+		return this.changeApply(documentNext => documentNext.setIn([...this.nodePathGet(nodeId), 'data', CARD_ASSET_PENDING_KEY], documentNext.createNode({ lang: langNext, raw: String(raw) })), { groupKey });
+	}
+
+	// an inline card's data into an item of the diagram's folder, on Save (one step; undone as any)
+	nodeCompAssetMove(nodeId) {
+		const node = this.nodeGet(nodeId);
+		if (!node || node.renderer?.type !== CARD_COMP_TYPE || !node.data?.comp || this.isStructureFixed || cardCompReferenceOf(node.data) || !this.assetHome?.isAvailable) return false;
+		if (cardCompPendingOf(node.data) === CARD_ASSET_PENDING_CREATE) return false;
+		return this.changeApply(documentNext => documentNext.setIn([...this.nodePathGet(nodeId), 'data', CARD_ASSET_PENDING_KEY], CARD_ASSET_PENDING_CREATE));
+	}
+
+	// a card waiting to become an item kept inline after all (one step)
+	nodeCompAssetMoveDrop(nodeId) {
+		const node = this.nodeGet(nodeId);
+		if (!node || cardCompPendingOf(node.data) !== CARD_ASSET_PENDING_CREATE) return false;
+		return this.changeApply(documentNext => documentNext.deleteIn([...this.nodePathGet(nodeId), 'data', CARD_ASSET_PENDING_KEY]));
+	}
+
+	// a link made the diagram's own: the data it shows (the item as read, or the copy it keeps) written
+	// in the card, an item of the diagram's folder on Save where that is the default (one step)
+	nodeCompLinkCopy(nodeId, { lang, raw }) {
+		const node = this.nodeGet(nodeId);
+		if (!node || node.renderer?.type !== CARD_COMP_TYPE || !cardCompReferenceOf(node.data) || this.isStructureFixed || raw === undefined) return false;
+		const dataNext = this.cardDataOfNew({ comp: node.data.comp, lang: String(lang || 'yaml'), raw: String(raw), ...(node.data.props ? { props: node.data.props } : {}) });
+		delete dataNext[CARD_ASSET_CACHE_KEY];
+		return this.changeApply(documentNext => documentNext.setIn([...this.nodePathGet(nodeId), 'data'], documentNext.createNode(dataNext)));
+	}
+
 	// ---------- a component held by a card (card-comp: card-diagram-impl.md#a-component-in-a-card) ----------
 
 	// the component of a card chosen (an entry of cardCompEntryListBuild), its data as the source of
@@ -233,7 +301,7 @@ export class DiagramEditStore {
 		const node = this.nodeGet(nodeId);
 		if (!node || node.renderer?.type !== CARD_COMP_TYPE || this.isStructureFixed) return false;
 		if (this.compEdit?.nodeId === nodeId) this.compEdit = null;
-		return this.changeApply(documentNext => documentNext.setIn([...this.nodePathGet(nodeId), 'data'], documentNext.createNode(cardCompDataOf(entry))));
+		return this.changeApply(documentNext => documentNext.setIn([...this.nodePathGet(nodeId), 'data'], documentNext.createNode(this.cardDataOfNew(cardCompDataOf(entry)))));
 	}
 
 	// the component of a card switched to another of its family (comp-family.js: Meeting › Instance ›
@@ -346,7 +414,7 @@ export class DiagramEditStore {
 		if (takerId && (!this.nodeGet(takerId) || takerId === holderId)) return null;
 		if (!takerId && (!released || !position)) return null;
 		const { idPrefix = 'node', ...nodeRest } = released ?? {};
-		const node = takerId ? null : { id: idNext(idPrefix, this.nodes), ...nodeRest, position: { x: Math.round(position.x), y: Math.round(position.y) } };
+		const node = takerId ? null : { id: idNext(idPrefix, this.nodes), ...nodeRest, ...(nodeRest.renderer?.type === CARD_COMP_TYPE ? { data: this.cardDataOfNew(nodeRest.data) } : {}), position: { x: Math.round(position.x), y: Math.round(position.y) } };
 		const container = !takerId && containerId ? this.nodeGet(containerId) : null;
 		const isChanged = this.changeApply(documentNext => {
 			documentNext.setIn([...this.nodePathGet(holderId), 'data'], documentNext.createNode(holderData));
@@ -1119,7 +1187,8 @@ export class DiagramEditStore {
 	// cardCompEntryListBuild, started as its source starts it (null: an empty card); selected
 	nodeCompAdd(entry, position) {
 		if (this.kind !== 'diagram' || this.isStructureFixed) return null;
-		const node = { ...cardCompNodeCreate(prefix => idNext(prefix, this.nodes), entry), position: { x: Math.round(position.x), y: Math.round(position.y) } };
+		const nodeNew = cardCompNodeCreate(prefix => idNext(prefix, this.nodes), entry);
+		const node = { ...nodeNew, data: this.cardDataOfNew(nodeNew.data), position: { x: Math.round(position.x), y: Math.round(position.y) } };
 		const isChanged = this.changeApply(documentNext => {
 			if (!documentNext.has('nodes')) documentNext.set('nodes', documentNext.createNode([]));
 			documentNext.addIn(['nodes'], documentNext.createNode(node));

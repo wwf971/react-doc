@@ -5,9 +5,8 @@ import { compMetaGet } from '../../../../main/comp-doc/registry/comp-expose.js';
 
 // A card whose component keeps its data in the asset service layer (card-diagram-impl.md#a-component-in-a-card):
 // a component declared isAssetOnly (a spreadsheet, ExcelUniver) never has its data written inline, in
-// a document or in a card. As the insert menu of a document does (DocEditStore.blockCreateAsAsset),
-// the starting data of a new card becomes a new item of the local store first, and the card holds
-// the reference:
+// a document or in a card. Its item is made at once, managed by the diagram (the home,
+// CardCompAssetHome.js: card-diagram-impl.md#cards-in-asset-items), and the card holds the reference:
 //
 //   data:
 //     comp: ExcelUniver
@@ -16,30 +15,25 @@ import { compMetaGet } from '../../../../main/comp-doc/registry/comp-expose.js';
 //       store: local
 //       itemId: w6hiawfxu6m
 //
-// The page draws the component with the item's data (CompAssetHost). What the component writes (Save
-// of its edit mode, a data replaced) goes into the item in the item's save mode: the reference is
-// never written over, and the diagram's Save has nothing more to write for it. An undo of the card
-// leaves the item in the store, as a block deleted from a document does: the usage index says what
-// uses it.
+// A diagram managing no items (written in its document) takes none: it says so,
+// and that the diagram is moved into an asset item first. What the component writes (Save of its edit
+// mode, a data replaced) goes, in the editor, into the draft as the change of the item (assetPending),
+// written on the diagram's Save; while the diagram is read, into the item at once (cardCompAssetWrite).
 
-// a new card holding an asset-only component (entry of CardCompEntry.js, isAssetOnly): its item made,
-// the entry the card is made of, holding the reference
+// a new card holding an asset-only component (entry of CardCompEntry.js, isAssetOnly): its item made in
+// the diagram managing it, the entry the card is made of, holding the reference
 //   -> { code: 0, data: { itemId, entry } } | { code: -1, message }
-export async function cardCompAssetEntryCreate({ assetStore, entry, compById, configDoc, docPath = '' }) {
+export async function cardCompAssetEntryCreate({ home, entry, compById, configDoc }) {
 	const label = entry?.label ?? entry?.compName ?? 'This component';
-	if (!assetStore) return { code: -1, message: `${label} keeps its data in the asset service layer, which this page does not have.` };
-	if (!assetStore.isWritable) return { code: -1, message: `${label} keeps its data in the asset service layer, which cannot be written: ${assetStore.writeUnavailableReason}` };
+	if (!home?.isAvailable) return { code: -1, message: `${label} keeps its data in an asset item the diagram manages: ${home?.reason || 'this diagram manages none.'}` };
 	const definition = compDefinitionNormalize(compDefinitionGet(compById ?? {}, compIdResolve(configDoc, entry.compName)));
-	const result = await assetStore.itemCreate({
-		store: ASSET_STORE_ID_LOCAL,
+	const result = await home.itemCreate({
+		comp: entry.compName,
 		lang: entry.source?.lang,
 		text: String(entry.source?.raw ?? ''),
-		note: `${entry.compName} card created in a diagram${docPath ? ` of ${docPath}` : ''}`,
-		...(docPath ? { docPath } : {}),
 		saveMode: definition ? compMetaGet(definition).assetSaveMode : undefined,
-		component: { name: entry.compName },
 	});
-	const itemId = result.data?.item?.itemId ?? '';
+	const itemId = result.itemId ?? '';
 	if (result.code !== 0 || !itemId) return { code: -1, message: result.message || `The asset item of the new ${label} card was not created.` };
 	const props = entry.source?.props;
 	return {

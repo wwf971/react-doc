@@ -106,6 +106,8 @@ Two gestures:
 
 ## Going to a backlink
 
+A use of an asset item inside a block (a card of a diagram naming it: [Usage](doc_page_impl_asset.md#usage)) is followed the same way from the asset panel: the focus names the item (`target: asset:{store}/{itemId}`) and where it is in the block (`part: node:{id}`, `NavigationFocus.part`, passed on with `placeReveal`); the diagram brings the card into view, and the card, carrying the target (`data-doc-link-target`), is what gets the ring.
+
 A fragment names a heading or a declared id; a backlink names something finer, one reference in a sentence, possibly inside a component. The navigation layer takes it as a **focus**, a third thing beside the route and the fragment, asked for by a navigation and applied to the rendered body:
 
 ```text

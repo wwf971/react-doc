@@ -92,6 +92,45 @@ const ItemPlace = observer(function ItemPlace({ item, panel, isChangeable }) {
   );
 });
 
+// the relation of managed items (doc_page_impl_asset.md#managed-items): the item managing this one,
+// and the items this one manages; a click on one opens its panel here
+const ItemManageRows = observer(function ItemManageRows({ item, panel }) {
+  const { assetStore } = useDocStores();
+  const managedList = assetStore.itemListManagedGet(panel.store, item.itemId);
+  if (!item.manager && managedList.length === 0) return null;
+  const itemOpen = (itemId) => (panel === assetStore.settingsPanel ? assetStore.settingsPanelToggle(panel.store, itemId) : assetStore.panelOpen(panel.store, itemId));
+  const managerItemId = /^asset:[^/]+\/(.+)$/.exec(item.manager?.ref ?? '')?.[1] ?? '';
+  return (
+    <>
+      {item.manager ? (
+        <>
+          <dt>managed by</dt>
+          <dd title="the item fully managing this one: it decides when this one is made, changed and removed (doc_page_impl_asset.md#managed-items)">
+            <button type="button" className="doc-asset-link is-inline doc-asset-value" disabled={!assetStore.itemGet(panel.store, managerItemId)} onClick={() => itemOpen(managerItemId)}>
+              {assetStore.itemGet(panel.store, managerItemId)?.name || managerItemId}
+            </button>
+            {item.manager.role ? <span className="doc-asset-muted"> as its {item.manager.role}</span> : null}
+          </dd>
+        </>
+      ) : null}
+      {managedList.length ? (
+        <>
+          <dt>manages</dt>
+          <dd title="the items naming this one as their manager">
+            {managedList.map((one, index) => (
+              <span key={one.itemId}>
+                {index ? ', ' : ''}
+                <button type="button" className="doc-asset-link is-inline doc-asset-value" onClick={() => itemOpen(one.itemId)}>{one.name || one.itemId}</button>
+              </span>
+            ))}
+            <span className="doc-asset-muted"> ({managedList.length})</span>
+          </dd>
+        </>
+      ) : null}
+    </>
+  );
+});
+
 const ItemSection = observer(function ItemSection({ item, panel, isWritable, isBusy }) {
   const isChangeable = isWritable && !item.isDeleted && !item.isLocked && !isBusy;
   const eventLast = item.eventList[item.eventList.length - 1];
@@ -112,6 +151,7 @@ const ItemSection = observer(function ItemSection({ item, panel, isWritable, isB
             ? <EditValueInline value={item.component?.name ?? ''} placeholder="(none)" className="doc-asset-value" onCommit={(name) => panel.componentSet(name)} />
             : <span className="doc-asset-value">{item.component?.name ?? '(none)'}</span>}
         </dd>
+        <ItemManageRows item={item} panel={panel} />
         <dt>lang</dt>
         <dd className="doc-asset-value">{item.lang || '(none)'} <span className="doc-asset-muted">(.{item.fileExt})</span></dd>
         <dt>type</dt>
@@ -265,8 +305,13 @@ const UsageSection = observer(function UsageSection({ item, panel, onNavigate })
   const usageRefresh = panel.usageRefresh;
   const isRefreshing = usageRefresh?.status === 'submitting';
 
-  const usageNavigate = (place) => {
-    const isNavigated = docStore.navigate(docPlaceTargetGet(place));
+  // a use inside a block (a card of a diagram): the block, then the card in it focused, which the
+  // component holding it reveals (placeReveal, doc_page_impl_nav_backlink.md#going-to-a-backlink)
+  const usageNavigate = (place, usage) => {
+    const focus = usage?.holder?.part && usage.reference?.itemId
+      ? { kind: 'link', target: `asset:${usage.reference.store}/${usage.reference.itemId}`, blockLine: place.sourceLine, part: usage.holder.part }
+      : undefined;
+    const isNavigated = docStore.navigate(docPlaceTargetGet(place), undefined, focus ? { focus } : undefined);
     panel.usageNavigateMessageSet(isNavigated ? '' : docStore.navigationError);
     if (isNavigated) onNavigate?.();
   };

@@ -29,7 +29,11 @@ import { objectIconComponentGet } from './object-icon.jsx';
 //
 //   textBuild(ref)   the text written for a reference; default: the inline
 //                    form of a document
-export function objectSlashActionBuild({ textBuild = objectInlineTextBuild } = {}) {
+//   refTake(ref)     a surface that makes something of the reference instead
+//                    of writing a text (the create panel of a card diagram: a
+//                    card showing the object, card-diagram-impl.md#cards-in-asset-items):
+//                    given the reference chosen, and what was typed goes
+export function objectSlashActionBuild({ textBuild = objectInlineTextBuild, refTake = null } = {}) {
   return slashActionDefine({
     name: 'object',
     aliasList: ['obj', 'o'],
@@ -46,6 +50,10 @@ export function objectSlashActionBuild({ textBuild = objectInlineTextBuild } = {
         if (!choice) return undefined;
         // a thing to be made is marked once written: where the surface has cards (a cell), the
         // card of the reference opens, which is where it is made
+        if (choice.ref && refTake) {
+          setTimeout(() => refTake(choice.ref));
+          return slashEffect.replace('');
+        }
         return choice.ref ? slashEffect.replace(textBuild(choice.ref), { isMarked: choice.isNew === true }) : slashEffect.paramSet(choice.paramNext);
       },
       ItemRender: ObjectSlashItem,

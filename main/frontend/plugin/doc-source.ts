@@ -50,6 +50,7 @@ import {
   docSourceDependenciesCollect,
   type DocSourceDependency,
   type DocSourceDependencyCollect,
+  type DocSourceDependencyOptions,
 } from './doc-source-dependency.ts';
 import { DOC_EDIT_ENDPOINT_NAME, docEditMiddlewareCreate } from './doc-edit-server.ts';
 import { DocEditHistory } from './doc-edit-history.ts';
@@ -87,7 +88,7 @@ import {
   ASSET_ITEM_META_NAME, assetConfigFormerReject, assetConfigOfDocPageListGet, assetStoreCreate, itemIdFromDirName,
   type AssetSnapshot, type AssetStore, type AssetStoreConfig, type AssetUsageDoc,
 } from './doc-asset-store.ts';
-import { assetBlockTextExpand, assetUsageListScan } from '../src/lib/doc-asset-ref.js';
+import { assetBlockTextExpand, assetUsageListScan, assetUsageNestedBuild } from '../src/lib/doc-asset-ref.js';
 import { OBJECT_FRONTEND_LIST_NAME, OBJECT_FRONTEND_META_NAME } from '../src/lib/doc-object-frontend.js';
 import {
   ASSET_STORAGE_PARTITION_FILE_NAME, assetStorageConfigForPage, assetStorageConfigRead, assetStoragePageDriverListGet, assetStorageTypeDeclaredRead,
@@ -531,7 +532,7 @@ export function docSourcePlugin(options: DocSourcePluginOptions = {}): Plugin {
       const assetSnapshot = isBuild && assetStore
         ? {
             ...assetStore.snapshotBuild(),
-            usageDocList: assetUsageDocListScan(fileEntries, []),
+            usageDocList: assetUsageDocListScan(fileEntries, [], { configDoc, collectByCompId: { ...collectByCompIdMount, ...options.sourceDependencyCollectByCompId }, assetTextGet: assetStore.referenceTextGet }),
             // the frontend objects and types of the doc pages (doc_page_impl_obj_frontend.md)
             objectFrontend: objectFrontendConfigForPage(objectFrontendConfigGet(configDoc, configDir)),
             // the storage points and the folders with their partitions (doc_page_impl_asset_storage.md)
@@ -898,7 +899,14 @@ export function docSourcePlugin(options: DocSourcePluginOptions = {}): Plugin {
           endpoint: docAssetEndpoint,
           storeGet: () => assetStoreCreate(assetConfigCurrentGet()),
           rootAbsPathByPathGet: () => sourceRootAbsPathByPathGet(loadConfigDoc(configFile, options), configDir),
-          usageScan: (docPathList) => assetUsageDocListScan(fileEntryListGet(), docPathList),
+          usageScan: (docPathList) => {
+            const configDocNow = loadConfigDoc(configFile, options);
+            return assetUsageDocListScan(fileEntryListGet(), docPathList, {
+              configDoc: configDocNow,
+              collectByCompId: { ...collectByCompIdMount, ...options.sourceDependencyCollectByCompId },
+              assetTextGet: assetStoreGet(configDocNow)?.referenceTextGet,
+            });
+          },
           fileEntryListGet,
           objectFrontendConfigGet: () => objectFrontendConfigGet(loadConfigDoc(configFile, options), configDir),
         }));
@@ -2042,7 +2050,12 @@ function configurationBackupPathIs(pathsConfiguration: string[], filePath: strin
 // disk now (doc_page_impl_asset.md#usage); docPathList names the documents
 // to read, every document when empty. contentHash is the hash the manifest
 // gives the file, so the page knows which documents changed since.
-function assetUsageDocListScan(entries: FileEntry[], docPathList: string[]): AssetUsageDoc[] {
+// nested: the scan of the components' data (their extractors, doc-source-dependency.ts),
+// for an item named inside a block (a card of a diagram holding a reference), with the
+// text of an item a block names (a diagram itself kept in an item); only for a document
+// that says "asset" anywhere, so the others cost no parse
+type AssetUsageNestedScan = { configDoc: any; collectByCompId: Record<string, DocSourceDependencyCollect>; assetTextGet?: DocSourceDependencyOptions['assetTextGet'] };
+function assetUsageDocListScan(entries: FileEntry[], docPathList: string[], nested?: AssetUsageNestedScan): AssetUsageDoc[] {
   const docPathSet = new Set(docPathList);
   const docList: AssetUsageDoc[] = [];
   for (const entry of entries) {
@@ -2050,10 +2063,20 @@ function assetUsageDocListScan(entries: FileEntry[], docPathList: string[]): Ass
     if (docPathSet.size > 0 && !docPathSet.has(entry.internalPath)) continue;
     if (!fs.existsSync(entry.absPath)) continue;
     const content = sourceEntryBytesRead(entry);
+    const text = content.toString('utf-8');
+    const usageList: unknown[] = assetUsageListScan(text, entry.internalPath);
+    if (nested && /\basset\b/.test(text)) {
+      try {
+        const { assetRefList } = docSourceDependenciesCollect(text, entry, nested.configDoc, nested.collectByCompId, { assetTextGet: nested.assetTextGet });
+        for (const one of assetRefList) usageList.push(assetUsageNestedBuild(text, entry.internalPath, one));
+      } catch (error) {
+        console.warn(`[doc-asset] usage: ${entry.internalPath}: the data of its components could not be scanned: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
     docList.push({
       docPath: entry.internalPath,
       contentHash: textContentHashGet(content),
-      usageList: assetUsageListScan(content.toString('utf-8'), entry.internalPath),
+      usageList,
     });
   }
   return docList;

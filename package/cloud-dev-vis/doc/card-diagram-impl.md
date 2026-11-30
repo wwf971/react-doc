@@ -222,7 +222,7 @@ A registered renderer draws a component made to be a node. The kind `card-comp` 
     props: {}                # optional: the attributes of a block
 ```
 
-**The data is inline**, in the node: what a block writes in a document (`lang` and `raw` of its comment block, `props` of its attributes) is what the node writes, so a component is drawn and edited in a card with no change. A component whose data must be an asset item (`isAssetOnly`: a spreadsheet) is the one exception: the node holds the reference, as such a block of a document does ([Data in an asset item](#data-in-an-asset-item)).
+**The data is the node's form of a block**: what a block writes in a document (`lang` and `raw` of its comment block, `props` of its attributes) is what the node writes, so a component is drawn and edited in a card with no change. It is written in the node (inline), or the node names an asset item holding it (`lang: asset`, as a reference block of a document does): an item of the diagram's own folder, which the diagram manages, or a link to one kept elsewhere ([Cards in asset items](#cards-in-asset-items)). A diagram kept in an asset item gives a new card an item of its folder by default.
 
 ```yaml
 - id: code-1                    # a code block: Code draws a fence's lines, in a fence's views
@@ -288,9 +288,50 @@ The block an action answers (`slashEffect.block`) is taken by the panel's field 
 | an MDX block (`Mdx`) | card: the document drawn in the card; icon: the tile, its document in the popup. The popup edits it as in a document (its blocks entered, its toolbars, its slash mode): the block holds its document for the edit layer, written as its data ([Held by another component](../../../main/doc_page_impl_mdx_embed.md#held-by-another-component)). The page has one edit session, so entering a block in the popup leaves the editor of the diagram (its draft saved), and each edit is a write of the diagram's block, undone in the popup as an MDX block's. Its text is typed in the edit card too (**Its data**) |
 | a block of math (`MathBlock`) | the formula drawn by KaTeX on a light surface; in the editor its mode **Formula** is kept open in place: a click types its LaTeX in the field below it (out of the flow, nothing moves), drawn again as it is typed; Ctrl/⌘ + Enter or a click elsewhere keeps it (one step), Escape gives it up ([A block of math as data](../../../built-in/comp-mdx/math/comp_math.md#a-block-of-math-as-data)) |
 
-#### Data in an asset item
+#### Cards in asset items
 
-A component whose data must be an asset item (`isAssetOnly`: `ExcelUniver`) is offered as the insert menu of a document offers it (`DocEditStore.blockCreateAsAsset`): its starting data becomes a new item of the local store first, in the save mode the component declares, and the card holds the reference (`CardCompAsset.js`). A store that cannot be written makes no card, the reason said in the editor.
+<a id="data-in-an-asset-item"></a>The data of a card is written in the diagram (**inline**), or is an **asset item** the card names (`CardCompAssetHome.js`). A diagram kept in an item **fully manages** the items of its cards: each names the diagram as its `manager`, the asset layer's relation ([Managed items](../../../main/doc_page_impl_asset.md#managed-items)), which alone says which items are the diagram's. The card holds the same reference either way:
+
+```yaml
+# the card, in the diagram                    # item.yaml of its data
+data:                                          itemId: w6x01
+  comp: MathBlock                              component: { name: MathBlock }
+  lang: asset                                  manager:
+  raw: |                                         ref: asset:local/w6abc   # the diagram's item
+    store: local                                 role: card
+    itemId: w6x01
+```
+
+By convention the items lie with the diagram in a folder of its own, which decides nothing (an item moved out stays the diagram's; one dropped in without a manager is not):
+
+<!--renderComp=DiagramText-->
+```text
+.doc-page/asset/
+└── card-diagram-w6abc/            the folder of the diagram, by convention (assetManage.folderPrefix + its item id)
+    ├── w6abc--support case/       the diagram itself
+    ├── w6x01/                     the data of a card (manager: asset:local/w6abc, role card)
+    └── w6x02/
+```
+
+| a card | its data | in the editor | read |
+| --- | --- | --- | --- |
+| inline | in the card (`lang`, `raw`) | edited in the draft | as it is |
+| managed | an item naming the diagram as its manager | what its component writes is kept in the draft (`assetPending: { lang, raw }`) and drawn from there; the diagram's **Save** writes it into the item | the item; what a reader's component writes (a checkbox) goes into the item at once |
+| link | an item kept elsewhere (another diagram's, a document's) | shown, never changed here (no edit mode, no value typed: *changed where it is kept*); **Copy it into this diagram** makes it the diagram's own | the item; once it cannot be read (deleted, missing), the **copy** the card keeps (`cache: { lang, versionId, raw }`, taken anew on each Save), marked *Item gone: last copy* |
+
+**Only a diagram kept in an asset item manages items**: an item is what a manager is named by. A diagram written in its document holds its cards inline, and says why where a choice would make an item (the bar, the action of the edit card, a spreadsheet made). A host that keeps no asset items at all (no `assetHome`: an app whose drawings hold their cards themselves) has no choice to offer: the bar draws nothing for it, and the edit card of the diagram only says that its cards hold their data in the diagram. The diagram components declare the relation (`meta.assetManage: { role: card, folderPrefix: card-diagram- }`, [Metadata](../../../main/doc_page_impl_mdx_comp.md#metadata-meta)): a card's item is made naming the diagram, role `card`, and put in the diagram's folder; a diagram moved into the store (the `to asset` button of its block) gets that folder at once, and an existing diagram item not in one is moved into it the first time a card gets an item (`itemMove`; references name it by id, nothing else changes). A diagram that is the asset of a frontend object makes no items for its cards yet (the object's layer owns that folder), and says so.
+
+**The diagram says where a new card's data goes**: `cardData: asset` (the default, written as nothing) or `cardData: inline`, at the top of its text. It is chosen in the bar of the editor (**New cards**, beside **Save to**: *Asset items*, *In the diagram*; where the diagram can manage no items, *Asset items (not here)* and why under the pointer), and in the card of the diagram itself, which the panel under the canvas shows when nothing is selected (where its data lies, its cards counted by how they hold theirs).
+
+**While the diagram is edited, the editor writes no item**: a card to become an item carries `assetPending: create`, a managed card's change `assetPending: { lang, raw }`; both are in the draft, so undo, redo and Cancel take them like any change. **Save** writes the items first (`cardAssetSaveApply`): an item made for each card waiting, naming the diagram as its manager (put in its folder, made when missing), each managed change written by the item's save mode (a reference naming a version follows the head again), each link's copy taken anew; then the diagram without the key. A failure stops there, the diagram not written, the reason beside Save. A diagram saved into its document (**Save to: Inline YAML**) makes no item: its waiting cards stay inline.
+
+| where | what |
+| --- | --- |
+| a new card (the create panel, the chooser of an empty card, one let go by a holder) | waits to be an item when the diagram says asset and can manage items |
+| the edit card, **Its data** | inline: the text, **Move into an asset item** (greyed with the reason where the diagram can manage none); waiting: **Keep it inline**; managed: the item's text (written on Save); link: its reference and **Copy it into this diagram** |
+| a holder (a timetable) | reads a card's data wherever it lies (`cardCompDataShownOf`): a managed card dropped on it gives its data; a managed holder keeps what it took as its item's change |
+| an asset-only component (a spreadsheet) | its item is made at once, managed by the diagram (`CardCompAsset.js`); none in a diagram that can manage none: the reason is said, and to move the diagram first |
+| `/object` in the create panel | the slash of a document ([Writing a reference](../../../main/doc_page_impl_obj.md#writing-a-reference)): a type, an object; an asset item made for a component (`component: { name }`) is a card of that component naming it (a link, or managed when it names this diagram as its manager); any other object a card drawn by `ObjectView` |
 
 ```yaml
 - id: excel-univer-1
@@ -304,9 +345,11 @@ A component whose data must be an asset item (`isAssetOnly`: `ExcelUniver`) is o
       itemId: w6qkc4bjrrv
 ```
 
-The page draws the component with the item's data (`CompAssetHost`), and what the component writes goes into the item, never over the reference: the drafts of its edit mode are kept by the card while the mode is open, its **Save** writes them into the item in the item's save mode (with the version's metadata, the view of a sheet), Cancel drops them; a `dataReplaceRequest` writes the item, in the editor. The diagram's **Save** has nothing more to write for it. The edit card offers the reference (**Its data**: *reference*), not the data. Deleting the card, or a diagram never saved, leaves the item in the store, as a block deleted from a document does: the usage index says what still uses it ([TODO](../../../main/doc_page_impl_TODO.md#card-asset-item-orphan)).
+**A card naming an item is drawn one way** whatever it reads: the card reads the item itself (the asset store's `refLoad` / `refQuery`) and gives its component the data and the information a block of a reference gets (`assetInfo`, `isDraft` while a change waits, `isCopy` for a link's copy); a component drawn through two different paths would be drawn anew mid-edit.
 
-The component knows nothing of the diagram: what it does in a document it does in a card. An app that draws diagrams outside a doc page gives the components it offers through its host ([zatelier drawboard](@zatelier/.../zdb_impl_ui.md#components-in-a-drawing)).
+**Traced as links** ([Usage](../../../main/doc_page_impl_asset.md#usage)): the extractor of a diagram reports every card (`cardCompNodeCollect`, shared by the diagram, its animation and its switch): an inline card's data to its component's extractor (its links, in the link index); an item a card names to `assetRefCollect`, a use of the item at the diagram's block, the card the part of it (`node:{id}`, `scene:{path}/node:{id}` in a switch), read through the diagram's own item when the diagram is one. The asset panel of the item lists it (*index.md:12 › math-1*); followed, the page goes to the block with a focus on the card (`placeReveal` with its part): the diagram brings the card to the middle of its canvas, and the page rings it (the card carries `data-doc-link-target="asset:{store}/{itemId}"`). A managed item no card names any more is an orphan of its component in the settings tab; its panel says which diagram manages it, and the diagram's panel lists what it manages. In the object registry the diagram's item contains them (`core.contains`).
+
+The host says where the items are: the **home** (`config.assetHome`, else the page's, `diagramAssetHomeOfPage`): `isAvailable`, `reason`, `itemIdOwn`, `isManaged(itemId)` (the item names the diagram as its manager), `itemCreate({ comp, lang, text, saveMode })` (an item naming it, put in its folder), `itemWrite({ itemId, lang, text })`, `textGet(reference)`. An app keeping its drawings itself gives its own ([zatelier drawboard](@zatelier/.../zdb_impl_ui.md#the-data-of-cards)). The component knows nothing of the diagram: what it does in a document it does in a card ([zatelier drawboard](@zatelier/.../zdb_impl_ui.md#components-in-a-drawing) for the components an app offers).
 
 ### A node holding others
 

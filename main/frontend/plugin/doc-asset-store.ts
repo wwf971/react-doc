@@ -111,6 +111,14 @@ import { assetStorageFilePackDriverCreate, assetStorageFilePackFileListRemove } 
 // absent: one of its assets). like component it is a declaration for
 // recovering what belongs together, never checked by the store.
 //
+// manager says which item fully manages this one, when it does: { ref, role? },
+// asset:{store}/{itemId} of the managing item (the data of a component
+// instance managing the data of others: a card diagram, the data of its cards)
+// and what this one is to it (card). unlike owner it is the relation itself,
+// the one thing that decides it (never the folder the item lies in); the
+// store checks its form, that an item does not manage itself and that no
+// chain of managers turns back on itself (doc_page_impl_asset.md#managed-items)
+//
 // component says which component the data is for, when it is the data of a
 // component block: { name } (the tag name the page created it for). it is a
 // record for recovering an item no block references any more, not a rule:
@@ -182,6 +190,9 @@ export type AssetComponent = { name: string };
 // a reference of the object registry, and the part it plays there
 export type AssetOwner = { ref: string; role?: string };
 
+// the item fully managing another (doc_page_impl_asset.md#managed-items): asset:{store}/{itemId}
+export type AssetManager = { ref: string; role?: string };
+
 export type AssetEventType =
   | 'create' | 'updateInPlace' | 'versionCreate' | 'checkout' | 'versionDelete' | 'metaSet' | 'delete' | 'restore'
   | 'lock' | 'unlock' | 'dependencySet' | 'versionMetadataSet' | 'move';
@@ -236,6 +247,8 @@ export type AssetItemMeta = {
   component?: AssetComponent;
   // the object it is a part of; absent when it stands alone
   owner?: AssetOwner;
+  // the item fully managing it; absent when nothing manages it
+  manager?: AssetManager;
   saveMode?: AssetSaveMode;
   // where a storage with two places for bytes keeps them; absent: it decides
   storagePreference?: AssetStoragePreference;
@@ -908,6 +921,18 @@ export function assetStoreCreate(config: AssetStoreConfig) {
     return metaList;
   }
 
+  // an item does not manage itself, and no chain of managers turns back on it (an item managing one
+  // that manages it): walked through the items the store has
+  function managerChainCheck(itemId: string, manager: AssetManager): void {
+    const metaById = new Map(itemList().map((one) => [one.itemId, one]));
+    let current = ASSET_MANAGER_REF_REGEX.exec(manager.ref)?.[2] ?? '';
+    for (let step = 0; current && step < 64; step += 1) {
+      if (current === itemId) throw new AssetError(-1, `the item ${itemId} cannot be managed by ${manager.ref}: that would make it manage itself`);
+      const next = metaById.get(current)?.manager?.ref;
+      current = next ? ASSET_MANAGER_REF_REGEX.exec(next)?.[2] ?? '' : '';
+    }
+  }
+
   function itemGet(itemId: string): AssetItemMeta {
     if (!idMs48Is(itemId)) throw new AssetError(-1, `not an item id: ${String(itemId)}`);
     for (const folder of folderList) {
@@ -991,6 +1016,7 @@ export function assetStoreCreate(config: AssetStoreConfig) {
   //   component        { name }: the component the data is for; absent: not written
   //   groupPath        the group folders it is created in ("a/b", made when missing); '' or absent: the top
   //   owner            { ref, role? }: the object it is a part of; absent: not written
+  //   manager          { ref, role? }: the item fully managing it (asset:{store}/{itemId}); absent: not written
   //   asLayer          the layer asking, for a folder an object owns (folderOwnerPlaceCheck)
   function itemCreate(input: {
     name?: string;
@@ -1008,11 +1034,13 @@ export function assetStoreCreate(config: AssetStoreConfig) {
     component?: unknown;
     groupPath?: string;
     owner?: unknown;
+    manager?: unknown;
     asLayer?: string;
   }): { item: AssetItemMeta; version: AssetVersionData; isCreated: boolean } {
     if (!Buffer.isBuffer(input.data)) throw new AssetError(-1, 'data is required');
     const groupPath = groupPathNormalize(input.groupPath);
     const owner = ownerNormalize(input.owner ?? null);
+    const manager = managerNormalize(input.manager ?? null);
     const dependencyList = dependencyListNormalize(input.dependencyList ?? []);
     const versionMetadata = versionMetadataNormalize(input.versionMetadata ?? {});
     const component = componentNormalize(input.component ?? null);
@@ -1056,6 +1084,10 @@ export function assetStoreCreate(config: AssetStoreConfig) {
     };
     if (component) meta.component = component;
     if (owner) meta.owner = owner;
+    if (manager) {
+      managerChainCheck(meta.itemId, manager);
+      meta.manager = manager;
+    }
     if (folder.owner) meta.folderOwner = folder.owner;
     if (input.saveMode === 'inPlace' || input.saveMode === 'newVersion') meta.saveMode = input.saveMode;
     const storagePreference = storagePreferenceNormalize(input.storagePreference);
@@ -1151,7 +1183,7 @@ export function assetStoreCreate(config: AssetStoreConfig) {
   // back to in place); component null removes the component the data is for.
   function itemMetaSet(
     itemId: string,
-    change: { name?: string; lang?: string; contentType?: string; saveMode?: AssetSaveMode | null; storagePreference?: unknown; component?: unknown; owner?: unknown },
+    change: { name?: string; lang?: string; contentType?: string; saveMode?: AssetSaveMode | null; storagePreference?: unknown; component?: unknown; owner?: unknown; manager?: unknown },
   ): AssetItemMeta {
     const meta = itemGet(itemId);
     itemUnlockedCheck(meta);
@@ -1185,6 +1217,13 @@ export function assetStoreCreate(config: AssetStoreConfig) {
       const component = componentNormalize(change.component);
       if (component) meta.component = component;
       else delete meta.component;
+    }
+    if (change.manager !== undefined) {
+      const manager = managerNormalize(change.manager);
+      if (manager) {
+        managerChainCheck(meta.itemId, manager);
+        meta.manager = manager;
+      } else delete meta.manager;
     }
     if (change.owner !== undefined) {
       const owner = ownerNormalize(change.owner);
@@ -1519,6 +1558,7 @@ export function assetStoreCreate(config: AssetStoreConfig) {
     };
     if (meta.component !== undefined) metaFile.component = meta.component;
     if (meta.owner !== undefined) metaFile.owner = meta.owner;
+    if (meta.manager !== undefined) metaFile.manager = meta.manager;
     if (meta.saveMode !== undefined) metaFile.saveMode = meta.saveMode;
     if (meta.storagePreference !== undefined) metaFile.storagePreference = meta.storagePreference;
     metaFile.versionIdHead = meta.versionIdHead;
@@ -1697,6 +1737,7 @@ export function assetStoreCreate(config: AssetStoreConfig) {
     const metaFile: Record<string, unknown> = { itemId: meta.itemId, name: meta.name, lang: meta.lang, contentType: meta.contentType, fileExt: meta.fileExt };
     if (meta.component !== undefined) metaFile.component = meta.component;
     if (meta.owner !== undefined) metaFile.owner = meta.owner;
+    if (meta.manager !== undefined) metaFile.manager = meta.manager;
     if (meta.saveMode !== undefined) metaFile.saveMode = meta.saveMode;
     if (meta.storagePreference !== undefined) metaFile.storagePreference = meta.storagePreference;
     Object.assign(metaFile, {
@@ -1821,6 +1862,8 @@ const fileExtByLangCode: Record<string, string> = {
   javascript: 'js', jsx: 'jsx', typescript: 'ts', tsx: 'tsx', sql: 'sql', go: 'go', rust: 'rs', java: 'java',
   c: 'c', cpp: 'cpp', csharp: 'cs', cs: 'cs', kotlin: 'kt', swift: 'swift', ruby: 'rb', php: 'php',
   xml: 'xml', toml: 'toml', ini: 'ini', diff: 'diff', dockerfile: 'dockerfile',
+  // a formula of LaTeX (the data of a block of math held by a card of a diagram)
+  latex: 'tex', tex: 'tex',
 };
 const fileExtByLang: Record<string, string> = {
   ...fileExtByLangCode,
@@ -2040,6 +2083,12 @@ function itemMetaNormalize(
   } catch {
     // an owner written by hand that is not { ref } is ignored on read
   }
+  try {
+    const manager = managerNormalize(content?.manager ?? null);
+    if (manager && !manager.ref.endsWith(`/${itemId}`)) meta.manager = manager;
+  } catch {
+    // a manager written by hand that is not { ref: asset:{store}/{itemId} } is ignored on read
+  }
   // a component entry written by hand that is not { name } is ignored on read
   try {
     const component = componentNormalize(content?.component ?? null);
@@ -2064,6 +2113,20 @@ export function componentNormalize(value: unknown): AssetComponent | undefined {
 
 // the item an item's data belongs to: { ref, role? } with a reference
 // {namespace}:{local}, or undefined for null; anything else is a bad request
+// the item managing another, checked: { ref: asset:{store}/{itemId}, role? }; null removes it
+export const ASSET_MANAGER_REF_REGEX = /^asset:([A-Za-z0-9_-]+)\/([0-9a-z]+)$/;
+export function managerNormalize(value: unknown): AssetManager | undefined {
+  if (value === null) return undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new AssetError(-1, 'manager must be a mapping { ref, role? }, or null to remove it');
+  }
+  const ref = String((value as { ref?: unknown }).ref ?? '').trim();
+  if (!ASSET_MANAGER_REF_REGEX.test(ref)) throw new AssetError(-1, 'manager.ref names the managing item: asset:{store}/{itemId}');
+  const role = String((value as { role?: unknown }).role ?? '').trim();
+  if (role && !/^[A-Za-z][A-Za-z0-9_-]*$/.test(role)) throw new AssetError(-1, 'manager.role is one word: letters, digits, "_" and "-"');
+  return role ? { ref, role } : { ref };
+}
+
 export function ownerNormalize(value: unknown): AssetOwner | undefined {
   if (value === null) return undefined;
   if (!value || typeof value !== 'object' || Array.isArray(value)) {

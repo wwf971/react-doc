@@ -49,16 +49,16 @@ export const AssetUsageTable = observer(function AssetUsageTable({
             const problem = assetStore.usageProblemGet(usage);
             const isOtherComponent = componentNameItem !== '' && usage.compName !== componentNameItem;
             return (
-              <tr key={`${docPath}#${usage.place.sourceLine}`}>
+              <tr key={`${docPath}#${usage.place.sourceLine}${usage.holder ? `/${usage.holder.part}` : ''}`}>
                 <td className="doc-asset-value">{usage.compName || usage.componentId}</td>
                 <td className="doc-asset-usage-place">
                   <button
                     type="button"
                     className="doc-asset-link is-inline"
-                    title={`line ${usage.place.sourceLine} of ${docPath}${usage.place.fragment ? `, anchor #${usage.place.fragment}` : ''}`}
-                    onClick={() => onNavigate(usage.place)}
+                    title={`line ${usage.place.sourceLine} of ${docPath}${usage.place.fragment ? `, anchor #${usage.place.fragment}` : ''}${usage.holder ? `, the card ${usage.holder.label || usage.holder.part} of the ${usage.holder.compName} there` : ''}`}
+                    onClick={() => onNavigate(usage.place, usage)}
                   >
-                    {docPlaceTextGet(usage.place)}
+                    {docPlaceTextGet(usage.place)}{usage.holder ? ` › ${usage.holder.label || usage.holder.part}` : ''}
                   </button>
                   <button
                     type="button"

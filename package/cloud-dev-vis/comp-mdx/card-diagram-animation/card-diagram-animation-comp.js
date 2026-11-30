@@ -2,6 +2,7 @@ import { Film } from '../../../../main/frontend/UICommon.js';
 import { compDefine } from '../../../../main/comp-doc/registry/comp-registry.js';
 import { CardDiagramAnimation } from './CardDiagramAnimation.jsx';
 import { animationSourceDefaultCreate } from './AnimationSource.js';
+import { CARD_DIAGRAM_ASSET_MANAGE } from '../card-diagram/CardCompAssetHome.js';
 
 // What an animation exposes (compDefine expose): a block that opens in the popup,
 // asset-backed like a diagram, edited as its source. A click in the viewport pans,
@@ -11,7 +12,7 @@ export function cardDiagramAnimationDefineOptionsBuild({ label, description, sou
 		placementList: ['mdx', 'commentBlock'],
 		isAssetAware: true,
 		expose: {
-			meta: { isEditAssetAccepted: true, isEditEnterButtonOnly: true, isFlowCanvas: true, label, description },
+			meta: { isEditAssetAccepted: true, isEditEnterButtonOnly: true, isFlowCanvas: true, assetManage: CARD_DIAGRAM_ASSET_MANAGE, label, description },
 			icon: Film,
 			sourceDefaultCreate,
 		},

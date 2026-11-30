@@ -205,7 +205,7 @@ export function useDocDestinationNavigation({
         const published = eventRouter?.publish({
           type: 'placeReveal',
           subject: { sourcePath: pathContent, blockLine: focus.blockLine },
-          data: { kind: focus.kind, target: focus.target, sourceLine: focus.sourceLine, blockLine: focus.blockLine },
+          data: { kind: focus.kind, target: focus.target, sourceLine: focus.sourceLine, blockLine: focus.blockLine, ...(focus.part ? { part: focus.part } : {}) },
         });
         Promise.resolve(published).then(focusFindAndApply, focusFindAndApply);
       });

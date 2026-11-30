@@ -65,6 +65,9 @@ export type NavigationFocus = {
   // Markdown, and the line of the root-level block holding it
   sourceLine?: number;
   blockLine: number;
+  // where inside the component of the block the reference is (a card of a diagram: node:{id}),
+  // for the component to reveal it (placeReveal); absent for a reference of the text
+  part?: string;
   // the nearest heading above it: where to go when the reference itself is
   // not found (the document changed since the index was read)
   heading?: string;

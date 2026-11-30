@@ -33,7 +33,7 @@ import {
 //                                     the asset references of the collected documents, read from disk now; with
 //                                     docPath (repeatable) only those documents (a document that is gone is absent)
 //   POST {endpoint}/item/create    { store, name, lang, contentType, fileExt, text | dataBase64, note, folder | docPath, dependencyList,
-//                                       saveMode, versionMetadata, component, groupPath, owner }  -> { item, version, isCreated }
+//                                       saveMode, versionMetadata, component, groupPath, owner, manager }  -> { item, version, isCreated }
 //                                     isCreated false: an item of that name exists and is answered, nothing is created
 //   POST {endpoint}/item/update    { store, itemId, hashBase, text | dataBase64, mode, note, dependencyList, versionMetadata }
 //                                                                 -> { item, version }
@@ -54,8 +54,9 @@ import {
 //   POST {endpoint}/dependency/remove { store, itemId, versionId, dependency }      -> { item }
 //   POST {endpoint}/item/delete    { store, itemId }                                 -> { item }   (soft)
 //   POST {endpoint}/item/restore   { store, itemId }                                 -> { item }
-//   POST {endpoint}/item/meta/set  { store, itemId, name?, lang?, contentType?, saveMode?, component?, owner? } -> { item }
-//                                     component: { name }, owner: { ref, role? }; null removes either
+//   POST {endpoint}/item/meta/set  { store, itemId, name?, lang?, contentType?, saveMode?, component?, owner?, manager? } -> { item }
+//                                     component: { name }, owner: { ref, role? }, manager: { ref: asset:{store}/{itemId}, role? };
+//                                     null removes any of them
 //   POST {endpoint}/version/checkout { store, itemId, versionId }                      -> { item }   head moves
 //   POST {endpoint}/version/delete   { store, itemId, versionId }                      -> { item }
 //   POST {endpoint}/item/lock/set  { store, itemId, isLocked }                       -> { item }
@@ -94,7 +95,7 @@ import {
 //   -6  the storage point holding the place cannot be used (not declared, disabled, a type
 //       without a driver)
 //
-// item:  { itemId, name, lang, contentType, fileExt, component?, owner?, saveMode?, versionIdHead, isDeleted, isLocked,
+// item:  { itemId, name, lang, contentType, fileExt, component?, owner?, manager?, saveMode?, versionIdHead, isDeleted, isLocked,
 //            timeCreated, folder, dirName, groupPath,
 //            versionList: [{ versionId, versionIdPrevList, time, note, size, hash, isLocked, dependencyList }],
 //            eventList: [{ eventType, time, versionId?, userId? }] }
@@ -290,6 +291,7 @@ async function routeHandle(
         component: body?.component,
         groupPath: body?.groupPath ? String(body.groupPath) : undefined,
         owner: body?.owner,
+        manager: body?.manager,
       });
       return { item: result.item, version: versionResponseBuild(result.version), isCreated: result.isCreated };
     }
@@ -354,6 +356,7 @@ async function routeHandle(
           storagePreference: body?.storagePreference,
           component: body?.component,
           owner: body?.owner,
+          manager: body?.manager,
         }),
       };
     }

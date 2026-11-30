@@ -2904,6 +2904,22 @@ export class DocEditStore {
       });
       return false;
     }
+    // a component whose instances manage the items of others (meta.assetManage: a card diagram and
+    // its cards): its item moved into the folder of its own they lie in by convention, before the
+    // block names it (the relation itself is their manager, never this folder: doc_page_impl_asset.md#managed-items)
+    const manage = compMetaGet(this.blockDefinitionGet(path, blockIndex)).assetManage;
+    if (manage) {
+      const created = resultCreate.data.item;
+      const groupPath = [created.groupPath ?? '', `${manage.folderPrefix}${itemId}`].filter(Boolean).join('/');
+      const resultMove = await this.assetStore.itemMove(ASSET_STORE_ID_LOCAL, itemId, { folder: created.folder, groupPath });
+      if (resultMove.code !== 0) {
+        runInAction(() => {
+          move.status = 'error';
+          move.message = `The item ${itemId} was made but not put in a folder of its own: ${resultMove.message}`;
+        });
+        return false;
+      }
+    }
     const referenceText = assetRefTextBuild({ store: ASSET_STORE_ID_LOCAL, itemId });
     const text = componentBlockTextBuild(block, { raw: referenceText, lang: ASSET_REF_LANG });
     const result = await this.operationApply(path, blockReplaceOperationBuild(block, text), {

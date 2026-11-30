@@ -1,5 +1,6 @@
 import { yamlParse } from '../../../../main/frontend/src/lib/yaml.js';
 import { switchStackTitleBarNormalize } from './SwitchData.js';
+import { cardCompNodeCollect } from '../card-diagram/DiagramERSource.js';
 
 // the starting text of a block, and what its scenes depend on at build time
 const SWITCH_SOURCE_DEFAULT = `version: 1
@@ -47,20 +48,23 @@ export function switchSourceDefaultCreate() {
 export function switchDependenciesCollect(data, context) {
 	try {
 		const doc = data.source || data.raw ? yamlParse(data.source || data.raw) : data;
-    const nodeCollect = (node) => {
+    const nodeCollect = (node, partPrefix) => {
       if (node.renderer?.component) context.componentCollect(node.renderer.component, node.data ?? {});
+      cardCompNodeCollect(node, context, partPrefix);
       if (node.renderer?.type !== 'scene-stack') return;
       const title = switchStackTitleBarNormalize(node.data?.titleBar);
       for (const item of title?.itemList ?? []) {
         if (item.type === 'component') context.componentCollect(item.comp, item.data ?? {});
       }
       for (const item of node.data?.itemList ?? []) {
-        if (item.node) nodeCollect(item.node);
+        if (item.node) nodeCollect(item.node, partPrefix);
       }
     };
 		for (const scene of doc.sceneList ?? []) {
 			for (const holder of [scene, ...(scene.viewList ?? [])]) {
-				for (const node of holder.diagram?.nodes ?? []) nodeCollect(node);
+				// a card is placed by its scene (and view): scene:{path}[/view:{id}]/node:{id}
+				const partPrefix = `scene:${scene.path ?? ''}/${holder === scene ? '' : `view:${holder.id ?? ''}/`}`;
+				for (const node of holder.diagram?.nodes ?? []) nodeCollect(node, partPrefix);
 			}
 		}
   } catch (error) {

@@ -410,3 +410,33 @@ test('a partition held by a point of the page: the server keeps its bind, the pa
   assert.equal(claimed.body.code, 0, claimed.body.message);
   assert.deepEqual(fs.readdirSync(path.join(itemDir, 'example')), ['partition.yaml']);
 });
+
+// managed items (doc_page_impl_asset.md#managed-items): an item names the item fully managing it,
+// manager { ref: asset:{store}/{itemId}, role }, written in item.yaml and read back; its form is checked,
+// an item manages neither itself nor, through a chain, one that manages it; null removes it
+test('managed items: the manager an item names is written, read back, checked and removed', async () => {
+  const dir = fixtureCreate();
+  const middleware = middlewareCreate(dir);
+  const create = (body) => requestRun(middleware, 'POST', '/__doc-asset/item/create', { store: 'local', lang: 'yaml', text: 'a: 1\n', docPath: '~docs/a.md', ...body });
+  const diagram = (await create({ component: { name: 'CardDiagram' } })).body.data.item;
+  const made = await create({ lang: 'latex', text: 'x^2', component: { name: 'MathBlock' }, groupPath: `card-diagram-${diagram.itemId}`, manager: { ref: `asset:local/${diagram.itemId}`, role: 'card' } });
+  assert.equal(made.body.code, 0, made.body.message);
+  const card = made.body.data.item;
+  assert.deepEqual(card.manager, { ref: `asset:local/${diagram.itemId}`, role: 'card' });
+  // in item.yaml, and read back from it by a store made anew
+  const itemFile = fs.readdirSync(path.join(dir, 'page', '.doc-page', 'asset'), { recursive: true }).find((one) => String(one).endsWith(`${card.itemId}/item.yaml`));
+  assert.deepEqual(yamlParse(fs.readFileSync(path.join(dir, 'page', '.doc-page', 'asset', String(itemFile)), 'utf8')).manager, { ref: `asset:local/${diagram.itemId}`, role: 'card' });
+  const again = await requestRun(middlewareCreate(dir), 'GET', `/__doc-asset/item/get?store=local&itemId=${card.itemId}`);
+  assert.deepEqual(again.body.data.item.manager, { ref: `asset:local/${diagram.itemId}`, role: 'card' });
+  // refused: not a reference of an item, an item managing itself, a chain turning back
+  assert.equal((await create({ manager: { ref: 'frontend:w1' } })).body.code, -1);
+  const self = await requestRun(middleware, 'POST', '/__doc-asset/item/meta/set', { store: 'local', itemId: card.itemId, manager: { ref: `asset:local/${card.itemId}` } });
+  assert.equal(self.body.code, -1);
+  const loop = await requestRun(middleware, 'POST', '/__doc-asset/item/meta/set', { store: 'local', itemId: diagram.itemId, manager: { ref: `asset:local/${card.itemId}` } });
+  assert.equal(loop.body.code, -1);
+  assert.match(loop.body.message, /manage itself/);
+  // null removes it
+  const released = await requestRun(middleware, 'POST', '/__doc-asset/item/meta/set', { store: 'local', itemId: card.itemId, manager: null });
+  assert.equal(released.body.code, 0, released.body.message);
+  assert.equal(released.body.data.item.manager, undefined);
+});

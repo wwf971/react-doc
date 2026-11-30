@@ -70,6 +70,9 @@ export type AssetUsage = {
   compName: string;
   componentId: string;
   reference: { store: string; itemId: string; name: string; versionId: string; message: string };
+  // a use inside the data of a block rather than a block of its own (a card of a diagram naming an
+  // item, assetUsageNestedBuild): the block's component, where in it (node:{id}), a word for it
+  holder?: { compName: string; part: string; label: string };
 };
 
 // how many blocks read an item: following its head, and pinned to each version
@@ -129,6 +132,14 @@ export type AssetVersionMeta = {
   dependencyList: AssetDependency[];
 };
 
+// the item fully managing another (doc_page_impl_asset.md#managed-items)
+export type AssetManager = { ref: string; role?: string };
+
+// the reference of an item in the object registry, what a manager names: asset:{store}/{itemId}
+export function assetItemRefBuild(store: string, itemId: string): string {
+  return `asset:${store}/${itemId}`;
+}
+
 export type AssetItem = {
   itemId: string;
   name: string;
@@ -138,6 +149,8 @@ export type AssetItem = {
   component?: AssetComponent;
   // the item its data is a part of: { ref, role? } (doc_page_impl_obj_frontend.md#how-an-asset-comes-to-belong)
   owner?: { ref: string; role?: string };
+  // the item fully managing it: { ref: asset:{store}/{itemId}, role? } (doc_page_impl_asset.md#managed-items)
+  manager?: AssetManager;
   saveMode?: AssetSaveMode;
   versionIdHead: string;
   isDeleted: boolean;
@@ -863,6 +876,10 @@ export class DocAssetStore {
     saveMode?: AssetSaveMode;
     versionMetadata?: AssetVersionMetadata;
     component?: AssetComponent;
+    // the group folder it is made in ('' the top of its folder: doc_page_impl_asset.md#group-folders)
+    groupPath?: string;
+    // the item fully managing it (doc_page_impl_asset.md#managed-items)
+    manager?: AssetManager;
   }): Promise<AssetResult> {
     return this.writeApply(input.store, () => this.backend!.itemCreate(input), 'The asset item was not created.');
   }
@@ -935,7 +952,7 @@ export class DocAssetStore {
   itemMetaSet(
     store: string,
     itemId: string,
-    change: { name?: string; lang?: string; contentType?: string; saveMode?: AssetSaveMode | null; component?: AssetComponent | null },
+    change: { name?: string; lang?: string; contentType?: string; saveMode?: AssetSaveMode | null; component?: AssetComponent | null; manager?: AssetManager | null },
   ): Promise<AssetResult> {
     return this.writeApply(store, () => this.backend!.itemMetaSet(store, itemId, change), 'The asset item was not changed.');
   }
@@ -988,6 +1005,18 @@ export class DocAssetStore {
 
   folderOwnerHandlerGet(ownerRef: string): AssetFolderOwnerHandler | undefined {
     return this.folderOwnerHandlerByNamespace.get(String(ownerRef).split(':')[0]);
+  }
+
+  // the items an item fully manages (their manager names it; doc_page_impl_asset.md#managed-items),
+  // deleted ones left out; read from the index, so it follows every write
+  itemListManagedGet(store: string, itemId: string): AssetItem[] {
+    const ref = assetItemRefBuild(store, itemId);
+    return this.itemList.filter((item) => item.manager?.ref === ref && !item.isDeleted);
+  }
+
+  // whether an item is managed by another: the one its manager names (absent: none)
+  itemIsManagedBy(store: string, itemId: string, managerItemId: string): boolean {
+    return this.itemGet(store, itemId)?.manager?.ref === assetItemRefBuild(store, managerItemId);
   }
 
   // what a folder holds now, read from the index, so it follows every move

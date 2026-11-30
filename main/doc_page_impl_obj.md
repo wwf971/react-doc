@@ -137,7 +137,7 @@ provider
 | --- | --- | --- | --- | --- | --- |
 | `doc-source` | page | `docPage`, `docDir`, `doc` | `doc.page`, `doc.folder`, `doc.document`, `doc.section`, `doc.block`, `doc.group` | `core.contains`, `core.member` (a group's) | query (places: compiled documents only, `partial`), resolve, read, relationQuery, innerComplete (the sections of a document) |
 | `doc-link` | page | none | none | `doc.link` | relationQuery (from or to a document) |
-| `asset` | page | `asset` | `asset.item` | none | query, resolve, read (with the head's text), create, update, delete |
+| `asset` | page | `asset` | `asset.item` | `core.contains` (an item to the items it fully manages: [Managed items](doc_page_impl_asset.md#managed-items)) | query, resolve, read (with the head's text), create, update, delete, relationQuery |
 | `frontend` | page | `frontend` | `frontend.object` and the types declared below it (their modes through `typeInfoGet`); `frontend.inner`, something inside one, with `#` and an inner path | `core.member` (an object to its assets) | query, resolve, read, relationQuery, create (an object, or an asset in one), update, delete, relationCreate, relationDelete, innerComplete (what the type of the object says is inside it) |
 | `backend` | page (a peer) | the backend's | what the backend's providers have | theirs | all, federated by the backend |
 | `kernel` | backend | `service`, `serviceTemplate`, `serviceConfig` | `service.instance`, `service.template`, `service.config` | `service.createdFrom`, `service.dependsOn` | query, resolve, read, update (a config), relationQuery |
@@ -214,6 +214,8 @@ An object whose provider lists nothing inside it is written at once. What is wri
 | --- | --- | --- |
 | a paragraph or a list of a document | `` <!--renderComp=ObjectView-->`frontend:w5j7ozoijzl#/book/sci-fi/dune` ``: the inline form of `ObjectView` ([Inline components](doc_page_impl_mdx_li.md#inline-components)) | `ObjectView` in the placement `commentInline`, the context `inline` |
 | a cell of a component | `{{@frontend:w5j7ozoijzl#/book/sci-fi/dune}}`: the token kind `object/view` ([Cell editing kit](doc_page_impl_edit_cell.md#token-kinds)) | `ObjectViewHost`, the context `inline` |
+
+A surface making something else of the reference passes `refTake(ref)` instead of a text: the create panel of a card diagram makes a card showing it (an asset item made for a component: a card of that component naming the item, [Cards in asset items](../package/cloud-dev-vis/doc/card-diagram-impl.md#cards-in-asset-items)).
 
 Both draw the object through the registry, so the cell and the paragraph know no type: the view of the object's types is chosen as everywhere ([Object views](#object-views)).
 

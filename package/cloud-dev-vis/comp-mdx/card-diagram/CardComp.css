@@ -270,3 +270,30 @@ div.doc-card-comp-canvas-tile {
 .doc-card-comp-canvas-bar > .doc-edit-panel {
 	position: static;
 }
+
+/* a card showing an item kept elsewhere (a link, card-diagram-impl.md#cards-in-asset-items): a small
+   mark under its bottom edge at its right end, outside the card, never over its words; in the warning
+   color once the item cannot be read and the card draws the copy it keeps */
+.doc-card-comp-link {
+	position: absolute;
+	top: 100%;
+	right: 0;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3em;
+	margin-top: 3px;
+	padding: 0 0.45em;
+	border-radius: 999px;
+	background: var(--color-fd-muted, rgb(0 0 0 / 0.05));
+	color: var(--color-fd-muted-foreground);
+	font-size: var(--doc-card-font-size);
+	line-height: 1.6;
+	white-space: nowrap;
+	pointer-events: auto;
+}
+
+.doc-card-comp-link.is-gone {
+	background: color-mix(in srgb, #d97706 14%, transparent);
+	color: #b45309;
+}

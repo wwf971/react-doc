@@ -1,7 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { observer } from 'mobx-react-lite';
-import { Expand, Pencil, Puzzle, TriangleAlert } from '../../../../main/frontend/UICommon.js';
+import { Expand, Link2, Pencil, Puzzle, TriangleAlert } from '../../../../main/frontend/UICommon.js';
 import { useDocStores } from '../../../../main/frontend/src/store/context.js';
 import { RegisteredComp } from '../../../../main/comp-doc/registry/RegisteredComp.jsx';
 import { DocEditBlockContext, DocEditBlockFloatContext } from '../../../../main/comp-doc/edit/DocEditDocContext.js';
@@ -14,6 +14,8 @@ import { ValueMenu } from './DiagramValueControls.jsx';
 import { cardCompEntryListBuild } from './CardCompEntry.js';
 import { cardCompIsAssetRef, cardCompPropsWithView, cardCompViewIsTile, cardCompViewListOf } from './CardCompData.js';
 import { cardCompAssetEntryCreate, cardCompAssetWrite } from './CardCompAsset.js';
+import { CARD_ASSET_PENDING_CREATE, cardCompCacheOf, cardCompHoldOf, cardCompPendingOf, cardCompReferenceOf, diagramAssetHomeOfPage } from './CardCompAssetHome.js';
+import { assetSaveModeGet } from '../../../../main/frontend/src/store/DocAssetStore.js';
 import { cardCompIsReleasing, cardCompLetGo, cardCompNodeOfBlock } from './CardCompHold.js';
 import { DiagramRenderContext } from './DiagramRender.jsx';
 import { nodeSizeModeOf } from './DiagramNodeResize.js';
@@ -68,9 +70,12 @@ import './CardComp.css';
 // the canvas: a component writing its own data, as a block of a document does in reading mode; the
 // document of an MDX block edited in its popup, which takes the page's one session).
 //
-// Data in an asset item (lang asset: an asset-only component, a spreadsheet): the card holds the
-// reference, and what the component writes goes to the item (CardCompAsset.js), its draft kept here
-// while its edit mode is open, never written over the reference.
+// Data in an asset item (lang asset, card-diagram-impl.md#cards-in-asset-items): the card holds the
+// reference. An item of the diagram's folder is **managed**: in the editor what its component writes
+// is kept in the draft (assetPending, CardCompAssetHome.js) and drawn from there, written into the item
+// by the diagram's Save; while the diagram is read, written into the item at once. An item anywhere
+// else is a **link**: shown, never edited in the editor of this diagram, and drawn from the copy the
+// card keeps (cache) once the item cannot be read, marked so.
 //
 // A component holding others (expose.hold: a weekly timetable) is a holder of the diagram
 // (card-diagram-impl.md#a-node-holding-others): a card dropped on it is taken (the kind's contract,
@@ -100,7 +105,7 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 	// the mode drawn in place while the diagram is edited, when the component offers one; not where the
 	// structure is given, and not while another of its modes is open
 	const modeInPlace = editModeList.find((mode) => mode.isInPlace === true) ?? null;
-	const isInPlace = Boolean(editor) && !isFixed && Boolean(modeInPlace) && !session;
+	const isInPlaceOffered = Boolean(editor) && !isFixed && Boolean(modeInPlace) && !session;
 	const entryList = useMemo(() => (editor ? cardCompEntryListBuild({ compById: stores?.compById, configDoc }) : []), [editor, stores?.compById, configDoc]);
 	// its box: its own size, or an axis given, the body then scrolling what is beyond it
 	const sizeMode = nodeSizeModeOf(node);
@@ -111,9 +116,34 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 	useScrollbarPointerKeep(bodyRef, isBodyScrolled);
 	const viewList = cardCompViewListOf(definition);
 	const isAssetRef = cardCompIsAssetRef(data);
-	// the draft of a component whose data is an asset item, while its edit mode is open: written into
-	// the item by its Save, never into the card
-	const assetDraftRef = useRef(null);
+	// where the items of the cards lie: the editor's (its host's home); read, the diagram's own (the home its
+	// host gives, else the page's for the item the diagram is read from), so a reader is told links apart too
+	const diagramConfig = useContext(DiagramRenderContext)?.config;
+	const homeRead = useMemo(() => diagramConfig?.assetHome ?? diagramAssetHomeOfPage({ assetStore: stores?.assetStore, assetInfo: diagramConfig?.assetInfo }),
+		[diagramConfig?.assetHome, stores?.assetStore, diagramConfig?.assetInfo?.isFromAsset, diagramConfig?.assetInfo?.itemId, diagramConfig?.assetInfo?.store]); // eslint-disable-line react-hooks/exhaustive-deps
+	const home = store?.assetHome ?? homeRead;
+	// how the card holds its data: inline, pending (an item on Save), managed, link
+	const dataHold = cardCompHoldOf(data, home);
+	const referenceKey = isAssetRef ? String(data.raw ?? '') : '';
+	const reference = useMemo(() => (referenceKey ? cardCompReferenceOf({ lang: 'asset', raw: referenceKey }) : null), [referenceKey]);
+	const pending = cardCompPendingOf(data);
+	const pendingData = pending && pending !== CARD_ASSET_PENDING_CREATE ? pending : null;
+	// a link whose item cannot be read any more: the copy it keeps, drawn marked
+	const readNow = reference && !pendingData ? home.textGet(reference) : null;
+	const cache = cardCompCacheOf(data);
+	const isGone = Boolean(reference) && readNow?.status === 'error';
+	const cacheShown = isGone && cache ? cache : null;
+	// a link is shown, never edited in the editor of this diagram: it is kept elsewhere
+	const isLinkInEditor = Boolean(editor) && dataHold === 'link';
+	// the item it names read here, as a block of a reference reads it (CompAssetHost), so the component is
+	// drawn one way whatever it reads now (the item, the change waiting for Save, the copy of a link): a
+	// component going from one way to another would be drawn anew mid-edit
+	const readStatus = readNow?.status;
+	const readVersionId = readNow?.versionId;
+	useEffect(() => {
+		if (reference) void stores?.assetStore?.refLoad?.(reference);
+	}, [stores?.assetStore, reference, readStatus, readVersionId]);
+	const isInPlace = isInPlaceOffered && dataHold !== 'link';
 	const assetWrite = (payload) => cardCompAssetWrite({ assetStore: stores?.assetStore, reference: data.raw, compName: data.comp, raw: payload.raw, lang: payload.lang, versionMetadata: payload.versionMetadata });
 	// the card is the document its component is in: edited while the diagram is (a diagram whose
 	// structure is given changes no card); read, it is the page's document, written through the block
@@ -164,7 +194,7 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 		let entry = entryList.find((one) => one.compName === compName) ?? null;
 		chooseMessageSet('');
 		if (entry?.isAssetOnly) {
-			const result = await cardCompAssetEntryCreate({ assetStore: stores?.assetStore, entry, compById: stores?.compById, configDoc, docPath: sourcePath });
+			const result = await cardCompAssetEntryCreate({ home: store?.assetHome, entry, compById: stores?.compById, configDoc });
 			if (result.code !== 0) { chooseMessageSet(result.message); return; }
 			entry = result.data.entry;
 		}
@@ -189,27 +219,30 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 	// in the editor, a write of its data (dataReplaceRequest). Every other report of the edit domain
 	// is answered here, so it never reaches the document around the diagram
 	const onEventRuntime = async (type, payload = {}) => {
-		// data in an asset item: the draft kept here, Save writes it into the item
-		if (isAssetRef && session && type === 'editDraftChange') {
-			assetDraftRef.current = { ...(assetDraftRef.current ?? {}), ...payload };
-			return { code: 0 };
-		}
-		if (isAssetRef && session && type === 'editSubmitRequest') {
-			const draft = payload.raw !== undefined ? { ...(assetDraftRef.current ?? {}), ...payload } : assetDraftRef.current;
-			if (draft?.raw !== undefined) {
-				const result = await assetWrite(draft);
-				if (result.code !== 0) return result;
+		// data in an item: in the editor, a managed card's change kept in the draft (written into its item
+		// by the diagram's Save); a link is not changed here. Read, written into the item at once
+		if (isAssetRef && editor) {
+			if (dataHold === 'link' && /^edit|^dataReplaceRequest$|^blockPropSetRequest$/.test(type)) return { code: -1, message: 'This card shows an item kept elsewhere: it is changed where it is kept.' };
+			const lang = pendingData?.lang || readNow?.lang || '';
+			if (type === 'editDraftChange' && (session || isInPlace)) {
+				if (payload.raw !== undefined) editor.change(() => store.nodeCompAssetDataSet(nodeId, { raw: payload.raw, lang: payload.lang ?? lang }, session ? {} : { groupKey: null }));
+				return { code: 0 };
 			}
-			assetDraftRef.current = null;
-			editor.change(() => store.compEditEnd());
-			return { code: 0 };
+			if (type === 'editSubmitRequest' && session) {
+				editor.change(() => {
+					if (payload.raw !== undefined) store.nodeCompAssetDataSet(nodeId, { raw: payload.raw, lang: payload.lang ?? lang });
+					store.compEditEnd();
+				});
+				return { code: 0 };
+			}
+			if (type === 'dataReplaceRequest') {
+				if (payload.raw === undefined) return { code: -1, message: 'dataReplaceRequest needs its raw.' };
+				if (!isCardWritable) return { code: -1, message: docState.editReason || 'The component of a card is changed in the editor of its diagram.' };
+				editor.change(() => store.nodeCompAssetDataSet(nodeId, { raw: payload.raw, lang: payload.lang ?? lang }, { groupKey: null }));
+				return { code: 0 };
+			}
 		}
-		if (isAssetRef && session && type === 'editCancelRequest') {
-			assetDraftRef.current = null;
-			editor.change(() => store.compEditCancel());
-			return { code: 0 };
-		}
-		if (isAssetRef && type === 'dataReplaceRequest') {
+		if (isAssetRef && !editor && type === 'dataReplaceRequest') {
 			if (!docState.isEditAvailable || payload.raw === undefined) return { code: -1, message: docState.editReason || 'The component of a card is changed in the editor of its diagram.' };
 			return assetWrite(payload);
 		}
@@ -290,10 +323,37 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 
 	// the document it belongs to is the page's, if any: an app drawing diagrams has no document store
 	// (docStore null), and the boundary reads one only when no sourcePath is given
+	// what the component reads: its data; drawn from the draft while its item's change waits for Save, or
+	// from the copy a link keeps once its item cannot be read (told it comes from that item, as a block of
+	// a reference is: an asset-only component draws no data written inline)
+	const itemRead = readNow?.status === 'done' ? readNow : null;
+	const dataDrawn = reference ? pendingData ?? (itemRead ? { lang: itemRead.lang, raw: itemRead.text } : null) ?? cacheShown : null;
+	const input = dataDrawn
+		? { raw: dataDrawn.raw, lang: dataDrawn.lang || 'yaml', propsAuthored: data.props ?? {} }
+		: { raw: data.raw ?? '', lang: data.lang ?? 'yaml', propsAuthored: data.props ?? {} };
+	// what the page tells a component whose data is an item (CompAssetHost), and whether it is drawn from
+	// the change waiting for Save or from the copy a link keeps
+	const assetInfo = reference ? {
+		isFromAsset: true,
+		store: reference.store,
+		itemId: reference.itemId,
+		name: itemRead?.item?.name ?? '',
+		versionIdRef: reference.versionId,
+		versionId: itemRead?.versionId ?? '',
+		versionIdHead: itemRead?.item?.versionIdHead ?? itemRead?.versionId ?? '',
+		isHead: !itemRead?.item?.versionIdHead || itemRead.versionId === itemRead.item.versionIdHead,
+		hash: itemRead?.version?.hash ?? '',
+		saveMode: itemRead?.item ? assetSaveModeGet(itemRead.item) : undefined,
+		isLocked: Boolean(itemRead?.item?.isLocked),
+		versionMetadata: itemRead?.version?.metadata ?? {},
+		isDraft: Boolean(pendingData),
+		isCopy: !pendingData && !itemRead && Boolean(cacheShown),
+	} : null;
 	const configRuntime = {
 		instanceId: `card-comp:${nodeId}`,
 		sourcePath,
 		docState,
+		...(assetInfo ? { assetInfo } : {}),
 		...(hold ? { hold } : {}),
 		...(session || isInPlace ? {
 			isEdit: true,
@@ -309,8 +369,8 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 		} : {}),
 	};
 
-	// the mode open in place needs no button
-	const actionList = editModeList.filter((mode) => !(isInPlace && mode === modeInPlace)).map((mode) => ({
+	// the mode open in place needs no button; a link is edited where it is kept
+	const actionList = (isLinkInEditor ? [] : editModeList).filter((mode) => !(isInPlace && mode === modeInPlace)).map((mode) => ({
 		id: `edit-${mode.id}`,
 		Icon: mode.icon ?? Pencil,
 		title: `Edit it: ${mode.label}${mode.description ? ` (${mode.description})` : ''}`,
@@ -318,7 +378,16 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 	}));
 
 	return (
-		<div className={`doc-card-comp${session ? ' is-editing nodrag nopan nowheel' : ''}${data.comp ? '' : ' is-empty'}`} data-comp={data.comp || undefined} data-size-mode={sizeMode}>
+		<div className={`doc-card-comp${session ? ' is-editing nodrag nopan nowheel' : ''}${data.comp ? '' : ' is-empty'}`} data-comp={data.comp || undefined} data-size-mode={sizeMode} data-hold={dataHold}
+			// the target a navigation to a use of its item looks for (the asset panel, AssetPanel.jsx usageNavigate)
+			data-doc-link-target={reference?.itemId ? `asset:${reference.store}/${reference.itemId}` : undefined}>
+			{/* a link: the item is kept elsewhere; once it cannot be read, the copy the card keeps, said so */}
+			{dataHold === 'link' && data.comp ? (
+				<span className={`doc-card-comp-link${isGone ? ' is-gone' : ''}`} role={isGone ? 'status' : undefined}
+					title={isGone ? `The item ${reference?.itemId || reference?.name || ''} cannot be read (${readNow?.message || 'gone'}): ${cache ? 'drawn from the copy the card keeps' : 'the card keeps no copy of it'}` : `Shows the item ${reference?.itemId || reference?.name || ''}, kept elsewhere: changed where it is kept`}>
+					<Link2 size={11} aria-hidden="true" />{isGone ? (cache ? 'Item gone: last copy' : 'Item gone') : 'Linked'}
+				</span>
+			) : null}
 			{/* over its top edge, at the size of the screen, one row: the group of the card, then where the
 			    component floats what is its own (the bar of its editor in a session; in place, what it has
 			    for itself as a whole, its +), so the two never stand over each other */}
@@ -345,13 +414,21 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 					<span>No component <strong>{data.comp}</strong> on this page</span>
 					{editor && !isFixed ? chooser(false) : null}
 				</div>
+			) : data.comp && reference && !dataDrawn ? (
+				// the item it names while it is read, or one that cannot be read and of which it keeps no copy
+				readNow?.status === 'error' ? (
+					<div className="doc-card-comp-empty is-unknown" role="alert">
+						<TriangleAlert size={14} aria-hidden="true" />
+						<span>The item <strong>{reference.itemId || reference.name}</strong> cannot be read: {readNow.message || 'gone'}</span>
+					</div>
+				) : <div className="doc-card-comp-empty" aria-busy="true"><span>Reading the item {reference.itemId || reference.name}…</span></div>
 			) : data.comp && isCanvas ? (
 				<CardCompCanvas label={meta?.label ?? data.comp} Icon={compIconGet(definition)} isEditor={Boolean(editor)} isOpen={isCanvasOpen} onOpen={() => isCanvasOpenSet(true)} onClose={canvasClose}
 					barRef={canvasFloatElementSet}>
 					<DocEditBlockContext.Provider value={null}>
 						<DocEditBlockFloatContext.Provider value={canvasFloatElement}>
 							<RegisteredComp compName={data.comp} placement="commentBlock"
-								input={{ raw: data.raw ?? '', lang: data.lang ?? 'yaml', propsAuthored: data.props ?? {} }}
+								input={input}
 								configRuntime={configRuntime} onEventRuntime={onEventRuntime} />
 						</DocEditBlockFloatContext.Provider>
 					</DocEditBlockContext.Provider>
@@ -361,7 +438,7 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 					<DocEditBlockContext.Provider value={null}>
 						<DocEditBlockFloatContext.Provider value={floatElement}>
 							<RegisteredComp compName={data.comp} placement="commentBlock"
-								input={{ raw: data.raw ?? '', lang: data.lang ?? 'yaml', propsAuthored: data.props ?? {} }}
+								input={input}
 								configRuntime={configRuntime} onEventRuntime={onEventRuntime} />
 						</DocEditBlockFloatContext.Provider>
 					</DocEditBlockContext.Provider>

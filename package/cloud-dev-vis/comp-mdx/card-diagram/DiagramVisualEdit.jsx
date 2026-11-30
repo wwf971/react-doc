@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { reaction } from 'mobx';
 import { observer } from 'mobx-react-lite';
 import { BringToFront, ChevronDown, ChevronUp, Lock, LockOpen, LogOut, PanelBottom, Plug, Plus, SendToBack, TagIcon, Trash2, Undo2, Waypoints } from '../../../../main/frontend/UICommon.js';
@@ -14,7 +14,8 @@ import { ActionMenu, ValueMenu } from './DiagramValueControls.jsx';
 import { diagramCanvasListGet } from './DiagramCanvasRegistry.js';
 import { DiagramPanelStore } from './DiagramPanelStore.js';
 import { DiagramPanel, panelCardHeadActionListGet } from './DiagramPanel.jsx';
-import { cardModelBuild } from './DiagramEditCardModel.js';
+import { cardModelBuild, diagramCardModelBuild } from './DiagramEditCardModel.js';
+import { cardAssetSaveApply, diagramAssetHomeOfPage, diagramCardAssetWorkIs } from './CardCompAssetHome.js';
 import { containFooterFieldKey } from './DiagramContainFooter.js';
 import { containIndexAt, endpointIsDangling, pointNodeIdBuild } from './DiagramERData.js';
 import { diagramRemovalOf } from './DiagramRemove.js';
@@ -148,8 +149,17 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 	const canvas = useRef(null);
 	const root = useRef(null);
 	const session = config.edit?.session ?? {};
-	const isLocked = session.status === 'submitting';
+	// the items of its cards being written by Save, before the diagram is
+	const [isCardItemWriting, isCardItemWritingSet] = useState(false);
+	const isLocked = session.status === 'submitting' || isCardItemWriting;
 	const { store } = result;
+	// where the items of its cards lie (CardCompAssetHome.js, card-diagram-impl.md#cards-in-asset-items):
+	// the host's home when it gives one (an app keeping its drawings itself), else the page's: the asset
+	// store and the item the diagram itself is read from (config.assetInfo; none: written in its document)
+	const docPathNow = stores.docStore?.docCurrentPath ?? '';
+	const assetHome = useMemo(() => config.assetHome ?? (kind === 'diagram' ? diagramAssetHomeOfPage({ assetStore: stores.assetStore, assetInfo: config.assetInfo, docPath: docPathNow }) : null),
+		[config.assetHome, kind, stores.assetStore, config.assetInfo?.isFromAsset, config.assetInfo?.itemId, config.assetInfo?.store, docPathNow]); // eslint-disable-line react-hooks/exhaustive-deps
+	if (store && store.assetHome !== assetHome) store.assetHomeSet(assetHome);
 	// the sessions of the features of the registry, kept with the editor; the ones this viewport offers
 	// the panel under the canvas: the host's, or one of the editor's own (a diagram, not a card)
 	const [panelOwn] = useState(() => (result.store && kind === 'diagram' && !config.panel ? new DiagramPanelStore() : null));
@@ -184,11 +194,25 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 		report();
 		requestAnimationFrame(() => { if (document.activeElement === document.body && root.current && !document.querySelector(PAGE_DIALOG_SELECTOR)) focusRoot(); });
 	};
-	const submit = () => {
-		if (!isLocked && store) {
-			canvas.current?.viewRemember();
-			void onEvent?.('editSubmitRequest', store.report);
+	// Save: the items of its cards written first (an item made for a card, a change of a managed card's
+	// item, the copy of a link taken anew), then the diagram without what the editor alone keeps
+	const submit = async () => {
+		if (isLocked || !store) return;
+		canvas.current?.viewRemember();
+		let report = store.report;
+		if (diagramCardAssetWorkIs(report.raw)) {
+			isCardItemWritingSet(true);
+			const written = await cardAssetSaveApply({
+				raw: report.raw,
+				// a diagram saved into its document leaves its folder: its new cards stay inline
+				home: report.saveTarget === 'inline' ? null : store.assetHome,
+				saveModeOf: compName => compMetaGet(compDefinitionNormalize(compDefinitionGet(compById ?? {}, compIdResolve(sourceStore?.configDoc, compName))) ?? {}).assetSaveMode,
+			});
+			isCardItemWritingSet(false);
+			if (written.code !== 0) { store.messageSet(written.message); return; }
+			report = { ...report, raw: written.raw };
 		}
+		void onEvent?.('editSubmitRequest', report);
 	};
 	const cancel = () => { if (!isLocked) void onEvent?.('editCancelRequest'); };
 	const isFixed = Boolean(store?.isStructureFixed);
@@ -750,7 +774,10 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 				if (!editorNow) return null;
 				if (editorNow.store.display) return { model: cardModelBuild(editorNow), editor: editorNow };
 				const featureCardNow = featureSessionList.filter(item => item.isOn).map(item => item.cardGet?.(editorNow)).find(Boolean);
-				return featureCardNow ? { model: featureCardNow.model, editor: editorNow } : null;
+				if (featureCardNow) return { model: featureCardNow.model, editor: editorNow };
+				// nothing selected: the card of the diagram itself (where the data of its cards lies)
+				const diagramModel = diagramCardModelBuild(editorNow);
+				return diagramModel ? { model: diagramModel, editor: editorNow } : null;
 			},
 		});
 	}, [panel, isEditorOpen]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -774,11 +801,22 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 				const reportList = store.arrangeApply(arranger, { geometry });
 				if (reportList?.length) store.message = reportList.map(item => item.message).join(' · ');
 			})}><Waypoints size={14} /></ActionMenu> : null}
+			{/* where the data of a new card goes (card-diagram-impl.md#cards-in-asset-items): an item the
+			    diagram manages, or the diagram; a diagram managing none keeps its cards inline, and says why.
+			    A host keeping no asset items at all (no assetHome: an app whose cards hold their data in its
+			    drawings) has no choice to offer: nothing is drawn, the edit card of the diagram says where they go */}
+			{kind === 'diagram' && editor && !isFixed && store.assetHome ? <span className="doc-vis-save-target"
+				title={store.assetHome?.isAvailable ? 'Where the data of a card made from now on goes: an item this diagram manages (made on Save), or the diagram itself' : `Cards keep their data in the diagram here: ${store.assetHome?.reason || 'its host keeps no items for them.'}`}>
+				<span>New cards</span>
+				<ValueMenu label="Where the data of a new card goes" value={store.cardDataMode} values={['asset', 'inline']}
+					valueLabels={{ asset: store.assetHome?.isAvailable ? 'Asset items' : 'Asset items (not here)', inline: 'In the diagram' }}
+					isLocked={isLocked} onChange={value => change(() => store.cardDataModeSet(value))} />
+			</span> : null}
 			{isFromAsset ? <span className="doc-vis-save-target">
 				<span>Save to</span>
 				<ValueMenu label="Save to" value={store.saveTarget} values={['asset', 'inline']} valueLabels={saveTargetLabels} isLocked={isLocked || !isAllowed} onChange={value => change(() => store.saveTargetSet(value))} />
 			</span> : null}
-		</> : null} actions={<EditActions status={session.status} message={session.message || store?.message} titleCancel="Cancel" isSubmitDisabled={!store || !isAllowed} onSubmit={submit} onCancel={cancel} />} />
+		</> : null} actions={<EditActions status={isCardItemWriting ? 'submitting' : session.status} message={session.message || store?.message} titleCancel="Cancel" isSubmitDisabled={!store || !isAllowed} onSubmit={submit} onCancel={cancel} />} />
 		{featureCard ? <DiagramEditCard key="feature" editor={editor} onKeyDown={keyDown} card={featureCard} headActionList={cardHeadActionList} /> : editor && store.isCardShown && !isCardDocked ? <DiagramEditCard editor={editor} onKeyDown={keyDown} headActionList={cardHeadActionList} /> : null}
 		{editor && store.removal ? <DiagramRemoveConfirm editor={editor} removal={store.removal} /> : null}
 	</div>;

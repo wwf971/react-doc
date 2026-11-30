@@ -353,3 +353,30 @@ test('an mdx element at the root is its own block; a link in a heading is under 
     ['~docs/a.ps1', undefined, 3, ['A link']],
   ]);
 });
+
+// a card of a diagram (card-diagram-impl.md#cards-in-asset-items): its inline data read by its
+// component's extractor; an item it names reported as a use at the block, the card the part of it;
+// inside a diagram itself kept in an item, read through the item's text
+test('the cards of a diagram: their data scanned, the items they name reported at the block', async () => {
+  const { diagramDependenciesCollect } = await import('../../../package/cloud-dev-vis/comp-mdx/card-diagram/DiagramERSource.js');
+  const configCard = { compRegistry: { CardDiagram: 'cloud-dev-vis/CardDiagram', BlockMdx: 'common/BlockMdx' } };
+  const collectByCompId = { 'cloud-dev-vis/CardDiagram': diagramDependenciesCollect };
+  const diagram = [
+    'version: 1',
+    'nodes:',
+    '  - { id: mdx, renderer: { type: card-comp }, data: { comp: BlockMdx, lang: md, raw: "[guide](./guide.md)" } }',
+    '  - { id: math-1, renderer: { type: card-comp }, data: { comp: MathBlock, lang: asset, raw: "store: local\\nitemId: wmath\\n" } }',
+  ].join('\n');
+  const text = ['# A', '', '<!--renderComp=CardDiagram-->', `${F}yaml`, diagram, F, ''].join('\n');
+  const result = docSourceDependenciesCollect(text, { internalPath: '~docs/page.md', ext: 'md' }, configCard, collectByCompId);
+  assert.deepEqual(result.dependencyList.map((one) => [one.kind, one.target, one.construct]), [['document', './guide.md', 'BlockMdx']]);
+  assert.deepEqual(result.assetRefList, [{ blockLine: 3, headingTrail: ['A'], holderCompName: 'CardDiagram', compName: 'MathBlock', part: 'node:math-1', label: 'math-1', raw: 'store: local\nitemId: wmath\n' }]);
+  // the diagram kept in an item: the block names it; its cards read through the item's text
+  const textRef = ['<!--renderComp=CardDiagram-->', `${F}asset`, 'store: local', 'itemId: wdiagram', F, ''].join('\n');
+  const assetTextGet = (reference) => (reference.itemId === 'wdiagram' ? { lang: 'yaml', text: diagram } : undefined);
+  const resultRef = docSourceDependenciesCollect(textRef, { internalPath: '~docs/page.md', ext: 'md' }, configCard, collectByCompId, { assetTextGet });
+  assert.deepEqual(resultRef.assetRefList.map((one) => [one.blockLine, one.part, one.raw]), [[1, 'node:math-1', 'store: local\nitemId: wmath\n']]);
+  assert.deepEqual(resultRef.warningList, []);
+  // without the reader, as before: said not discovered
+  assert.equal(docSourceDependenciesCollect(textRef, { internalPath: '~docs/page.md', ext: 'md' }, configCard, collectByCompId).assetRefList.length, 0);
+});

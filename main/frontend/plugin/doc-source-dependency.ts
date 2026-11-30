@@ -63,7 +63,30 @@ export type DocSourceDependencyCollectContext = {
   dependencyAdd: (target: string, kind: DocSourceDependency['kind']) => void;
   markdownCollect: (text: string) => void;
   componentCollect: (compName: string, data: Record<string, any>) => void;
+  // an asset item the data names, read by a component of its own (a card of a diagram holding a
+  // reference: doc_page_impl_asset.md#usage): raw is the reference, compName the component reading
+  // the item, part where in the block (node:{id})
+  assetRefCollect: (raw: string, part: { compName: string; part: string; label?: string }) => void;
   warn: (message: string) => void;
+};
+
+// an asset reference written in the data of a component, not as a block of the document: what the
+// asset usage index records of it (doc_page_impl_asset.md#usage), at the block holding it
+export type DocSourceAssetRefNested = {
+  blockLine: number;
+  headingTrail: string[];
+  holderCompName: string; // the component of the block (CardDiagram)
+  compName: string; // the component reading the item (MathBlock)
+  part: string; // where in the block: node:{id}
+  label: string;
+  raw: string;
+};
+
+// options.assetTextGet(reference): the text of an item a component block of the document names
+// ({ lang, text }, undefined when it cannot be read): the block's own extractor then reads the item's
+// data at the block (a diagram kept in an asset item, whose cards name items of their own)
+export type DocSourceDependencyOptions = {
+  assetTextGet?: (reference: { store: string; itemId: string; name: string; versionId: string }) => { lang: string; text: string } | undefined;
 };
 
 export type DocSourceDependencyCollect = (
@@ -90,11 +113,13 @@ export function docSourceDependenciesCollect(
   sourceEntry: { internalPath: string; ext: string },
   configDoc: any,
   collectByCompIdExtra: Record<string, DocSourceDependencyCollect> = {},
-): { dependencyList: DocSourceDependency[]; warningList: string[] } {
+  options: DocSourceDependencyOptions = {},
+): { dependencyList: DocSourceDependency[]; warningList: string[]; assetRefList: DocSourceAssetRefNested[] } {
   const sourcePath = sourceEntry.internalPath;
   const collectByCompId = { ...collectByCompIdDefault, ...collectByCompIdExtra };
   const dependencyList: DocSourceDependency[] = [];
   const warningList: string[] = [];
+  const assetRefList: DocSourceAssetRefNested[] = [];
 
   const dependencyAdd = (targetValue: unknown, kind: DocSourceDependency['kind'], construct: string, place: DependencyPlace) => {
     const target = String(targetValue ?? '').trim();
@@ -125,17 +150,31 @@ export function docSourceDependenciesCollect(
     // a block whose asset reference was not expanded (the item is not in the
     // store: not committed, or in a partition kept out) holds the reference,
     // not the component's data: its extractor is not given it
+    let dataRead = data;
     if (assetRefLangIs(data.lang)) {
       const reference = assetRefParse(String(data.raw ?? ''));
-      const name = reference.itemId || reference.name || String(data.raw ?? '').trim().split(/\r?\n/).join(', ');
-      warningList.push(`${sourcePath}: ${compName}: the asset ${name} is not in the store; the files its data refers to are not discovered`);
-      return;
+      const resolved = reference.message ? undefined : options.assetTextGet?.(reference);
+      if (!resolved) {
+        const name = reference.itemId || reference.name || String(data.raw ?? '').trim().split(/\r?\n/).join(', ');
+        warningList.push(`${sourcePath}: ${compName}: the asset ${name} is not in the store; the files its data refers to are not discovered`);
+        return;
+      }
+      dataRead = { ...data, raw: resolved.text, lang: resolved.lang };
     }
-    collect(data, {
+    collect(dataRead, {
       dependencyAdd: (target, kind) => dependencyAdd(target, kind, compName, block),
       // nested Markdown is compiled without comment components (MdxRenderer)
       markdownCollect: (text) => markdownCollect(text, 'md', { block, construct: compName }),
       componentCollect: (compNameNested, dataNested) => componentCollect(compNameNested, dataNested, block),
+      assetRefCollect: (raw, part) => assetRefList.push({
+        blockLine: block.blockLine,
+        headingTrail: block.headingTrail,
+        holderCompName: compName,
+        compName: String(part?.compName ?? ''),
+        part: String(part?.part ?? ''),
+        label: String(part?.label ?? ''),
+        raw: String(raw ?? ''),
+      }),
       warn: (message) => warningList.push(`${sourcePath}: ${compName}: ${message}`),
     });
   };
@@ -246,7 +285,7 @@ export function docSourceDependenciesCollect(
   };
 
   markdownCollect(frontmatterStrip(sourceText), sourceEntry.ext === 'mdx' ? 'mdx' : 'md');
-  return { dependencyList, warningList };
+  return { dependencyList, warningList, assetRefList };
 }
 
 // onComponent undefined: comment markers stay plain html, the marked block

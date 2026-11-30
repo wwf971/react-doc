@@ -35,6 +35,13 @@ import { PORTAL_DEVICE_LIST, PORTAL_SWITCHER_PLACE_LIST } from '../../frontend/s
 //                  assetSaveMode (inPlace | newVersion: the save mode written
 //                  into an asset item the page creates for a block of the
 //                  component; absent: the store's default applies),
+//                  assetManage ({ role, folderPrefix }: an instance of the
+//                  component whose data is an item fully manages the items of
+//                  other instances, which name it as their manager with this
+//                  role (doc_page_impl_asset.md#managed-items: a card diagram
+//                  and the data of its cards, role card); folderPrefix the
+//                  folder its item and theirs lie in by convention,
+//                  folderPrefix + its id, which decides nothing),
 //                  insertObjectPick ({ typeList, isCreateOffered }: the insert
 //                  menu asks for an object of these types first, a search of the
 //                  object registry, and the factory gets it as env.objectRef;
@@ -166,6 +173,7 @@ const metaDefault = Object.freeze({
   isNotInDoc: false,
   isEditSlashEnabled: false,
   assetSaveMode: undefined,
+  assetManage: null,
   configDefineList: [],
   slashName: undefined,
   slashAliasList: [],
@@ -423,6 +431,7 @@ function metaNormalize(meta) {
     isNotInDoc: meta.isNotInDoc === true,
     isEditSlashEnabled: meta.isEditSlashEnabled === true,
     assetSaveMode: meta.assetSaveMode,
+    assetManage: assetManageRead(meta.assetManage),
     configDefineList: meta.configDefineList ?? [],
     insertObjectPick: pick ? { typeList: pick.typeList.map(String), isCreateOffered: pick.isCreateOffered === true } : undefined,
     slashName: meta.slashName === undefined ? undefined : String(meta.slashName),
@@ -433,6 +442,20 @@ function metaNormalize(meta) {
     isListed: meta.isListed !== false,
     tagNow: typeof meta.tagNow === 'string' ? meta.tagNow : '',
   };
+}
+
+// assetManage: an instance of the component whose data is an item fully manages the items of other
+// instances (doc_page_impl_asset.md#managed-items): they name it as their manager, with the role
+// they play to it; folderPrefix: the folder of its own its item and theirs lie in by convention
+// (a group of the store named folderPrefix + its id), which decides nothing.
+// { role, folderPrefix }: words of ASCII letters, digits, "-" and "_"
+function assetManageRead(value) {
+  if (value === undefined || value === null) return null;
+  const word = /^[A-Za-z0-9_-]+$/;
+  if (!value || typeof value !== 'object' || !word.test(String(value.role ?? '')) || !word.test(String(value.folderPrefix ?? ''))) {
+    throw new Error('compDefine: expose.meta.assetManage must be { role, folderPrefix }: words of ASCII letters, digits, "-" and "_".');
+  }
+  return { role: String(value.role), folderPrefix: String(value.folderPrefix) };
 }
 
 function iconNormalize(icon, place) {

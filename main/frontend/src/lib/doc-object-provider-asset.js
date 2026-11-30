@@ -12,6 +12,11 @@ import { objectRefParse } from './doc-object-ref.js';
 //   delete asset:{store}/{id}                                 the deletion mark (its files stay)
 // an asset of a frontend object is added and taken out through that item
 // (create with memberOf, relationDelete), so its entry lists it.
+//
+// the relations it provides: core.contains from an item to the items it fully
+// manages (their manager names it: doc_page_impl_asset.md#managed-items), key
+// contains/{ref}, the label the role the managed item plays (card); asked from
+// a managed item, the one relation to it from its manager.
 
 export function objectProviderAssetCreate({ assetStore }) {
   const descriptorBuild = (store, item) => ({
@@ -60,6 +65,7 @@ export function objectProviderAssetCreate({ assetStore }) {
         name: item.name,
         lang: item.lang,
         owner: item.owner,
+        manager: item.manager,
         versionIdHead: item.versionIdHead,
         // the head's data, when it is text (an image is read through its url)
         text: head?.isText ? head.text : undefined,
@@ -74,8 +80,8 @@ export function objectProviderAssetCreate({ assetStore }) {
     registry: 'page',
     namespaceList: ['asset'],
     typeList: ['asset.item'],
-    relationTypeList: [],
-    capabilityList: ['query', 'resolve', 'read', 'create', 'update', 'delete'],
+    relationTypeList: ['core.contains'],
+    capabilityList: ['query', 'resolve', 'read', 'create', 'update', 'delete', 'relationQuery'],
     createTypeList: ['asset.item'],
     versionGet: () => assetStore.itemById,
     cacheSecond: 300,
@@ -110,6 +116,27 @@ export function objectProviderAssetCreate({ assetStore }) {
     read: async (ref) => {
       const { store, item } = await itemOfRefGet(ref);
       return readBuild(store, item);
+    },
+
+    // the items an item manages, or the manager of an item (core.contains)
+    relationQuery: async (spec = {}) => {
+      await assetStore.indexLoad();
+      if (spec.typeList?.length && !spec.typeList.includes('core.contains') && !spec.typeList.includes('core.member')) return { relationList: [], isComplete: true, message: '' };
+      const containOf = (fromRef, store, item, order) => ({ key: `contains/asset:${store}/${item.itemId}`, type: 'core.contains', fromRef, toRef: `asset:${store}/${item.itemId}`, order, label: item.manager?.role ?? '' });
+      const from = spec.fromRef ? objectRefParse(spec.fromRef) : null;
+      if (from?.namespace === 'asset') {
+        const relationList = entryList()
+          .filter(({ item }) => item.manager?.ref === spec.fromRef)
+          .map(({ store, item }, index) => containOf(spec.fromRef, store, item, index));
+        return { relationList, isComplete: true, message: '' };
+      }
+      const to = spec.toRef ? objectRefParse(spec.toRef) : null;
+      if (to?.namespace === 'asset') {
+        const managed = entryList().find(({ store, item }) => `asset:${store}/${item.itemId}` === spec.toRef);
+        const managerRef = managed?.item.manager?.ref;
+        return { relationList: managerRef ? [containOf(managerRef, managed.store, managed.item, 0)] : [], isComplete: true, message: '' };
+      }
+      return { relationList: [], isComplete: false, message: 'the asset store lists the relations from or to an item, not all of them' };
     },
 
     create: async (spec) => {

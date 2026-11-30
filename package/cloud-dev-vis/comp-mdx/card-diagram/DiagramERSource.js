@@ -28,6 +28,7 @@ export function diagramDependenciesCollect(data, context) {
 		const graph = data.source || data.raw ? yamlParse(data.source || data.raw) : data;
 		for (const node of graph.nodes ?? []) {
 			if (node.renderer?.component) context.componentCollect(node.renderer.component, node.data ?? {});
+			cardCompNodeCollect(node, context);
 		}
 		for (const connection of graph.connections ?? []) {
 			const renderer = connection.renderer ?? graph.defaults?.connection?.renderer;
@@ -36,4 +37,21 @@ export function diagramDependenciesCollect(data, context) {
 	} catch (error) {
 		context.warn(`Diagram dependencies could not be collected: ${error.message}`);
 	}
+}
+
+// a card holding a component (card-comp, card-diagram-impl.md#a-component-in-a-card), for the scans of
+// the page: its data written in the card is the component's, read by its extractor as a block's is (the
+// links and files it names); an item it names (lang asset: an item of the diagram's folder, or a link to
+// one kept elsewhere) is a use of that item (context.assetRefCollect: the asset usage index,
+// doc_page_impl_asset.md#usage), the card as the place of it inside the block (part: node:{id}, or the
+// scene's path before it). A scan without assetRefCollect (an older host) is told nothing of it
+export function cardCompNodeCollect(node, context, partPrefix = '') {
+	const data = node?.data;
+	if (node?.renderer?.type !== 'card-comp' || !data?.comp) return;
+	const part = `${partPrefix}node:${node.id ?? ''}`;
+	if (String(data.lang ?? '').trim().toLowerCase() === 'asset') {
+		context.assetRefCollect?.(String(data.raw ?? ''), { compName: String(data.comp), part, label: String(node.id ?? '') });
+		return;
+	}
+	context.componentCollect(String(data.comp), { ...(data.props ?? {}), raw: String(data.raw ?? ''), lang: String(data.lang ?? 'yaml') });
 }

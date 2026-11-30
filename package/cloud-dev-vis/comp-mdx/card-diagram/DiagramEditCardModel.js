@@ -9,6 +9,8 @@ import { cardTabList, tabPathGet, pathLabelListGet, rowNameGet, selectionPathBui
 import { routeAnchorPointGet, routeDirectionFacingList, routeEndPointGet, routeResolve, routeTypeHasAnchors, routeTypeIsBezier, ROUTE_DIRECTION_LIST } from './DiagramRoute.js';
 import { HANDLE_DIRECTION_LABEL, HANDLE_DIRECTION_LIST, HANDLE_SIDE_LABEL, HANDLE_OFFSET_STEP } from './DiagramNodeHandle.js';
 import { CONTAIN_FOOTER_MODE_LABEL, CONTAIN_FOOTER_MODE_LIST } from './DiagramContainFooter.js';
+import { CARD_COMP_TYPE } from './CardCompData.js';
+import { cardCompHoldOf } from './CardCompAssetHome.js';
 
 // The content of the edit card for the current path (DiagramEditCard.jsx),
 // as data. The card renders it with the host's PropEditor, or with a plain
@@ -45,6 +47,46 @@ const lineTypeLabels = { smoothstep: 'Right-angled', step: 'Right-angled, sharp'
 const directionLabels = { auto: 'Auto', 'x+': 'Right (x+)', 'x-': 'Left (x-)', 'y+': 'Down (y+)', 'y-': 'Up (y-)' };
 const endHandleVectorSize = 60;
 const markerLabels = { none: 'None', arrow: 'Arrow', arrowClosed: 'Filled arrow' };
+
+// the card of the diagram itself, when nothing is selected (in the panel under the canvas): where the
+// data of its cards lies (card-diagram-impl.md#cards-in-asset-items). The diagram says where the data
+// of a new card goes (cardData: asset, the default, | inline); its host says whether the diagram has a
+// items for its cards (the home), and why not. null where there is nothing to change
+export function diagramCardModelBuild(editor) {
+	const { store } = editor;
+	if (store.kind !== 'diagram' || store.isStructureFixed) return null;
+	const change = operation => { let result = false; editor.change(() => { result = operation(); }); return result; };
+	const home = store.assetHome ?? null;
+	const countByHold = { inline: 0, pending: 0, managed: 0, link: 0 };
+	for (const node of store.nodes) {
+		if (node.renderer?.type === CARD_COMP_TYPE && node.data?.comp) countByHold[cardCompHoldOf(node.data, home)] += 1;
+	}
+	const countText = [
+		countByHold.managed ? `${countByHold.managed} in items it manages` : '',
+		countByHold.pending ? `${countByHold.pending} to become items on Save` : '',
+		countByHold.inline ? `${countByHold.inline} written in the diagram` : '',
+		countByHold.link ? `${countByHold.link} showing items kept elsewhere (links)` : '',
+	].filter(Boolean).join(', ');
+	const isAvailable = Boolean(home?.isAvailable);
+	const where = !home ? 'Its host keeps no asset items for its cards: every card holds its data in the diagram.'
+		: isAvailable ? `Kept in the asset item ${home.itemIdOwn}, which manages the items of its cards (each names it as its manager).`
+		: home.reason;
+	return {
+		title: 'This diagram', kindLabel: 'Diagram', tabList: [], tabId: null, segmentList: [],
+		view: { type: 'detail', sectionList: [{
+			id: 'diagram-card-data', label: 'The data of its cards',
+			note: `${where}${countText ? ` Its cards of components: ${countText}.` : ''}`,
+			// a host keeping no asset items (no home) offers no choice: the note says where they are
+			propertyList: home ? [{
+				id: 'card-data', label: 'A new card keeps its data', kind: 'enum', value: store.cardDataMode,
+				values: ['asset', 'inline'],
+				valueLabels: { asset: isAvailable ? 'In an asset item' : 'In an asset item (not here)', inline: 'In the diagram' },
+				set: value => change(() => store.cardDataModeSet(value)),
+			}] : [],
+			actionList: [],
+		}] },
+	};
+}
 
 export function cardModelBuild(editor) {
 	const { store } = editor;

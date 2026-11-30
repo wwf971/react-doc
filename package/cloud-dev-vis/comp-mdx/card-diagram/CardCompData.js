@@ -23,6 +23,7 @@ import { assetRefLangIs } from '../../../../main/frontend/src/lib/doc-asset-ref.
 import { codeInfoLangGet } from '../../../../main/frontend/src/lib/rehype-code-view.js';
 import { blockFenceRead } from '../../../../main/frontend/src/lib/doc-block-fence.js';
 import { compFamilySwitchLevelList } from '../../../../main/comp-doc/registry/comp-family.js';
+import { CARD_ASSET_PENDING_CREATE, cardCompDataShownOf, cardCompHoldOf, cardCompPendingOf, cardCompReferenceOf } from './CardCompAssetHome.js';
 
 export const CARD_COMP_TYPE = 'card-comp';
 
@@ -135,8 +136,12 @@ export function cardCompDataOf(entry) {
 //   its entries   a component whose data is entries in an order of its own (expose.dataFields.entries:
 //                 a meeting card's): one field each, in their order, dragged to another place, taken away
 //                 by the button beside it, one added by Add an entry (a name given it, typed on the card)
-//   its data      the text of its data, as a block of it holds it in a document; for data held in an
-//                 asset item, the reference to it
+//   its data      the text of its data, as a block of it holds it in a document, and where it lies
+//                 (card-diagram-impl.md#cards-in-asset-items): in the diagram (Move into an asset item:
+//                 an item the diagram manages on Save), waiting to be an item (Keep it inline), in an
+//                 item the diagram manages (its text: written into the item on Save), or in an item kept
+//                 elsewhere, a link (its reference; Copy it into this diagram). A link offers no values:
+//                 it is changed where it is kept
 // definition: the component's, as the page resolves it (null: a component the page lacks);
 // compFamilyListGet(): [{ tagName, meta }] the components of the page in a family, offered. Pure
 export function cardCompSectionListBuild({ nodeId, node, store, change, definition, compFamilyListGet }) {
@@ -145,7 +150,23 @@ export function cardCompSectionListBuild({ nodeId, node, store, change, definiti
 	const dataFields = definition?.expose?.dataFields;
 	const viewList = cardCompViewListOf(definition);
 	const label = definition?.expose?.meta?.label ?? data.comp;
-	const isAssetRef = cardCompIsAssetRef(data);
+	// where its data lies, and the data its component reads now (null while its item is not read)
+	const home = store.assetHome ?? null;
+	const hold = cardCompHoldOf(data, home);
+	const shown = cardCompDataShownOf(data, home);
+	const isValueEditable = hold !== 'link' && Boolean(shown);
+	const dataNowOf = () => {
+		const dataNow = store.nodeGet(nodeId)?.data ?? data;
+		const shownNow = cardCompDataShownOf(dataNow, home) ?? { lang: 'yaml', raw: '' };
+		return { raw: shownNow.raw, lang: shownNow.lang || 'yaml', ...(dataNow.props ?? {}) };
+	};
+	// a text of its data written: in the card, or kept to be written into its item on Save
+	const rawWrite = (raw, groupKey) => {
+		if (raw === null || raw === undefined) return false;
+		const dataNow = store.nodeGet(nodeId)?.data ?? data;
+		const option = groupKey ? { groupKey } : {};
+		return cardCompReferenceOf(dataNow) ? store.nodeCompAssetDataSet(nodeId, { raw, lang: dataNowOf().lang }, option) : store.nodeCompDataSet(nodeId, { raw }, option);
+	};
 	const sectionList = [];
 	const viewPropertyList = viewList.length ? [{
 		id: 'comp-view', label: 'View', kind: 'enum', value: viewList.some(view => view.id === data.props?.view) ? data.props.view : '',
@@ -180,8 +201,8 @@ export function cardCompSectionListBuild({ nodeId, node, store, change, definiti
 			});
 		}
 	}
-	if (dataFields?.fieldList?.length && !isAssetRef) {
-		const valueById = dataFields.valueListGet({ raw: data.raw ?? '', lang: data.lang ?? 'yaml', ...(data.props ?? {}) }) ?? {};
+	if (dataFields?.fieldList?.length && isValueEditable) {
+		const valueById = dataFields.valueListGet({ raw: shown.raw, lang: shown.lang || 'yaml', ...(data.props ?? {}) }) ?? {};
 		sectionList.push({
 			id: 'comp-values', label,
 			note: 'Typed here, or where they stand on the card (a click on a value).',
@@ -191,23 +212,16 @@ export function cardCompSectionListBuild({ nodeId, node, store, change, definiti
 				...(field.kind === 'enum' && Array.isArray(field.valueList)
 					? { kind: 'enum', values: field.valueList, valueLabels: field.valueLabels ?? {} }
 					: { kind: 'text', placeholder: field.placeholder ?? '', isMultiline: field.isMultiline === true }),
-				set: (value) => change(() => {
-					// the data as it is now (a value typed is a step of its own, after the ones before it)
-					const dataNow = store.nodeGet(nodeId)?.data ?? data;
-					return store.nodeCompDataSet(nodeId, { raw: dataFields.rawWithValue({ raw: dataNow.raw ?? '', lang: dataNow.lang ?? 'yaml', ...(dataNow.props ?? {}) }, field.id, value) }, { groupKey: `comp-field:${nodeId}/${field.id}` });
-				}),
+				// the data as it is now (a value typed is a step of its own, after the ones before it)
+				set: (value) => change(() => rawWrite(dataFields.rawWithValue(dataNowOf(), field.id, value), `comp-field:${nodeId}/${field.id}`)),
 			}))],
 			actionList: [],
 		});
 	}
 	// its entries, in their order (expose.dataFields.entries)
 	const entries = dataFields?.entries;
-	if (entries && !isAssetRef) {
-		const dataNowOf = () => {
-			const dataNow = store.nodeGet(nodeId)?.data ?? data;
-			return { raw: dataNow.raw ?? '', lang: dataNow.lang ?? 'yaml', ...(dataNow.props ?? {}) };
-		};
-		const write = (raw, groupKey) => raw !== null && raw !== undefined && store.nodeCompDataSet(nodeId, { raw }, groupKey ? { groupKey } : {});
+	if (entries && isValueEditable) {
+		const write = rawWrite;
 		const entryList = entries.listGet(dataNowOf()) ?? [];
 		sectionList.push({
 			id: 'comp-entries', label: entries.label ?? 'Entries',
@@ -222,21 +236,54 @@ export function cardCompSectionListBuild({ nodeId, node, store, change, definiti
 			actionList: [{ id: 'comp-entry-add', label: 'Add an entry', act: () => change(() => write(entries.rawWithAdd(dataNowOf()))) }],
 		});
 	}
-	if (viewPropertyList.length && !(dataFields?.fieldList?.length && !isAssetRef)) {
+	if (viewPropertyList.length && !(dataFields?.fieldList?.length && isValueEditable)) {
 		sectionList.push({ id: 'comp-values', label, note: 'How the card draws it: the views of a block of it in a document.', propertyList: viewPropertyList, actionList: [] });
 	}
-	sectionList.push(isAssetRef ? {
-		id: 'comp-data', label: 'Its data',
-		note: `Kept in an item of the asset store; the card holds the reference to it. ${data.comp} edits the data in its own modes (the buttons over the card), and saves it into the item.`,
-		propertyList: [{ id: 'comp-raw', label: 'reference', kind: 'text', isMultiline: true, value: data.raw ?? '', set: value => change(() => store.nodeCompDataSet(nodeId, { raw: value }, { groupKey: `comp-raw:${nodeId}` })) }],
-		actionList: [],
-	} : {
-		id: 'comp-data', label: dataFields ? 'Its data as text' : 'Its data',
-		note: `What a block of ${data.comp} holds in a document, in ${data.lang ?? 'yaml'}.${dataFields || !definition?.expose?.editModeList?.length ? '' : ' The component edits it in its own modes too: the buttons over the card.'}`,
-		propertyList: [{ id: 'comp-raw', label: data.lang ?? 'yaml', kind: 'text', isMultiline: true, value: data.raw ?? '', set: value => change(() => store.nodeCompDataSet(nodeId, { raw: value }, { groupKey: `comp-raw:${nodeId}` })) }],
-		actionList: [],
-	});
+	sectionList.push(cardCompDataSectionBuild({ nodeId, data, store, change, dataFields, definition, hold, shown, rawWrite }));
 	return sectionList;
+}
+
+// the section Its data of a card: the text of its data and where it lies (cardCompSectionListBuild)
+function cardCompDataSectionBuild({ nodeId, data, store, change, dataFields, definition, hold, shown, rawWrite }) {
+	const home = store.assetHome ?? null;
+	const reference = cardCompReferenceOf(data);
+	const itemName = reference ? reference.itemId || reference.name : '';
+	const label = dataFields ? 'Its data as text' : 'Its data';
+	const modeNote = definition?.expose?.editModeList?.length && !dataFields ? ` ${data.comp} edits it in its own modes too: the buttons over the card.` : '';
+	const textProperty = (lang, value) => ({ id: 'comp-raw', label: lang || 'yaml', kind: 'text', isMultiline: true, value, set: text => change(() => rawWrite(text, `comp-raw:${nodeId}`)) });
+	const referenceProperty = { id: 'comp-ref', label: 'reference', kind: 'text', isMultiline: true, value: data.raw ?? '', set: value => change(() => store.nodeCompDataSet(nodeId, { raw: value }, { groupKey: `comp-ref:${nodeId}` })) };
+	if (hold === 'link') {
+		return {
+			id: 'comp-data', label,
+			note: `Shows the item ${itemName}, which this diagram does not manage: it is changed where it is managed. The card keeps a copy of it, taken on Save, drawn if the item is gone.`,
+			propertyList: [referenceProperty],
+			actionList: [{
+				id: 'comp-link-copy', label: 'Copy it into this diagram',
+				isDisabled: !shown, reason: shown ? '' : 'The item is not read yet, and the card keeps no copy of it.',
+				act: () => change(() => store.nodeCompLinkCopy(nodeId, shown)),
+			}],
+		};
+	}
+	if (hold === 'managed') {
+		return {
+			id: 'comp-data', label,
+			note: `Kept in the item ${itemName}, which this diagram manages: what is typed here is written into it on Save.${modeNote}`,
+			propertyList: shown ? [textProperty(shown.lang, shown.raw)] : [],
+			actionList: [],
+		};
+	}
+	const isPending = hold === 'pending' || cardCompPendingOf(data) === CARD_ASSET_PENDING_CREATE;
+	const moveReason = !home ? 'This diagram manages no items for its cards here.' : home.isAvailable ? '' : home.reason;
+	return {
+		id: 'comp-data', label,
+		note: isPending
+			? `Written in the diagram for now: on Save it becomes an item this diagram manages.${modeNote}`
+			: `Written in the diagram, as a block of ${data.comp} holds it in a document, in ${data.lang ?? 'yaml'}.${modeNote}`,
+		propertyList: [textProperty(data.lang ?? 'yaml', data.raw ?? '')],
+		actionList: isPending
+			? [{ id: 'comp-asset-keep', label: 'Keep it inline', act: () => change(() => store.nodeCompAssetMoveDrop(nodeId)) }]
+			: [{ id: 'comp-asset-move', label: 'Move into an asset item', isDisabled: Boolean(moveReason), reason: moveReason, act: () => change(() => store.nodeCompAssetMove(nodeId)) }],
+	};
 }
 
 // whether a card of this component with these props draws a tile (a view isTile: the icon of a code
