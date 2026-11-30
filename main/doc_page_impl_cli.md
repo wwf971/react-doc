@@ -225,6 +225,39 @@ assetKindList of a type, in any type file
 
 `--dry-run` lists what it would change. A second run changes nothing. Nothing is committed: `git add` the folder, and git sees the moves as renames. Stop a running server of the doc page first: an old copy of the code reads the old form.
 
+## Pushing a version
+
+A doc page kept by a [vault service](../backend_remote/vault/doc/README.md) of the remote backend has [versions](../backend_remote/version/doc/README.md): its files frozen, numbered, never changed again. `react-doc remote` pushes a doc page folder of this desk as the next one.
+
+```text
+react-doc remote set <dir> --url <service> --vault <id> --doc-page <id>    where <dir> is pushed
+react-doc remote key <dir>                     the key it is pushed with, read from stdin
+react-doc remote show <dir>                    where it is pushed, the doc page there, its versions
+react-doc remote push <dir> [--note <text>] [--force] [--dry-run]
+react-doc remote forget <dir>
+```
+
+<!--renderComp=DiagramText-->
+```text
+the console of the vault service: a doc page, Keys, New key     -> a token, shown once
+react-doc remote set ./doc-page --url https://… --vault w6… --doc-page w6…
+echo "$TOKEN" | react-doc remote key ./doc-page
+react-doc remote push ./doc-page --note "the web portal"
+  500 files, 2991 KB (2276 KB zipped), commit 62de9a55f6
+  the doc page Zene is at version 1
+  pushed; the service makes the version:
+    the zip holds 500 file(s), 2.9 MB
+    version 2 is kept: 500 file(s), 2.9 MB, 2.2 MB zipped, of revision 3
+  Zene is at version 2
+```
+
+- **It asks with a key, never a password.** A key is made by a person signed in, in the console of the service, and opens the versions of one doc page (or of the doc pages of one vault) and nothing else ([keys](../backend_remote/key/doc/README.md)). It is sent to the key door of the service (`{url}/k/…`).
+- **Where a folder is pushed, and its key, are kept on this desk**: one file of the user, `~/.config/react-doc/remote.json` (`$REACT_DOC_CONFIG_DIR`, `$XDG_CONFIG_HOME`), readable by its owner only, keyed by the absolute path of the folder. Never in the folder: a doc page is often a public repository. A job of a ci names them in its environment instead: `REACT_DOC_REMOTE_URL`, `REACT_DOC_REMOTE_VAULT`, `REACT_DOC_REMOTE_DOC_PAGE`, `REACT_DOC_REMOTE_KEY` (each over what the file says).
+- **What is pushed is the folder as a repository has it**: in a git work tree, the files git tracks and the ones it would (what `.gitignore` holds out is not pushed); outside git, every file. `node_modules/` and `.git/` never go. The commit, its branch and whether files differ from it go with the version, as where it came from.
+- **What the doc page holds that no version holds is not overwritten**: a doc page changed in the vault since its latest version refuses the push, and the command says so before it sends anything. `--force` replaces it (that change is then in no version).
+- **The same files again make no version**: the command says the doc page is at the version it was.
+- **Only node's own modules**, like the rest of the command: the zip is written with `zlib` (`zipBuild`), the service asked with `fetch`. It knows the contract of the vault service and nothing of a platform.
+
 ## Where the command lives
 
 The command is a `bin` of the package's own npm package (`@wwf971/react-doc`, `main/frontend/package.json`: `"bin": { "react-doc": "./cli/doc-cli.js" }`). This is the usual practice for a tool that comes with a library (`vite`, `astro`, `prisma` do the same): the command and the conventions it writes are versioned together, so a scaffold always matches the loader of the same version.
@@ -259,6 +292,7 @@ Changing what a new doc page looks like is therefore editing a file of `scaffold
 | --- | --- |
 | `frontend/cli/doc-cli.js` | the command: argument parsing (`node:util` `parseArgs`); `docInit` (checks, copy, placeholders), the report and the next steps; `docLayoutGet` (the folders of this copy, its mode), `docLayoutRunGet` (the installed mode served out of `node_modules/`), `docTargetRead` (what a path is), `docMountRead` (a `--mount` value), `docLaunchBuild` (the launch layer), `docDev`; `docWhere`; `docPack` |
 | `frontend/cli/doc-migrate.js` | `react-doc migrate`: only reads and rewrites files of the folder it is given |
+| `frontend/cli/doc-remote.js` | `react-doc remote`: where a folder is pushed (`remoteStoreRead`, `remoteResolve`), what is pushed (`folderFileListRead`), the zip (`zipBuild`), the client of the key door (`remoteClientCreate`), the push; tested by `doc-remote.test.js` with a stand-in of the service |
 | `frontend/cli/scaffold/` | the scaffold folders: `doc-page/`, `workspace/`, `package/` |
 | `frontend/cli/doc-cli.test.js` | each kind created in a temporary folder and loaded by the plugin; `--force`, refusals, the report; what a path is, the launch layer over `config.yaml`, `--mount` values and refusals, a package found by name, a package as a read-only doc page, a package served alone as an editable one |
 | `frontend/package.json` | `bin.react-doc` |

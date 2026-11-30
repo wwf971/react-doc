@@ -9,6 +9,8 @@
 //   react-doc where                 where this copy of react-doc finds what it needs
 //   react-doc pack [--out <dir>]    the folder `npm publish` publishes (the installed mode)
 //   react-doc migrate <path>        a doc page of an older form rewritten (doc-migrate.js)
+//   react-doc remote …              a doc page folder pushed as the next version of a doc page of a
+//                                   vault service of the remote backend (doc-remote.js)
 //
 // Each kind is a folder of scaffold/ copied with its placeholders filled
 // ({{alias}}, {{title}}, {{name}}, {{pageAlias}}; a "_gitignore" becomes
@@ -70,6 +72,7 @@ usage
   react-doc where
   react-doc pack                  [--out <dir>]
   react-doc migrate <path>        [--dry-run]
+  react-doc remote set|key|show|push|forget <dir>     (react-doc remote --help)
 
 migrate
   rewrites the doc pages below <path> into the form this react-doc reads: asset items
@@ -744,6 +747,12 @@ export function docPack(option = {}) {
 
 export function docCliRun(argList, option = {}) {
   const out = option.out ?? ((text) => process.stdout.write(`${text}\n`));
+  // a command of its own options: a doc page pushed to a vault service
+  if (argList[0] === 'remote') {
+    return import('./doc-remote.js').then(({ DocRemoteError, docRemoteRun }) => docRemoteRun(argList.slice(1), { ...option, out }).catch((error) => {
+      throw error instanceof DocRemoteError ? new DocCliError(error.message) : error;
+    }));
+  }
   let parsed;
   try {
     parsed = parseArgs({
