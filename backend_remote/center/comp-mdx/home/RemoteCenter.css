@@ -1,0 +1,209 @@
+/* The home of a management center (CenterHome.jsx). The frame, the bar, a name with what it says,
+   a label with its value and the buttons are the shared classes of the page (console.css,
+   fact.css, button.css; the form is the auth layer's, DocAuth.css): this file is what only the
+   home draws, its two layouts and the line that relates one block to the next. */
+
+.remote-center {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+  max-width: 58rem;
+  margin: 0 auto;
+  padding: 1.25rem 1.25rem 2rem;
+}
+
+.remote-center-body {
+  overflow: auto;
+}
+
+.remote-center-bar-fill {
+  flex: 1 1 0;
+}
+
+/* in a document: a box like the consoles have */
+.remote-center-block-frame {
+  border: 1px solid var(--color-fd-border);
+  border-radius: 4px;
+}
+
+.remote-center-title {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+/* ---------- nobody signed in: what the place is, beside the way in ---------- */
+
+.remote-center-way {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
+  align-items: start;
+  gap: 2rem;
+  padding-top: 1.5rem;
+}
+
+.remote-center-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* the form of the auth layer in a card of one height, so a step of it moves nothing around it */
+.remote-center-card {
+  min-height: 27rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 4px;
+  background: var(--color-fd-card, var(--color-fd-background));
+}
+
+.remote-center-outline {
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.25rem;
+}
+
+.remote-center-outline-item {
+  display: grid;
+  grid-template-columns: 1.4rem minmax(0, 1fr);
+  align-items: start;
+  column-gap: 0.6rem;
+}
+
+.remote-center-outline-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.remote-center-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+/* what relates a block to the one below it: a word beside a line going down from its mark */
+.remote-center-relation {
+  grid-column: 1 / -1;
+  margin-left: 0.65rem;
+  padding: 0.35rem 0 0.35rem 1.3rem;
+  border-left: 1px solid var(--color-fd-border);
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.72rem;
+}
+
+/* ---------- signed in: what the account keeps ---------- */
+
+.remote-center-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.remote-center-who {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.remote-center-act {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 0.4rem;
+}
+
+.remote-center-board {
+  display: flex;
+  flex-direction: column;
+}
+
+.remote-center-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.remote-center-block-head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--color-fd-border);
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+}
+
+.remote-center-block-name {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* the facts of a block, or why it has none: one height either way */
+.remote-center-block-body {
+  display: flex;
+  align-items: center;
+  min-height: 3.4rem;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 0 0 4px 4px;
+}
+
+/* the facts of a block in one row of equal columns: the frame of the block is their rule, so
+   the hairlines of a fact grid are left out */
+.remote-center-block-body > .doc-fact-grid {
+  flex: 1 1 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0;
+  border: 0;
+}
+
+.remote-center-block-says {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.remote-center-block-says > span:first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.remote-center-block-act {
+  display: inline-flex;
+  flex: none;
+  gap: 0.4rem;
+}
+
+.remote-center-block > .remote-center-relation {
+  margin-left: 1.55rem;
+}
+
+@media (max-width: 760px) {
+  .remote-center-way {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    padding-top: 0.5rem;
+  }
+
+  .remote-center-head {
+    flex-wrap: wrap;
+  }
+
+  .remote-center-block-body > .doc-fact-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .remote-center-block-says {
+    flex-wrap: wrap;
+  }
+}

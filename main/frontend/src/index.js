@@ -18,6 +18,9 @@ export { PanelPopup } from '../../comp-doc/popup/PanelPopup.jsx';
 // who is signed in to an auth provider, with the button that changes it: the one line a component
 // working with a session shows (doc_page_impl_auth.md#signing-in)
 export { AuthSessionLine } from '../../comp-doc/auth/AuthSessionLine.jsx';
+// the sign-in form of an auth provider standing inline in the page (the landing of a portal),
+// where the dialog would stand over it otherwise (doc_page_impl_auth.md#signing-in)
+export { AuthSignInPanel } from '../../comp-doc/auth/AuthSignInPanel.jsx';
 // the surface a block-like component renders in, so the block opens in the block popup
 // (doc_page_impl_mdx_comp_block.md#must-the-popup)
 export { BlockPopupSurface } from '../../comp-doc/popup/BlockPopupSurface.jsx';

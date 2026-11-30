@@ -1,0 +1,45 @@
+# The types of the package "remote-center" (main/doc_page_impl_type.md).
+#
+# remote-center.center: the management center of a deployment of the remote backend, as a doc page
+# has it. The object keeps nothing of the services: which auth provider signs people in, and which
+# service objects of the page it shows, in the metadata of its entry (doc/README.md#a-center-in-a-doc-page):
+#
+#   metadata:
+#     remoteCenter:
+#       authProvider: frontend:{id}       the auth provider people sign in to
+#       title: Management center          what the landing calls the place
+#       says: one line under the title
+#       accountDoc: ~alias/account.md     the document where an account is managed (its password, its
+#                                         authenticator app); absent: the documents of the doc page
+#       serviceList:                      the services, in the order they are shown
+#         - key: vault                    a word of its own, unique in the list
+#           object: frontend:{id}         the service object of the page (remote-vault.service, …)
+#           metadataKey: remoteVault      where that object names its service: metadata.{key}.url
+#           portal: manage                the portal of that object the block opens
+#           label: Vaults
+#           says: what a page shows
+#           relation: a deployment names a workspace     how it relates to the next one in the list
+#           factList:                     what of GET /account of the service the block says
+#             - { key: docPageCount, label: Doc pages }
+#             - { key: size, label: Size, format: size }
+typeList:
+  - id: remote-center.center
+    label: Management center
+    description: the way in to the remote backend and what the account signed in keeps at each of its services
+    icon: layout-dashboard
+    partitionList:
+      - { id: main, label: Main, isDefault: true }
+    modeList:
+      - id: home
+        label: Home
+        description: sign in or register; signed in, what the account keeps at each service, each opening its portal
+        comp: RemoteCenterHome
+        category: view
+        isDefault: true
+    portalList:
+      - id: home
+        label: Home
+        description: the way in, and what the account keeps in the cloud
+        color: "#3b5b8c"
+        comp: RemoteCenterPortal
+        deviceList: [browser, desktop, mobile]

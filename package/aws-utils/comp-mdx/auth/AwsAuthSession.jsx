@@ -47,11 +47,14 @@ const AwsAuthSessionBody = observer(function AwsAuthSessionBody({ authStore, pro
       ) : (
         <div className="aws-auth-section">
           <div className="aws-auth-note">
-            Sign in to use what stands behind this provider. Without an account, ask for one: an account admin approves the request,
-            and a user name with a temporary password arrives by email.
+            Sign in to use what stands behind this provider. Without an account: create one where the deployment lets you register,
+            or ask for one (an account admin approves the request, and a user name with a temporary password arrives by email).
           </div>
           {providerConfig.accountApiUrl ? (
             <div className="aws-auth-button-row">
+              <button type="button" className="doc-button" title="Register with an email and a password, where the deployment offers it" onClick={() => void authStore.signInOpen(providerRef, { intent: 'signUp' })}>
+                Create an account…
+              </button>
               <button
                 type="button"
                 className="doc-button"
@@ -92,6 +95,7 @@ const AwsAuthMe = observer(function AwsAuthMe({ model, session, consumerList }) 
         <AwsAuthFact label="Email" value={user?.email || identity.email || '—'} />
         <AwsAuthFact label="User id" value={user?.userId || identity.userId || (me.status === 'loading' ? 'reading' : '—')} title="The id our services keep data under: it stays when another identity is linked to the person" isFigure />
         <AwsAuthFact label="Roles" value={roleList.length > 0 ? roleList.join(', ') : 'none'} />
+        <AwsAuthFact label="Signs in with" value={signInWayText(user)} title="The identities bound to this one user: whichever a person signs in with, the user id and what is kept under it are the same" />
         <AwsAuthFact label="Authenticator app" value={user?.isMfaRequired ? `${mfaText}; required by your account admin` : mfaText} />
         <AwsAuthFact label="Session kept" value={session.keep === 'local' ? 'on this browser, until signing out' : 'while this tab is open'} />
         <AwsAuthFact label="Used by" value={consumerList.length > 0 ? consumerList.map((one) => one.label).join(', ') : 'nothing on this page yet'} title="Whoever asked this session for a credential on this page" />
@@ -113,6 +117,17 @@ const AwsAuthMe = observer(function AwsAuthMe({ model, session, consumerList }) 
     </div>
   );
 });
+
+// the ways the account signs in, of the identities the user table has bound to it (GET /me
+// identityList), and which one this session came by
+const IDENTITY_WORD_BY_SYSTEM = { cognito: 'a password', google: 'Google' };
+
+function signInWayText(user) {
+  if (!user) return 'reading';
+  const wordList = (user.identityList ?? []).map((identity) => IDENTITY_WORD_BY_SYSTEM[identity.authSystemType] ?? identity.authSystemType);
+  const text = [...new Set(wordList)].join(', ') || '—';
+  return user.isSessionFederated ? `${text}; this session came through another identity provider` : text;
+}
 
 export function AwsAuthFact({ label, value, title = '', isFigure = false }) {
   return (

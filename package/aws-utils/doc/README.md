@@ -43,7 +43,7 @@ a doc page
 The two backends are sub-projects of the repository `aws_oa`, each written to answer a contract of this package:
 
 ```text
-storage-contract.md  ◄── aws_oa/_5_doc_storage     the storage service
+storage-contract.md  ◄── aws_oa/_doc_page_storage     the storage service
 auth-contract.md     ◄── aws_oa/_0_auth_cognito    the user pool, the user table, the account service
 notify-contract.md   ◄── aws_oa/aws_utils          the notification channel any service may offer (the storage
                          notify_channel_util.py    service does, when its config turns it on)
@@ -80,6 +80,7 @@ nobody is signed in
 - **What travels how.** Small data inside the request; a large version through a signed S3 url, straight between the browser and S3. The limits are the service's (`GET /status`).
 - **Where it is kept** is another thing: a row of the table or an object of the bucket, by the size, unless the item prefers one (`storagePreference: database | objectStorage`); each version says where its bytes went ([the contract](storage-contract.md#where-the-bytes-are-kept)). The drive of the package asset-service asks for object storage for large uploads.
 - **The panel of a point** (`AwsStoragePointPanel`, in the Asset service tab): the account at the service, the space of the point with what it holds, and the partitions of that space no object of the page reads, each restored or removed for good.
+- **Large files in parts.** The type adds the api set `upload` of the storage layer ([Uploads in parts](../../../main/doc_page_impl_asset_storage.md#uploads-in-parts)): a file of hundreds of MB goes to the bucket as parts signed for their size and SHA-1, a few at once, with its progress, paused and resumed after a reload, and the lambda never reads it ([the contract](storage-contract.md#uploads-in-parts)). A deployment may have it off (`upload_parted`), and `/status` says so: the driver then offers none, and a file goes whole.
 - **Being told of changes.** A point with `isNotifyEnabled: true`, on a deployment that has the channel, keeps a WebSocket to the service on the space of the point (`space/{key}`): a note added on the phone shows on the laptop within a second, and a tab does not read again what it wrote itself, by its client instance ([the contract](storage-contract.md#notifications)). A deployment made without the channel answers so, and the page asks as before.
 
 Everything a request looks like is in [the storage contract](storage-contract.md).
@@ -98,17 +99,20 @@ mode: session
 
 | mode | shows |
 | --- | --- |
-| `session` (default) | who is signed in, what the account service knows of them (user id, groups, MFA), which parts of the page use the session; signing in and out, changing the password, turning on the authenticator app, asking for an account |
+| `session` (default) | who is signed in, what the account service knows of them (user id, roles, MFA, the identities it signs in with), which parts of the page use the session; signing in and out, registering where the deployment lets people, changing the password, turning on the authenticator app, asking for an account |
 | `admin` | [the account admin console](#the-account-admin-console) |
 
-**Signing in happens inside the page**: a dialog with a form, in steps (user name and password; a new password at the first sign-in; the code of the authenticator app). The password goes to Cognito over https and nowhere else. A person chooses whether the session stays on this browser or lasts while the tab does. The steps and the calls are in [the auth contract](auth-contract.md#signing-in-inside-the-page).
+**Signing in happens inside the page**: a form in steps (user name and password; a new password at the first sign-in; the code of the authenticator app), in the dialog of the page or standing inline. The password goes to Cognito over https and nowhere else. A person chooses whether the session stays on this browser or lasts while the tab does. The steps and the calls are in [the auth contract](auth-contract.md#signing-in-inside-the-page).
+
+**Registering is a step of the same form**, where the deployment lets people ([the auth contract](auth-contract.md#registering-inside-the-page)): an email and a password, then a link by email that leads back to the page and confirms the address. **Continue with Google** is the one way in that leaves the page ([another identity provider](auth-contract.md#signing-in-through-another-identity-provider)); a person who has an account of the same address is signed in to that account, whichever way they come in by ([one person, one account](auth-contract.md#one-person-one-account)).
 
 ```text
 comp-mdx/auth/
   auth-kind-cognito.js    the kind: config, session check, refresh, sign-out (what the auth layer calls)
-  cognito-api.js          the calls of Cognito's public api
-  AuthSignInModel.js      the state of the sign-in dialog, step by step
-  AuthSignIn.jsx          the dialog
+  cognito-api.js          the calls of Cognito's public api: signing in, registering, the password, the authenticator app
+  cognito-federated.js    signing in through another identity provider of the pool: leaving the page, taking the answer
+  AuthSignInModel.js      the state of the sign-in form, step by step
+  AuthSignIn.jsx          the form
   account-api.js          the client of the account service
   AuthAccountModel.js     the state of the two modes: me, password, MFA, the console
   AwsAuthSession.jsx      the mode session
@@ -174,7 +178,7 @@ script-demo/               demo-create.mjs: makes a small doc page using a deplo
 ## What is left for later
 
 - **A space shared between accounts.** A space belongs to one account. Sharing one (a team's partitions) needs members and roles on a space, and a point naming a space by its id instead of a key of the caller's account.
-- **More identity providers.** The user table already maps one user to several identities. Missing: another auth kind (Google, a self-hosted provider) or the user pool federating one, and a route of the account service linking an identity to an existing user.
+- **A person binding an identity themselves.** An identity of another provider is bound to the account of its address when it first signs in ([one person, one account](auth-contract.md#one-person-one-account)). Missing: routes of the account service by which a signed-in person binds an identity of another address to their account, and takes one away; and a second provider beside Google.
 - **Which consumer may use which session.** Every part of the page may ask a session for a credential today; a consumer says who it is, so a policy has what it needs ([the auth layer](../../../main/doc_page_impl_auth.md#what-is-left-for-later)).
 - **A deleted account and its last token.** The access token of a deleted account is good for up to an hour, and a service resolving it to a user would make a new, empty user ([the auth contract](auth-contract.md#for-an-account-admin)). Missing: a mark the account service leaves for the deleted identity, which the shared resolving of a user refuses.
 - **SRP sign-in.** The dialog sends the password to Cognito over https (`USER_PASSWORD_AUTH`). The app client also allows SRP, where the password never leaves the browser; it needs the SRP arithmetic in the page.

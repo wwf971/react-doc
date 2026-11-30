@@ -1,0 +1,9 @@
+# The home of a management center: a mode of the frontend object remote-center.center
+# (../../type.yaml), and the same as a portal in the whole window (main/doc_page_impl_portal.md).
+compList:
+  - tagName: RemoteCenterHome
+    entry: ./remote-center-comp.js
+    export: RemoteCenterHomeDefine
+  - tagName: RemoteCenterPortal
+    entry: ./remote-center-comp.js
+    export: RemoteCenterPortalDefine

@@ -7,7 +7,8 @@ Three roles meet here, and each has little to do:
 ```text
 the owner of the deployment   once: the backends on AWS, an auth provider and a storage point in a doc page
 the account admin             now and then: approves a request, issues or revokes an account
-a person                      asks for an account, signs in, and uses what the doc page keeps in the cloud
+a person                      registers (where the deployment lets people) or asks for an account, signs in,
+                              and uses what the doc page keeps in the cloud
 ```
 
 ## The owner, once
@@ -17,7 +18,7 @@ a person                      asks for an account, signs in, and uses what the d
 ```sh
 python3 -m pip install -r requirements.txt            # once: boto3 and PyYAML
 cd _0_auth_cognito && python3 ensure_architect.py     # the user pool, the user table, the account service
-cd ../_5_doc_storage && python3 ensure_architect.py   # the storage service
+cd ../_doc_page_storage && python3 ensure_architect.py   # the storage service
 ```
 
 The first script creates the accounts of its config, among them the first account admin (a user of the pool in the group `account-admin`; Cognito sends each new one an invitation with a temporary password), and prints what a page needs; the second prints the url of the storage service. Both can be run again at any time: they change only what differs.
@@ -30,7 +31,7 @@ The first script creates the accounts of its config, among them the first accoun
   run the script again: it does what was left undone
   ```
 
-  One denial matters for what follows: setting the MFA of the pool (`cognito-idp:GetUserPoolMfaConfig`, `cognito-idp:SetUserPoolMfaConfig` on the user pool). Until the script prints `mfa: set to optional, authenticator apps on` nobody can turn on an authenticator app, so the console of step 5 stays closed, and the dialog says *The user pool does not take authenticator apps yet*. The whole policy a deployment needs is in the implementation document of each backend (`auth_cognito_impl.md`, `doc_storage_impl.md` in `aws_oa`), and the steps once more in `doc/aws_oa_impl.md` there.
+  One denial matters for what follows: setting the MFA of the pool (`cognito-idp:GetUserPoolMfaConfig`, `cognito-idp:SetUserPoolMfaConfig` on the user pool). Until the script prints `mfa: set to optional, authenticator apps on` nobody can turn on an authenticator app, so the console of step 5 stays closed, and the dialog says *The user pool does not take authenticator apps yet*. The whole policy a deployment needs is in the implementation document of each backend (`auth_cognito_impl.md`, `doc_page_storage_impl.md` in `aws_oa`), and the steps once more in `doc/aws_oa_impl.md` there.
 - **Which account is the admin.** An account with MFA on is asked for the code at every sign-in, through every program that signs in to the pool. A program that sends a password itself and knows no MFA step stops working for that account, so the admin is best an account of its own.
 
 <a id="the-quick-way-a-demonstration-doc-page"></a>**The quick way: a demonstration doc page.** Steps 2 to 4 below are what a doc page of your own needs. To see it all working first, a script makes a small doc page from the values the two ensure scripts wrote, with an auth provider, a storage point and a notebook in it (run from `main/frontend` of react-doc):

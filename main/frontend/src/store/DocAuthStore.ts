@@ -1,4 +1,4 @@
-import { makeAutoObservable, observable, runInAction } from 'mobx';
+import { autorun, makeAutoObservable, observable, runInAction } from 'mobx';
 
 // The auth service layer of the page (design: doc_page_impl_auth.md): it signs a person in
 // against an identity provider, holds the sessions that succeeded, and hands a credential of a
@@ -25,12 +25,47 @@ import { makeAutoObservable, observable, runInAction } from 'mobx';
 //                                              what the layer keeps from now on, never handed to the consumer);
 //                                              code -7 when the session cannot be used
 //   signOut({ config, data })               -> Promise<void>
-//   signInModelCreate({ provider, authStore })   the state of one sign-in dialog (an observable model the
+//   signInModelCreate({ provider, authStore, intent, notice, policy, isSignUpOffered })
+//                                           the state of one sign-in form (an observable model the
 //                                             kind defines: its fields, its step, what is pending). it
 //                                             calls authStore.signInDone(ref, { data, identity, timeExpire,
-//                                             keep }) when the person is signed in
-//   SignInComp                              a React component drawing that model in the dialog of the page:
-//                                             ({ model, provider, authStore, reason })
+//                                             keep }) when the person is signed in. intent: what the form
+//                                             opens for, 'signIn' or 'signUp' (registering, where the kind
+//                                             offers it); notice: what a return left to say (below);
+//                                             policy: the sign-up policy the place of the form registers a
+//                                             person under, by its name ('': the general one of the backend);
+//                                             isSignUpOffered false: nobody registers at this place
+//   SignInComp                              a React component drawing that model, in the dialog of the page
+//                                             or inline (AuthSignInPanel): ({ model, provider, authStore, reason })
+//
+// optional, for a kind whose sessions belong to an identity provider and not to one object:
+//
+//   sessionKeyGet({ config })               -> a text naming what a session of this provider is a
+//                                             session OF (a user pool and its app client). two
+//                                             providers answering the same text hold ONE session in
+//                                             a browser: a person who signed in at one page of an
+//                                             address is signed in at the others. '' or no such
+//                                             function: a session of the provider object alone
+//
+// optional, for a kind whose backend gives an account something by a named sign-up policy:
+//
+//   policyTake({ config, data, policy })    -> Promise<{ code, message, data }>: the account signed in
+//                                             asks for what the policy gives (roles). the layer makes
+//                                             its credential anew after, so the roles are in it
+//
+// optional, for a kind a person comes BACK to the page for (the link of a confirmation email, the
+// answer of another identity provider the kind sent the person to):
+//
+//   returnRead({ url })                     -> { paramList, … } | undefined: what the address the page
+//                                             opened with carries for this kind. paramList: the query
+//                                             parameters that are its own, which the layer takes off the
+//                                             address. read once, before any provider is known
+//   returnTake({ provider, data, authStore }) -> Promise<{ code, message, data?: { session?, notice?, url? } }>
+//                                             what came back, taken for one provider: code -3 when it is
+//                                             not that provider's. session: { data, identity, timeExpire,
+//                                             keep }, the person is signed in; notice: { text, isError?,
+//                                             intent?, field? }, what the sign-in form says next; url: the
+//                                             address the person left the page at, to go back to
 
 export type AuthResult = { code: number; data?: any; message: string };
 
@@ -89,10 +124,29 @@ export type AuthKind = {
     sessionCheck: (input: { config: Record<string, any>; data: any }) => { isUsable: boolean; identity?: Partial<AuthIdentity>; timeExpire?: number };
     credentialGet: (input: { config: Record<string, any>; data: any; consumer: AuthConsumer; isFresh?: boolean }) => Promise<AuthResult>;
     signOut: (input: { config: Record<string, any>; data: any }) => Promise<void>;
-    signInModelCreate?: (input: { provider: AuthProvider; authStore: DocAuthStore }) => any;
+    signInModelCreate?: (input: { provider: AuthProvider; authStore: DocAuthStore; intent?: AuthIntent; notice?: AuthNotice; policy?: string; isSignUpOffered?: boolean }) => any;
     SignInComp: any;
+    sessionKeyGet?: (input: { config: Record<string, any> }) => string;
+    policyTake?: (input: { config: Record<string, any>; data: any; policy: string }) => Promise<AuthResult>;
+    returnRead?: (input: { url: string }) => (Record<string, any> & { paramList?: string[] }) | undefined;
+    returnTake?: (input: { provider: AuthProvider; data: Record<string, any>; authStore: DocAuthStore }) => Promise<AuthResult>;
   };
 };
+
+// what a sign-in form opens for: signing in, or registering (where the kind of the provider offers it)
+export type AuthIntent = 'signIn' | 'signUp';
+
+// what the place a sign-in form stands at says of it: what it opens for, the sign-up policy a
+// person registers under there (a name the backend of the kind knows; '': its general one), and
+// whether anybody registers there at all
+export type AuthSignInOption = { intent?: AuthIntent; policy?: string; isSignUpOffered?: boolean };
+
+// what a return to the page left for the sign-in form of a provider to say: "your address is
+// confirmed: sign in", or why another identity provider did not sign the person in
+export type AuthNotice = { text: string; isError?: boolean; intent?: AuthIntent; field?: Record<string, string> };
+
+// a return being taken: the page opened with an address that carries something for an auth kind
+export type AuthReturn = { status: 'idle' | 'waiting' | 'working' | 'done' | 'failed'; kindId: string; providerRef: string; message: string };
 
 type Stores = { objectFrontendStore: any; objectStore: any };
 
@@ -113,6 +167,10 @@ export const AUTH_ROLE_ACCOUNT_ADMIN = 'account-admin';
 const CREDENTIAL_FRESH_INTERVAL = 5000;
 // the layer asking for itself (sessionRefresh): not listed among the consumers of a session
 const CONSUMER_LAYER: AuthConsumer = { kind: 'layer', id: 'auth', label: 'Auth layer' };
+// a kind answering that what came back is not for the provider it was asked about
+const AUTH_CODE_RETURN_NOT_MINE = -3;
+// a notice a return left, kept over the reload that brings the person back to where they were
+const NOTICE_KEY_PREFIX = 'react-doc.auth.notice:';
 
 export class DocAuthStore {
   stores: Stores;
@@ -131,8 +189,17 @@ export class DocAuthStore {
   // called after a session ended (signed out, or signed in as someone else): a consumer drops
   // what it kept for the person before
   sessionEndListenerList: ((providerRef: string) => void)[] = [];
+  // what the address the page opened with carries for an auth kind (returnRead), until a provider
+  // of that kind is there to take it; and how taking it goes
+  returnPending: { kindId: string; data: Record<string, any> } | undefined = undefined;
+  returnState: AuthReturn = { status: 'idle', kindId: '', providerRef: '', message: '' };
+  // what a return left for the sign-in form of a provider to say, until a form took it
+  noticeByRef = observable.map<string, AuthNotice>({}, { deep: false });
+  // how many sign-in forms stand inline in the page, by provider (AuthSignInPanel): where there is
+  // one, it says what a return left, and no dialog opens over it
+  panelCountByRef = new Map<string, number>();
 
-  constructor(stores: Stores, options: { kindList?: AuthKind[] } = {}) {
+  constructor(stores: Stores, options: { kindList?: AuthKind[]; url?: string } = {}) {
     this.stores = stores;
     for (const kind of options.kindList ?? []) if (kind?.id && kind.kind && !this.kindById.has(kind.id)) this.kindById.set(kind.id, kind);
     makeAutoObservable(this, {
@@ -143,7 +210,11 @@ export class DocAuthStore {
       credentialPromiseByRef: false,
       credentialTimeFreshByRef: false,
       sessionEndListenerList: false,
+      returnPending: observable.ref,
+      returnState: observable.ref,
+      panelCountByRef: false,
     });
+    this.returnBegin(options.url);
   }
 
   get kindList(): AuthKind[] {
@@ -212,12 +283,15 @@ export class DocAuthStore {
     if (provider.status !== 'ready') return;
     const kind = this.kindById.get(provider.kindId)!;
     let session = this.sessionEmptyBuild(ref, provider.kindId);
-    for (const keep of ['session', 'local'] as const) {
-      const kept = keptRead(keep, ref);
+    // kept under what the session is a session of, when the kind says it; before that a session
+    // was kept under its provider object, which is still read
+    const keyList = [...new Set([this.sessionKeptKeyGet(provider), ref])];
+    for (const [keep, key] of (['session', 'local'] as const).flatMap((one) => keyList.map((key) => [one, key] as const))) {
+      const kept = keptRead(keep, key);
       if (!kept || kept.kindId !== provider.kindId) continue;
       const check = kind.kind.sessionCheck({ config: provider.config, data: kept.data });
       if (!check.isUsable) {
-        keptRemove(keep, ref);
+        keptRemove(keep, key);
         continue;
       }
       session = {
@@ -232,11 +306,20 @@ export class DocAuthStore {
     });
   }
 
+  // the name the browser keeps the session of a provider by: what the kind says the session is a
+  // session of (an identity provider: two provider objects of one user pool, in two pages of one
+  // address, hold one session), else the provider object itself
+  private sessionKeptKeyGet(provider: AuthProvider): string {
+    const key = provider.status === 'ready' ? this.kindById.get(provider.kindId)?.kind.sessionKeyGet?.({ config: provider.config }) : '';
+    return key ? `${provider.kindId}:${key}` : provider.ref;
+  }
+
   private sessionSet(session: AuthSession) {
     this.sessionByRef.set(session.providerRef, session);
-    for (const keep of ['session', 'local'] as const) keptRemove(keep, session.providerRef);
+    const key = this.sessionKeptKeyGet(this.providerGet(session.providerRef));
+    for (const keep of ['session', 'local'] as const) for (const one of new Set([key, session.providerRef])) keptRemove(keep, one);
     if (session.status === 'signedIn' && session.keep !== 'memory') {
-      keptWrite(session.keep, session.providerRef, {
+      keptWrite(session.keep, key, {
         kindId: session.kindId, data: session.data, identity: session.identity, timeSignedIn: session.timeSignedIn, timeExpire: session.timeExpire,
       });
     }
@@ -312,16 +395,116 @@ export class DocAuthStore {
     }
   }
 
-  // ---------- the sign-in dialog ----------
+  // ---------- coming back to the page ----------
+
+  // what the address the page opened with carries for an auth kind (the link of a confirmation
+  // email, the answer of another identity provider): read once, its parameters taken off the
+  // address, then taken by the first provider of that kind it is for, once that provider is there
+  private returnBegin(urlInput?: string) {
+    const url = urlInput ?? (typeof globalThis.location?.href === 'string' ? globalThis.location.href : '');
+    if (!url) return;
+    for (const kind of this.kindList) {
+      let data: (Record<string, any> & { paramList?: string[] }) | undefined;
+      try {
+        data = kind.kind.returnRead?.({ url });
+      } catch (error) {
+        console.error(`[doc-auth] the kind ${kind.id} could not read the address`, error);
+      }
+      if (!data) continue;
+      this.returnPending = { kindId: kind.id, data };
+      this.returnState = { status: 'waiting', kindId: kind.id, providerRef: '', message: '' };
+      addressParamRemove(data.paramList ?? []);
+      break;
+    }
+    // a notice kept over a reload (a return that sent the person back to where they were)
+    for (const [ref, notice] of noticeKeptTake()) this.noticeByRef.set(ref, notice);
+    if (!this.returnPending) return;
+    const dispose = autorun(() => {
+      const pending = this.returnPending;
+      if (!pending) return;
+      const providerList = this.providerList.filter((provider) => provider.kindId === pending.kindId && provider.status === 'ready');
+      if (providerList.length === 0) return;
+      queueMicrotask(() => dispose());
+      void this.returnTake(pending, providerList);
+    });
+  }
+
+  private async returnTake(pending: { kindId: string; data: Record<string, any> }, providerList: AuthProvider[]) {
+    if (this.returnPending !== pending) return;
+    runInAction(() => {
+      this.returnPending = undefined;
+      this.returnState = { status: 'working', kindId: pending.kindId, providerRef: '', message: '' };
+    });
+    const kind = this.kindById.get(pending.kindId)!;
+    for (const provider of providerList) {
+      let result: AuthResult;
+      try {
+        result = await kind.kind.returnTake!({ provider, data: pending.data, authStore: this });
+      } catch (error) {
+        result = { code: -1, message: `what came back to the page could not be taken: ${String((error as any)?.message ?? error)}` };
+      }
+      if (result.code === AUTH_CODE_RETURN_NOT_MINE) continue;
+      const data = result.data ?? {};
+      const notice: AuthNotice | undefined = data.notice ?? (result.code !== 0 ? { text: result.message, isError: true } : undefined);
+      runInAction(() => {
+        if (result.code === 0 && data.session) this.signInDone(provider.ref, data.session);
+        if (notice) this.noticeByRef.set(provider.ref, notice);
+        this.returnState = { status: result.code === 0 ? 'done' : 'failed', kindId: pending.kindId, providerRef: provider.ref, message: result.message };
+      });
+      // back to where the person left the page: another address than this one is opened (the
+      // session and the notice are kept by the browser meanwhile)
+      if (data.url && addressIsOther(data.url)) {
+        if (notice) noticeKeptWrite(provider.ref, notice);
+        globalThis.location.replace(data.url);
+        return;
+      }
+      // what is left to say is said by a sign-in form of the provider: the one standing in the
+      // page, or the dialog
+      if (notice && !this.isSignedIn(provider.ref) && !(this.panelCountByRef.get(provider.ref) ?? 0)) void this.signInOpen(provider.ref, { intent: notice.intent });
+      return;
+    }
+    runInAction(() => {
+      this.returnState = { status: 'failed', kindId: pending.kindId, providerRef: '', message: 'what came back to the page is for no auth provider of it' };
+    });
+  }
+
+  // what a return left for the sign-in form of a provider, taken once
+  noticeTake(ref: string): AuthNotice | undefined {
+    const notice = this.noticeByRef.get(ref);
+    if (notice) this.noticeByRef.delete(ref);
+    return notice;
+  }
+
+  // ---------- the sign-in form ----------
+
+  // the state of one sign-in form of a provider, the kind's own: for the dialog, and for a form
+  // standing inline in the page. undefined while the provider is not ready
+  signInModelCreate(ref: string, options: AuthSignInOption = {}): any {
+    const provider = this.providerGet(ref);
+    if (provider.status !== 'ready') return undefined;
+    const notice = this.noticeTake(ref);
+    return this.kindById.get(provider.kindId)?.kind.signInModelCreate?.({
+      provider, authStore: this, intent: notice?.intent ?? options.intent ?? 'signIn', notice,
+      policy: options.policy ?? '', isSignUpOffered: options.isSignUpOffered !== false,
+    });
+  }
+
+  // a sign-in form standing inline in the page registers while it is mounted (AuthSignInPanel)
+  panelMount(ref: string): () => void {
+    this.panelCountByRef.set(ref, (this.panelCountByRef.get(ref) ?? 0) + 1);
+    return () => {
+      this.panelCountByRef.set(ref, Math.max(0, (this.panelCountByRef.get(ref) ?? 1) - 1));
+    };
+  }
 
   // opens the dialog of the provider's kind; resolves true once the person is signed in, false
-  // when the dialog was closed. reason: one line shown in the dialog, why it opened
-  signInOpen(ref: string, options: { reason?: string } = {}): Promise<boolean> {
+  // when the dialog was closed. reason: one line shown in the dialog, why it opened. intent: what
+  // it opens for ('signUp': registering, where the kind offers it)
+  signInOpen(ref: string, options: { reason?: string } & AuthSignInOption = {}): Promise<boolean> {
     const provider = this.providerGet(ref);
     if (provider.status !== 'ready') return Promise.resolve(false);
     if (this.dialog && this.dialog.providerRef !== ref) this.dialogResolve(false);
-    const kind = this.kindById.get(provider.kindId);
-    if (!this.dialog) this.dialog = { providerRef: ref, reason: options.reason ?? '', model: kind?.kind.signInModelCreate?.({ provider, authStore: this }) };
+    if (!this.dialog) this.dialog = { providerRef: ref, reason: options.reason ?? '', model: this.signInModelCreate(ref, { intent: options.intent, policy: options.policy, isSignUpOffered: options.isSignUpOffered }) };
     return new Promise((resolve) => {
       this.dialogResolveList.push(resolve);
     });
@@ -403,6 +586,24 @@ export class DocAuthStore {
     return { code: result.code, message: result.message };
   }
 
+  // the account signed in to a provider takes what a named sign-up policy of its backend gives
+  // (roles): for a place a person may use only with them (the way in of a product), asked once
+  // the place was refused. the credential is made anew after, so what was given is in it.
+  // Promise<{ code, message, data }>: -3 when the kind has no such thing, -7 when nobody is signed in
+  async policyTake(ref: string, policy: string): Promise<AuthResult> {
+    const provider = this.providerGet(ref);
+    const session = this.sessionByRef.get(ref);
+    const kind = this.kindById.get(provider.kindId);
+    if (!kind?.kind.policyTake) return { code: -3, message: 'this identity provider has no sign-up policies to take' };
+    if (!session || session.status !== 'signedIn') return { code: AUTH_CODE_SIGN_IN_REQUIRED, message: 'not signed in' };
+    // with a credential that is good now: the kind is handed the session as the layer keeps it after
+    const credential = await this.credentialGet(ref, { consumer: CONSUMER_LAYER });
+    if (credential.code !== 0) return { code: credential.code, message: credential.message };
+    const result = await kind.kind.policyTake({ config: provider.config, data: this.sessionByRef.get(ref)?.data, policy });
+    if (result.code === 0) await this.sessionRefresh(ref);
+    return result;
+  }
+
   private consumerNote(ref: string, consumer: AuthConsumer) {
     if (consumer === CONSUMER_LAYER) return;
     const list = this.consumerListByRef.get(ref) ?? [];
@@ -452,4 +653,55 @@ function keptRemove(keep: 'local' | 'session', ref: string) {
   } catch {
     // nothing kept
   }
+}
+
+// ---------- the address a person came back to ----------
+
+// the parameters an auth kind read off the address are its own: taken off, so a reload does not
+// take them again and the address is the page's
+function addressParamRemove(paramList: string[]) {
+  if (paramList.length === 0 || typeof globalThis.history?.replaceState !== 'function') return;
+  try {
+    const url = new URL(globalThis.location.href);
+    for (const name of paramList) url.searchParams.delete(name);
+    globalThis.history.replaceState(globalThis.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  } catch {
+    // an address that does not read: left as it is
+  }
+}
+
+function addressIsOther(urlText: string): boolean {
+  try {
+    const next = new URL(urlText, globalThis.location.href);
+    const now = new URL(globalThis.location.href);
+    return next.origin === now.origin && `${next.pathname}${next.search}${next.hash}` !== `${now.pathname}${now.search}${now.hash}`;
+  } catch {
+    return false;
+  }
+}
+
+function noticeKeptWrite(ref: string, notice: AuthNotice) {
+  try {
+    storageGet('session')?.setItem(`${NOTICE_KEY_PREFIX}${ref}`, JSON.stringify(notice));
+  } catch {
+    // a browser refusing storage: the notice is not said after the reload
+  }
+}
+
+function noticeKeptTake(): [string, AuthNotice][] {
+  const list: [string, AuthNotice][] = [];
+  try {
+    const storage = storageGet('session');
+    if (!storage) return list;
+    for (let index = storage.length - 1; index >= 0; index -= 1) {
+      const key = storage.key(index);
+      if (!key?.startsWith(NOTICE_KEY_PREFIX)) continue;
+      const notice = JSON.parse(storage.getItem(key) ?? 'null');
+      storage.removeItem(key);
+      if (notice?.text) list.push([key.slice(NOTICE_KEY_PREFIX.length), notice]);
+    }
+  } catch {
+    // nothing kept
+  }
+  return list;
 }

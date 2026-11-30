@@ -63,8 +63,17 @@ credentialGet({ config, data, consumer }) -> { code, message, data: { token, tok
                                              layer keeps from now on, never handed to a consumer); code -7 when
                                              the session cannot be used any more
 signOut({ config, data })                 -> the session ended at the identity provider
-signInModelCreate({ provider, authStore }) -> the state of one sign-in dialog, the kind's own
+signInModelCreate({ provider, authStore, intent, notice })
+                                          -> the state of one sign-in form, the kind's own. intent: what
+                                             it opens for, signIn or signUp; notice: what a return left to say
 SignInComp                                the component drawing that state: ({ model, provider, authStore, reason })
+
+optional, for a kind a person comes back to the page for:
+returnRead({ url })                       -> { paramList, … } | undefined   what the address the page opened
+                                             with carries for this kind; paramList: the query parameters
+                                             that are its own
+returnTake({ provider, data, authStore }) -> { code, message, data?: { session?, notice?, url? } }
+                                             what came back, taken for one provider; -3: not that provider's
 ```
 
 A kind keeps no state of its own: what it needs between calls is the `data` of the session, which the layer keeps and gives back.
@@ -101,6 +110,7 @@ signedOut ── signInOpen: the dialog of the kind ──► signedIn ── th
 
 - **Signing in is asked by a person, never by the layer.** A consumer that gets "not signed in" says so where it is shown, with a **Sign in** button; the dialog opens on a click. So a page does not throw a dialog at a reader who only reads.
 - **Where a session is kept** is chosen at sign-in: this browser (`localStorage`: still signed in after a restart) or this tab (`sessionStorage`). It is read back the first time the provider is asked for.
+- **One session of an identity provider.** A session is a session *of an identity provider*, not of the object that names it. A kind says what that is (`sessionKeyGet({ config })`: for `cognito`, the user pool and the app client), and the browser keeps the session by it. So two providers that name the same identity provider, in two doc pages opened at one address, hold **one** session: a person who signed in at the way in of a deployed product is signed in at the pages of the product, and signing out at one ends it at all. A kind that says nothing keeps a session by its provider object, as before; a session kept that way is still found.
 - **A session ends** when the person signs out, or when the identity provider refuses to refresh it (revoked, too old, the account disabled). Consumers are told (`sessionEndListen`), and drop what they kept for the person: the storage layer drops its cache of that person.
 - **Another person signing in** on the same provider ends the session before, for the consumers, the same way.
 
@@ -122,12 +132,88 @@ an auth provider (frontend:{id})
 - **A role on the page is for what is shown, never a permission.** `sessionRoleHas` reads what the session says of its account, so a page does not send a request that can only be refused. The backend behind the provider checks every request again, by its own rules: the account service of the kind `cognito` asks for the role and a second factor ([its contract](../package/aws-utils/doc/auth-contract.md#for-an-account-admin)).
 - **A session says the roles its account had when its credential was made.** A role given later is not in it, and a reload of the page does not change that: the session is kept by the browser and read back as it was. So the layer makes a credential anew when one is asked for with `isFresh`, and whoever depends on a role asks that way at the moment it matters: a storage point that was refused asks once and sends the request again when the session then says something else; an account console asks before it says that the account is no admin; a console that changed the account signed in calls `sessionRefresh`. A person can ask too (**Read again** of the session view, **Refresh** of a partition). Nobody has to sign in again for a role.
 - **Other roles are the provider's own names.** What `doc-storage` grants is said by the service that asks for it; the layer only carries the name.
+- **What one account is given by itself is not a role.** A backend may keep, with an account, things only that account was given (how many instances of a template it may hold): they are the backend's to keep and its services' to read, and a page asks the service concerned what holds, never the session (for the kind `cognito`: [an allowance of an account](../package/aws-utils/doc/auth-contract.md#an-allowance-of-an-account)).
 
 ## Signing in
 
-The dialog is the page's (`DocAuthPopup`, framed like every dialog: moved, resized, closed by its button and by Escape); what is inside is the kind's component, drawing the kind's own state (a model the layer holds while the dialog is open). The shared pieces of a form (`comp-doc/auth/DocAuth.css`: a field, the row of buttons, the line of a message that keeps its height) are the page's, so every kind looks like the page.
+The dialog is the page's (`DocAuthPopup`, framed like every dialog: moved, resized, closed by its button and by Escape); what is inside is the kind's component, drawing the kind's own state (a model the layer holds while the dialog is open). The shared pieces of a form (`comp-doc/auth/DocAuth.css`: a field, the row of buttons, the place of a message that keeps its height, the row of links, a button for another way in) are the page's, so every kind looks like the page.
+
+**The same form stands inline** where a place of the page *is* the way in (the landing of a portal): `AuthSignInPanel { providerRef, intent?, reason? }` draws the component of the kind over a state of its own, in the page instead of over it, and shows nothing once the person is signed in. The page exports it (`@wwf971/react-doc`). The rule that signing in is asked by a person still holds: a place that shows the form is a place the person came to for it.
+
+## Registering
+
+**Registering is a step of the sign-in form, and the kind's own.** The layer has no form of its own to make an account: an identity provider that lets a person register does so in the same form it signs people in with, as one more step (an email, a password; then "open the link of the email"), and so does a second way in (a button for another identity provider). What the layer adds is the **intent** a form opens with:
+
+```text
+signInOpen(ref, { intent: 'signUp' })             the dialog, opened at the step that registers
+<AuthSignInPanel providerRef intent="signUp" />   the same, inline
+<AuthSignInPanel providerRef intent="signUp" policy="cv" />       registering under a named policy
+<AuthSignInPanel providerRef isSignUpOffered={false} />           a place where nobody registers
+```
+
+- **The place a form stands at may say under which sign-up policy a person registers there** (`policy`: a name the backend of the kind knows; none: its general one), and that nobody registers there at all (`isSignUpOffered: false`). The layer hands both to the kind, and knows nothing of what a policy is: a page of an application registers its people under a policy of its own, so that they are given what that application needs and nothing else ([named policies](../backend_remote/config/doc/README.md#named-policies)).
+- **An account signed in may take what a policy gives**: `policyTake(ref, policy)` asks the backend of the kind (`policyTake` of the kind), then makes the credential anew, so what was given (roles) is in it. For a place a person may use only with them, asked once the place refused: the [way in of a product](../backend_remote/product/doc/README.md#ways-in). A kind without sign-up policies answers `-3`.
+
+- **Whether a person may register is the backend's to say**, never the page's: the kind asks what is offered (for `cognito`, the status of its account service) and shows the steps that are; a form opened to register where nobody may says so and offers what is left (signing in, asking for an account).
+- **An account that registered is an account like any other** to the layer: an identity with the roles its backend gave it. What it may then use is decided where it is used ([Accounts and roles](#accounts-and-roles)).
+
+## Coming back to the page
+
+Two ways of signing in take a person **away from the page and back**: the link of an email that confirms an address, and another identity provider that signs people in on its own page (Google). In both the page is opened anew, with an address that carries something for an auth kind. The layer takes it once, at its start:
+
+<!--renderComp=DiagramText-->
+```text
+the page opens with an address
+  -> every kind is asked: returnRead({ url })          before any provider is known
+       one answers: what the address carries for it
+  -> its parameters are taken off the address          a reload does not take them again
+  -> once a provider of that kind is ready:
+       returnTake({ provider, data })                  -3: not this provider's, the next is asked
+         -> session   the person is signed in          signInDone
+         -> notice    what is left to say              "your address is confirmed: sign in"
+         -> url       where the person left the page   opened again, when it is another address
+  -> a notice is said by a sign-in form of the provider:
+       one standing in the page (AuthSignInPanel)      it says it
+       none                                            the dialog opens with it
+```
+
+- **What comes back is the kind's own**: the layer knows no link and no protocol, only that a kind reads an address and answers a session or a notice. `returnState` says how it goes (`waiting`, `working`, `done`, `failed`), for a place that wants to say "one moment".
+- **A notice outlives a reload.** When the person is sent back to the address they left the page at, the notice is kept by the tab over that reload and said after it.
+- **A page that is left must be one the identity provider sends people back to**: an address registered with it. So a kind that signs in this way works from the pages its deployment lists, where a form inside the page works from any origin.
 
 `AuthSessionLine` is the one line that says who is signed in to a provider, with the button that changes it; it is shown wherever a session matters: a storage point in the Asset service tab, the modes of a provider, the bar of a component working with a session (the console of the code service). The package exports it (`@wwf971/react-doc`), so a component of any package shows a session the same way.
+
+## Another identity provider
+
+The layer is the seam at which an identity provider is replaced, on the page: nothing above it (a storage point, a console of the remote backend, the management center) names one. A second provider (Clerk, Auth0, a server of one's own) is **a second auth kind**, brought by a package:
+
+<!--renderComp=DiagramText-->
+```text
+a package                           what it brings
+  auth-kind.yaml                      the kind, and the type of its providers
+  type.yaml                           that type: an object whose entry names the provider's
+                                      own values in metadata.auth (a publishable key, a domain)
+  the module of the kind              configRead, sessionCheck, credentialGet, signOut,
+                                      signInModelCreate + SignInComp (its own form, or the
+                                      mount of the provider's component), returnRead +
+                                      returnTake when it signs in on a page of its own
+  the modes of the type               who is signed in, what a person does with their account
+
+a doc page                          one object of that type; whatever named the old provider
+                                    (a storage point, a service object, a center) names it
+```
+
+What a kind has to hand out is small, and is all a consumer sees:
+
+| the layer needs | which a consumer uses for |
+| --- | --- |
+| `identity`: `subject`, `userName`, `name`, `email`, `roleList` | showing who is signed in; showing what the roles open (`sessionRoleHas`) |
+| a credential: a token a backend can check by itself (a signed JWT) | `Authorization: Bearer {token}` of every request |
+| a credential made anew on request (`isFresh`) | roles given since the session began |
+
+- **Roles are the provider's to keep, the layer's to carry.** `cognito` keeps them as groups of a user pool; another kind maps what its provider has (a role of an organization, a claim it was told to add) into `identity.roleList` under the same names, and a backend reads them from the token the same way round.
+- **What does not move is the user.** A backend keys its data by a user id of its own, which an identity of any provider is bound to: a person who signs in with a second provider is the same user, and no data moves. That is the backend's side of the same seam (for the AWS backends: `@aws_oa/_0_auth_cognito/auth_cognito_impl.md#another-identity-provider`).
+- **Two providers at once** are two objects, and two sessions to the page ([what is left](#what-is-left-for-later)): one identity provider that federates others (a user pool with Google behind it) is one object, one session, and the simpler shape.
 
 ## Credentials for consumers
 
@@ -156,7 +242,17 @@ kindList, providerList, providerGet(ref)
 sessionGet(ref)                      { status: signedOut | signedIn | expired, identity, timeExpire, keep }
 isSignedIn(ref)
 sessionRoleHas(ref, role)            whether the account signed in holds a role (AUTH_ROLE_ACCOUNT_ADMIN: "account-admin")
-signInOpen(ref, { reason? })         Promise<boolean>: true once signed in, false when the dialog was closed
+signInOpen(ref, { reason?, intent?, policy?, isSignUpOffered? })
+                                     Promise<boolean>: true once signed in, false when the dialog was closed;
+                                     intent 'signUp': opened to register, where the kind offers it;
+                                     policy: the sign-up policy a person registers under there, by its name;
+                                     isSignUpOffered false: nobody registers there
+signInModelCreate(ref, { intent?, policy?, isSignUpOffered? })
+                                     the state of a sign-in form of a provider, for a form standing inline
+policyTake(ref, policy)              Promise<{ code, message, data }>: the account signed in takes what a
+                                     named sign-up policy of its backend gives; its credential is made anew after
+returnState                          a return to the page being taken: { status, kindId, providerRef, message }
+noticeByRef, noticeTake(ref)         what a return left for the sign-in form of a provider, taken once
 signOut(ref)
 credentialGet(ref, { consumer, isFresh? })
                                      Promise<{ code, message, data: { token, tokenType, timeExpire } }>
@@ -176,6 +272,7 @@ frontend/plugin/doc-source.ts             config.authDeclared; docAuthKindList o
 frontend/src/store/DocAuthStore.ts        the layer: providers, sessions, the dialog, credentials
 frontend/src/DocPageMdx.jsx               data.authKindList -> authStore; DocAuthPopup mounted
 comp-doc/auth/DocAuthPopup.jsx            the sign-in dialog of the page
+comp-doc/auth/AuthSignInPanel.jsx         the same form standing inline in the page
 comp-doc/auth/AuthSessionLine.jsx         who is signed in to a provider, with Sign in / Sign out
 comp-doc/auth/DocAuth.css                 the dialog, the session line, the pieces of a form a kind draws with
 package/aws-utils/auth-kind.yaml          the kind cognito
@@ -184,4 +281,4 @@ package/aws-utils/comp-mdx/auth/          its code, its dialog, the modes of its
 
 ## What is left for later
 
-In [TODO](doc_page_impl_TODO.md#auth): a policy of which consumer may use which session, kinds that sign in through another window (a redirect to Google or to a hosted page), one person signed in to several providers seen as one, and sessions kept in step across the tabs of a browser.
+In [TODO](doc_page_impl_TODO.md#auth): a policy of which consumer may use which session, a sign-in in a window of its own that leaves the page open (a return is taken in the same tab today), one person signed in to several providers seen as one, and sessions kept in step across the tabs of a browser.

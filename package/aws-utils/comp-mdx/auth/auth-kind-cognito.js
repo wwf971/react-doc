@@ -1,4 +1,6 @@
-import { cognitoRefresh, cognitoSignOut, identityOfTokensGet } from './cognito-api.js';
+import { cognitoRefresh, cognitoSignOut, cognitoSignUpConfirm, identityOfTokensGet } from './cognito-api.js';
+import { accountPolicyTake } from './account-api.js';
+import { federatedReturnRead, federatedReturnTake } from './cognito-federated.js';
 import { AuthSignInModel } from './AuthSignInModel.js';
 import { AuthSignIn } from './AuthSignIn.jsx';
 
@@ -8,7 +10,18 @@ import { AuthSignIn } from './AuthSignIn.jsx';
 // refresh what the browser kept of a session, to end one, and to draw the sign-in dialog.
 //
 // the data of a session of this kind is its tokens: { accessToken, idToken, refreshToken,
-// timeExpire }. A consumer is given the access token only.
+// timeExpire, clientId? } (clientId: the app client they are of, when it is the one of another
+// identity provider). A consumer is given the access token only.
+//
+// a person comes back to the page for this kind in two ways (returnRead, returnTake):
+//   the link of a confirmation email    ?auth=cognito.confirm&client=…&user=…&code=…
+//   the answer of another identity      ?code=…&state=…   (or ?error=…&state=…), to a sign-in
+//   provider                            this tab began (cognito-federated.js)
+
+// what the link of a confirmation email says it is (the account service writes it)
+const LINK_ACTION_CONFIRM = 'cognito.confirm';
+const LINK_PARAM_LIST = ['auth', 'client', 'user', 'code'];
+const CODE_NOT_MINE = -3;
 
 // the access token is refreshed when it has less than this left (ms)
 const REFRESH_MARGIN = 2 * 60 * 1000;
@@ -16,14 +29,27 @@ const REFRESH_MARGIN = 2 * 60 * 1000;
 const REGION_REGEX = /^[a-z]{2}(-[a-z]+)+-\d+$/;
 
 export const authKindCognito = {
-  // the config of a provider, from metadata.auth of its object: { region, userPoolId, clientId, accountApiUrl? }
+  // the config of a provider, from metadata.auth of its object: { region, userPoolId, clientId,
+  // accountApiUrl?, federated?: { domain, clientId, scopeList?, providerList: [{ id, way, label }] } }
   configRead(metadataAuth) {
     const source = metadataAuth && typeof metadataAuth === 'object' ? metadataAuth : {};
+    const federated = source.federated && typeof source.federated === 'object' ? source.federated : undefined;
     const config = {
       region: String(source.region ?? '').trim(),
       userPoolId: String(source.userPoolId ?? '').trim(),
       clientId: String(source.clientId ?? '').trim(),
       accountApiUrl: String(source.accountApiUrl ?? '').trim().replace(/\/+$/, ''),
+      // the identity providers the pool federates: where the page sends a person to sign in
+      // through one, and the app client such a session is of
+      ...(federated?.domain && federated?.clientId ? {
+        federated: {
+          domain: String(federated.domain).trim().replace(/^https?:\/\//, '').replace(/\/+$/, ''),
+          clientId: String(federated.clientId).trim(),
+          scopeList: Array.isArray(federated.scopeList) ? federated.scopeList.map(String) : [],
+          providerList: (Array.isArray(federated.providerList) ? federated.providerList : [])
+            .filter((one) => one?.id).map((one) => ({ id: String(one.id), way: String(one.way ?? ''), label: String(one.label ?? one.id) })),
+        },
+      } : {}),
     };
     const missingList = ['region', 'userPoolId', 'clientId'].filter((key) => !config[key]);
     if (missingList.length > 0) {
@@ -74,6 +100,57 @@ export const authKindCognito = {
     if (data?.refreshToken) await cognitoSignOut(config, data);
   },
 
-  signInModelCreate: ({ provider, authStore }) => new AuthSignInModel({ provider, authStore }),
+  signInModelCreate: ({ provider, authStore, intent, notice, policy, isSignUpOffered }) => new AuthSignInModel({ provider, authStore, intent, notice, policy, isSignUpOffered }),
   SignInComp: AuthSignIn,
+
+  // a session is a session of a user pool and the app client a page signs in with, whichever
+  // object of whichever doc page names them: a person who signed in at one page of an address
+  // (the way in of a product) is signed in at the others (the pages of the product)
+  sessionKeyGet: ({ config }) => (config?.userPoolId && config?.clientId ? `${config.userPoolId}:${config.clientId}` : ''),
+
+  // the account signed in takes what a named sign-up policy of the account service gives
+  // (doc/auth-contract.md#named-sign-up-policies): its roles, which the next access token carries
+  async policyTake({ config, data, policy }) {
+    if (!data?.accessToken) return { code: -7, message: 'not signed in' };
+    return accountPolicyTake(config, data.accessToken, policy);
+  },
+
+  // what the address the page opened with carries for this kind
+  returnRead({ url }) {
+    let query;
+    try {
+      query = new URL(url).searchParams;
+    } catch {
+      return undefined;
+    }
+    if (query.get('auth') === LINK_ACTION_CONFIRM) {
+      return { type: 'confirm', paramList: LINK_PARAM_LIST, clientId: query.get('client') ?? '', userName: query.get('user') ?? '', code: query.get('code') ?? '' };
+    }
+    return federatedReturnRead(url);
+  },
+
+  // what came back, taken for one provider: -3 when it is not that provider's
+  async returnTake({ provider, data }) {
+    const config = provider.config;
+    if (data.type === 'confirm') {
+      // the link of a confirmation email names the app client it was sent for
+      if (data.clientId !== config.clientId) return { code: CODE_NOT_MINE, message: 'the link is of another user pool' };
+      const field = { userName: data.userName, email: data.userName };
+      if (!data.userName || !data.code) return { code: -1, message: 'The link is not whole: open it from the email again.', data: { notice: { text: 'The link is not whole: open it from the email again.', isError: true } } };
+      const result = await cognitoSignUpConfirm(config, data.userName, data.code);
+      if (result.code !== 0) return { code: result.code, message: result.message, data: { notice: { text: result.message, isError: true, field } } };
+      const text = result.data.isAlready ? 'The address of this account is confirmed already: sign in.' : 'Your email address is confirmed: sign in.';
+      return { code: 0, message: text, data: { notice: { text, field } } };
+    }
+    if (data.type === 'federated') {
+      const result = await federatedReturnTake({ config, providerRef: provider.ref, data });
+      if (result.code !== 0 || !result.data?.tokens) return result;
+      const tokens = result.data.tokens;
+      return {
+        code: 0, message: '',
+        data: { url: result.data.url, session: { data: tokens, identity: identityOfTokensGet(tokens), timeExpire: tokens.timeExpire, keep: result.data.keep === 'local' ? 'local' : 'session' } },
+      };
+    }
+    return { code: CODE_NOT_MINE, message: 'not of this kind' };
+  },
 };

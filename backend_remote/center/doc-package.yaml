@@ -1,0 +1,11 @@
+# The config of the package "remote-center" (main/doc_page_impl_package.md). Its name and place are
+# fixed: doc-package.yaml at the root of the package. Every key is required.
+# The management center of the remote backend of react-doc (../README.md): the page an account
+# comes in by and sees what it keeps at the services from. It answers no contract of its own: it
+# asks every service what every service answers (its status, its account). doc/README.md
+name: remote-center
+description: "The management center of the remote backend: the way in (sign in, register) and what the account keeps at each service, as the landing portal of a doc page"
+# the packages this one needs:
+#   remote-console  the client of a contract and the format helpers the consoles share (by folder: it lies beside this one)
+packageDependList:
+  - { dir: ../console }

@@ -13,7 +13,7 @@
 //
 //   --out DIR               the folder of the doc page to make (it must not hold a doc page yet)
 //   --aws-oa DIR            the repository of the backends: the values are read from the config_gen.yaml
-//                           its ensure scripts wrote (_0_auth_cognito, _5_doc_storage)
+//                           its ensure scripts wrote (_0_auth_cognito, _doc_page_storage)
 //   --region, --user-pool-id, --client-id, --account-api-url, --storage-url
 //                           the values one by one, instead of --aws-oa or over it
 //
@@ -61,7 +61,7 @@ function deployValueRead(argMap) {
       return yaml.parse(fs.readFileSync(file, 'utf-8')) ?? {};
     };
     Object.assign(value, genRead('_0_auth_cognito').auth_provider ?? {});
-    value.storageUrl = genRead('_5_doc_storage').doc_storage?.api_endpoint ?? '';
+    value.storageUrl = genRead('_doc_page_storage').doc_page_storage?.api_endpoint ?? '';
   }
   const optionByKey = { region: 'region', userPoolId: 'user-pool-id', clientId: 'client-id', accountApiUrl: 'account-api-url', storageUrl: 'storage-url' };
   for (const [key, option] of Object.entries(optionByKey)) if (argMap[option]) value[key] = argMap[option];

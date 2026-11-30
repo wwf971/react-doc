@@ -48,6 +48,10 @@ export const accountMeGet = (config, token) => accountCall(config, 'GET', '/me',
 
 export const accountMeNameSet = (config, token, name) => accountCall(config, 'POST', '/me/name/set', { token, body: { name } });
 
+// the account signed in takes what a named sign-up policy gives (its roles):
+// data { policy, roleList, roleGivenList }; -8 signUpRefused (data.refusal says why), -3 no such policy
+export const accountPolicyTake = (config, token, policy) => accountCall(config, 'POST', '/me/policy/take', { token, body: { policy } });
+
 // ---------- for an account admin ----------
 
 export const accountAdminGet = (config, token, route) => accountCall(config, 'GET', `/admin/${route}`, { token });

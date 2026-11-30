@@ -5,7 +5,7 @@
 /* the size the dialog opens in (over the default size of a dialog of the page, hence both classes) */
 .doc-panel-popup.doc-auth-popup {
   width: min(27rem, 92vw);
-  height: min(24rem, 86vh);
+  height: min(29rem, 86vh);
 }
 
 .doc-auth-popup-body {
@@ -113,8 +113,13 @@
   gap: 0.4rem;
 }
 
-/* what a step answered: one line whose height is kept whether it says something or not, so the
-   form does not move when a message appears */
+/* what a step answered: a place whose height is kept whether it says something or not, so the
+   form does not move when a message appears. inside a form it has room for two lines (what an
+   identity provider says is a sentence) */
+.doc-auth-form > .doc-auth-message {
+  min-height: 2.2rem;
+}
+
 .doc-auth-message {
   min-height: 1.1rem;
   color: var(--color-fd-muted-foreground);
@@ -157,4 +162,66 @@
   background: #fff;
   border: 1px solid var(--color-fd-border);
   border-radius: 2px;
+}
+
+/* ---------- a sign-in form standing inline in the page (AuthSignInPanel) ---------- */
+
+.doc-auth-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+  font-size: 0.8rem;
+}
+
+/* another way in, beside the fields of a form: one button over the whole width, under a rule
+   with a word in it ("or") */
+.doc-auth-way-rule {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.7rem;
+}
+
+.doc-auth-way-rule::before,
+.doc-auth-way-rule::after {
+  flex: 1 1 0;
+  height: 1px;
+  background: var(--color-fd-border);
+  content: "";
+}
+
+.doc-auth-way {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  height: 1.8rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 2px;
+  background: var(--color-fd-background);
+  color: var(--color-fd-foreground);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+}
+
+.doc-auth-way:hover:not(:disabled) {
+  border-color: var(--color-fd-primary);
+}
+
+.doc-auth-way:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* the links under a form: a row that keeps its height whether it has links yet or not */
+.doc-auth-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.9rem;
+  min-height: 1.1rem;
 }
