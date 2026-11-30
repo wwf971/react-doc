@@ -59,3 +59,38 @@
 .doc-status[data-error] {
   color: var(--color-fd-destructive, #dc2626);
 }
+
+/* .doc-status[data-tone]: the state of a thing in one word (ready, running,
+   failed), a .doc-status-dot before it, or a .doc-spin icon while something
+   is at work on it. the tones: ok, busy, error, plain. the colors of the
+   tones are variables, for whatever else says a state (an icon, a pill). */
+:root {
+  --doc-tone-ok: #2e7d4f;
+  --doc-tone-busy: #2f5d8a;
+  --doc-tone-error: var(--color-fd-destructive, #dc2626);
+}
+
+.dark {
+  --doc-tone-ok: #58b383;
+  --doc-tone-busy: #7aa9d8;
+}
+
+.doc-status[data-tone] {
+  gap: 5px;
+  color: inherit;
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+
+.doc-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-fd-muted-foreground);
+}
+
+.doc-status[data-tone="ok"] { color: var(--doc-tone-ok); }
+.doc-status[data-tone="ok"] .doc-status-dot { background: var(--doc-tone-ok); }
+.doc-status[data-tone="busy"] { color: var(--doc-tone-busy); }
+.doc-status[data-tone="error"] { color: var(--doc-tone-error); }
+.doc-status[data-tone="error"] .doc-status-dot { background: var(--doc-tone-error); }

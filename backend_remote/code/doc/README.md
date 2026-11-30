@@ -4,7 +4,7 @@
 
 A doc page is built from code: the main project (react-doc itself) and packages, which bring components, types and more. On a desk that code is a checkout on disk. The **code service** is where it is kept for a deployment in a cloud: it holds **git repositories**, takes **commits** out of them, **parses** a commit into the things of react-doc it declares, and gathers those into **libraries** a deployment takes its components and types from.
 
-This package is the general side of it: the **contract** a backend answers ([remote-code-contract.md](remote-code-contract.md)) and the **portal** that works any backend answering it. A backend lives outside this repository (on AWS: `@aws_oa/_6_remote_code`).
+This package is the general side of it: the **contract** a backend answers ([remote-code-contract.md](remote-code-contract.md)) and the **portal** that works any backend answering it. A backend lives outside this repository (on AWS: `@aws_oa/_doc_page_code`).
 
 <!--renderComp=DiagramText-->
 ```text
@@ -59,6 +59,8 @@ A library stands for one **registry of a react-doc workspace**: what a doc page 
 | `asset-storage-type` | the storage types | storage types |
 
 **Resolving by name.** The imports are read from the first to the last. An entry whose name a library holds already takes its place (the mode `name`, the one mode now). So a library is "the components of commit A, with those of the package `oa` from commit B instead": two imports, the second taking only that owner.
+
+**Exposed, and shared.** A library is read by a deployment only once it is **exposed**. An exposed library is read by the deployments of the account that holds it; one that is **shared** too is read by deployments of other accounts: those of the instances of a [template](../../template/doc/README.md), built under an environment the owner of the template offers. Two switches of the library, both off for a new one.
 
 **What a resolved entry says.** Its name is how a library is asked. Beside it, every entry says **which parse and which commit** it is of (`parseId`, `commitId`, `commitSha`), so what a deployment took is named exactly, whatever the names were.
 
@@ -121,7 +123,7 @@ metadata:
 
 ### On this machine
 
-A backend can run on a desk without any cloud: `python3 local_serve.py --seed` in `@aws_oa/_6_remote_code` serves the same service in memory at `http://127.0.0.1:45199`, with a sample repository in it. The object of [the console on this machine](console.md) names that address, so this package served alone (`react-doc dev {this folder}`) shows a working console.
+A backend can run on a desk without any cloud: `python3 local_serve.py --seed` in `@aws_oa/_doc_page_code` serves the same service in memory at `http://127.0.0.1:45199`, with a sample repository in it. The object of [the console on this machine](console.md) names that address, so this package served alone (`react-doc dev {this folder}`) shows a working console.
 
 ## Files
 
@@ -129,19 +131,20 @@ A backend can run on a desk without any cloud: `python3 local_serve.py --seed` i
 doc-package.yaml, type.yaml         the package; the type remote-code.service: its mode, its portal
 doc/                                this document, the contract, what a parse reads
 comp-mdx/console/
-  CodeApi.js                        the client of the contract: every route as a call
-  CodeStore.js                      the state of a console: the service, the session, the overview,
-                                    what was read of a place, the writes
+  CodeApi.js                        the client of the contract: its routes as calls
+  CodeStore.js                      the state of a console: what a code service holds, what was
+                                    read of a place, the writes
   CodeNav.js                        the places as a tree of paths (for the path bar)
-  CodeConsole.jsx                   the console: the bar, who is served, the place
-  CodePlaceSource.jsx               the top, repositories, commits, actions
+  CodeConsole.jsx                   what a code console is: its places, its menus and dialogs
+  CodePlaceSource.jsx               the top, repositories, commits
   CodePlaceLibrary.jsx              parses, libraries
-  CodeTable.jsx                     the table of a place (FolderView), the pieces of its cells
   CodeDialog.jsx                    the menus and the dialogs
-  code-format.js                    sizes, shas, the words of the kinds
+  code-format.js                    shas, the words of the kinds
   RemoteCodeConsole.jsx             the mode console (a block of a document)
 comp-mdx/portal/CodePortal.jsx      the portal Code
 ```
+
+What every console of the remote backend has (how a request is sent, who is served, the frame with its path bar, the table of a place, the dialogs, the place of the actions) is not in this package: it is the package [`remote-console`](../../console/doc/README.md), beside this one.
 
 ## What is left for later
 

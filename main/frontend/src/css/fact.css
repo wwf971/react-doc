@@ -1,0 +1,44 @@
+/* ---------- .doc-fact-grid, .doc-fact ----------
+   labels listed with their values (the facts of a thing, the entries of a
+   detail): a label at the left of its row, its value at the right of it
+   (AGENTS.md: a label and its value). .doc-fact-grid lays the rows out in as
+   many columns as fit, between two hairlines; .is-single keeps one column.
+   a value is one line, cut with a mark when it does not fit; figures line up
+   (tabular digits), in the face of the page. */
+.doc-fact-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  flex: none;
+  gap: 0 28px;
+  padding: 4px 0;
+  border-top: 1px solid var(--color-fd-border);
+  border-bottom: 1px solid var(--color-fd-border);
+}
+
+.doc-fact-grid.is-single {
+  grid-template-columns: 1fr;
+}
+
+.doc-fact {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+  min-width: 0;
+}
+
+.doc-fact-label {
+  flex: none;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.74rem;
+}
+
+.doc-fact-value {
+  min-width: 0;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

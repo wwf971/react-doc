@@ -1,6 +1,6 @@
 /* The shared classes of the page UI: buttons, badges, floating panels,
-   small texts, the spinner. style.css imports this file once, into the
-   cascade layer doc-shared (after the Tailwind layers), so a rule of a
+   small texts, the spinner, labels with their values, the layout of a
+   console. style.css imports this file once, into the cascade layer doc-shared (after the Tailwind layers), so a rule of a
    component stylesheet (no layer) always wins over a shared rule. A
    component class next to a shared class states only what is its own.
    See doc_page_impl.md#shared-styles. */
@@ -11,3 +11,5 @@
 @import './spin.css';
 @import './search.css';
 @import './scroll.css';
+@import './fact.css';
+@import './console.css';

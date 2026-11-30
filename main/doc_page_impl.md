@@ -572,12 +572,30 @@ frontend/src/css/
 ├── spin.css      .doc-spin            turns an icon while something runs
 ├── search.css    .doc-search-field    a search field: icon and text (the insert menu, the object search)
 │                 .doc-search-result   a result row: name, label, description; .doc-search-match marks the words
-└── scroll.css    .doc-scroll-horizontal  a row wider than its place, without a scrollbar (comp-doc/scroll/ScrollHorizontal.jsx)
+├── scroll.css    .doc-scroll-horizontal  a row wider than its place, without a scrollbar (comp-doc/scroll/ScrollHorizontal.jsx)
+├── fact.css      .doc-fact-grid       labels listed with their values, in as many columns as fit; .is-single: one column
+│                 .doc-fact            one row: .doc-fact-label at the left, .doc-fact-value at the right of its row
+├── console.css   .doc-console         a console (what a service or a store holds, walked by its places): the column of
+│                                      .doc-console-bar, .doc-console-note (a line that is always there), .doc-console-body;
+│                                      .doc-console-block (a box of one height in a document), .doc-console-portal (the window)
+│                 .doc-console-place   a place: .doc-console-head (-title, -name, -says), .doc-console-section (-title, -says),
+│                                      .doc-console-list (an ordered list, its rows moved and taken out in place),
+│                                      .doc-console-link, .doc-console-row-menu, .doc-console-activity
+│                 .doc-console-access  a notice in the place of a place: why nothing is shown, and what to do
+│                 .doc-console-popup-body, .doc-console-detail, .doc-console-log (-line, -time, -item), .doc-console-code
+│                                      the body of a dialog of a console, a thing shown in it, its log, data shown as it is
+│                 .doc-console-cell-*  the pieces of a cell: -two (two lines), -main, -sub, -text, -number, -icon
+└── console-override.css   outside the layer (below): .doc-console-table (the FolderView of a place in the look of the page),
+                           the path bar in .doc-console-bar, .doc-console-popup (the size of a PanelPopup: a form, .is-wide a log)
 ```
+
+`text.css` also holds the state of a thing in one word, `.doc-status[data-tone]` with a `.doc-status-dot` (tones `ok`, `busy`, `error`, `plain`; the colors are the variables `--doc-tone-ok`, `--doc-tone-busy`, `--doc-tone-error`).
 
 **A row wider than its place** never shows a scrollbar ([the rule](../../../ai-skills/app-dev/references/frontend-scrollable-horizontal.md)): `ScrollHorizontal` (`comp-doc/scroll/`) clips it and moves its inner strip by the offset of a `ScrollHorizontalStore` (MobX), which the wheel over the row (either direction, the page not scrolling then), a drag (a click ending a drag is swallowed) and `reveal(left, width)` change. It starts at the end its `align` names; `isWheelEnabled: false` leaves the wheel to a canvas around it. What stands in it says its full text in its `title`. The tabs of a scene's views are the first use ([views as tabs](../package/cloud-dev-vis/doc/card-diagram-usage-flexible-switch.md#views-as-tabs)).
 
 - **Loaded once.** The package stylesheet `style.css` imports `css/index.css` into its own cascade layer, `doc-shared`, which comes after the Tailwind layers. So a shared class wins over a Tailwind utility, and a rule of a component stylesheet (which has no layer) wins over a shared class whatever its specificity. A component never imports these files.
+- **What restyles a part with a stylesheet of its own stays outside the layer.** A layered rule loses to every unlayered stylesheet, also to that of a part the page is built of (the `PathBar` and the `FolderView` of react-comp-misc, the size of a `PanelPopup`). So the shared look of such a part is a file `style.css` imports beside the layer, not into it: `path.css` (`.doc-path`), `console-override.css` (`.doc-console-table`, `.doc-console-popup`).
+- **A console is laid out by the shared classes.** A part that shows what a service or a store holds and acts on it (the consoles of the [remote backend](../backend_remote/console/doc/README.md)) writes no layout of its own: `.doc-console` and what lies in it, `.doc-fact-grid` for its facts, `.doc-status[data-tone]` for a state, the form pieces of the auth layer (`.doc-auth-form`, `.doc-auth-field`, `.doc-auth-input`, `.doc-auth-button-row`, `.doc-auth-message`) for a form in a dialog. Its stylesheet holds only what no other console draws.
 - **Shared class first, component class for the rest.** New UI uses a shared class when one fits, and puts a component class next to it only for what is its own: a size, a width, a position (`className="doc-button-icon doc-block-list-review-toggle"` with only `width` / `height` in `BlockList.css`). Because the component rule always wins, it must not restate a property a shared state sets (a background, a cursor), or the hover or disabled look of the shared class is lost; a broad component rule such as `.panel button { cursor: pointer }` needs `:not(:disabled)` for the same reason.
 - **A second use makes a shared class.** When a look written for one component is needed by another, it moves to `css/` (to the file of its kind, or a new file named after the kind of element) rather than being copied; until then it stays in its component stylesheet. The look must not change while it moves: same sizes, paddings, colors and states (the [no-jitter rule](doc_page_impl_edit.md#in-place-editing-and-the-no-jitter-rule)).
 - **Theme colors only.** Shared classes use the fumadocs color variables (`--color-fd-border`, `--color-fd-primary`, ...), so they follow the light and dark themes.

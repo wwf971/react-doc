@@ -1,0 +1,25 @@
+itemId: w6w6b48jr2y
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w6w6b48f84m
+  role: entry
+versionIdHead: w6w6b48nfw6
+isDeleted: false
+isLocked: false
+timeCreated: 20261129_10500000+09
+versionList:
+  - versionId: w6w6b48nfw6
+    versionIdPrevList: []
+    time: 20261129_10500000+09
+    note: the entry of the frontend object Vault service of this machine
+    size: 257
+    hash: 99c9a7a932175d511602b380744a33225eaa80e7
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261129_10500000+09
+    versionId: w6w6b48nfw6

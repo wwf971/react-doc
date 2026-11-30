@@ -1,0 +1,41 @@
+/* the keys of a service (RemoteKey.jsx): what the shared classes of the page (doc-auth-*, doc-console-*)
+   do not lay out */
+
+/* a choice of what a key opens: the whole row is the choice */
+.remote-key-pick {
+  cursor: pointer;
+}
+
+/* how long a key lasts, and the date it ends then */
+.remote-key-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* the token, shown once: the field takes the row, its copy button after it */
+.remote-key-token {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.remote-key-token > .doc-auth-input {
+  flex: 1 1 0;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.remote-key-use-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* the lines of a command: as tall as they are, scrolled sideways when long */
+.doc-console-code.remote-key-line {
+  flex: none;
+  min-height: 0;
+}

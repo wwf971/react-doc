@@ -1,4 +1,4 @@
-<!-- What the parser of the code service reads from one commit, and what each entry says. Parent document: README.md. The parser of the backend on AWS is @aws_oa/_6_remote_code/backend/code_parse.py; the formats it reads are those of react-doc itself (main/doc_page_impl_package.md, doc_page_impl_mdx_comp.md, doc_page_impl_type.md). -->
+<!-- What the parser of the code service reads from one commit, and what each entry says. Parent document: README.md. The parser of the backend on AWS is @aws_oa/_doc_page_code/backend/code_parse.py; the formats it reads are those of react-doc itself (main/doc_page_impl_package.md, doc_page_impl_mdx_comp.md, doc_page_impl_type.md). -->
 
 # What a Parse Reads
 

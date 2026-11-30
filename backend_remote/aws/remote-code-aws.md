@@ -1,4 +1,4 @@
-<!-- The design of the code service on AWS: which resources hold what, the rows of its table, the keys of its bucket, how a request and an action run. Parent document: @react-doc/backend_remote/README.md. What the service is and answers: @react-doc/backend_remote/code/doc/README.md and remote-code-contract.md. Its code and scripts: @aws_oa/_6_remote_code (remote_code_impl.md there says how to deploy and test it). -->
+<!-- The design of the code service on AWS: which resources hold what, the rows of its table, the keys of its bucket, how a request and an action run. Parent document: @react-doc/backend_remote/README.md. What the service is and answers: @react-doc/backend_remote/code/doc/README.md and remote-code-contract.md. Its code and scripts: @aws_oa/_doc_page_code (doc_page_code_impl.md there says how to deploy and test it). -->
 
 # The Code Service on AWS
 
@@ -33,7 +33,7 @@ The backend of the [code service](../code/doc/README.md) on AWS: an HTTP API in 
 
 ## The resources
 
-Every name is `{prefix}--{name}` (`@aws_oa/doc/aws_oa.md#sub-project-namespace`), the prefix that of the sub-project (`alice123-2026-remote-code`).
+Every name is `{prefix}--{name}` (`@aws_oa/doc/aws_oa.md#sub-project-namespace`), the prefix that of the sub-project (`alice123-2026-doc-page-code`).
 
 | resource | name | what it is for |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ Every name is `{prefix}--{name}` (`@aws_oa/doc/aws_oa.md#sub-project-namespace`)
 | Lambda function, its role | `--api`, `--api-role` | answers a request of the contract |
 | Lambda function, its role | `--worker`, `--worker-role` | carries out one action |
 | API Gateway HTTP API | `--api` | the address of the service: CORS, the JWT authorizer, the rate limit |
-| group of the user pool | the role (`remote-code`) | who may use the service |
+| groups of the user pool | the roles of its access rules (`doc-page-manage`) | who may use the service |
 | S3 bucket, CloudFront distribution | `--site` | the built page of the portal ([below](#the-site-of-the-portal)) |
 
 The user pool and the user table are those of `_0_auth_cognito`, shared by every service of the deployment.
@@ -55,17 +55,25 @@ The [access rule of the contract](../code/doc/remote-code-contract.md#who-is-ser
 ```text
 API Gateway          the token is an access token of the user pool, of one of
                      its app clients, not expired            else 401 (its own)
-the api function     the role: the group of the pool is among cognito:groups
-                     of the token                            else -8 roleRequired
+the api function     the rules of the level (use): the section access of the
+                     shared config, read from its table and kept a minute;
+                     else the rules of the service's own config
+                     a role: a group of the pool among cognito:groups of the
+                     token is the role of a rule             else -8 roleRequired
                      the user: token subject -> user id (user table); its
                      profile row read for THIS request
                        disabled                              -8 accountDisabled
+                     every rule its roles satisfy asks MFA:
                        no authenticator app on               -8 mfaSetupRequired
-                       the session older than the app        -7 mfaSignInRequired
+                       the session older than the app, or
+                       of the app client of another
+                       identity provider                     -7 mfaSignInRequired
 ```
 
-- **A role is a group of the user pool.** An account admin gives it in the account console; a token carries the groups its account had when it was made.
-- **MFA is asked of every account, by the service.** The pool asks MFA of nobody by itself (`OPTIONAL`), and asks the code at every sign-in of an account whose authenticator app is on. So "the session signed in after the app was turned on" means "it passed MFA". The user table says when the app was seen on (`mfa_enabled_time`, kept by the account service), the token when the session signed in (`auth_time`). This is the rule every service applies to an account an admin requires MFA of ([the auth contract](../../package/aws-utils/doc/auth-contract.md#an-account-that-must-use-mfa)), applied here to every account (`user_identity_util.mfa_refusal_get(..., is_required_by_service=True)`).
+- **The rules are read while the service runs** ([the shared config on AWS](remote-config-aws.md)): the function finds the table by its environment (`TABLE_CONFIG`), reads one row, and keeps it for a minute per execution environment. A deployment without the table, or whose section does not name the service, holds the rules of the service's own config (`access` of its `config.yaml`). All of it is the frame's (`remote_service_util.RemoteService.access_get`, the rules themselves `access_rule_util.py`), so every service does it alike.
+- **A role is a group of the user pool.** An account admin gives it in the account console, an account that registered is given the ones the deployment names; a token carries the groups its account had when it was made.
+- **MFA is asked by the service, where a rule asks it.** The pool asks MFA of nobody by itself (`OPTIONAL`), and asks the code at every sign-in of an account whose authenticator app is on. So "the session signed in after the app was turned on" means "it passed MFA". The user table says when the app was seen on (`mfa_enabled_time`, kept by the account service), the token when the session signed in (`auth_time`). This is the rule every service applies to an account an admin requires MFA of ([the auth contract](../../package/aws-utils/doc/auth-contract.md#an-account-that-must-use-mfa)), applied here to an account served by a rule that asks it (`user_identity_util.mfa_refusal_get(..., is_required_by_service=True)`).
+- **A session another identity provider signed in never passed it.** A token says the app client it was issued to; the client people sign in through Google with signs in no other way (`_0_auth_cognito`), so its tokens are known for what they are (`claims_is_federated`, the list `auth.clientIdFederatedList` of the service's config).
 - **Everything is keyed by the user id** of the user table, never by what Cognito calls the person. No route takes a user id, so nothing of another account is reached.
 
 ## The table
@@ -78,7 +86,7 @@ One table, `pk` + `sk`, both texts, no index. Everything of one account is below
 | `u#{userId}` | `commit#{commitId}` | a commit: what git says of it, its size, where it came from |
 | `u#{userId}` | `sha#{sha}` | which commit of the account holds a sha: written with the commit in one transaction, on the condition that it is not there (one commit per sha) |
 | `u#{userId}` | `parse#{parseId}` | a parse: its commit, the parser version, the counts by kind |
-| `u#{userId}` | `library#{libraryId}` | a library: its imports, its revision, its counts |
+| `u#{userId}` | `library#{libraryId}` | a library: its imports, its revision, its counts, whether it is exposed (`isExposed`) and shared with other accounts (`isShared`) |
 | `a#{userId}` | `{actionId}` padded | an action: its kind, state, target, result, log |
 
 - **Ids** are `ms_48` ids (`@aws_oa/aws_utils/id_util.py`): they carry their time, so the rows of a kind are in the order they were made. An action id is padded in its sort key, so the order holds whatever its length.
@@ -114,6 +122,10 @@ the api function (lambda_function.py: the door)
        long work                    an action row (queued), its repository
                                     marked busy -> the worker function invoked
                                     WITHOUT waiting -> the request answers
+  { kind: "peer", userId, … }  -> CodeService.request_peer(…): the door between subsystems.
+                                    the deployment service reads the exposed libraries here,
+                                    as the account it works for (its roles may invoke this
+                                    function); the code service does not know who asks
 the worker function (the same door)
   { kind: "action", userId, actionId } -> CodeService.action_run()
        queued -> running            once: a second delivery finds it taken
@@ -122,6 +134,7 @@ the worker function (the same door)
 ```
 
 - **The service knows nothing of AWS.** `code_service.py` talks to a table and a bucket it is handed (`code_store.py`: DynamoDB, S3) and to a runner that starts an action (`WorkerRunner`: an asynchronous invocation). On a desk the same service runs on stand-ins in memory, its actions in threads (`code_store_local.py`, `local_serve.py`).
+- **What it shares with the vault service is written once**: how a request finds its route and its account, who is served, and the actions are the frame both services are classes below (`@aws_oa/aws_utils/remote_service_util.py`); the door of the two functions is one module too (`lambda_door_util.py`).
 - **An action is carried out once.** The worker function is set to no retry and a short event age: lambda does not start a failed action again, and a start that waited a minute is dropped. An action whose worker never came, or died, is ended as failed by the next read, once it is older than a worker lives.
 - **The worker's limits are the limits of an action**: 15 minutes, and a work folder (`/tmp`) of the size its config gives, which must hold a repository unzipped beside its zip.
 
@@ -153,13 +166,17 @@ The portal is a doc page of react-doc ([the package `remote-code`](../code/doc/R
 ## Where the code is
 
 ```text
-@aws_oa/_6_remote_code/
-  backend/lambda_function.py   the door of both functions
+@aws_oa/_doc_page_code/
+  backend/lambda_function.py   how the service is made of what aws gives it
   backend/code_service.py      every route; what the worker does
   backend/code_git.py          git (dulwich)
   backend/code_parse.py        the parser
   backend/code_store.py        the table and the bucket on AWS
   ensure_architect.py          the resources above, ensured
   ensure_frontend.py           the site of the portal
-  remote_code_impl.md          the scripts, the config, the iam policy, the tests
+  doc_page_code_impl.md          the scripts, the config, the iam policy, the tests
+@aws_oa/aws_utils/
+  remote_service_util.py       the frame of a service of the remote backend: routes, who is
+                               served, actions (shared with the vault service)
+  lambda_door_util.py          its door in lambda
 ```

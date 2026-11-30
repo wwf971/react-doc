@@ -1,0 +1,493 @@
+/* ---------- .doc-console ----------
+   a console: a part of the page that shows what a service or a store holds
+   and acts on it, as an app of its own in the whole window (a portal) or as
+   a box of one height in a document. one layout for every console, so a new
+   one writes only what is its own:
+
+     .doc-console                 the column: bar, note, body
+       .doc-console-bar           the switcher of the host, the path, what the console says of itself
+       .doc-console-note          what the last write was told: its line is always there
+       .doc-console-body          the place the reader is at
+         .doc-console-place       a place: its head, its facts (.doc-fact-grid), its sections
+           .doc-console-head        .doc-console-title > .doc-console-name, then .doc-console-says
+           .doc-console-section     the head of a section: its title, what it says, its one action
+           .doc-console-list        an ordered list whose rows are moved and taken out in place
+         .doc-console-access      a notice in the place of the place: why nothing is shown, what to do
+     .doc-console-popup-body      the body of a dialog of a console (its PanelPopup: console-override.css)
+       .doc-console-detail        a thing shown in a dialog: its head, its facts, its log or its data
+       .doc-console-log           lines with their times; .doc-console-code: data shown as it is
+
+   the table of a place (FolderView) and what else restyles a part with an
+   unlayered stylesheet of its own is in console-override.css, outside the
+   layer. one face throughout, the page's: a path, an id, a time and a size
+   are words of the page, their digits one under the other (tabular-nums). */
+.doc-console {
+  --doc-console-pad: 20px;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  color: var(--color-fd-foreground);
+  background: var(--color-fd-background);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.doc-console button {
+  font-family: inherit;
+}
+
+/* in a document: a box of one height, so walking its places moves nothing below it */
+.doc-console-block {
+  display: flex;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* in the whole window */
+.doc-console-portal {
+  display: flex;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+}
+
+.doc-console-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 42px;
+  padding: 4px var(--doc-console-pad);
+  border-bottom: 1px solid var(--color-fd-border);
+}
+
+/* a pill of the bar: something is at work (actions running) */
+.doc-console-activity {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--doc-tone-busy) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--doc-tone-busy) 8%, transparent);
+  color: var(--doc-tone-busy);
+  font-size: 0.72rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* its line is always there, so a message moves nothing */
+.doc-console-note {
+  flex: none;
+  min-height: 22px;
+  padding: 2px var(--doc-console-pad);
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.doc-console-note[data-error] {
+  color: var(--doc-tone-error);
+}
+
+.doc-console-body {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0 var(--doc-console-pad) 14px;
+}
+
+/* ---------- a place: what it is, its facts, then what lies there ---------- */
+
+.doc-console-place {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.doc-console-head {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 2px;
+}
+
+.doc-console-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+
+.doc-console-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-console-says {
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* a button that reads as a link: it goes somewhere in the console */
+.doc-console-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-fd-primary);
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.doc-console-link:hover {
+  text-decoration: underline;
+}
+
+.doc-console-section {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  min-height: 28px;
+}
+
+.doc-console-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.doc-console-section-says {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.74rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* a small square button of a row (its ⋯, move it, take it out): one size, in its own slot */
+.doc-console-row-menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-fd-muted-foreground);
+  cursor: pointer;
+}
+
+.doc-console-row-menu:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-fd-foreground) 9%, transparent);
+  color: var(--color-fd-foreground);
+}
+
+.doc-console-row-menu:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* ---------- an ordered list: its rows moved and taken out in place ---------- */
+
+.doc-console-list {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  max-height: 168px;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 8px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.doc-console-list-row,
+.doc-console-list-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 3px 10px;
+}
+
+.doc-console-list-row + .doc-console-list-row {
+  border-top: 1px solid color-mix(in srgb, var(--color-fd-border) 70%, transparent);
+}
+
+.doc-console-list-empty {
+  color: var(--color-fd-muted-foreground);
+}
+
+.doc-console-list-index {
+  flex: none;
+  width: 22px;
+  color: var(--color-fd-muted-foreground);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* what the row is: two lines, a click entering it */
+.doc-console-list-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.doc-console-list-main:hover .doc-console-cell-main {
+  color: var(--color-fd-primary);
+}
+
+.doc-console-list-side {
+  flex: none;
+  width: 110px;
+  color: var(--color-fd-muted-foreground);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.doc-console-list-act {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+
+/* rows of one line (a list of names): lower than rows of two */
+.doc-console-list.is-tight > .doc-console-list-row,
+.doc-console-list.is-tight > .doc-console-list-empty {
+  min-height: 32px;
+}
+
+/* a list of names edited in place (the accounts or the roles of an audience): its head, its rows,
+   the line of what could not be added */
+.doc-console-name-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* words on one line that shrink together */
+.doc-console-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* what takes the room that is left in a row */
+.doc-console-grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* ---------- a notice in the place of the place ---------- */
+
+.doc-console-access {
+  display: flex;
+  flex-direction: column;
+  align-self: center;
+  gap: 8px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 20px 22px;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 10px;
+}
+
+.doc-console-access-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.doc-console-access-title[data-error] {
+  color: var(--doc-tone-error);
+}
+
+.doc-console-access-says {
+  color: var(--color-fd-muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.doc-console-access-act {
+  display: flex;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+/* ---------- the dialogs ---------- */
+
+.doc-console-popup-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px 18px 16px;
+  font-size: 0.8rem;
+  overflow: auto;
+}
+
+/* a name or a path that may be long, said in a sentence */
+.doc-console-wrap {
+  overflow-wrap: anywhere;
+}
+
+/* the button of a removal, framed in the destructive color */
+.doc-button.doc-console-danger {
+  border-color: color-mix(in srgb, var(--doc-tone-error) 50%, transparent);
+  color: var(--doc-tone-error);
+}
+
+.doc-console-detail {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  gap: 10px;
+  min-height: 0;
+}
+
+.doc-console-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.doc-console-log {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 80px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 8px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.doc-console-log-line {
+  display: grid;
+  grid-template-columns: 132px 1fr;
+  gap: 10px;
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.doc-console-log-time {
+  color: var(--color-fd-muted-foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* an entry of a log that is two lines: what it is about, and what is said of it */
+.doc-console-log-item {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-fd-border) 70%, transparent);
+}
+
+.doc-console-log-item .doc-console-cell-main,
+.doc-console-log-item .doc-console-cell-sub {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* data shown as it is (the json of a declaration, the text of a file): code, in the face of code */
+.doc-console-code {
+  flex: 1 1 0;
+  min-height: 90px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 8px;
+  background: var(--color-fd-muted, #f5f6f8);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.72rem;
+  line-height: 1.45;
+  overflow: auto;
+  white-space: pre;
+}
+
+/* ---------- the pieces of a cell (of the table of a place, of a list) ---------- */
+
+.doc-console-cell-two {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.doc-console-cell-main,
+.doc-console-cell-sub,
+.doc-console-cell-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-console-cell-main,
+.doc-console-cell-text {
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-console-cell-sub,
+.doc-console-cell-text.is-muted {
+  color: var(--color-fd-muted-foreground);
+}
+
+.doc-console-cell-sub {
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-console-cell-number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* an icon before the words of a cell; a folder in the tint of what is entered */
+.doc-console-cell-icon {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.doc-console-cell-icon > svg {
+  flex: none;
+  color: var(--color-fd-muted-foreground);
+}
+
+.doc-console-cell-icon[data-kind="dir"] > svg {
+  color: var(--doc-tone-busy);
+}

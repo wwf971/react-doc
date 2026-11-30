@@ -48,11 +48,12 @@ test('a write is a json body; a refusal of the service comes back as it is', asy
 	assert.match(call.body.timeZone, /^[+-]\d{2}$/);
 });
 
-test('nobody signed in: the answer of the auth layer, and nothing is sent', async () => {
+test('nobody signed in: the answer of the auth layer, and nothing of the account is asked', async () => {
 	const service = serviceFake(() => ({ body: STATUS }));
 	const api = codeApiCreate({ url: 'https://code.example.com', fetchFn: service.fetchFn, credentialGet: async () => ({ code: -7, message: 'not signed in' }) });
 	assert.deepEqual(await api.overviewGet(), { code: -7, message: 'not signed in', data: null });
-	assert.equal(service.callList.length, 0);
+	// only what the service is was asked: it decides whether a credential is needed at all
+	assert.deepEqual(service.callList.map((one) => new URL(one.url).pathname), ['/status']);
 });
 
 test('what a platform answers itself is read by its http status', async () => {

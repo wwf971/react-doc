@@ -1,4 +1,4 @@
-<!-- The contract of the code service: every request a backend answers, with its shapes and codes. This document is the source of truth; a backend (on AWS: @aws_oa/_6_remote_code) is written to answer it, and the client of the portal (comp-mdx/console/CodeApi.js) to ask it. Parent document: README.md, which says what the resources are. -->
+<!-- The contract of the code service: every request a backend answers, with its shapes and codes. This document is the source of truth; a backend (on AWS: @aws_oa/_doc_page_code) is written to answer it, and the client of the portal (comp-mdx/console/CodeApi.js) to ask it. Parent document: README.md, which says what the resources are. -->
 
 # Contract of the Code Service
 
@@ -38,21 +38,26 @@ A failure of the service itself is `-1` with http 500. What a platform answers b
 
 ## Who is served
 
-A code service is not for every account. Its status says the rule, and every route but `/status` applies it, at every request:
+A service of the remote backend is not for every account. Its status says its **access rules**, and every route but `/status` applies them, at every request. This is the rule of every service of the backend; the other contracts refer to it.
 
 <!--renderComp=DiagramText-->
 ```text
+access = { use: [rule], system: [rule] }        rule = { role, isMfaRequired }
+
 a request with a token
-  -> the account does not hold the role (roleAccess)   -8  roleRequired
-  -> the account is disabled                           -8  accountDisabled
-  -> the service is used with MFA only (isMfaRequired):
-       the account has no second factor                -8  mfaSetupRequired
-       the session began before it had one             -7  mfaSignInRequired
+  -> the account holds the role of no rule of the level   -8  roleRequired
+                                                          (data: role, roleList, level)
+  -> the account is disabled                              -8  accountDisabled
+  -> every rule its roles satisfy asks MFA, and
+       the account has no second factor                   -8  mfaSetupRequired
+       the session did not pass it                        -7  mfaSignInRequired
   -> else served, as that account
 ```
 
+- **A rule** is a role an account holds (`""`: any account), with or without a second factor. An account is served when it satisfies **one** rule of the level: so a rule without MFA serves its role as it is, and a rule with MFA says that this role opens the level only to a session that passed one. The levels are `use` (every route of a service) and `system` (what changes something every account shares, where a service has such things).
+- **The rules are the deployment's**, not the contract's: a service answers the ones that hold now, which a deployment sets for all its services in one place ([the shared config of a backend](../../config/doc/README.md#access)), and changes without deploying a service again. A code service is usually served to whoever runs the backend, with MFA.
 - **The role** is a name the identity provider keeps for an account ([accounts and roles](../../../main/doc_page_impl_auth.md#accounts-and-roles)). A credential says the roles the account had when it was made: a client refused with `roleRequired` asks for a credential made now, once, before it says so.
-- **MFA.** With `isMfaRequired`, the service serves only a session that passed a second factor, whoever the account is. `mfaSetupRequired`: the account has to turn one on. `mfaSignInRequired`: the person has to sign in again, with it. How a second factor is turned on belongs to the identity provider (for Cognito: [the auth contract](../../../package/aws-utils/doc/auth-contract.md#an-account-that-must-use-mfa)).
+- **MFA.** `mfaSetupRequired`: the account has to turn a second factor on. `mfaSignInRequired`: the person has to sign in again, with it; a session another identity provider signed in is answered this way too, since it never passed ours. How a second factor is turned on belongs to the identity provider (for Cognito: [the auth contract](../../../package/aws-utils/doc/auth-contract.md#an-account-that-must-use-mfa)).
 - **An account sees its own things only.** No route takes a user id; an id of another account is "no such thing" (`-3`).
 
 ## The service
@@ -60,7 +65,7 @@ a request with a token
 ```text
 GET /status       { service: "react-doc-code", contractVersion: 1,
                     auth: { kind, … },              who signs people in ("none": nobody)
-                    roleAccess, isMfaRequired,      the rule above ("" : any account)
+                    access: { use, system },        the rules above, as they hold now
                     limit: { … },                   see Limits
                     parserVersion,                  the parser a parse is made by now
                     originHostList: [host],         the hosts a repository is fetched from
@@ -162,13 +167,15 @@ GET  /library/list                       { libraryList }
 GET  /library/get         ?libraryId&revision?&isDeclaredIncluded?
                                          { library, revision, importList, entryList, overrideList }
 POST /library/create      { libraryType, name?, note? }           { library }
-POST /library/meta/set    { libraryId, name?, note?, isExposed? } { library }
+POST /library/meta/set    { libraryId, name?, note?, isExposed?, isShared? }   { library }
 POST /library/import/set  { libraryId, importList, revisionBase? }   as library/get
 POST /library/delete      { libraryId }                           {}
 
 library  = { libraryId, name, note, libraryType, resolveMode: "name",
              importList: [import], revision, entryCount, overrideCount,
-             isExposed, timeCreated, timeUpdated }
+             isExposed,                   read by the deployments of the account
+             isShared,                    and by those of other accounts (exposed for deployment)
+             timeCreated, timeUpdated }
 import   = { parseId,
              ownerNameList?: [name],      only the entries of these owners
              nameList?: [name] }          only the entries of these names
@@ -215,12 +222,13 @@ an action left open longer than a worker lives is failed by the service
 What a deployment reads of the code service: the libraries marked as exposed, and the files their entries are of.
 
 ```text
-GET  /expose/library/list                               { libraryList }
-GET  /expose/library/get   ?libraryId&revision?         as library/get, with the declarations
-POST /expose/commit/url    { libraryId, revision?, commitId }   { url, fileName, size, expireSec }
+GET  /expose/library/list  ?forUserId?                  { libraryList }
+GET  /expose/library/get   ?libraryId&revision?&forUserId?      as library/get, with the declarations
+POST /expose/commit/url    { libraryId, revision?, commitId, forUserId? }   { url, fileName, size, expireSec }
 ```
 
 - **Only an exposed library is answered**; another one is `-3`.
+- **For whom.** `forUserId` says the account a deployment is of, when it is another one than the account that holds the library: the deployment of an instance of a [template](../../template/doc/README.md), built under an environment its owner offers. Then only a library that is **shared** as well (`isShared`) is answered, and another one is `-3`. Whose code another account is built with is said here, by the library, and by nobody else. Sharing is set by `library/meta/set`; a library that is shared and not exposed is read by nobody.
 - **A deployment names the revision it took**, so what it was built from stays what it was while the library goes on changing.
 - **`expose/commit/url`** answers where the zip of a commit is fetched from, for a commit that revision imports: an entry says its `commitId` and its `path` in it.
 - These routes are served by the same rule as every route.

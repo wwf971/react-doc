@@ -1,28 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { Download, Eye, EyeOff, GitCommitHorizontal, Pencil, RefreshCw, ScanSearch, Trash2 } from 'lucide-react';
-import { DocMenu, PanelPopup, docMenuEntryBuild, docMenuSeparatorBuild, timeTextDisplay } from '@wwf971/react-doc';
-import { ACTION_LABEL_BY_KIND, KIND_BY_ID, countText, durationText, placeBuild, shaShort } from './code-format.js';
-import { Fact, StatusBadge } from './CodeTable.jsx';
+import { Download, Eye, EyeOff, GitCommitHorizontal, Pencil, RefreshCw, ScanSearch, Trash2, Users, UserX } from 'lucide-react';
+import { docMenuEntryBuild, docMenuSeparatorBuild, timeTextDisplay } from '@wwf971/react-doc';
+import { ActionLogPopup, ConfirmForm, FieldForm, RemoteMenu, RemotePopup } from '../../../console/comp-mdx/kit/RemoteDialog.jsx';
+import { Fact, FactGrid } from '../../../console/comp-mdx/kit/RemoteTable.jsx';
+import { KIND_BY_ID, countText, placeBuild, shaShort } from './code-format.js';
 
 // What opens over the console: the menu of a thing (its ⋯ and a right click), and the dialogs: the
 // one field a thing is added or renamed with, the question before a removal, the log of an action,
 // what an entry declares, the problems of a parse. A form is never part of a place: it opens here,
-// from the thing it is about. The fields and buttons are the page's (DocAuth.css).
+// from the thing it is about. The frame of a dialog, the form of one field, the question before a
+// removal and the log of an action are those of every console (remote-console: RemoteDialog.jsx);
+// here: what a code service offers.
 
 // ------------------------------------------------------------------------------- menus
 
-export const CodeMenu = observer(function CodeMenu({ store, go }) {
-	const { menu } = store;
-	if (!menu) return null;
-	const { itemList, act } = menuBuild(store, menu, go);
-	return (
-		<DocMenu
-			point={menu.point} itemList={itemList} onClose={store.menuClose}
-			onChoose={(id) => { store.menuClose(); act[id]?.(); }}
-		/>
-	);
-});
+export function CodeMenu({ store, go }) {
+	return <RemoteMenu store={store} go={go} build={menuBuild} />;
+}
 
 function menuBuild(store, menu, go) {
 	if (menu.kind === 'repo') {
@@ -79,12 +74,17 @@ function menuBuild(store, menu, go) {
 			itemList: [
 				docMenuEntryBuild('rename', Pencil, 'Rename…'),
 				docMenuEntryBuild('expose', library?.isExposed ? EyeOff : Eye, library?.isExposed ? 'Keep it to yourself' : 'Expose for deployment'),
+				docMenuEntryBuild('share', library?.isShared ? UserX : Users, library?.isShared ? 'Share with other accounts no longer' : 'Share with other accounts', {
+					reason: library?.isExposed || library?.isShared ? '' : 'Expose it for deployment first: a library no deployment reads is shared with nobody',
+					title: 'A deployment of another account reads it: one of an instance of a template, built under an environment you offer',
+				}),
 				docMenuSeparatorBuild('rule'),
 				docMenuEntryBuild('remove', Trash2, 'Remove…', { isDanger: true }),
 			],
 			act: {
 				rename: () => store.dialogOpen({ kind: 'rename', thing: 'library', id: menu.id, name: library?.name ?? '' }),
 				expose: () => void store.libraryMetaSet(menu.id, { isExposed: !library?.isExposed }),
+				share: () => void store.libraryMetaSet(menu.id, { isShared: !library?.isShared }),
 				remove: () => store.dialogOpen({ kind: 'remove', thing: 'library', id: menu.id, label: library?.name ?? '', says: 'Every revision of it is removed. The parses it imports stay.' }),
 			},
 		};
@@ -123,56 +123,25 @@ export const CodeDialog = observer(function CodeDialog({ store, go }) {
 	const kind = dialog?.kind ?? '';
 	return (
 		<>
-			<PanelPopup panelId="remoteCodeRepoAdd" title="Add a repository" isOpen={kind === 'repoAdd'} onClose={store.dialogClose} className="remote-code-popup" bodyClassName="remote-code-popup-body">
-				{kind === 'repoAdd' ? <RepoAddForm store={store} go={go} /> : null}
-			</PanelPopup>
-			<PanelPopup panelId="remoteCodeRename" title="Rename" isOpen={kind === 'rename'} onClose={store.dialogClose} className="remote-code-popup" bodyClassName="remote-code-popup-body">
-				{kind === 'rename' ? <RenameForm store={store} dialog={dialog} /> : null}
-			</PanelPopup>
-			<PanelPopup panelId="remoteCodeRemove" title="Remove" isOpen={kind === 'remove'} onClose={store.dialogClose} className="remote-code-popup" bodyClassName="remote-code-popup-body">
-				{kind === 'remove' ? <RemoveForm store={store} dialog={dialog} go={go} /> : null}
-			</PanelPopup>
-			<PanelPopup panelId="remoteCodeAction" title="Action" isOpen={kind === 'actionLog'} onClose={store.dialogClose} className="remote-code-popup is-wide" bodyClassName="remote-code-popup-body">
-				{kind === 'actionLog' ? <ActionLog store={store} actionId={dialog.actionId} go={go} /> : null}
-			</PanelPopup>
-			<PanelPopup panelId="remoteCodeEntry" title={kind === 'entry' ? dialog.entry.name : 'Entry'} isOpen={kind === 'entry'} onClose={store.dialogClose} className="remote-code-popup is-wide" bodyClassName="remote-code-popup-body">
-				{kind === 'entry' ? <EntryDetail store={store} entry={dialog.entry} parseId={dialog.parseId} /> : null}
-			</PanelPopup>
-			<PanelPopup panelId="remoteCodeProblem" title="Problems of the parse" isOpen={kind === 'problem'} onClose={store.dialogClose} className="remote-code-popup is-wide" bodyClassName="remote-code-popup-body">
-				{kind === 'problem' ? <ProblemList store={store} parseId={dialog.parseId} /> : null}
-			</PanelPopup>
+			<RemotePopup panelId="remoteCodeRepoAdd" title="Add a repository" isOpen={kind === 'repoAdd'} onClose={store.dialogClose}>
+				<RepoAddForm store={store} go={go} />
+			</RemotePopup>
+			<RemotePopup panelId="remoteCodeRename" title="Rename" isOpen={kind === 'rename'} onClose={store.dialogClose}>
+				<RenameForm store={store} dialog={dialog} />
+			</RemotePopup>
+			<RemotePopup panelId="remoteCodeRemove" title="Remove" isOpen={kind === 'remove'} onClose={store.dialogClose}>
+				<RemoveForm store={store} dialog={dialog} go={go} />
+			</RemotePopup>
+			<ActionLogPopup store={store} go={go} panelId="remoteCodeAction" />
+			<RemotePopup panelId="remoteCodeEntry" title={kind === 'entry' ? dialog.entry.name : 'Entry'} isOpen={kind === 'entry'} onClose={store.dialogClose} isWide>
+				<EntryDetail store={store} entry={dialog?.entry} parseId={dialog?.parseId} />
+			</RemotePopup>
+			<RemotePopup panelId="remoteCodeProblem" title="Problems of the parse" isOpen={kind === 'problem'} onClose={store.dialogClose} isWide>
+				<ProblemList store={store} parseId={dialog?.parseId} />
+			</RemotePopup>
 		</>
 	);
 });
-
-// one field with its buttons: Enter sends it, the message keeps its line
-function FieldForm({ label, note, placeholder, valueStart = '', actionLabel, onSubmit, onCancel }) {
-	const [value, valueSet] = useState(valueStart);
-	const [state, stateSet] = useState({ isBusy: false, message: '' });
-	const inputRef = useRef(null);
-	useEffect(() => { inputRef.current?.focus(); inputRef.current?.select(); }, []);
-	const submit = async (event) => {
-		event.preventDefault();
-		if (!value.trim() || state.isBusy) return;
-		stateSet({ isBusy: true, message: '' });
-		const result = await onSubmit(value.trim());
-		if (result.code !== 0) stateSet({ isBusy: false, message: result.message });
-	};
-	return (
-		<form className="doc-auth-form" onSubmit={submit}>
-			<label className="doc-auth-field">
-				<span className="doc-auth-field-label">{label}</span>
-				<input ref={inputRef} className="doc-auth-input" value={value} placeholder={placeholder} spellCheck={false} autoComplete="off" onChange={(event) => valueSet(event.target.value)} />
-			</label>
-			{note ? <div className="doc-auth-note">{note}</div> : null}
-			<div className="doc-auth-message" data-error={state.message ? '' : undefined}>{state.message}</div>
-			<div className="doc-auth-button-row">
-				<button type="button" className="doc-button" onClick={onCancel}>Cancel</button>
-				<button type="submit" className="doc-button" data-primary disabled={!value.trim() || state.isBusy}>{state.isBusy ? 'Working' : actionLabel}</button>
-			</div>
-		</form>
-	);
-}
 
 const RepoAddForm = observer(function RepoAddForm({ store, go }) {
 	const hostList = store.service.data?.originHostList ?? [];
@@ -215,70 +184,21 @@ const RenameForm = observer(function RenameForm({ store, dialog }) {
 const ENTRY_KIND_DECLARED_LIST = ['type', 'auth-kind', 'asset-storage-type'];
 const REMOVE_BY_THING = { repo: 'repoDelete', commit: 'commitDelete', parse: 'parseDelete', library: 'libraryDelete' };
 
-const RemoveForm = observer(function RemoveForm({ store, dialog, go }) {
-	const [state, stateSet] = useState({ isBusy: false, message: '' });
-	const remove = async () => {
-		stateSet({ isBusy: true, message: '' });
-		const result = await store[REMOVE_BY_THING[dialog.thing]](dialog.id);
-		if (result.code !== 0) {
-			stateSet({ isBusy: false, message: result.message });
-			return;
-		}
-		store.dialogClose();
-		go(placeBuild(dialog.thing));
-	};
+function RemoveForm({ store, dialog, go }) {
 	return (
-		<div className="doc-auth-form">
-			<div className="remote-code-remove-what">Remove <b>{dialog.label}</b>?</div>
-			<div className="doc-auth-note">{dialog.says}</div>
-			<div className="doc-auth-message" data-error={state.message ? '' : undefined}>{state.message}</div>
-			<div className="doc-auth-button-row">
-				<button type="button" className="doc-button" onClick={store.dialogClose}>Cancel</button>
-				<button type="button" className="doc-button remote-code-danger" disabled={state.isBusy} onClick={() => void remove()}>{state.isBusy ? 'Removing' : 'Remove'}</button>
-			</div>
-		</div>
+		<ConfirmForm
+			what={<>Remove <b>{dialog.label}</b>?</>} says={dialog.says} onCancel={store.dialogClose}
+			onConfirm={async () => {
+				const result = await store[REMOVE_BY_THING[dialog.thing]](dialog.id);
+				if (result.code === 0) {
+					store.dialogClose();
+					go(placeBuild(dialog.thing));
+				}
+				return result;
+			}}
+		/>
 	);
-});
-
-// the log of an action, read from the overview while it runs (the console asks again by itself)
-const ActionLog = observer(function ActionLog({ store, actionId, go }) {
-	const [actionKept, actionKeptSet] = useState(null);
-	const action = store.actionGet(actionId) ?? actionKept;
-	useEffect(() => {
-		// an action older than the overview lists is asked for once
-		if (store.actionGet(actionId)) return;
-		void store.api.actionGet({ actionId }).then((result) => { if (result.code === 0) actionKeptSet(result.data.action); });
-	}, [store, actionId]);
-	if (!action) return <div className="doc-status">Reading the action</div>;
-	const resultPlace = action.result?.commitId && action.kind === 'commitExtract' ? placeBuild('commit', action.result.commitId)
-		: action.result?.parseId ? placeBuild('parse', action.result.parseId)
-			: action.result?.repoId ? placeBuild('repo', action.result.repoId) : '';
-	return (
-		<div className="remote-code-detail">
-			<div className="remote-code-detail-head">
-				<span className="remote-code-place-name">{ACTION_LABEL_BY_KIND[action.kind] ?? action.kind}</span>
-				<StatusBadge status={action.status} />
-				{resultPlace && action.status === 'done' ? <button type="button" className="remote-code-link" onClick={() => { store.dialogClose(); go(resultPlace); }}>Open what it made</button> : null}
-			</div>
-			{action.message ? <div className="doc-note" data-error={action.status === 'failed' ? '' : undefined}>{action.message}</div> : null}
-			<div className="remote-code-fact-grid">
-				<Fact label="On">{action.label || '—'}</Fact>
-				<Fact label="Asked">{timeTextDisplay(action.timeCreated, { part: 'second' })}</Fact>
-				<Fact label="Started">{action.timeStarted ? timeTextDisplay(action.timeStarted, { part: 'second' }) : '—'}</Fact>
-				<Fact label="Took">{action.timeEnded ? durationText(action.durationMs) : '—'}</Fact>
-			</div>
-			<div className="remote-code-log">
-				{action.logList.length === 0 ? <div className="remote-code-log-line"><span /> <span className="remote-code-cell-sub">{action.status === 'queued' ? 'Waiting for the worker.' : 'Nothing was logged.'}</span></div> : null}
-				{action.logList.map((line, index) => (
-					<div key={index} className="remote-code-log-line">
-						<span className="remote-code-log-time">{timeTextDisplay(line.time, { part: 'second', isYearShown: false })}</span>
-						<span>{line.text}</span>
-					</div>
-				))}
-			</div>
-		</div>
-	);
-});
+}
 
 // what one entry declares: where it is in the commit, and what the parser read of it. The whole
 // declaration (the yaml of a type as written) is left out of a listing, and read here when asked for.
@@ -293,20 +213,20 @@ const EntryDetail = observer(function EntryDetail({ store, entry, parseId }) {
 		declaredSet(found ? { data: found.data, message: '' } : { data: null, message: result.message || 'The declaration was not found.' });
 	};
 	return (
-		<div className="remote-code-detail">
-			<div className="remote-code-detail-head">
-				<span className="remote-code-place-name">{entry.label || entry.name}</span>
-				<span className="remote-code-cell-sub">{KIND_BY_ID[entry.kind]?.one ?? entry.kind}</span>
+		<div className="doc-console-detail">
+			<div className="doc-console-detail-head">
+				<span className="doc-console-name">{entry.label || entry.name}</span>
+				<span className="doc-console-cell-sub">{KIND_BY_ID[entry.kind]?.one ?? entry.kind}</span>
 			</div>
 			{entry.description ? <div className="doc-note">{entry.description}</div> : null}
-			<div className="remote-code-fact-grid is-single">
+			<FactGrid isSingle>
 				<Fact label="Name">{entry.name}</Fact>
 				<Fact label="Declared by">{entry.owner?.name} ({entry.owner?.kind})</Fact>
 				<Fact label="In the commit at">{entry.path || '/'}</Fact>
 				{entry.commitSha ? <Fact label="Of the commit">{shaShort(entry.commitSha)}</Fact> : null}
 				{entry.importIndex !== undefined ? <Fact label="From import">{entry.importIndex + 1}</Fact> : null}
-			</div>
-			<pre className="remote-code-json">{JSON.stringify(declared.data ?? data, null, 2)}</pre>
+			</FactGrid>
+			<pre className="doc-console-code">{JSON.stringify(declared.data ?? data, null, 2)}</pre>
 			{isDeclaredOffered ? (
 				<div className="doc-auth-button-row">
 					<span className="doc-note" data-error>{declared.message}</span>
@@ -322,13 +242,13 @@ const ProblemList = observer(function ProblemList({ store, parseId }) {
 	if (read.state === 'error') return <div className="doc-note" data-error>{read.message}</div>;
 	if (!read.problemList) return <div className="doc-status">Reading the problems</div>;
 	return (
-		<div className="remote-code-detail">
+		<div className="doc-console-detail">
 			<div className="doc-note">A manifest that cannot be read is left out, and everything else the commit declares is still found.</div>
-			<div className="remote-code-log">
+			<div className="doc-console-log">
 				{read.problemList.map((problem, index) => (
-					<div key={index} className="remote-code-problem">
-						<span className="remote-code-cell-main">{problem.path}</span>
-						<span className="remote-code-cell-sub">{problem.message}</span>
+					<div key={index} className="doc-console-log-item">
+						<span className="doc-console-cell-main">{problem.path}</span>
+						<span className="doc-console-cell-sub">{problem.message}</span>
 					</div>
 				))}
 			</div>

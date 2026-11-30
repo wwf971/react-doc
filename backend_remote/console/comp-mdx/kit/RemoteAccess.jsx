@@ -1,0 +1,42 @@
+import { observer } from 'mobx-react-lite';
+import { ACCESS_ERROR, ACCESS_OK, ACCESS_REFUSED, ACCESS_SIGNED_OUT } from './RemoteConsoleStore.js';
+import { accessRuleListText } from './remote-format.js';
+
+// Why nothing of the account is shown yet, and the one thing to do about it: the service not named,
+// not reached, nobody signed in, the role missing, no authenticator app, a session older than the
+// app. Every service of the remote backend says who is served the same way (its status: access, the
+// rules an account satisfies one of, each a role with or without MFA; its refusals: a reason), so
+// every console says it the same way.
+//
+//   word          the service in a sentence ("code service")
+//   metadataKey   where the entry of the object names it (metadata.{key})
+//   signInReason  what the sign-in dialog of the page says it is for
+export const RemoteAccess = observer(function RemoteAccess({ store, url, providerRef, authStore, onDocOpen, word, metadataKey, signInReason }) {
+	const { service, access } = store;
+	const ruleList = service.data?.access?.use ?? [];
+	const ruleText = accessRuleListText(ruleList);
+	const signIn = () => void authStore?.signInOpen(providerRef, { reason: signInReason });
+	const frame = (title, says, buttonList = null, isError = false) => (
+		<div className="doc-console-access">
+			<div className="doc-console-access-title" data-error={isError ? '' : undefined}>{title}</div>
+			<div className="doc-console-access-says">{says}</div>
+			{buttonList ? <div className="doc-console-access-act">{buttonList}</div> : null}
+		</div>
+	);
+	const readAgain = <button key="read" type="button" className="doc-button" onClick={() => void store.load()}>Read again</button>;
+	const docOpen = onDocOpen ? <button key="doc" type="button" className="doc-button" onClick={onDocOpen}>Open the documents</button> : null;
+	if (!url) return frame(`No ${word} is named`, <>The entry of this object says where its service is reached: <code>metadata.{metadataKey}</code> holds <code>url</code>, and <code>authProvider</code> (the auth provider whose session it is used with).</>);
+	if (service.state === 'error') return frame(`The ${word} was not reached`, <>{service.message}<br />{url}</>, [readAgain], true);
+	if (service.state !== 'ready') return frame(`Reaching the ${word}`, url);
+	const rule = ruleText ? `The service is used by an account holding ${ruleText}.` : 'The service is used by any account signed in.';
+	if (access.state === ACCESS_SIGNED_OUT) return frame('Nobody is signed in', rule, [<button key="in" type="button" className="doc-button" data-primary onClick={signIn}>Sign in</button>]);
+	if (access.state === ACCESS_REFUSED) {
+		if (access.reason === 'roleRequired') return frame('The account holds no role this service serves', <>{rule} An account admin gives a role, in the account console. Once it is given, read again: nobody has to sign in again for a role.</>, [readAgain]);
+		if (access.reason === 'mfaSetupRequired') return frame('The account has no authenticator app', <>The role this account holds here is served with MFA only. Turn on an authenticator app for the account (the session of the account, in the documents of this page), then sign in again with its code.</>, [docOpen, readAgain]);
+		if (access.reason === 'mfaSignInRequired') return frame('This session did not pass MFA', <>{access.message || 'It began before the authenticator app of the account was on.'} Sign in again, with the password and the code of the app.</>, [<button key="in" type="button" className="doc-button" data-primary onClick={signIn}>Sign in again</button>]);
+		return frame('The service refused the account', access.message, [readAgain], true);
+	}
+	if (access.state === ACCESS_ERROR) return frame('The service did not answer as expected', access.message, [readAgain], true);
+	if (access.state === ACCESS_OK) return frame('Reading what the account holds', url);
+	return frame('Reading what the account holds', rule);
+});

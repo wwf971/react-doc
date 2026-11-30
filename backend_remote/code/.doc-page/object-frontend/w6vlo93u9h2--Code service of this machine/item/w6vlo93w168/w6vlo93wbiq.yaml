@@ -1,7 +1,7 @@
 name: Code service of this machine
 type: remote-code.service
 description: "the code service run on this machine by local_serve.py of
-  aws_oa/_6_remote_code: in memory, for a look at the console"
+  aws_oa/_doc_page_code: in memory, for a look at the console"
 metadata:
   remoteCode:
     url: http://127.0.0.1:45199

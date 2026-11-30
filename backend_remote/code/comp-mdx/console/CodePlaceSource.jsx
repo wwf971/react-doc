@@ -1,10 +1,11 @@
 import { observer } from 'mobx-react-lite';
-import { ChevronRight, File, FileSymlink, Folder, FolderGit2, GitBranch, GitCommitHorizontal, Library, ListChecks, Plus, ScanSearch, Tag } from 'lucide-react';
+import { ChevronRight, File, FileSymlink, Folder, FolderGit2, GitBranch, GitCommitHorizontal, Library, ListChecks, ScanSearch, Tag } from 'lucide-react';
 import { SegmentedControl } from '@wwf971/react-comp-misc';
 import { timeTextDisplay } from '@wwf971/react-doc';
-import { ACTION_LABEL_BY_KIND, countByKindText, countText, placeBuild, shaShort, sizeText } from './code-format.js';
+import { ActionTable, AddButton, PlaceHead, timeShort } from '../../../console/comp-mdx/kit/RemotePlace.jsx';
+import { CellNumber, CellText, CellTwoLine, Fact, RemoteTable, StatusBadge } from '../../../console/comp-mdx/kit/RemoteTable.jsx';
+import { countByKindText, countText, placeBuild, shaShort, sizeText } from './code-format.js';
 import { SECTION_BY_ID, parseKindDefaultGet } from './CodeNav.js';
-import { CellNumber, CellText, CellTwoLine, CodeTable, Fact, StatusBadge } from './CodeTable.jsx';
 
 // The places of the console that hold source: the service as a whole (how its resources hold
 // together), the repositories, one repository (what can be taken out of it), the commits, one
@@ -12,7 +13,6 @@ import { CellNumber, CellText, CellTwoLine, CodeTable, Fact, StatusBadge } from 
 // console (CodeStore) and asks it for what a click does; where the reader is belongs to the
 // console (go).
 
-const timeShort = (text) => timeTextDisplay(text, { isYearShown: false });
 // the ref a commit was taken out by: a branch or a tag as it is, a sha shortened
 const refText = (ref) => (/^[0-9a-f]{40}$/.test(ref ?? '') ? shaShort(ref) : ref ?? '');
 
@@ -30,7 +30,7 @@ const CHAIN_LIST = [
 export const PlaceRoot = observer(function PlaceRoot({ store, go }) {
 	const countBySection = { repo: store.repoList.length, commit: store.commitList.length, parse: store.parseList.length, library: store.libraryList.length };
 	return (
-		<div className="remote-code-root">
+		<div className="doc-console-place remote-code-root">
 			<div className="remote-code-chain" role="list" aria-label="The resources of the service">
 				{CHAIN_LIST.map((link) => (
 					<div key={link.id} className="remote-code-chain-step" role="listitem">
@@ -50,68 +50,23 @@ export const PlaceRoot = observer(function PlaceRoot({ store, go }) {
 					</div>
 				))}
 			</div>
-			<div className="remote-code-root-note">
+			<div className="doc-console-says">
 				A repository is fetched anew or removed at any time: a commit taken out of it stands alone and only remembers where it came from. A parse holds its commit, and a library the parses it imports.
 			</div>
-			<div className="remote-code-section-head">
-				<span className="remote-code-section-title"><ListChecks size={14} aria-hidden="true" />Latest actions</span>
-				<button type="button" className="remote-code-link" onClick={() => go(placeBuild('action'))}>All actions</button>
+			<div className="doc-console-section">
+				<span className="doc-console-section-title"><ListChecks size={14} aria-hidden="true" />Latest actions</span>
+				<button type="button" className="doc-console-link" onClick={() => go(placeBuild('action'))}>All actions</button>
 			</div>
 			<ActionTable store={store} tableId="rootAction" rowList={store.actionList.slice(0, 8)} emptyText="Nothing was done yet. Add a repository to begin." />
 		</div>
 	);
 });
 
-export const ActionTable = observer(function ActionTable({ store, tableId, rowList, emptyText }) {
-	const columnList = [
-		{ id: 'kind', label: 'Action', width: 190, render: (action) => <CellTwoLine main={ACTION_LABEL_BY_KIND[action.kind] ?? action.kind} sub={action.label} /> },
-		{ id: 'status', label: 'State', width: 110, render: (action) => <StatusBadge status={action.status} title={action.message} /> },
-		{ id: 'message', label: 'What it says', width: 340, render: (action) => <CellText text={action.message || action.logList[action.logList.length - 1]?.text || ''} isMuted={!action.message} /> },
-		{ id: 'time', label: 'Started', width: 130, render: (action) => <CellNumber text={timeShort(action.timeStarted || action.timeCreated)} /> },
-	];
-	return (
-		<CodeTable
-			store={store} tableId={tableId} columnList={columnList} rowList={rowList} rowIdGet={(action) => action.actionId} emptyText={emptyText}
-			onRowClick={(action) => store.dialogOpen({ kind: 'actionLog', actionId: action.actionId })}
-		/>
-	);
-});
-
-export const PlaceActionList = observer(function PlaceActionList({ store }) {
-	return (
-		<div className="remote-code-place">
-			<PlaceHead title="Actions" says="What the service was asked to do that takes longer than a request: a repository fetched, a commit taken out, a commit parsed. A click shows the log of one." />
-			<ActionTable store={store} tableId="action" rowList={store.actionList} emptyText="Nothing was done yet." />
-		</div>
-	);
-});
-
-// the first lines of a place: what it is, what it is for, and the one thing added there
-export function PlaceHead({ title, says, children }) {
-	return (
-		<div className="remote-code-place-head">
-			<div className="remote-code-place-title">
-				<span className="remote-code-place-name">{title}</span>
-				{children}
-			</div>
-			{says ? <div className="remote-code-place-says">{says}</div> : null}
-		</div>
-	);
-}
-
-export function AddButton({ label, title, onClick, isDisabled = false }) {
-	return (
-		<button type="button" className="doc-button remote-code-add" title={title} disabled={isDisabled} onClick={onClick}>
-			<Plus size={12} aria-hidden="true" /><span>{label}</span>
-		</button>
-	);
-}
-
 // ------------------------------------------------------------------------ repositories
 
 function repoStateOf(store, repo) {
 	const action = store.actionOpenOf('repo', repo.repoId);
-	if (action) return { status: 'running', label: ACTION_LABEL_BY_KIND[action.kind] === 'Take out a commit' ? 'taking out' : 'fetching' };
+	if (action) return { status: 'running', label: action.kind === 'commitExtract' ? 'taking out' : 'fetching' };
 	if (repo.status === 'failed') return { status: 'failed', label: 'not fetched' };
 	if (repo.status === 'adding') return { status: 'adding', label: 'fetching' };
 	return { status: 'ready', label: 'ready' };
@@ -126,11 +81,11 @@ export const PlaceRepoList = observer(function PlaceRepoList({ store, go }) {
 		{ id: 'time', label: 'Fetched', width: 130, render: (repo) => <CellNumber text={repo.zip ? timeShort(repo.zip.timeFetched) : ''} /> },
 	];
 	return (
-		<div className="remote-code-place">
+		<div className="doc-console-place">
 			<PlaceHead title="Repositories" says="Git repositories, each kept as one zip of its .git folder. A fetch puts a new zip in the place of the one before.">
 				<AddButton label="Add a repository" title="Add a repository by its url" onClick={() => store.dialogOpen({ kind: 'repoAdd' })} />
 			</PlaceHead>
-			<CodeTable
+			<RemoteTable
 				store={store} tableId="repo" columnList={columnList} rowList={store.repoList} rowIdGet={(repo) => repo.repoId}
 				emptyText="No repository yet. Add one by its url."
 				onRowClick={(repo) => go(placeBuild('repo', repo.repoId))}
@@ -160,7 +115,7 @@ export const PlaceRepo = observer(function PlaceRepo({ store, go, repoId }) {
 				const Icon = row.refKind === 'tag' ? Tag : row.refKind === 'branch' ? GitBranch : GitCommitHorizontal;
 				const brief = summaryBySha.get(row.sha);
 				return (
-					<span className="remote-code-cell-icon">
+					<span className="doc-console-cell-icon">
 						<Icon size={14} aria-hidden="true" />
 						<CellTwoLine main={row.name || row.summary || shaShort(row.sha)} sub={row.name ? brief?.summary ?? '' : row.authorName} />
 					</span>
@@ -180,13 +135,13 @@ export const PlaceRepo = observer(function PlaceRepo({ store, go, repoId }) {
 		else if (!isBusy) void store.commitExtract(repoId, row.sha);
 	};
 	return (
-		<div className="remote-code-place">
+		<div className="doc-console-place">
 			<PlaceHead title={repo.name} says={repo.origin?.url}>
 				<StatusBadge status={state.status} label={state.label} title={repo.message} />
 				<button type="button" className="doc-button" disabled={isBusy} title={isBusy ? 'An action is at work on this repository' : 'Fetch it from its url again: a new zip takes the place of this one'} onClick={() => void store.repoFetch(repoId)}>Fetch again</button>
 			</PlaceHead>
 			{repo.status === 'failed' ? <div className="doc-note" data-error>{repo.message || 'The repository could not be fetched.'}</div> : null}
-			<div className="remote-code-fact-grid">
+			<div className="doc-fact-grid">
 				<Fact label="Default branch">{repo.refDefault || '—'}</Fact>
 				<Fact label="Zip">{repo.zip ? sizeText(repo.zip.size) : '—'}</Fact>
 				<Fact label="Fetched">{repo.zip ? timeTextDisplay(repo.zip.timeFetched) : '—'}</Fact>
@@ -194,11 +149,11 @@ export const PlaceRepo = observer(function PlaceRepo({ store, go, repoId }) {
 				<Fact label="History" title={repo.isShallow ? `only the last ${repo.depth} commits of each branch were fetched` : 'every commit of every branch'}>{repo.isShallow ? `the last ${repo.depth}` : 'whole'}</Fact>
 				<Fact label="Added">{timeTextDisplay(repo.timeCreated)}</Fact>
 			</div>
-			<div className="remote-code-section-head">
-				<span className="remote-code-section-title">What can be taken out</span>
-				<span className="remote-code-section-says">its branches and tags, then the latest commits of {repo.refDefault || 'the default branch'}</span>
+			<div className="doc-console-section">
+				<span className="doc-console-section-title">What can be taken out</span>
+				<span className="doc-console-section-says">its branches and tags, then the latest commits of {repo.refDefault || 'the default branch'}</span>
 			</div>
-			<CodeTable
+			<RemoteTable
 				store={store} tableId="repoRef" columnList={columnList} rowList={rowList}
 				emptyText={repo.zip ? 'The repository has no commit.' : 'The repository has no zip yet.'}
 				onRowClick={rowActivate}
@@ -229,9 +184,9 @@ export const PlaceCommitList = observer(function PlaceCommitList({ store, go }) 
 		},
 	];
 	return (
-		<div className="remote-code-place">
+		<div className="doc-console-place">
 			<PlaceHead title="Commits" says="The files of one commit each, kept as one zip. A commit is taken out of a repository, on the page of that repository." />
-			<CodeTable
+			<RemoteTable
 				store={store} tableId="commit" columnList={columnList} rowList={store.commitList} rowIdGet={(commit) => commit.commitId}
 				emptyText="No commit yet. Open a repository and take one out."
 				onRowClick={(commit) => go(placeBuild('commit', commit.commitId))}
@@ -254,13 +209,13 @@ export const PlaceCommit = observer(function PlaceCommit({ store, go, commitId, 
 	const isParsing = Boolean(store.actionOpenOf('commit', commitId));
 	const viewShown = pathList.length > 0 ? 'file' : view;
 	return (
-		<div className="remote-code-place">
+		<div className="doc-console-place">
 			<PlaceHead title={commit.summary || shaShort(commit.sha)} says={`${commit.sha} · ${commit.authorName} · ${timeTextDisplay(commit.time)}`}>
 				<button type="button" className="doc-button" disabled={isParsing} title={isParsing ? 'The commit is being parsed' : 'Read what of react-doc this commit declares: a parse of its own each time'} onClick={() => void store.parseRun(commitId)}>
 					{isParsing ? 'Parsing' : parseList.length ? 'Parse again' : 'Parse'}
 				</button>
 			</PlaceHead>
-			<div className="remote-code-fact-grid">
+			<div className="doc-fact-grid">
 				<Fact label="Taken out of" title={commit.source?.url}>{commit.source?.repoName || '—'}{store.repoGet(commit.source?.repoId) ? '' : ' (removed)'}</Fact>
 				<Fact label="Ref" title={commit.source?.ref}>{refText(commit.source?.ref) || '—'}</Fact>
 				<Fact label="Files">{commit.fileCount}</Fact>
@@ -268,7 +223,7 @@ export const PlaceCommit = observer(function PlaceCommit({ store, go, commitId, 
 				<Fact label="Taken out">{timeTextDisplay(commit.timeCreated)}</Fact>
 				<Fact label="Parses">{parseList.length}</Fact>
 			</div>
-			<div className="remote-code-section-head">
+			<div className="doc-console-section">
 				<SegmentedControl
 					data={{ valueSelected: viewShown, segList: COMMIT_VIEW_LIST.map((one) => (one.value === 'parse' ? { ...one, label: `Parses ${parseList.length}` } : one)) }}
 					config={{ widthModeSegment: 'auto' }}
@@ -278,7 +233,7 @@ export const PlaceCommit = observer(function PlaceCommit({ store, go, commitId, 
 						if (pathList.length > 0) go(placeBuild('commit', commitId));
 					}}
 				/>
-				{viewShown === 'file' ? <span className="remote-code-section-says">/{pathList.join('/')}</span> : null}
+				{viewShown === 'file' ? <span className="doc-console-section-says">/{pathList.join('/')}</span> : null}
 			</div>
 			{viewShown === 'file'
 				? <CommitFileTable store={store} go={go} commitId={commitId} pathList={pathList} />
@@ -294,7 +249,7 @@ const CommitFileTable = observer(function CommitFileTable({ store, go, commitId,
 			id: 'name', label: 'Name', width: 380,
 			render: (item) => {
 				const Icon = FILE_ICON_BY_KIND[item.kind] ?? File;
-				return <span className="remote-code-cell-icon" data-kind={item.kind}><Icon size={14} aria-hidden="true" /><CellText text={item.name} /></span>;
+				return <span className="doc-console-cell-icon" data-kind={item.kind}><Icon size={14} aria-hidden="true" /><CellText text={item.name} /></span>;
 			},
 		},
 		{ id: 'kind', label: 'Kind', width: 110, render: (item) => <CellText text={FILE_WORD_BY_KIND[item.kind] ?? item.kind} isMuted /> },
@@ -303,7 +258,7 @@ const CommitFileTable = observer(function CommitFileTable({ store, go, commitId,
 	];
 	if (read.state === 'error') return <div className="doc-note" data-error>{read.message}</div>;
 	return (
-		<CodeTable
+		<RemoteTable
 			store={store} tableId="commitFile" columnList={columnList} rowList={read.itemList ?? []} rowIdGet={(item) => item.name}
 			emptyText={read.state === 'loading' ? 'Reading the folder' : 'The folder is empty.'}
 			onRowClick={(item) => { if (item.kind === 'dir') go(placeBuild('commit', commitId, [...pathList, item.name])); }}
@@ -328,7 +283,7 @@ export const ParseTable = observer(function ParseTable({ store, go, tableId, row
 		},
 	];
 	return (
-		<CodeTable
+		<RemoteTable
 			store={store} tableId={tableId} columnList={columnList} rowList={rowList} rowIdGet={(parse) => parse.parseId} emptyText={emptyText}
 			onRowClick={(parse) => go(placeBuild('parse', parse.parseId, [parseKindDefaultGet(parse)]))}
 			onRowMenu={(parse, point) => store.menuOpen({ kind: 'parse', id: parse.parseId, point })}

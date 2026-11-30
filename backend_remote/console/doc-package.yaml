@@ -1,0 +1,12 @@
+# The config of the package "remote-console" (main/doc_page_impl_package.md). Its name and place
+# are fixed: doc-package.yaml at the root of the package. Every key is required.
+# What the consoles of the remote backend of react-doc share (../README.md): the client of a
+# contract, the state every console keeps, who is served, the frame of a console, its table, its
+# dialogs. It registers no component: the packages of the subsystems (remote-code, remote-vault)
+# build their consoles of it (doc/README.md).
+name: remote-console
+description: "What the consoles of the remote backend share: the client of a contract, who is served, the frame of a console, its table and its dialogs"
+# the packages this one needs, by name (react-doc's package/ folder):
+#   cloud-dev-vis  the path bar a console walks its places with
+packageDependList:
+  - { name: cloud-dev-vis }

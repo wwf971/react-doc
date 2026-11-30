@@ -1,0 +1,5 @@
+# The portal of a vault service: the console in the whole window (main/doc_page_impl_portal.md).
+compList:
+  - tagName: RemoteVaultPortal
+    entry: ./remote-vault-portal-comp.js
+    export: RemoteVaultPortalDefine

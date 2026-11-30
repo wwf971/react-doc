@@ -1,0 +1,6 @@
+# The console of a vault service: a mode of the frontend object remote-vault.service
+# (../../type.yaml), drawn in a document by the entry component ObjectFrontend.
+compList:
+  - tagName: RemoteVaultConsole
+    entry: ./remote-vault-comp.js
+    export: RemoteVaultConsoleDefine
