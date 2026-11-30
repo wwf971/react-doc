@@ -271,6 +271,21 @@ connections:
 
 In the visual editor nobody types the number: **Bring to front**, **Bring forward**, **Send backward** and **Send to back** are in the menu of a right-click on a node or a line, and in the section **Depth** of its edit card (Ctrl/⌘ + `]` and `[`, with Shift to the front and to the back). Forward and backward pass the nearest thing lying on it, so each step is seen. Keep depths few: a diagram drawn in the order above needs none.
 
+## Selecting while editing
+
+In the visual editor many things are selected at once: a box, Shift + drag from the empty canvas (left to right: what lies inside it; right to left: what it touches), Shift or Ctrl/⌘ + click, Ctrl/⌘ + A, ranges in the tree of the panel. Then they move, line up, take a color, change depth and go together. A plain drag on the empty canvas moves the camera; whoever prefers it to draw the box says so in the settings (`DiagramCanvasDrag: box`).
+
+What may be selected is the diagram's to say, when its purpose asks for it: `select: one` for one thing at a time, `select: none` for nothing, or a map, such as a backdrop of color blocks that no click should grab:
+
+```yaml
+select:
+  type: { color-block: none }   # every other node as usual; lines by a click alone (the default)
+```
+
+The whole grammar, and the settings of the pointer, are in [Selecting](card-diagram-impl.md#selecting).
+
+Things that belong together are **grouped** (Ctrl/⌘ + G): a group draws nothing, keeps each thing where it is, and moves, selects and names them as one; Alt + click goes from a thing to its group. Use a group where a frame would be noise; where the reader should see the frame, draw a background around them (`around`), and where the cards should be laid out in a column or a grid, a stack. A group of a scene can become a scene of its own ([Groups](card-diagram-impl.md#groups)).
+
 ## Legends
 
 **When the looks of a diagram mean something, give it a `card-legend`: do not draw one of your own** (a note listing colors, a block of small cards, an html panel beside the canvas). One kind of legend keeps every diagram read the same way, and it is the one the framework pins to the viewport.

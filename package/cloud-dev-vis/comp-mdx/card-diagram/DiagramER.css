@@ -84,6 +84,48 @@
 .doc-card-icon-token-grid > .doc-button-icon.is-current { background: color-mix(in srgb, var(--color-fd-primary) 14%, transparent); color: var(--color-fd-primary); }
 .doc-card-icon-token-remove { display: inline-flex; align-items: center; gap: 0.3rem; align-self: flex-start; }
 .react-flow__node:has(> .doc-vis-node.is-background) { pointer-events: none !important; }
+
+/* a group (GroupCard.jsx, card-diagram-impl.md#groups): its box takes no pointer, read or edited, so what
+   it holds is reached through it. Selected, it is framed as every node selected, its chip (its name, how
+   many things it holds) stands over its top left corner at the size of the screen and is what takes the
+   pointer (a drag on it moves the group), as do the resize handles of a box of its own; it is brought
+   over the others meanwhile */
+.react-flow__node:has(> .doc-vis-node.is-group) { pointer-events: none !important; }
+.react-flow__node:has(> .doc-vis-node.is-group[data-selected]) { z-index: 1990 !important; }
+.doc-vis-node.is-group { pointer-events: none; }
+.doc-vis-node.is-group .doc-vis-group-chip,
+.doc-vis-node.is-group .react-flow__resize-control { pointer-events: auto; }
+.doc-vis-group { position: absolute; inset: 0; }
+.doc-vis-group-chip {
+	position: absolute;
+	bottom: 100%;
+	left: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	margin-bottom: 4px;
+	padding: 1px 7px 1px 6px;
+	border: 1px solid var(--doc-vis-focus);
+	border-radius: 5px;
+	background: var(--color-fd-background, #fff);
+	color: var(--color-fd-foreground);
+	font-size: 12px;
+	line-height: 18px;
+	white-space: nowrap;
+	transform: scale(calc(1 / var(--doc-vis-zoom, 1)));
+	transform-origin: left bottom;
+	cursor: grab;
+}
+.doc-vis-group-icon { flex: none; color: var(--doc-vis-focus); }
+.doc-vis-group-name { min-width: 2.5em; cursor: text; }
+.doc-vis-group-count {
+	padding: 0 5px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--doc-vis-focus) 14%, transparent);
+	color: var(--doc-vis-focus);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
 /* the outer box of the block (BlockPopupSurface) carries the margins of the
    diagram and of the standalone card; their own boxes have none, so they
    sit flush in the block popup and the geometry lock of an edit session

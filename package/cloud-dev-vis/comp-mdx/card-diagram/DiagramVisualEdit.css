@@ -78,6 +78,44 @@
 	pointer-events: none;
 }
 
+/* the box of selection dragged from the empty canvas (DiagramBoxSelect.jsx): taking what lies inside
+   it (a solid frame) or what it touches (a dashed frame, the color of taking); the mode named at its
+   top left corner, at the size of the screen. Where a drag from the empty canvas draws it, the pane
+   shows no hand */
+.doc-er-diagram-flow.is-canvas-drag-box .react-flow__pane { cursor: default; }
+
+.doc-vis-box-select {
+	position: absolute;
+	z-index: 6;
+	box-sizing: border-box;
+	border: 1px solid var(--doc-vis-focus);
+	background: color-mix(in srgb, var(--doc-vis-focus) 8%, transparent);
+	pointer-events: none;
+}
+
+.doc-vis-box-select.is-touching {
+	--doc-vis-box-tone: var(--doc-vis-take, #16a34a);
+	border: 1px dashed var(--doc-vis-box-tone);
+	background: color-mix(in srgb, var(--doc-vis-box-tone) 7%, transparent);
+}
+
+.doc-vis-box-select-mode {
+	position: absolute;
+	left: -1px;
+	bottom: 100%;
+	padding: 1px 5px;
+	border-radius: 3px 3px 0 0;
+	background: var(--doc-vis-focus);
+	color: var(--color-fd-background, #fff);
+	font-size: 11px;
+	line-height: 15px;
+	white-space: nowrap;
+}
+
+.doc-vis-box-select.is-touching .doc-vis-box-select-mode {
+	background: var(--doc-vis-box-tone);
+}
+
 /* a holder something is dragged over (DiagramRender: data-take, DiagramNodeTake.js): a wider frame
    and a tint, green when it takes it, the warning color with its reason when it does not; the words
    over its top edge, at the size of the screen as every floating group */

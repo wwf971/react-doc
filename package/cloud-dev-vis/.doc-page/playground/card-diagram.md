@@ -738,6 +738,58 @@ connections:
     style: { stroke: "#dc2626", strokeWidth: 3 }
 ```
 
+## Selecting many
+
+Press **Edit**, then Shift + drag a box from the empty canvas: from left to right it takes the cards lying inside it whole, from right to left those it touches (a plain drag moves the camera; the setting **DiagramCanvasDrag** makes it draw the box instead). Shift or Ctrl/⌘ + click puts a card in or out, Ctrl/⌘ + A takes everything. Drag one of them and they all move; the edit card lines them up (**Top edges**, **Spread across**), gives them one color, moves them in depth; Delete asks once for all of them; one Ctrl/⌘ + Z takes each back. The line is selected by a click alone; the block behind is never selected, as the diagram says (`select`).
+
+Three and Four are a **group**, *Pair*, which draws nothing until it is selected: click Three, then Alt + click it, and the group's frame and chip appear; drag the chip and both move, click the chip's name to rename it. Ctrl/⌘ + G groups what is selected, Ctrl/⌘ + Shift + G ungroups; the tree under the canvas shows the group with what it holds. In a block of scenes, a right-click on a group makes it a scene of its own.
+
+<!--renderComp=CardDiagram,title=Selecting many-->
+```yaml
+version: 1
+select:
+  type: { color-block: none }
+viewport:
+  size: { height: 360 }
+  featureList: [parametric-canvas]
+nodes:
+  - id: backdrop
+    renderer: { type: color-block }
+    position: { x: -30, y: -30 }
+    size: { width: 700, height: 300 }
+    data: { tone: slate, itemList: [{ id: label, text: Not selected }] }
+  - id: one
+    renderer: { type: card-note }
+    position: { x: 0, y: 20 }
+    size: { width: 140, height: auto }
+    data: { title: One, tone: amber }
+    handles: [{ id: out, direction: out, anchor: { side: right } }]
+  - id: two
+    renderer: { type: card-note }
+    position: { x: 230, y: 90 }
+    size: { width: 140, height: auto }
+    data: { title: Two, tone: teal }
+    handles: [{ id: in, direction: in, anchor: { side: left } }]
+  - id: three
+    renderer: { type: card-note }
+    position: { x: 470, y: 40 }
+    size: { width: 140, height: auto }
+    data: { title: Three, tone: violet }
+  - id: four
+    renderer: { type: card-note }
+    position: { x: 120, y: 190 }
+    size: { width: 140, height: auto }
+    data: { title: Four, tone: slate }
+  - id: pair
+    renderer: { type: group }
+    data: { name: Pair }
+    group: { nodeIdList: [three, four] }
+connections:
+  - id: line
+    source: { nodeId: one, handleId: out }
+    target: { nodeId: two, handleId: in }
+```
+
 ## Blocks of a document in cards
 
 A card can hold what a document holds as a block. Press **Edit**, double-click the empty canvas and type `/card-comp/`: what follows is the slash of a document, `/card-comp/code icon`, `/card-comp/mdx card`, `/card-comp/meeting-zoom-instance`. A click on the MDX card opens its document, edited there as in a page.

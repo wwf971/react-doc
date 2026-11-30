@@ -15,12 +15,14 @@ import { parametricGraphBuild } from './ParametricPanelGraph.js';
 //
 //   tree         the groups with their members under their direct parents, then the free elements,
 //                a paged tree (DiagramPanelTree.jsx): a long level is shown a page at a time; a search
-//                in the head; a click selects, a right-click opens what can be done with it (the panel
-//                of a right-click on the canvas)
+//                in the head; a click selects, Ctrl/⌘ + click adds or takes out, Shift + click a range
+//                (the things of the canvas among them: card-diagram-impl.md#selecting-many), a
+//                right-click opens what can be done with it (the panel of a right-click on the canvas)
 //   relations    what is selected among what it follows and what follows it, as a graph
 //
 // Everything it shows is read from the session (ParametricEditStore): it holds no state of its own.
-const ICON_BY_KIND = { group: Group, layout: Rows3, node: Square, line: Waypoints, free: Layers };
+// a parametric group, a layout, a node, a group of the diagram (holding things by membership), a line
+const ICON_BY_KIND = { group: Group, layout: Rows3, node: Square, 'node-group': Group, line: Waypoints, free: Layers };
 
 // the tab, as the session registers it in the panel (ParametricFeature.jsx: panelTabGet). editorGet:
 // the editor as it is now (the editor is drawn again; the tab is registered once)
@@ -52,24 +54,37 @@ const StructureBody = observer(function StructureBody({ session, editorGet }) {
 	// what the search keeps of it is not made again per drawing
 	const model = useMemo(() => ({ ...treeModelBase, itemGet: (key) => { const item = treeModelBase.itemGet(key); return item ? { ...item, Icon: ICON_BY_KIND[item.kind] ?? Square } : item; } }), [treeModelBase]);
 	const selectedKey = session.selectedKey;
+	// many things selected at once: their rows marked (card-diagram-impl.md#selecting-many)
+	const selectedKeyList = session.selectedKeyList;
 	// what is selected on the canvas is made seen in the tree: its pages turned to it
 	useEffect(() => { if (selectedKey) session.tree.reveal(selectedKey, model); }, [selectedKey]); // eslint-disable-line react-hooks/exhaustive-deps
 	if (!editor) return null;
 	const menuOpen = (key, event) => {
 		const item = treeModelBase.itemGet(key);
 		const target = !item ? null : item.nodeId ? { kind: 'node', nodeId: item.nodeId } : item.connectionId ? { kind: 'line', connectionId: item.connectionId } : item.kind === 'group' ? { kind: 'group', groupId: item.groupId } : item.kind === 'layout' ? { kind: 'member', groupId: item.groupId, memberId: item.memberId } : null;
-		if (!target || editor.isLocked || !actionListBuild(session, target, editor, session.toolIconGet).length) return;
+		// a row of many selected: what can be done with all of them (the engine's and the layer's)
+		if (selectedKeyList.includes(key) && !editor.isLocked) {
+			const selectionTarget = { kind: 'selection' };
+			if (!editor.createActionListGet?.(selectionTarget)?.length) return;
+			event.preventDefault();
+			session.menuOpen({ x: event.clientX, y: event.clientY, target: selectionTarget, label: `${selectedKeyList.length} selected` });
+			return;
+		}
+		if (!target || editor.isLocked || !(editor.createActionListGet?.(target) ?? actionListBuild(session, target, editor, session.toolIconGet)).length) return;
 		event.preventDefault();
 		session.treeItemSelect(key, editor);
 		session.menuOpen({ x: event.clientX, y: event.clientY, target, label: item.label });
 	};
 	const graph = parametricGraphBuild(session);
 	return <>
-		<DiagramPanelTree tree={session.tree} model={model} selectedKey={selectedKey} ariaLabel="The scene" emptyText="The scene is empty. Pick a tool and click the canvas."
+		<DiagramPanelTree tree={session.tree} model={model} selectedKey={selectedKey} selectedKeyList={selectedKeyList} ariaLabel="The scene" emptyText="The scene is empty. Pick a tool and click the canvas."
 			onItemClick={key => (key === 'free' ? session.tree.toggle(key, undefined, model) : session.treeItemSelect(key, editor))}
+			onItemToggle={key => { if (key !== 'free') session.treeItemToggle(key, editor); }}
+			onItemRange={keyList => session.treeItemRange(keyList, editor)}
 			onCursor={key => { if (key !== 'free') session.treeItemSelect(key, editor); }}
 			onItemContext={menuOpen}
-			onItemDelete={(key) => { if (key !== 'free') { session.treeItemSelect(key, editor); editor.removeAsk?.(); } }} />
+			// Delete on a row of many selected takes them all; on another row, that one
+			onItemDelete={(key) => { if (key === 'free') return; if (!selectedKeyList.includes(key)) session.treeItemSelect(key, editor); editor.removeAsk?.(); }} />
 		<DiagramPanelGraph diagram={graph?.diagram ?? null} camera={session.graphCamera} cameraSet={session.graphCameraSet} cameraReset={session.graphCameraReset}
 			onNodeClick={nodeId => session.treeItemSelect(graph?.targetById[nodeId] ?? {}, editor)}
 			emptyText="Select something: what it follows and what follows it are drawn here." />
@@ -88,7 +103,7 @@ const PanelMenu = observer(function PanelMenu({ session, editor }) {
 	const offset = usePopupCornerOffset(rootRef, windowRectGet, `${menu.x}:${menu.y}`);
 	return createPortal(
 		<div ref={rootRef} className="doc-edit-popup doc-vis-create doc-vis-panel-menu" style={{ left: menu.x, top: menu.y, transform: `translate(${offset.x}px, ${offset.y}px)` }}>
-			<DiagramCreatePanel key={`${menu.x}:${menu.y}`} position={position} editor={menuEditor} actionList={actionListBuild(session, menu.target, menuEditor, session.toolIconGet)} isActionOnly heading={menu.label} placeholder="What to do with it" ariaLabel="Actions" />
+			<DiagramCreatePanel key={`${menu.x}:${menu.y}`} position={position} editor={menuEditor} actionList={editor.createActionListGet ? editor.createActionListGet(menu.target) : actionListBuild(session, menu.target, menuEditor, session.toolIconGet)} isActionOnly heading={menu.label} placeholder="What to do with it" ariaLabel="Actions" />
 		</div>,
 		document.body,
 	);

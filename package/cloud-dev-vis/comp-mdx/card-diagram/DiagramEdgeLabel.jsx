@@ -8,6 +8,7 @@ import { CellField } from '../../../../main/comp-doc/cell/CellField.jsx';
 import { CellValue } from '../../../../main/comp-doc/cell/CellValue.jsx';
 import { EditButtonGroup } from '../../../../main/comp-doc/edit/EditButtonGroup.jsx';
 import { cardIconToken } from './CardIconToken.jsx';
+import { selectKeyOfConnection } from './DiagramSelect.js';
 
 // The label of a line on the canvas (card-diagram-impl.md#the-label-of-a-line), html over the lines at
 // its place along the line (point, in the coordinates of the diagram), the same drawing read and
@@ -137,6 +138,8 @@ const DiagramEdgeLabelEdit = observer(function DiagramEdgeLabelEdit({ connection
 	const clickCapture = (event) => {
 		// the click ending a drag opens nothing
 		if (isClickTakenRef.current) { isClickTakenRef.current = false; event.stopPropagation(); event.preventDefault(); return; }
+		// with Shift or Ctrl/⌘: the line in or out of what is selected, its words not opened (card-diagram-impl.md#selecting-many)
+		if (!isOpen && (event.shiftKey || event.ctrlKey || event.metaKey) && editor.selectToggle) { event.stopPropagation(); event.preventDefault(); editor.selectToggle(selectKeyOfConnection(connectionId)); return; }
 		select();
 	};
 	const positionToggle = isPositionSet

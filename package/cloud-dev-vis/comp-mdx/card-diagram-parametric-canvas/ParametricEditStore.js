@@ -8,6 +8,8 @@ import { createModeParamOf } from './ParametricCreateMode.js';
 import { actionListBuild, focusCardModelBuild, focusRectGet, modeCardModelBuild, nodeSectionListBuild } from './ParametricEditModel.js';
 import { DiagramPanelTreeStore } from '../card-diagram/DiagramPanelTreeStore.js';
 import { GRAPH_CAMERA_REST, panelGraphZoomClamp } from '../card-diagram/DiagramPanelGraph.jsx';
+import { selectKeyOfConnection, selectKeyOfNode, selectTargetOfKey } from '../card-diagram/DiagramSelect.js';
+import { groupNameOf } from '../card-diagram/GroupCard.jsx';
 
 const KEY = PARAMETRIC_DATA_KEY;
 const ID_CHAR_LIST = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -205,6 +207,8 @@ export class ParametricEditStore {
 	// ---------- hooks of the editor (DiagramVisualEdit.jsx: a session) ----------
 
 	get flowClassName() { return this.toolArmedId ? 'is-parametric-tool-armed' : ''; }
+	// a tool armed takes a drag on the empty canvas: no box of selection starts (DiagramBoxSelect.jsx)
+	paneDragIsOwn() { return Boolean(this.toolArmedId); }
 
 	keyDown(event) {
 		if (event.key !== 'Escape') return false;
@@ -491,6 +495,7 @@ export class ParametricEditStore {
 		const memberList = [];
 		for (const nodeId of nodeIdList) {
 			if (this.memberOfNode(nodeId)) { this.store.message = `${nodeId} is in a group already.`; return null; }
+			if (this.store.nodeIsGroup?.(nodeId)) { this.store.message = GROUP_MEMBER_REASON; return null; }
 			const at = this.nodePositionGet(nodeId);
 			memberList.push({ id: this.idGet(memberList.map(member => member.id)), node: nodeId, constraint: { type: 'offset', x: Math.round(at.x - root.x), y: Math.round(at.y - root.y) } });
 		}
@@ -632,6 +637,7 @@ export class ParametricEditStore {
 	// a free node into a group, under its origin (or a parent), where it stands
 	memberAdd(groupId, nodeId, { parentId = MEMBER_ROOT_ID } = {}) {
 		if (this.memberOfNode(nodeId)) { this.store.message = `${nodeId} is in a group already.`; return null; }
+		if (this.store.nodeIsGroup?.(nodeId)) { this.store.message = GROUP_MEMBER_REASON; return null; }
 		if (!this.store.nodeGet(nodeId)) return null;
 		const solved = this.solve();
 		const memberId = this.memberIdNext(groupId);
@@ -1223,6 +1229,7 @@ export class ParametricEditStore {
 	// draws (rawShown): a word typed reaches the lists of the panel when it reaches the copies
 	nodeLabelOf(nodeId) {
 		const node = this.store.nodeShownGet?.(nodeId) ?? this.store.nodeGet(nodeId);
+		if (this.store.nodeIsGroup?.(nodeId)) { const name = groupNameOf(node); return { label: name.name, isNameDefault: name.isNameDefault, kindLabel: 'Group' }; }
 		const data = node?.data ?? {};
 		const words = [data.name, data.title, data.label, data.text].find(value => typeof value === 'string' && value.trim());
 		return { label: words ?? nodeId, kindLabel: this.registry?.kindByType[node?.renderer?.type]?.label ?? node?.renderer?.component ?? 'Node' };
@@ -1309,7 +1316,19 @@ export class ParametricEditStore {
 		const connectionFreeList = this.store.connections.filter(connection => !lineIdSet.has(connection.id));
 		if (nodeFreeList.length + connectionFreeList.length > 0) {
 			add({ key: 'free', kind: 'free', label: 'Free elements', kindLabel: '', summary: '' }, '');
-			for (const node of nodeFreeList) add({ key: `node:${node.id}`, kind: 'node', ...this.nodeLabelOf(node.id), summary: '', nodeId: node.id }, 'free');
+			// a group of the diagram (card-diagram-impl.md#groups) holds its free elements under it, in its
+			// order, groups in groups too; a group comes before what it holds
+			const freeIdSet = new Set(nodeFreeList.map(node => node.id));
+			const groupOfFree = (nodeId) => { const groupId = this.store.groupOfGet?.(nodeId); return groupId && freeIdSet.has(groupId) ? groupId : null; };
+			const nodeAdd = (node) => {
+				if (itemByKey[`node:${node.id}`]) return;
+				const groupId = groupOfFree(node.id);
+				if (groupId) nodeAdd(this.store.nodeGet(groupId));
+				const isGroup = Boolean(this.store.nodeIsGroup?.(node.id));
+				const label = isGroup ? groupNameOf(this.store.nodeShownGet?.(node.id) ?? node) : null;
+				add({ key: `node:${node.id}`, kind: isGroup ? 'node-group' : 'node', ...(isGroup ? { label: label.name, isNameDefault: label.isNameDefault, kindLabel: 'Group' } : this.nodeLabelOf(node.id)), summary: '', nodeId: node.id }, groupId ? `node:${groupId}` : 'free');
+			};
+			for (const node of nodeFreeList) nodeAdd(node);
 			for (const connection of connectionFreeList) add({ key: `line:${connection.id}`, kind: 'line', label: lineLabelOf(connection.id) || connection.id, kindLabel: 'Line', summary: '', connectionId: connection.id }, 'free');
 		}
 		return { itemByKey, childKeyListByKey, parentKeyByKey, rootKeyList };
@@ -1347,6 +1366,42 @@ export class ParametricEditStore {
 	graphCameraSet(camera) { this.graph.camera = { ...camera, key: this.graphKey, zoom: panelGraphZoomClamp(camera.zoom) }; }
 	graphCameraReset() { this.graph.camera = null; }
 
+	// the keys of the tree of what is selected when many things are (card-diagram-impl.md#selecting-many):
+	// a node as the member it is, else as a free element; a line
+	get selectedKeyList() {
+		if (!this.store.isSelectMany) return [];
+		return this.store.selectKeyList.map((key) => {
+			const target = selectTargetOfKey(key);
+			if (target?.kind === 'line') return `line:${target.connectionId}`;
+			if (target?.kind !== 'node') return null;
+			const at = this.memberOfNode(target.nodeId);
+			return at ? `member:${at.groupId}/${at.memberId}` : `node:${target.nodeId}`;
+		}).filter(Boolean);
+	}
+
+	// what an item of the tree stands for on the canvas, as a key of a selection; null for what is not
+	// a thing of the canvas (a group, a layout)
+	treeSelectKeyOf(key) {
+		const item = this.treeIndex.itemByKey[key];
+		if (item?.nodeId) return selectKeyOfNode(item.nodeId);
+		if (item?.connectionId) return selectKeyOfConnection(item.connectionId);
+		return null;
+	}
+
+	// Ctrl/⌘ + click on an item: in or out of what is selected; what is not a thing of the canvas is
+	// selected alone, as by a click
+	treeItemToggle(key, editor) {
+		const selectKey = this.treeSelectKeyOf(key);
+		if (selectKey && editor.selectToggle) editor.selectToggle(selectKey);
+		else this.treeItemSelect(key, editor);
+	}
+
+	// Shift + click: the items of a range of the tree, those that are things of the canvas
+	treeItemRange(keyList, editor) {
+		const selectKeyList = keyList.map(key => this.treeSelectKeyOf(key)).filter(Boolean);
+		if (selectKeyList.length && editor.selectKeyListSet) editor.selectKeyListSet(selectKeyList, { gesture: 'range' });
+	}
+
 	// a click on an item of the tree focuses what it stands for
 	treeItemSelect(itemOrKey, editor) {
 		const item = typeof itemOrKey === 'string' ? this.treeIndex.itemByKey[itemOrKey] : itemOrKey;
@@ -1357,6 +1412,9 @@ export class ParametricEditStore {
 		else if (item.kind === 'layout') this.focusSet({ kind: 'member', groupId: item.groupId, memberId: item.memberId });
 	}
 }
+
+// a group of the diagram is placed by what it holds: what it holds goes into a parametric group instead
+const GROUP_MEMBER_REASON = 'A group is placed by what it holds: put what it holds in the parametric group instead.';
 
 function idNextOf(prefix, itemList) {
 	let index = 1;

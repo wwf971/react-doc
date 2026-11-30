@@ -470,9 +470,28 @@ docChange(change, { label, groupKey?, targetKeyOf? })
 The switch registry (`switchRegistryBuild`) lists a feature with an editing session and no data, `scene-switch` (`SwitchSceneEditFeature.js`), whose session exists only while a diagram is edited for a block session (`config.sceneEdit`), so a plain diagram never sees it:
 
 - the edit card of a node or a line naming a scene has a section **Scene**: *Opens* (a link: a scene, or a view of one, searchable among the namespace, mounted scenes included), *Shows* and *Its view* (an embedded scene); a reference naming nothing says so; **Edit that scene**;
-- the panel of a double-click offers **Link to a scene…**, **Embed a scene…** (a searchable list) and **New scene, linked from here** (a link where the panel was opened, then the new scene below the one edited, which opens); a right-click on a node or a line with a link, **Open its scene**;
+- the panel of a double-click offers **Link to a scene…**, **Embed a scene…** (a searchable list) and **New scene, linked from here** (a link where the panel was opened, then the new scene below the one edited, which opens); a right-click on a node or a line with a link, **Open its scene**; on a group, **New scene from this group…** ([below](#a-scene-from-a-group));
 - a row of the tree dropped on the canvas (`dropAccept`, `drop`) makes a link or an embedded scene there;
 - something selected on the canvas lets go of the focus of the tab (`focusClear`), and the panel asks the canvas through the session (`editorAttach`: `sceneEdit.canvasApi`).
+
+### A scene from a group
+
+A [group](card-diagram-impl.md#groups) of the scene edited becomes a scene of its own: what it holds (its groups too, as written) and the lines between them, at the same places. Its right-click (on its chip, or its row in the tree of Structure) offers **New scene from this group…**, a questionnaire of two states in the panel of a right-click:
+
+<!--renderComp=DiagramText-->
+```text
+Its path          /overview/ordering         a path from the root, or a name below the scene
+                                             edited; offered: the group's name below it, else
+                                             scene-N. Refused, saying why: a scene already, in a
+                                             mount, with @ or #
+Here, the group   A link to the scene        the group goes; a link stands where it was
+becomes           The scene embedded         the group goes; the scene shown where it was, as large
+                  The group, as it is        it stays; the scene is a copy of it
+                  Nothing                    the group goes: moved to the scene
+```
+
+- **Two histories, as for every new scene.** The canvas changes first, as one step of its own (the lines between what the group held go with it, those running out of it keep a free end, the group and what it holds go, the link or the embedded scene stands where it was: `SwitchSceneEditSession.sceneFromGroupRun`); then the scene is made in the document (`SwitchSceneEditStore.sceneCreateFrom`), which commits the canvas with it, each a step of the block.
+- **The new scene is labelled with the group's name** (its path's last segment where it has none), placed after what stands below its parent, and focused in the tree of scenes, not opened: the author stays where the group was, and opens it from the link or the tree.
 
 ## Adding to it
 

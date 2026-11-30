@@ -158,6 +158,7 @@ export {
   CircleDashed,
   Database,
   Group,
+  Ungroup,
   Layers,
   ListTodo,
   Package,

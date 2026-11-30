@@ -395,6 +395,39 @@ export class SwitchSceneEditStore {
 		return path;
 	}
 
+	// why a path cannot be that of a new scene ('' when it can): taken by a scene or a mount, in a mount
+	scenePathNewReasonGet(path) {
+		const normalized = switchPathNormalize(path);
+		if (normalized === '/') return 'A scene has a path below the root: /like/this.';
+		if (/[@#]/.test(normalized)) return `${normalized}: a path has no @ or # (they name a view, a part).`;
+		if (this.spec?.sceneByPath.has(normalized)) return `${normalized} is a scene already.`;
+		if (this.mountList.some(mount => switchPathIsWithin(normalized, mount.path))) return `${normalized} is in a mount: its scenes are held elsewhere.`;
+		return '';
+	}
+
+	// a new scene made from a diagram given (a group of the scene on the canvas made a scene of its own:
+	// SwitchSceneEditFeature.js), at a path given, with a label; placed after what stands below its
+	// parent, focused in the tree, not opened (the author stays where the group was). -> its path, null
+	// when refused (the reason in the message)
+	sceneCreateFrom({ path, label, diagram }) {
+		const normalized = switchPathNormalize(path);
+		const reason = this.scenePathNewReasonGet(normalized);
+		if (reason) { this.message = reason; return null; }
+		const parent = switchPathParent(normalized);
+		const made = this.docChange((document, value) => {
+			const list = value.sceneList ?? [];
+			let at = list.length;
+			list.forEach((scene, index) => { if (parent && switchPathIsWithin(switchPathNormalize(scene.path), parent)) at = index + 1; });
+			if (!document.has('sceneList')) document.set('sceneList', document.createNode([]));
+			document.get('sceneList').items.splice(at, 0, document.createNode({ path: normalized, label: String(label || switchPathLast(normalized)), diagram }));
+			return normalized;
+		}, { label: `New scene ${normalized}` });
+		if (!made) return null;
+		this.tree.reveal(sceneKeyOf(normalized), this.treeModel);
+		this.focusSet(sceneKeyOf(normalized));
+		return normalized;
+	}
+
 	// a folder (a path with scenes below it) made a scene of its own
 	folderSceneCreate(path) {
 		const normalized = switchPathNormalize(path);

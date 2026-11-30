@@ -6,6 +6,7 @@ import { CardDiagram } from './CardDiagram.jsx';
 import { diagramApiListBuild } from './DiagramApiList.js';
 import { cardDiagramNodeRegistry } from './card-diagram-node-registry.js';
 import { CARD_DIAGRAM_ASSET_MANAGE } from './CardCompAssetHome.js';
+import { diagramCanvasPointerDefineList } from './DiagramSelect.js';
 
 // What a card diagram and a standalone card expose through their registry
 // definitions (compDefine expose, doc_page_impl_mdx_comp.md#what-a-component-exposes),
@@ -30,7 +31,8 @@ export const cardDiagramMetaShared = {
 
 // what a corner of a node drawn to a size does when it is dragged in the editor (DiagramResizeHandles.jsx):
 // keep the ratio of its box (Shift: reshape it freely), or the other way round. A key of every
-// diagram component, a reader's choice in the settings
+// diagram component, a reader's choice in the settings, as the keys of the pointer on the empty canvas
+// are (DiagramSelect.js: diagramCanvasPointerDefineList)
 export const diagramResizeCornerDefine = {
 	key: 'DiagramResizeCorner', type: 'enum', valueList: ['ratio', 'free'], valueDefault: 'ratio', isUserSettable: true,
 	description: 'Dragging a corner of a node to resize it: ratio keeps the ratio of its box and Shift reshapes it freely; free reshapes it freely and Shift keeps the ratio. An edge always changes one dimension.',
@@ -50,7 +52,7 @@ export function cardDiagramDefineOptionsBuild({ label, description, icon = Waypo
 		isAssetAware: true,
 		expose: {
 			// the config keys of the features of its registry (node-registry.js: feature.configDefineList)
-			meta: { ...cardDiagramMetaShared, label, description, configDefineList: [diagramResizeCornerDefine, ...(registry?.featureList ?? []).flatMap(feature => feature.configDefineList ?? [])] },
+			meta: { ...cardDiagramMetaShared, label, description, configDefineList: [diagramResizeCornerDefine, ...diagramCanvasPointerDefineList, ...(registry?.featureList ?? []).flatMap(feature => feature.configDefineList ?? [])] },
 			icon,
 			editModeList: cardDiagramEditModeList,
 			sourceDefaultCreate,

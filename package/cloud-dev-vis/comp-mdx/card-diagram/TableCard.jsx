@@ -83,7 +83,10 @@ export const TableCard = observer(function TableCard({ node, schema, editor, nod
 	// a click on a part of the card focuses it: the path of the edit card
 	// moves there (DiagramEditPath.js)
 	const select = options => editor ? event => { event.stopPropagation(); editor.select(nodeId, options); } : undefined;
-	const selectOnFocus = options => editor ? event => { if (event.target === event.currentTarget) editor.select(nodeId, options); } : undefined;
+	// a part reached by the keyboard (Tab) is selected as it takes the focus; a press of the pointer
+	// selects by its click (a press on one of many selected keeps them, so a drag moves them all, and
+	// Shift or Ctrl/⌘ + click puts the card in or out: card-diagram-impl.md#selecting-many)
+	const selectOnFocus = options => editor ? event => { if (event.target === event.currentTarget && event.target.matches?.(':focus-visible')) editor.select(nodeId, options); } : undefined;
 	const isCardSelected = isSelected && !selection.rowId && !selection.fieldId;
 	const isPropSelected = id => isSelected && selection.propId === id;
 	const rectListGet = selector => Array.from(root.current?.querySelectorAll(selector) ?? []).map(element => element.getBoundingClientRect());

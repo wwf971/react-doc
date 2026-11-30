@@ -3,7 +3,7 @@ import { observer } from 'mobx-react-lite';
 import { ChevronDown, ChevronLeft, ChevronRight, Search, Square, X } from '../../../../main/frontend/UICommon.js';
 import { textHighlight } from '../../../../main/comp-doc/object/ObjectSearchPanel.jsx';
 import { ValueMenu } from './DiagramValueControls.jsx';
-import { TREE_PAGE_SIZE_LIST, treeWordListOf } from './DiagramPanelTreeData.js';
+import { TREE_PAGE_SIZE_LIST, treeRangeKeyListOf, treeWordListOf } from './DiagramPanelTreeData.js';
 
 // A tree of the panel (card-diagram-impl.md#the-paged-tree): the rows a model and the state of the
 // tree make (DiagramPanelTreeData.js, DiagramPanelTreeStore.js), drawn tight as a file explorer
@@ -14,8 +14,12 @@ import { TREE_PAGE_SIZE_LIST, treeWordListOf } from './DiagramPanelTreeData.js';
 //                    { kind, label, segment?, kindLabel?, summary?, Icon?, isNameDefault?,
 //                      markList?: [{ id, label, title?, tone? }], isDimmed? }
 //   selectedKey      the item selected (marked, kept in sight by the search)
+//   selectedKeyList  the items selected when many are (card-diagram-impl.md#selecting-many), marked
 //   markedKey        an item marked another way (the scene edited)
 //   onItemClick(key, event), onItemContext(key, event)   a click; a right-click (a menu of the tab)
+//   onItemToggle(key)          Ctrl/⌘ + click: the item in or out of what is selected
+//   onItemRange(keyList)       Shift + click, Shift + ↑ ↓: the items from the row last clicked to this
+//                    one, as laid out. A tree given neither takes a click with them as a plain click
 //   onCursor(key)    the keys moved to an item (the tab says what that does: select, focus)
 //   onItemDelete(key, event)   Delete or Backspace on the item of the cursor: the tab takes it away
 //                    (the removal of the editor, with its question: card-diagram-impl.md#removing-what-is-selected)
@@ -28,7 +32,7 @@ const ROW_OVERSCAN = 8;
 const rowHeightOf = row => (row.type === 'pager' ? TREE_PAGER_HEIGHT : TREE_ROW_HEIGHT);
 const INDENT = 14;
 
-export const DiagramPanelTree = observer(function DiagramPanelTree({ tree, model, selectedKey = null, markedKey = null, onItemClick, onItemContext, onCursor, onItemDelete, dragTypeGet, emptyText, ariaLabel }) {
+export const DiagramPanelTree = observer(function DiagramPanelTree({ tree, model, selectedKey = null, selectedKeyList = null, markedKey = null, onItemClick, onItemContext, onItemToggle, onItemRange, onCursor, onItemDelete, dragTypeGet, emptyText, ariaLabel }) {
 	const hostRef = useRef(null);
 	const rowList = tree.rowListGet(model, selectedKey);
 	const wordList = tree.wordList;
@@ -66,6 +70,16 @@ export const DiagramPanelTree = observer(function DiagramPanelTree({ tree, model
 	first = Math.max(0, first - ROW_OVERSCAN);
 	last = Math.min(rowList.length, last + ROW_OVERSCAN);
 	const itemRowList = rowList.filter(row => row.type === 'item');
+	const selectedKeySet = new Set(selectedKeyList ?? []);
+	// a click: with Ctrl/⌘ the item in or out of what is selected, with Shift the items from the row
+	// last clicked; else the tab's click (the row a range starts from next)
+	const itemClick = (key, event) => {
+		tree.cursorSet(key);
+		if ((event.ctrlKey || event.metaKey) && onItemToggle) { event.preventDefault?.(); tree.anchorSet(key); onItemToggle(key); return; }
+		if (event.shiftKey && onItemRange) { event.preventDefault?.(); onItemRange(treeRangeKeyListOf(rowList, tree.anchorKey ?? selectedKey ?? key, key)); return; }
+		tree.anchorSet(key);
+		onItemClick?.(key, event);
+	};
 	// the keys: up and down move over items (pager rows are skipped), right opens or goes in, left
 	// closes or goes up, Home and End, Page Up and Page Down turn the page of the level; Enter clicks
 	const keyDown = (event) => {
@@ -73,11 +87,14 @@ export const DiagramPanelTree = observer(function DiagramPanelTree({ tree, model
 		const cursorKey = selectedKey && itemRowList.some(row => row.key === selectedKey) ? (tree.cursorKey && itemRowList.some(row => row.key === tree.cursorKey) ? tree.cursorKey : selectedKey) : tree.cursorKey;
 		const index = itemRowList.findIndex(row => row.key === cursorKey);
 		const row = itemRowList[index];
+		// Shift + ↑ ↓: the items from the row last clicked to the cursor
 		const move = (target) => {
 			if (!target) return;
 			event.preventDefault();
 			tree.cursorSet(target.key);
 			tree.reveal(target.key, model);
+			if (event.shiftKey && onItemRange && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { onItemRange(treeRangeKeyListOf(rowList, tree.anchorKey ?? cursorKey ?? target.key, target.key)); return; }
+			tree.anchorSet(target.key);
 			onCursor?.(target.key);
 		};
 		if (event.key === 'ArrowDown') move(itemRowList[index < 0 ? 0 : Math.min(itemRowList.length - 1, index + 1)]);
@@ -100,7 +117,7 @@ export const DiagramPanelTree = observer(function DiagramPanelTree({ tree, model
 			tree.pageSet(parentKey, pager.page + (event.key === 'PageDown' ? 1 : -1));
 		} else if (event.key === 'Enter' && row) {
 			event.preventDefault();
-			onItemClick?.(row.key, event);
+			itemClick(row.key, event);
 		} else if ((event.key === 'Delete' || event.key === 'Backspace') && row && onItemDelete && !event.ctrlKey && !event.metaKey && !event.altKey) {
 			event.preventDefault();
 			event.stopPropagation();
@@ -112,14 +129,14 @@ export const DiagramPanelTree = observer(function DiagramPanelTree({ tree, model
 		}
 	};
 	return (
-		<div ref={hostRef} className="doc-vis-tree" role="tree" aria-label={ariaLabel} tabIndex={0} onKeyDown={keyDown} onScroll={event => tree.viewSet({ scrollTop: event.currentTarget.scrollTop })}>
+		<div ref={hostRef} className="doc-vis-tree" role="tree" aria-label={ariaLabel} aria-multiselectable={onItemToggle || onItemRange ? true : undefined} tabIndex={0} onKeyDown={keyDown} onScroll={event => tree.viewSet({ scrollTop: event.currentTarget.scrollTop })}>
 			{rowList.length === 0 ? <p className="doc-note doc-vis-panel-empty">{wordList.length ? `Nothing matches “${tree.search.trim()}”.` : emptyText}</p> : null}
 			<div className="doc-vis-tree-rows" style={{ height }}>
 				{rowList.slice(first, last).map((row, offset) => {
 					const top = topList[first + offset];
 					return row.type === 'pager'
 						? <TreePagerRow key={row.key} tree={tree} row={row} top={top} />
-						: <TreeItemRow key={row.key} tree={tree} model={model} row={row} top={top} wordList={wordList} isSelected={row.key === selectedKey} isMarked={row.key === markedKey} isCursor={row.key === tree.cursorKey && row.key !== selectedKey} onItemClick={onItemClick} onItemContext={onItemContext} dragType={dragTypeGet?.(row.key) ?? null} />;
+						: <TreeItemRow key={row.key} tree={tree} model={model} row={row} top={top} wordList={wordList} isSelected={row.key === selectedKey || selectedKeySet.has(row.key)} isMarked={row.key === markedKey} isCursor={row.key === tree.cursorKey && row.key !== selectedKey && !selectedKeySet.has(row.key)} onItemClick={itemClick} onItemContext={onItemContext} dragType={dragTypeGet?.(row.key) ?? null} />;
 				})}
 			</div>
 		</div>
@@ -136,7 +153,7 @@ const TreeItemRow = observer(function TreeItemRow({ tree, model, row, top, wordL
 			style={{ top, paddingLeft: 6 + row.depth * INDENT }}
 			draggable={Boolean(dragType)}
 			onDragStart={dragType ? (event) => { event.dataTransfer.setData(dragType, row.key); event.dataTransfer.setData('text/plain', item.label ?? row.key); event.dataTransfer.effectAllowed = 'copyLink'; } : undefined}
-			onClick={(event) => { tree.cursorSet(row.key); onItemClick?.(row.key, event); }}
+			onClick={(event) => { onItemClick?.(row.key, event); }}
 			onContextMenu={onItemContext ? (event) => { tree.cursorSet(row.key); onItemContext(row.key, event); } : undefined}>
 			<button type="button" className="doc-vis-tree-fold" tabIndex={-1} aria-label={row.isExpanded ? 'Fold' : 'Unfold'} style={{ visibility: row.hasChildren ? 'visible' : 'hidden' }} onClick={(event) => { event.stopPropagation(); tree.toggle(row.key, undefined, model); }}>
 				{row.isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}

@@ -2,7 +2,7 @@ import { applyNodeChanges, MarkerType } from '@xyflow/react';
 import { yamlParse } from '../../../../main/frontend/src/lib/yaml.js';
 import { comparer, computed, makeAutoObservable, observable } from 'mobx';
 import { WHEEL_GESTURE_MS } from './CanvasWheelGuard.js';
-import { containClipStyleOf, diagramContainerMapGet, diagramNormalize, diagramPlacesGet, viewportNormalize, endpointIsDangling, pointNodeIdBuild } from './DiagramERData.js';
+import { containClipStyleOf, diagramContainerMapGet, diagramGroupMapGet, diagramNormalize, diagramPlacesGet, viewportNormalize, endpointIsDangling, pointNodeIdBuild } from './DiagramERData.js';
 import { depthKeyOfConnection, depthKeyOfNode, depthZIndexTopGet, diagramDepthZIndexMapGet } from './DiagramDepth.js';
 
 // the style of a node on the canvas: its size as written, or what places it says (sizePlaced: a
@@ -76,6 +76,7 @@ class DiagramERStore {
 	containScrollTimeById = new Map();
 	containHeldBoxById = new Map();
 	containerOf = new Map();
+	groupOf = new Map();
 	// while words are typed in the editor (placeHoldSet), a size measured moves nothing: the places
 	// follow when the typing pauses or ends, as the draft does (card-diagram-impl.md#history)
 	isPlaceHeld = false;
@@ -93,7 +94,7 @@ class DiagramERStore {
 		// the graph, the measurements and the temporary positions are plain data:
 		// nothing renders from them, and the nodes handed to React Flow are
 		// built from the graph, so they must not be observable proxies
-		makeAutoObservable(this, { rendererResolve: false, registry: false, graph: observable.ref, viewport: observable.ref, measurements: false, positionsTemporary: false, placed: observable.ref, containPlaced: observable.ref, containScrollById: false, containHeightFullIdSet: false, containScrollTimeById: false, containHeldBoxById: false, containerOf: false, placeOverride: false, isPlaceHeld: false, isPlacePending: false, nodeList: observable.shallow, edgeList: observable.shallow }, { autoBind: true });
+		makeAutoObservable(this, { rendererResolve: false, registry: false, graph: observable.ref, viewport: observable.ref, measurements: false, positionsTemporary: false, placed: observable.ref, containPlaced: observable.ref, containScrollById: false, containHeightFullIdSet: false, containScrollTimeById: false, containHeldBoxById: false, containerOf: false, groupOf: false, placeOverride: false, isPlaceHeld: false, isPlacePending: false, nodeList: observable.shallow, edgeList: observable.shallow }, { autoBind: true });
 		this.sourceLoad(source);
 	}
 
@@ -121,6 +122,8 @@ class DiagramERStore {
 			this.graph = diagramNormalize(data, this.registry, this.rendererResolve, this.height);
 			this.viewport = this.graph.viewport;
 			this.containerOf = diagramContainerMapGet(this.graph.nodes);
+			// the group of each node: a thing in a group moved moves the box of a group around it at once
+			this.groupOf = diagramGroupMapGet(this.graph.nodes);
 			const { positions, sizeById, placedById, containById, clipById } = diagramPlacesGet(this.graph.nodes, this.graph.layout, this.measurements, null, { scrollById: this.containScrollById, heightFullIdSet: this.containHeightFullIdSet });
 			this.placed = placedById;
 			this.containPlaced = containById;
@@ -201,6 +204,7 @@ class DiagramERStore {
 			if (change.type !== 'position' || !change.position) continue;
 			// a container dragged: what it holds goes with it at once
 			if (this.graph?.nodes.some(node => node.id === change.id && node.contain)) isPlacedMoved = true;
+			if (this.groupOf?.has(change.id)) isPlacedMoved = true;
 			if (this.nodeIsPlaced(change.id)) {
 				// a node a placer places, dragged: what follows it follows it at once. the place is
 				// kept until the draft says where it goes (sourceLoad) or the drag is given up (placeOverrideClear)

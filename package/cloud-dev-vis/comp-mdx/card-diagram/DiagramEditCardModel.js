@@ -11,6 +11,9 @@ import { HANDLE_DIRECTION_LABEL, HANDLE_DIRECTION_LIST, HANDLE_SIDE_LABEL, HANDL
 import { CONTAIN_FOOTER_MODE_LABEL, CONTAIN_FOOTER_MODE_LIST } from './DiagramContainFooter.js';
 import { CARD_COMP_TYPE } from './CardCompData.js';
 import { cardCompHoldOf } from './CardCompAssetHome.js';
+import { nodeWordsOf } from './DiagramRemove.js';
+import { GROUP_NAME_DEFAULT, groupNameOf } from './GroupCard.jsx';
+import { ALIGN_LABEL, ALIGN_LIST, DISTRIBUTE_LABEL, DISTRIBUTE_LIST, SELECT_GESTURE_LIST, arrangeReasonGet, selectTargetOfKey } from './DiagramSelect.js';
 
 // The content of the edit card for the current path (DiagramEditCard.jsx),
 // as data. The card renders it with the host's PropEditor, or with a plain
@@ -30,6 +33,9 @@ import { cardCompHoldOf } from './CardCompAssetHome.js';
 //   view       { type: 'detail', sectionList }
 //              { type: 'list', id, label, itemList, isReorderable, reorderReason,
 //                move(indexFrom, indexTo), remove(id), add?, actionList?, note, sectionList }
+//              itemOut?: { label }: an item is taken out of the list by remove(id), never removed from
+//                the diagram (the things selected at once), with its own button in the place of the
+//                drag handle and the remove button
 //   item       { id, name, badge?, sub?, isSelected, path, isRemovable, removeReason }
 //   section    { id, label, propertyList, actionList, note? }
 //   property   { id, label, kind: text | enum | bool | number | color, value,
@@ -84,7 +90,136 @@ export function diagramCardModelBuild(editor) {
 				set: value => change(() => store.cardDataModeSet(value)),
 			}] : [],
 			actionList: [],
-		}] },
+		}, selectSectionBuild(editor, change)] },
+	};
+}
+
+// how the diagram is selected (DiagramSelect.js: select of the diagram), in its own card: how many
+// things at once, which gestures reach a node and a line.
+// Written in the diagram as short as it says; what a host decides over it is said, its controls greyed
+const SELECT_COUNT_LABEL = { none: 'None', one: 'One', many: 'Many' };
+const SELECT_GESTURES_LABEL = { all: 'Every way', click: 'Click alone', none: 'Never' };
+const SELECT_GESTURES_DEFAULT = { node: 'all', line: 'click' };
+function selectSectionBuild(editor, change) {
+	const { store } = editor;
+	const data = store.selectData;
+	const host = store.selectPolicyHost ?? {};
+	const presetOf = (list) => {
+		if (!list) return null;
+		if (list.length === SELECT_GESTURE_LIST.length) return 'all';
+		if (list.length === 0) return 'none';
+		return list.length === 1 && list[0] === 'click' ? 'click' : `as:${list.join(',')}`;
+	};
+	const listOfPreset = preset => (preset === 'all' ? [...SELECT_GESTURE_LIST] : preset === 'none' ? [] : preset === 'click' ? ['click'] : preset.slice(3).split(','));
+	const hostReason = key => (host[key] !== undefined ? 'Its host decides this here.' : '');
+	const count = data.count ?? 'many';
+	const countValues = ['none', 'one', 'many', ...(typeof count === 'number' ? [count] : [])];
+	const propertyList = [{
+		id: 'select-count', label: 'At once', kind: 'enum', value: count, values: countValues,
+		valueLabels: { ...SELECT_COUNT_LABEL, ...(typeof count === 'number' ? { [count]: `At most ${count} at once` } : {}) }, isReadOnly: Boolean(hostReason('count')),
+		set: value => change(() => store.selectDataSet({ count: value === 'many' ? undefined : value })),
+	}];
+	for (const kind of ['node', 'line']) {
+		const preset = presetOf(data[kind]) ?? SELECT_GESTURES_DEFAULT[kind];
+		const values = ['all', 'click', 'none', ...(preset.startsWith('as:') ? [preset] : [])];
+		propertyList.push({
+			id: `select-${kind}`, label: kind === 'node' ? 'Nodes' : 'Lines', kind: 'enum', value: preset, values,
+			valueLabels: { ...SELECT_GESTURES_LABEL, ...(preset.startsWith('as:') ? { [preset]: `As written: ${preset.slice(3).split(',').join(', ')}` } : {}) }, isReadOnly: Boolean(hostReason(kind)),
+			set: value => change(() => store.selectDataSet({ [kind]: value === SELECT_GESTURES_DEFAULT[kind] ? undefined : listOfPreset(value) })),
+		});
+	}
+	const isHostSaying = Object.keys(host).length > 0;
+	return {
+		id: 'diagram-select', label: 'Selecting',
+		note: `What may be selected while editing, and how many at once. Every way: a click; Shift or Ctrl/⌘ + click adds or takes out; Shift + click a range in a tree; a box (Shift + drag on the empty canvas). How a drag works there is each author's own setting (DiagramCanvasDrag, DiagramBoxLeftToRight, DiagramBoxRightToLeft).${isHostSaying ? ' Its host decides some of this here (greyed).' : ''}`,
+		propertyList, actionList: [],
+	};
+}
+
+// the card of many things selected at once (the path root selection, card-diagram-impl.md#selecting-many):
+// the list of them (a click selects one alone, its button takes it out), and what is done to all of
+// them together: lining up and spreading, their style, their depth, taking them away
+export function selectionCardModelBuild(editor) {
+	const { store } = editor;
+	const keyList = store.display?.keyList ?? [];
+	const change = operation => { let result = false; editor.change(() => { result = operation(); }); return result; };
+	const nodeList = [];
+	const connectionList = [];
+	for (const key of keyList) {
+		const target = selectTargetOfKey(key);
+		if (target?.kind === 'node') { const node = store.nodeGet(target.nodeId); if (node) nodeList.push(node); }
+		else if (target?.kind === 'line') { const connection = store.connectionGet(target.connectionId); if (connection) connectionList.push(connection); }
+	}
+	const kindWordOf = node => cardSchemaGet(node, store.registry)?.labelNode ?? store.registry?.kindByType[node.renderer?.type]?.label ?? node.renderer?.type ?? node.renderer?.component ?? 'Node';
+	const itemList = keyList.map((key) => {
+		const target = selectTargetOfKey(key);
+		if (target?.kind === 'node') {
+			const node = store.nodeGet(target.nodeId);
+			return node ? { id: key, name: nodeWordsOf(node), badge: kindWordOf(node), path: [{ kind: 'node', id: node.id }], isSelected: false, isRemovable: true, removeReason: '' } : null;
+		}
+		const connection = target?.kind === 'line' ? store.connectionGet(target.connectionId) : null;
+		return connection ? { id: key, name: connection.label?.text || connection.id, badge: 'Line', path: [{ kind: 'connection', id: connection.id }], isSelected: false, isRemovable: true, removeReason: '' } : null;
+	}).filter(Boolean);
+	const countText = [nodeList.length ? `${nodeList.length} ${nodeList.length === 1 ? 'node' : 'nodes'}` : '', connectionList.length ? `${connectionList.length} ${connectionList.length === 1 ? 'line' : 'lines'}` : ''].filter(Boolean).join(', ');
+	const sectionList = [];
+	// lining up and spreading: the nodes whose place may be written (editor.arrangeBoxListGet)
+	const boxList = editor.arrangeBoxListGet?.() ?? [];
+	if (nodeList.length >= 2) {
+		const alignReason = arrangeReasonGet(boxList, 'align');
+		const distributeReason = arrangeReasonGet(boxList, 'distribute');
+		const leftOut = nodeList.length - boxList.length;
+		sectionList.push({
+			id: 'selection-arrange', label: 'Line up',
+			note: leftOut ? `${leftOut} of them ${leftOut === 1 ? 'stays' : 'stay'} where ${leftOut === 1 ? 'it is' : 'they are'}: placed by a rule, held by a container, or locked in place.` : '',
+			propertyList: [],
+			actionList: [
+				...ALIGN_LIST.map(how => ({ id: `align-${how}`, label: ALIGN_LABEL[how], isDisabled: Boolean(alignReason), reason: alignReason, act: () => editor.selectionArrange?.('align', how) })),
+				...DISTRIBUTE_LIST.map(how => ({ id: `distribute-${how}`, label: DISTRIBUTE_LABEL[how], isDisabled: Boolean(distributeReason), reason: distributeReason, act: () => editor.selectionArrange?.('distribute', how) })),
+			],
+		});
+	}
+	// the keys of style every node selected draws, a value for all of them at once
+	const styleKeyListOf = node => nodeStyleKeyListOf(store.registry?.kindByType[node.renderer?.type]);
+	const styleKeyList = nodeList.length ? styleKeyListOf(nodeList[0]).filter(key => nodeList.every(node => styleKeyListOf(node).includes(key))) : [];
+	if (styleKeyList.length) {
+		const nodeIdList = nodeList.map(node => node.id);
+		sectionList.push({
+			id: 'style', label: 'Style', note: 'A color chosen is given to every node selected.',
+			propertyList: styleKeyList.map((key) => {
+				const valueList = [...new Set(nodeList.map(node => node.style?.[key] ?? ''))];
+				return {
+					id: `style-${key}`, label: valueList.length > 1 ? `${nodeStyleLabelOf(key)} (differs)` : nodeStyleLabelOf(key), kind: 'color', value: valueList.length > 1 ? '' : valueList[0],
+					swatchList: nodeStyleSwatchListOf(key), isDefaultOffered: true, defaultLabel: `Default: the ${key === 'fill' ? 'fill' : 'edge'} of its kind`, isNoneOffered: true,
+					set: (value, option) => change(() => store.nodeStyleSetMany(nodeIdList, key, value || undefined, option)),
+				};
+			}),
+			actionList: [],
+		});
+	}
+	// their depth, moved together, their order among themselves kept
+	const depthTargetList = [...nodeList.map(node => ({ nodeId: node.id })), ...connectionList.map(connection => ({ connectionId: connection.id }))].filter(target => !store.depthRefuseReasonGet(target));
+	if (depthTargetList.length) {
+		sectionList.push({
+			id: 'depth', label: 'Depth', note: 'They move together, their order among themselves kept.', propertyList: [],
+			actionList: DEPTH_MOVE_LIST.map(how => ({ id: `depth-${how}`, label: DEPTH_MOVE_LABEL[how], act: () => editor.depthMoveMany?.(depthTargetList, how) })),
+		});
+	}
+	const groupReason = store.groupCreateReasonGet?.(nodeList.map(node => node.id)) ?? 'This diagram has no groups.';
+	sectionList.push({ id: 'selection-actions', label: '', propertyList: [], actionList: [
+		{ id: 'selection-group', label: 'Group (Ctrl/⌘ + G)', isDisabled: Boolean(groupReason), reason: groupReason, act: () => { editor.groupNodeList?.(nodeList.map(node => node.id)); return true; } },
+		{ id: 'selection-remove', label: `Delete ${keyList.length}`, kind: 'danger', act: () => editor.removeAsk?.() },
+		{ id: 'selection-clear', label: 'Select none', act: () => { editor.clearSelection(); return true; } },
+	] });
+	return {
+		title: `${keyList.length} selected`, kindLabel: countText || 'Selection', tabList: [], tabId: null, segmentList: [],
+		view: {
+			type: 'list', id: 'selection', label: 'Selected', itemList,
+			isReorderable: false, reorderReason: '', move: () => false,
+			itemOut: { label: 'Take out of the selection:' },
+			remove: key => editor.selectToggle?.(key),
+			note: 'Click one to select it alone. Shift or Ctrl/⌘ + click on the canvas adds or takes out.',
+			sectionList,
+		},
 	};
 }
 
@@ -92,6 +227,8 @@ export function cardModelBuild(editor) {
 	const { store } = editor;
 	const display = store.display;
 	if (!display) return null;
+	// many things at once: their own card; none where the structure is given (nothing of them changes)
+	if (display.principal === 'selection') return store.isStructureFixed ? null : selectionCardModelBuild(editor);
 	if (store.isStructureFixed) return cardModelFixedBuild(editor);
 	const featureList = editor.featureList ?? [];
 	const path = store.path;
@@ -101,8 +238,9 @@ export function cardModelBuild(editor) {
 	const connection = display.connectionId ? store.connectionGet(display.connectionId) : undefined;
 	const schema = node ? cardSchemaGet(node, store.registry) : null;
 	const nodeId = node?.id;
-	const title = node ? String(node.data.name ?? node.data.label ?? nodeId) : connection?.label?.text ? `${connection.label.text} (${connection.id})` : String(connection?.id ?? '');
-	const kindLabel = node ? schema?.labelNode ?? 'Node' : 'Line';
+	const isGroup = Boolean(node && store.nodeIsGroup?.(nodeId));
+	const title = isGroup ? groupNameOf(node).name : node ? String(node.data.name ?? node.data.label ?? nodeId) : connection?.label?.text ? `${connection.label.text} (${connection.id})` : String(connection?.id ?? '');
+	const kindLabel = isGroup ? 'Group' : node ? schema?.labelNode ?? 'Node' : 'Line';
 
 	// ---- the tabs and the path bar ----
 	const labelByTab = {
@@ -117,7 +255,8 @@ export function cardModelBuild(editor) {
 	// or cells, and a line by itself no tab of handles (one of a node). A click leaves any mode of a
 	// feature first, so the tab shows what it says
 	const featureModeLeave = () => featureList.forEach(session => session.modeLeave?.());
-	const tabList = cardTabList.filter(id => (id === 'handle' ? Boolean(node) : !node || schema || !['row', 'column', 'cell'].includes(id))).map(id => {
+	// a group has neither lines nor handles: its card is its own tab
+	const tabList = cardTabList.filter(id => (isGroup ? id === 'table' : id === 'handle' ? Boolean(node) : !node || schema || !['row', 'column', 'cell'].includes(id))).map(id => {
 		const tabPath = tabPathGet(display, id);
 		let reason = '';
 		if (!tabPath) reason = display.principal === 'connection' ? 'The line is selected by itself; click a card for its tabs.' : 'Click a cell of the card, or pick a row and then one of its fields.';
@@ -184,7 +323,8 @@ export function cardModelBuild(editor) {
 		const propertyList = [{
 			id: 'size-mode', label: 'Box', kind: 'enum', value: mode.id, values: modeList.map(item => item.id),
 			valueLabels: Object.fromEntries(modeList.map(item => [item.id, item.label])),
-			set: value => change(() => store.nodeSizeModeSet(id, value, editor.nodeSizeGet?.(id))),
+			// the box as drawn (a group's place too: a box of its own starts where it stands)
+			set: value => change(() => store.nodeSizeModeSet(id, value, { ...(editor.nodeSizeGet?.(id) ?? {}), ...(editor.nodePositionGet?.(id) ?? {}) })),
 		}];
 		for (const axis of mode.axisList) propertyList.push({
 			id: `size-${axis}`, label: axis === 'width' ? 'Width' : 'Height', kind: 'number', value: nodeSized.size[axis], min: contract.sizeMin?.[axis] ?? 12, step: 1,
@@ -610,6 +750,29 @@ export function cardModelBuild(editor) {
 					...(footer?.mode === 'text' ? [{ id: 'footer-text', label: 'Message', kind: 'text', value: footer.text, placeholder: 'No words: an empty footer', set: value => change(() => store.containFooterSet(nodeId, { mode: 'text', text: value })) }] : []),
 				], actionList: [] });
 			}
+			// a group (card-diagram-impl.md#groups): its name, what it holds, what can be done with it; a
+			// thing in a group: its group, and a way out of it
+			if (store.kind === 'diagram' && store.nodeIsGroup?.(nodeId)) {
+				const heldList = node.group?.nodeIdList ?? [];
+				const heldNameList = heldList.map(id => (store.nodeIsGroup(id) ? groupNameOf(store.nodeGet(id)).name : nodeWordsOf(store.nodeGet(id))));
+				sectionList.push({
+					id: 'group', label: 'Group',
+					propertyList: [{ id: 'group-name', label: 'Name', kind: 'text', value: node.data?.name ?? '', placeholder: GROUP_NAME_DEFAULT, set: value => change(() => store.nodeDataSet(nodeId, ['name'], String(value).trim() ? value : undefined)) }],
+					note: `Holds ${heldList.length} ${heldList.length === 1 ? 'thing' : 'things'}: ${heldNameList.slice(0, 6).join(', ')}${heldNameList.length > 6 ? ` and ${heldNameList.length - 6} more` : ''}. A drag of its name moves everything in it; a click on a thing in it selects that thing, Alt + click its group.`,
+					actionList: [
+						{ id: 'group-select-held', label: 'Select what it holds', act: () => { editor.selectKeyListSet?.(heldList.map(id => `node:${id}`), { gesture: 'box' }); return true; } },
+						{ id: 'group-ungroup', label: 'Ungroup', act: () => { editor.ungroupNodeList?.([nodeId]); return true; } },
+					],
+				});
+			}
+			const groupIdOfNode = store.kind === 'diagram' ? store.groupOfGet?.(nodeId) : null;
+			if (groupIdOfNode) {
+				const groupName = groupNameOf(store.nodeGet(groupIdOfNode)).name;
+				sectionList.push({ id: 'group-of', label: 'In a group', propertyList: [], note: `In "${groupName}". Alt + click selects the group.`, actionList: [
+					{ id: 'group-up', label: 'Select its group', act: () => { editor.select(groupIdOfNode); return true; } },
+					{ id: 'group-leave', label: 'Take out of the group', act: () => change(() => store.groupLeave(nodeId)) },
+				] });
+			}
 			const size = sizeSectionOf(nodeId);
 			if (size) sectionList.push(size);
 			// its colors (DiagramNodeStyle.js): the keys of node.style its kind draws
@@ -654,7 +817,9 @@ export function cardModelBuild(editor) {
 					} },
 				] });
 			}
-			if (store.kind === 'diagram' && !containerId && !featureList.some(session => session.nodeIsPlaced?.(nodeId))) {
+			// a group around what it holds has no place of its own to remember or lock
+			const isGroupFit = store.nodeIsGroup?.(nodeId) && !node.size;
+			if (store.kind === 'diagram' && !containerId && !isGroupFit && !featureList.some(session => session.nodeIsPlaced?.(nodeId))) {
 				const isRemembered = Boolean(node.position && node.position !== 'auto');
 				sectionList.push({ id: 'position', label: 'Position', propertyList: [
 					{ id: 'remember', label: 'Remember', kind: 'bool', value: isRemembered, isReadOnly: Boolean(node.isPositionLocked), set: value => change(() => store.positionRememberSet(nodeId, value, editor.nodePositionGet(nodeId))) },
@@ -671,7 +836,7 @@ export function cardModelBuild(editor) {
 				...(schema ? [rowInsertAction('row-add', `Add ${labelRowLower}`)] : []),
 				...(schema ? [columnInsertAction('column-add', `Add ${labelFieldLower}`)] : []),
 				// as Delete does: what depends on it said first, a node a feature places taken away its way
-				...(store.kind === 'diagram' ? [{ id: 'node-remove', label: 'Remove node', kind: 'danger', act: () => (editor.removeAsk ? editor.removeAsk() : change(() => store.nodeRemove(nodeId, positionGet))) }] : []),
+				...(store.kind === 'diagram' ? [{ id: 'node-remove', label: isGroup ? 'Delete group' : 'Remove node', kind: 'danger', act: () => (editor.removeAsk ? editor.removeAsk() : change(() => store.nodeRemove(nodeId, positionGet))) }] : []),
 			] });
 			model.view = { type: 'detail', sectionList };
 			return model;

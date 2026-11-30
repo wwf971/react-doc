@@ -19,6 +19,8 @@ import { DiagramERStore, DiagramCopyStore, diagramViewStateGet } from './Diagram
 import { DiagramEditStore } from './DiagramEditStore.js';
 import { DiagramNode, DiagramPointNode, DiagramCreateNode, DiagramEdge, DiagramConnectionLine, DiagramRenderContext } from './DiagramRender.jsx';
 import { DiagramPinLayer } from './DiagramPinLayer.jsx';
+import { DiagramBoxSelect } from './DiagramBoxSelect.jsx';
+import { diagramCanvasPointerOf, selectKeyOfConnection, selectKeyOfNode } from './DiagramSelect.js';
 import { useDocStores } from '../../../../main/frontend/src/store/context.js';
 import { useDocEventSubscribe } from '../../../../main/comp-doc/registry/use-doc-event.js';
 import { compDefinitionNormalize, compIdResolve } from '../../../../main/comp-doc/registry/comp-registry.js';
@@ -237,10 +239,16 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 		decorated.current.set(item, { key, value });
 		return value;
 	};
+	// many things selected (card-diagram-impl.md#selecting-many), or a group: the nodes that move with
+	// them are selected for React Flow too, which drags them all when one of them is dragged
+	const isSelectMany = Boolean(editor?.store.isSelectMany);
 	const nodeList = [
 		...store.nodeList.map(node => {
-			const draggable = node.type === 'visualizationNode' ? isEditing && !isLocked && !isFixed && !node.data.node.isPositionLocked && !node.data.node.isDerived : node.type === 'visualizationPoint' ? isEditing && !isLocked : node.draggable;
-			return decorate(node, [draggable], () => ({ ...node, draggable }));
+			// a node the rule of selecting never selects is not grabbed either (DiagramSelect.js): a drag on it
+			// is one on the empty canvas
+			const draggable = node.type === 'visualizationNode' ? isEditing && !isLocked && !isFixed && !node.data.node.isPositionLocked && !node.data.node.isDerived && editor.store.selectGestureIsAllowed(selectKeyOfNode(node.id), 'click') : node.type === 'visualizationPoint' ? isEditing && !isLocked : node.draggable;
+			const selected = Boolean(draggable) && node.type === 'visualizationNode' && editor.nodeIsMovedWithSelection(node.id);
+			return decorate(node, [draggable, selected], () => ({ ...node, draggable, selected }));
 		}),
 		// the create panel: a corner of it where it was asked for (DiagramCreateNode turns it about
 		// that point to stay inside the canvas)
@@ -248,7 +256,7 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 	];
 	const edgeList = store.edgeList.map(edge => {
 		const reconnectable = isEditing && !isLocked;
-		const className = selection?.connectionId === edge.id ? 'is-selected' : undefined;
+		const className = selection?.connectionId === edge.id || (isSelectMany && editor.store.selectManyHas(selectKeyOfConnection(edge.id))) ? 'is-selected' : undefined;
 		const hidden = interaction?.type === 'detach' && interaction.connectionId === edge.id;
 		return decorate(edge, [reconnectable, className, hidden], () => ({ ...edge, reconnectable, className, hidden }));
 	});
@@ -416,7 +424,9 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 	return (
 		<ReactFlow
 			ref={wrapper}
-			className={`doc-er-diagram-flow${(editor?.featureList ?? []).map(session => (session.flowClassName ? ` ${session.flowClassName}` : '')).join('')}`}
+			// a drag from the empty canvas draws a box of selection where whoever edits wants it (DiagramBoxSelect.jsx,
+			// the component config DiagramCanvasDrag): the pane then shows no hand
+			className={`doc-er-diagram-flow${isEditing && diagramCanvasPointerOf(config?.compConfig).drag === 'box' ? ' is-canvas-drag-box' : ''}${(editor?.featureList ?? []).map(session => (session.flowClassName ? ` ${session.flowClassName}` : '')).join('')}`}
 			data-ready={isReady ? '' : undefined}
 			style={{ '--doc-vis-zoom': zoom }}
 			nodes={nodeList}
@@ -452,19 +462,24 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 			onNodesChange={store.nodeListChange}
 			onNodeDragStart={isEditing ? (_event, node) => editor.nodeDragStart(node) : undefined}
 			onNodeDrag={isEditing ? (event, node) => editor.nodeDrag?.(node, event.clientX !== undefined ? screenToFlowPosition({ x: event.clientX, y: event.clientY }) : null) : undefined}
-			onNodeDragStop={isEditing ? (event, node) => editor.nodeDragStop(node, event.clientX !== undefined ? screenToFlowPosition({ x: event.clientX, y: event.clientY }) : null) : undefined}
+			onNodeDragStop={isEditing ? (event, node, nodeDraggedList) => editor.nodeDragStop(node, event.clientX !== undefined ? screenToFlowPosition({ x: event.clientX, y: event.clientY }) : null, nodeDraggedList) : undefined}
 			// React Flow turns the pointer off on a node that takes no interaction
 			// at all; a mouse-enter handler keeps it on, so the text of a card
 			// stays selectable while reading and a drag on its title line pans
 			onNodeMouseEnter={nodeMouseEnterNoop}
 			onNodeClick={isEditing ? (event, node) => {
 				if (node.type !== 'visualizationNode') return;
-				// a node a feature derives (a copy) stands for its source
+				// a node a feature derives (a copy) stands for its source; Shift or Ctrl/⌘ puts it in or out of
+				// what is selected (a node of its own does that itself: DiagramNode)
 				const derived = node.data.node.derived;
-				if (derived) editor.select(derived.nodeIdSource);
-				else if (!event.target.closest('.doc-card, .doc-vis-operator')) editor.select(node.id);
+				const isToggle = event.shiftKey || event.ctrlKey || event.metaKey;
+				if (derived) { if (isToggle) editor.selectToggle(selectKeyOfNode(derived.nodeIdSource)); else editor.select(derived.nodeIdSource); }
+				else if (!event.target.closest('.doc-card, .doc-vis-operator')) { if (isToggle) editor.selectToggle(selectKeyOfNode(node.id)); else editor.select(node.id); }
 			} : undefined}
-			onEdgeClick={isEditing ? (_event, edge) => { if (editor.store.selection?.connectionId !== edge.id) editor.selectConnection(edge.id); } : undefined}
+			onEdgeClick={isEditing ? (event, edge) => {
+				if (event.shiftKey || event.ctrlKey || event.metaKey) editor.selectToggle(selectKeyOfConnection(edge.id));
+				else if (editor.store.selection?.connectionId !== edge.id) editor.selectConnection(edge.id);
+			} : undefined}
 			onEdgeDoubleClick={isEditing && !isLocked && !isFixed ? (event, edge) => {
 				// the browser takes a double-click for selecting the word nearest to it
 				window.getSelection()?.removeAllRanges();
@@ -502,6 +517,7 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 			<Controls showInteractive={false}><DiagramSearchControl search={search} /></Controls>
 			{viewport.isMiniMapVisible ? <MiniMap position="bottom-right" pannable zoomable /> : null}
 			<DiagramPinLayer pinList={store.graph?.pinList} registry={registry} config={config} />
+			{isEditing && editor ? <DiagramBoxSelect /> : null}
 			{/* what the features of the editor draw over the canvas (a tool bar, the marks of a structure) */}
 			{(editor?.featureList ?? []).map(session => (session.CanvasLayer ? <session.CanvasLayer key={session.id} session={session} editor={editor} /> : null))}
 			{/* what a feature draws while the diagram is read, or edited where its session is not on */}

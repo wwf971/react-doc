@@ -6,8 +6,8 @@
 //                                     its width and its height
 //   a node as high as its content (height auto: a table, a note, a resource card)
 //                                     its width; the height keeps following the content
-//   a node as wide as its words (isWidthFit: a label), drawn around others, derived by a feature,
-//   or pinned to the viewport
+//   a node as wide as its words (isWidthFit: a label), drawn around others (a background, a group
+//   around what it holds), derived by a feature, or pinned to the viewport
 //                                     nothing
 //
 // contract.resizeAxisList: ['width', 'height'] | ['width'] | ['height'] | [] (an icon: its width; a
@@ -15,7 +15,7 @@
 export const NODE_RESIZE_AXIS_LIST = ['width', 'height'];
 
 export function nodeResizeAxisListOf(node, contract) {
-	if (!node || node.isDerived || node.around || node.pin !== undefined) return [];
+	if (!node || node.isDerived || node.around || node.group?.isFit || node.pin !== undefined) return [];
 	if (contract?.sizeModeList) return NODE_SIZE_MODE_BY_ID[nodeSizeModeOf(node)].axisList;
 	if (Array.isArray(contract?.resizeAxisList)) return contract.resizeAxisList.filter(axis => NODE_RESIZE_AXIS_LIST.includes(axis));
 	if (node.isWidthFit) return [];

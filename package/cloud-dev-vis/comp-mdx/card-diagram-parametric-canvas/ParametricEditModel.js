@@ -1,6 +1,7 @@
 import { MEMBER_ROOT_ID, groupKeyOf, memberIsFramedWhenRead } from './ParametricData.js';
 import { memberParentListOf } from './ParametricSolve.js';
 import { REFERENCE_POINT_DEFAULT, outlineReferenceDefaultOf, referenceFormatListOf, referencePointLabelOf, referencePointWrite } from './ParametricReferencePoint.js';
+import { selectTargetOfKey } from '../card-diagram/DiagramSelect.js';
 
 // What the parametric canvas shows of a thing in the editor, as data (card-diagram-parametric-canvas.md#the-editor):
 // the sections it adds to the edit card of a node, the edit card of a group or of a layout member,
@@ -172,10 +173,12 @@ export function nodeSectionListBuild(session, nodeId, editor) {
 	// a node a container holds is placed by its container (card-diagram-impl.md#a-container): the
 	// card of the editor says so, and it joins no group while it is held
 	if (!at && session.store.containerOfGet?.(nodeId)) return [];
+	// a group of the diagram is placed by what it holds (card-diagram-impl.md#groups): no parametric place
+	if (!at && session.store.nodeIsGroup?.(nodeId)) return [];
 	if (!at) {
 		return [{ id: 'parametric-free', label: 'Placement', propertyList: [], note: 'A free element: its place is its own. In a group its place follows from the members it is put under.', actionList: [
-			...session.groupList.map(group => ({ id: `group-join-${group.id}`, label: `Add to ${group.name || 'the group'}`, act: () => changeOf(editor, () => session.memberAdd(group.id, nodeId)) })),
-			{ id: 'group-new', label: 'New group with it', act: () => changeOf(editor, () => session.groupAdd(session.nodePositionGet(nodeId), { nodeIdList: [nodeId] })) },
+			...session.groupList.map(group => ({ id: `group-join-${group.id}`, label: `Add to ${group.name || 'the parametric group'}`, act: () => changeOf(editor, () => session.memberAdd(group.id, nodeId)) })),
+			{ id: 'group-new', label: 'New parametric group with it', act: () => changeOf(editor, () => session.groupAdd(session.nodePositionGet(nodeId), { nodeIdList: [nodeId] })) },
 		] }];
 	}
 	return [
@@ -326,6 +329,22 @@ export function actionListBuild(session, target, editor, toolIconGet) {
 	const removeLook = { kind: 'danger', ...(session.iconGet?.('remove') ? { icon: session.iconGet('remove') } : {}) };
 	// on the empty canvas: into the group of what is selected, else a free element (the session decides)
 	if (target.kind === 'canvas') return toolActionListBuild(session, toolIconGet, undefined);
+	// many things selected at once (card-diagram-impl.md#selecting-many): their nodes made a group, or
+	// members of one, each where it stands; only when none of them is in a group already
+	if (target.kind === 'selection') {
+		const nodeIdList = session.store.selectKeyList.map(selectTargetOfKey).filter(item => item?.kind === 'node').map(item => item.nodeId);
+		if (!nodeIdList.length) return [];
+		const isAllFree = nodeIdList.every(nodeId => !session.memberOfNode(nodeId));
+		const reason = isAllFree ? '' : 'Some of them are in a group already.';
+		const originGet = () => {
+			const pointList = nodeIdList.map(nodeId => session.nodePositionGet(nodeId));
+			return { x: Math.min(...pointList.map(point => point.x)), y: Math.min(...pointList.map(point => point.y)) };
+		};
+		return [
+			{ id: 'group-new', label: 'New parametric group with them', description: 'A parametric group whose origin is at their top left; each stays where it stands, placed from it.', keywordList: ['group'], isDisabled: !isAllFree, reason, start: run(() => session.groupAdd(originGet(), { nodeIdList })) },
+			...session.groupList.map(group => ({ id: `group-join-${group.id}`, label: `Add them to ${group.name || 'the parametric group'}`, description: 'Each becomes a member under the origin, where it stands.', keywordList: ['group'], isDisabled: !isAllFree, reason, start: run(() => session.store.stepJoin(() => nodeIdList.every(nodeId => session.memberAdd(group.id, nodeId) !== null))) })),
+		];
+	}
 	if (target.kind === 'group') {
 		const group = session.groupGet(target.groupId);
 		if (!group) return [];
@@ -341,10 +360,11 @@ export function actionListBuild(session, target, editor, toolIconGet) {
 		return session.store.connectionGet(target.connectionId) ? [{ id: 'line-remove', label: 'Remove line', description: 'The line goes; what it joined stays.', keywordList: ['delete', 'connection'], ...removeLook, start: run(() => session.store.connectionRemove(target.connectionId)) }] : [];
 	}
 	const at = target.kind === 'node' ? session.memberOfNode(target.nodeId) : target.kind === 'member' ? { groupId: target.groupId, memberId: target.memberId } : null;
+	if (target.kind === 'node' && !at && session.store.nodeIsGroup?.(target.nodeId)) return [];
 	if (target.kind === 'node' && !at) {
 		return [
-			...session.groupList.map(group => ({ id: `group-join-${group.id}`, label: `Add to ${group.name || 'the group'}`, description: 'It becomes a member under the origin, where it stands.', start: run(() => session.memberAdd(group.id, target.nodeId)) })),
-			{ id: 'group-new', label: 'New group with it', description: 'A parametric group whose origin it follows.', start: run(() => session.groupAdd(session.nodePositionGet(target.nodeId), { nodeIdList: [target.nodeId] })) },
+			...session.groupList.map(group => ({ id: `group-join-${group.id}`, label: `Add to ${group.name || 'the parametric group'}`, description: 'It becomes a member under the origin, where it stands.', start: run(() => session.memberAdd(group.id, target.nodeId)) })),
+			{ id: 'group-new', label: 'New parametric group with it', description: 'A parametric group whose origin it follows.', start: run(() => session.groupAdd(session.nodePositionGet(target.nodeId), { nodeIdList: [target.nodeId] })) },
 			{ id: 'node-remove', label: 'Remove node', description: 'The node goes; its lines keep a free end where it was.', keywordList: ['delete'], ...removeLook, start: run(() => session.store.nodeRemove(target.nodeId, editor.handlePositionGet)) },
 		];
 	}

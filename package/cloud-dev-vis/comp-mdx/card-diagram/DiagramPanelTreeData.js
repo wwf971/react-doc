@@ -145,3 +145,15 @@ export function treeRevealState(model, state, key, search = null) {
 	}
 	return next;
 }
+
+// the items from one row to another, as they are laid out now (rows of items only, open and on their
+// pages; in either order, both ends included): what Shift + click selects in a tree, from the row last
+// clicked. A key not laid out: the other end alone
+export function treeRangeKeyListOf(rowList, fromKey, toKey) {
+	const keyList = rowList.filter(row => row.type === 'item').map(row => row.key);
+	const to = keyList.indexOf(toKey);
+	if (to < 0) return [];
+	const from = keyList.indexOf(fromKey);
+	if (from < 0) return [toKey];
+	return from <= to ? keyList.slice(from, to + 1) : keyList.slice(to, from + 1).reverse();
+}

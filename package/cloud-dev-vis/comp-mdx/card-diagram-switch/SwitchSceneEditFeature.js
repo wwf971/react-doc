@@ -1,4 +1,5 @@
-import { switchPathLast } from './SwitchData.js';
+import { switchPathLast, switchPathNormalize } from './SwitchData.js';
+import { groupNameOf } from '../card-diagram/GroupCard.jsx';
 import { switchRefIs, switchRefSplit } from './SwitchRef.js';
 import { sceneKeyOf, sceneTreeKeyRead } from './SwitchSceneEditTree.js';
 
@@ -11,7 +12,8 @@ import { sceneKeyOf, sceneTreeKeyRead } from './SwitchSceneEditTree.js';
 //   cardSectionListGet     a node or a line naming a scene: the section Scene of its card (Opens,
 //                          Shows, the view it shows), and Edit that scene
 //   createActionListGet    on the canvas: Link to a scene, Embed a scene, New scene linked from here;
-//                          on a node or a line with a link: Open its scene
+//                          on a node or a line with a link: Open its scene; on a group: New scene
+//                          from this group (its path asked, then what becomes of the group here)
 //   dropAccept, drop       a row of the tree of scenes dropped on the canvas: a link to it (Alt: embedded)
 //   focusClear             something selected on the canvas: the focus of the panel lets go
 //   editorAttach           the editor, for what the panel asks of the canvas (sceneEdit.canvasApi)
@@ -100,15 +102,15 @@ export class SwitchSceneEditSession {
 
 	// a link to a scene (ref: a path, maybe @view), or the scene embedded in a card, placed on the
 	// canvas (where it was asked, else in its middle), selected
-	sceneRefPlace(ref, { isEmbed = false, viewId = '', position } = {}) {
+	sceneRefPlace(ref, { isEmbed = false, viewId = '', position, size, label: labelGiven } = {}) {
 		const editor = this.editorGet();
 		if (!editor || editor.isLocked) return null;
 		const { path } = switchRefSplit(ref);
 		const at = position ?? editor.canvas.current?.centerGet?.() ?? { x: 0, y: 0 };
 		const point = { x: Math.round(at.x), y: Math.round(at.y) };
-		const label = this.labelOf(path);
+		const label = labelGiven || this.labelOf(path);
 		const node = isEmbed
-			? { id: idNextOf('embed', this.store.nodes), renderer: { type: 'scene-embed' }, position: point, size: SCENE_EMBED_SIZE, data: { scene: path, ...(viewId ? { view: viewId } : {}), title: label }, handles: [{ id: 'in', direction: 'in', anchor: { side: 'left' } }, { id: 'out', direction: 'out', anchor: { side: 'right' } }] }
+			? { id: idNextOf('embed', this.store.nodes), renderer: { type: 'scene-embed' }, position: point, size: size ?? SCENE_EMBED_SIZE, data: { scene: path, ...(viewId ? { view: viewId } : {}), title: label }, handles: [{ id: 'in', direction: 'in', anchor: { side: 'left' } }, { id: 'out', direction: 'out', anchor: { side: 'right' } }] }
 			: { id: idNextOf('link', this.store.nodes), renderer: { type: 'scene-link' }, position: point, link: ref, data: { title: label, icon: 'arrow-right-left', tone: 'teal' } };
 		let isChanged = false;
 		editor.change(() => {
@@ -203,11 +205,102 @@ export class SwitchSceneEditSession {
 				} },
 			];
 		}
+		// a group: a scene of its own made from it (card-diagram-flexible-switch.md#a-scene-from-a-group)
+		if (target.kind === 'node' && this.store.nodeIsGroup?.(target.nodeId)) return [this.sceneFromGroupAction(target.nodeId)];
 		const thing = target.kind === 'node' ? this.store.nodeGet(target.nodeId) : target.kind === 'line' ? this.store.connectionGet(target.connectionId) : null;
 		const refText = thing ? (switchRefIs(thing.link) ? thing.link : thing.renderer?.type === 'scene-embed' ? thing.data?.scene : null) : null;
 		if (!refText) return [];
 		const { path } = switchRefSplit(refText);
 		return [{ id: 'scene-open', label: 'Open its scene', description: path, isDisabled: this.sceneEdit.target?.path === path, reason: 'It is the scene on the canvas.', start: () => { this.sceneEdit.focusSet(sceneKeyOf(path), { isOpen: true }); } }];
+	}
+
+	// ---------- a scene made from a group (card-diagram-flexible-switch.md#a-scene-from-a-group) ----------
+
+	// the action, a questionnaire of two states: the path of the new scene (below the scene edited by
+	// default, named after the group), then what becomes of the group here
+	sceneFromGroupAction(groupId) {
+		const sceneEdit = this.sceneEdit;
+		const reason = !sceneEdit.target ? 'No scene is on the canvas.' : this.store.isStructureFixed ? 'The structure of this scene is given here.' : '';
+		return {
+			id: 'scene-from-group', label: 'New scene from this group…', description: 'What it holds, and the lines between them, as a scene of its own at a path you give', keywordList: ['scene', 'new', 'group', 'extract'],
+			isDisabled: Boolean(reason), reason,
+			start: () => this.sceneFromGroupPathState(groupId),
+		};
+	}
+
+	// the path asked: a path from the root (/overview/orders), or a name below the scene edited
+	sceneFromGroupPathState(groupId) {
+		const sceneEdit = this.sceneEdit;
+		const pathParent = sceneEdit.target?.path ?? '';
+		const name = groupNameOf(this.store.nodeGet(groupId));
+		const slug = name.isNameDefault ? '' : name.name.toLowerCase().replace(/[^a-z0-9\u00c0-\uffff]+/g, '-').replace(/^-+|-+$/g, '');
+		let suggestion = slug ? `${pathParent}/${slug}` : sceneEdit.scenePathNextOf(pathParent);
+		for (let number = 2; slug && sceneEdit.scenePathNewReasonGet(suggestion); number += 1) suggestion = `${pathParent}/${slug}-${number}`;
+		return {
+			id: 'scene-from-group-path', label: 'Its path', isText: true, queryInitial: suggestion,
+			placeholder: `A path (/overview/orders), or a name below ${pathParent || 'the top'}`,
+			choose: ({ text }) => {
+				const path = switchPathNormalize(String(text).startsWith('/') ? text : `${pathParent}/${text}`);
+				const pathReason = sceneEdit.scenePathNewReasonGet(path);
+				if (pathReason) throw new Error(pathReason);
+				return this.sceneFromGroupKeepState(groupId, path);
+			},
+		};
+	}
+
+	// what becomes of the group here: a link to the new scene, the scene embedded where it stood, the
+	// group kept (the scene a copy of it), or nothing (it goes)
+	sceneFromGroupKeepState(groupId, path) {
+		const { lineOutCount } = this.store.groupSubgraphGet(groupId);
+		const lineNote = lineOutCount ? ` ${lineOutCount} ${lineOutCount === 1 ? 'line' : 'lines'} running out of it ${lineOutCount === 1 ? 'keeps' : 'keep'} a free end.` : '';
+		const entryList = [
+			{ id: 'link', label: 'A link to the scene', description: `The group goes; a link to ${path} stands where it was.${lineNote}` },
+			{ id: 'embed', label: 'The scene embedded', description: `The group goes; ${path} is shown where it was, as large.${lineNote}` },
+			{ id: 'keep', label: 'The group, as it is', description: 'It stays here; the scene is a copy of it.' },
+			{ id: 'out', label: 'Nothing', description: `The group goes from here: it is moved to ${path}.${lineNote}` },
+		];
+		return {
+			id: 'scene-from-group-keep', label: 'Here, the group becomes', placeholder: 'What stays here',
+			search: (text) => {
+				const wordList = String(text ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+				return { entryList: entryList.filter(entry => wordList.every(word => `${entry.label} ${entry.description}`.toLowerCase().includes(word))) };
+			},
+			choose: (entry) => {
+				if (!this.sceneFromGroupRun(groupId, path, entry.id)) throw new Error(this.sceneEdit.message || this.store.message || 'The scene was not made.');
+			},
+		};
+	}
+
+	// the canvas changed first (its own history: the group gone, a link or the scene embedded where it
+	// stood), then the scene made (the block's history, which commits the canvas with it). -> its path
+	sceneFromGroupRun(groupId, path, mode) {
+		const editor = this.editorGet();
+		const sceneEdit = this.sceneEdit;
+		if (!editor || editor.isLocked || !this.store.nodeGet(groupId)) return null;
+		const { nodeList, connectionList } = this.store.groupSubgraphGet(groupId);
+		const name = groupNameOf(this.store.nodeGet(groupId));
+		const label = name.isNameDefault ? switchPathLast(path) : name.name;
+		const reason = sceneEdit.scenePathNewReasonGet(path);
+		if (reason) { sceneEdit.message = reason; return null; }
+		if (mode !== 'keep') {
+			const position = editor.nodePositionGet?.(groupId) ?? editor.canvas.current?.centerGet?.() ?? { x: 0, y: 0 };
+			const size = editor.nodeSizeGet?.(groupId) ?? null;
+			let isChanged = false;
+			// one step of the canvas: the lines between what it holds go with it (they are the scene's now;
+			// those running out of it keep a free end, as for anything taken away), the group and what it
+			// holds go, and a link or the scene embedded stands where it was
+			editor.change(() => {
+				isChanged = this.store.stepJoin(() => {
+					for (const connection of connectionList) this.store.connectionRemove(connection.id);
+					if (!this.store.groupRemoveWith(groupId, editor.handlePositionGet)) return false;
+					if (mode === 'link') this.sceneRefPlace(path, { position, label });
+					else if (mode === 'embed') this.sceneRefPlace(path, { isEmbed: true, position, label, ...(size ? { size: { width: Math.round(size.width), height: Math.round(size.height) } } : {}) });
+					return true;
+				});
+			});
+			if (!isChanged) return null;
+		}
+		return sceneEdit.sceneCreateFrom({ path, label, diagram: { nodes: nodeList, ...(connectionList.length ? { connections: connectionList } : {}) } });
 	}
 
 	// ---------- a row of the tree of scenes dropped on the canvas ----------

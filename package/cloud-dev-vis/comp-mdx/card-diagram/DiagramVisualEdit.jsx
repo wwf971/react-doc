@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { reaction } from 'mobx';
 import { observer } from 'mobx-react-lite';
-import { BringToFront, ChevronDown, ChevronUp, Lock, LockOpen, LogOut, PanelBottom, Plug, Plus, SendToBack, TagIcon, Trash2, Undo2, Waypoints } from '../../../../main/frontend/UICommon.js';
+import { BringToFront, ChevronDown, ChevronUp, Group, Lock, LockOpen, LogOut, PanelBottom, Plug, Plus, SendToBack, TagIcon, Trash2, Undo2, Ungroup, Waypoints } from '../../../../main/frontend/UICommon.js';
 import { useDocStores } from '../../../../main/frontend/src/store/context.js';
 import { compDefinitionNormalize, compIdBuiltinByName, compIdResolve } from '../../../../main/comp-doc/registry/comp-registry.js';
 import { compMetaGet } from '../../../../main/comp-doc/registry/comp-expose.js';
@@ -18,7 +18,8 @@ import { cardModelBuild, diagramCardModelBuild } from './DiagramEditCardModel.js
 import { cardAssetSaveApply, diagramAssetHomeOfPage, diagramCardAssetWorkIs } from './CardCompAssetHome.js';
 import { containFooterFieldKey } from './DiagramContainFooter.js';
 import { containIndexAt, endpointIsDangling, pointNodeIdBuild } from './DiagramERData.js';
-import { diagramRemovalOf } from './DiagramRemove.js';
+import { diagramRemovalManyOf, diagramRemovalOf, diagramRemovalOfKey } from './DiagramRemove.js';
+import { ALIGN_LABEL, ALIGN_LIST, DISTRIBUTE_LABEL, DISTRIBUTE_LIST, alignPlanOf, arrangeReasonGet, distributePlanOf, selectBoxIsAllowed, selectCountReasonGet, selectKeyListManyOf, selectKeyOfConnection, selectKeyOfNode, selectTargetOfKey } from './DiagramSelect.js';
 import { nodeTakeDataGet, nodeTakeTargetGet } from './DiagramNodeTake.js';
 import { DiagramRemoveConfirm } from './DiagramRemoveConfirm.jsx';
 import { DEPTH_MOVE_DESCRIPTION, DEPTH_MOVE_KEY, DEPTH_MOVE_LABEL, DEPTH_MOVE_LIST, depthTargetOfKey } from './DiagramDepth.js';
@@ -66,6 +67,8 @@ const dropOf = (connection, from) => connection.source === from.nodeId && (conne
 //                 a new line is dropped, a line moved keeps a free end (card-diagram-impl.md#a-line-let-go-where-nothing-takes-it)
 //   featureList   ids of features of the registry offered here, beside those the viewport of the
 //                 draft names (viewport.featureList)
+//   selectPolicy  what may be selected, how many at once, by which gesture, over what the diagram
+//                 says (its select): the grammar of select (DiagramSelect.js, card-diagram-impl.md#selecting)
 //   panel         the panel under the canvas (DiagramPanelStore), kept by a host that opens several
 //                 diagrams one after another and draws it itself (a block of scenes); absent, the
 //                 editor keeps one of its own and draws it (card-diagram-impl.md#the-panel)
@@ -76,6 +79,8 @@ const dropOf = (connection, from) => connection.source === from.nodeId && (conne
 //   id, isOn                      the feature's id; whether this viewport offers it (read each render)
 //   nodeDrop(node, position, editor)        a node dropped: true when the session took it
 //   paneClick(position, editor)             a click on the empty canvas: true when taken
+//   paneDragIsOwn()                         a drag on the empty canvas is the session's (a tool armed):
+//                                           no box of selection starts (DiagramBoxSelect.jsx)
 //   keyDown(event, editor)                  a key of the editor: true when taken
 //   focusClear(), isFocused                 a focus of its own (what is not a node or a line)
 //   nodeIsPlaced(nodeId)                    it places that node: the node's own position is not offered
@@ -153,6 +158,10 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 	const [isCardItemWriting, isCardItemWritingSet] = useState(false);
 	const isLocked = session.status === 'submitting' || isCardItemWriting;
 	const { store } = result;
+	// the host's rule of selecting, over the diagram's (DiagramSelect.js); set again only when the
+	// host gives another value
+	const selectPolicyHostKey = JSON.stringify(config.selectPolicy ?? null);
+	useMemo(() => { store?.selectPolicyHostSet(config.selectPolicy); }, [store, selectPolicyHostKey]); // eslint-disable-line react-hooks/exhaustive-deps
 	// where the items of its cards lie (CardCompAssetHome.js, card-diagram-impl.md#cards-in-asset-items):
 	// the host's home when it gives one (an app keeping its drawings itself), else the page's: the asset
 	// store and the item the diagram itself is read from (config.assetInfo; none: written in its document)
@@ -276,14 +285,27 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 			// a card of values alone shows no path to step along: Escape lets go of what is focused
 			else if (store.display) { if (isFixed) editor.clearSelection(); else editor.stepOut(); }
 			else restReport();
-		} else if (isMod && ['[', ']', '{', '}'].includes(event.key) && !isInTextField(event.target) && editor && !isFixed && kind === 'diagram' && (store.selection?.nodeId || store.selection?.connectionId)) {
+		} else if (isMod && key === 'g' && !isInTextField(event.target) && editor && kind === 'diagram' && !isFixed && !store.cell && !store.create) {
+			// what is selected grouped, or (with Shift) the groups selected let go of (card-diagram-impl.md#groups)
+			event.preventDefault();
+			event.stopPropagation();
+			if (event.shiftKey) editor.ungroupSelection(); else editor.groupSelection();
+		} else if (isMod && key === 'a' && !event.shiftKey && !isInTextField(event.target) && editor && kind === 'diagram' && !store.cell && !store.create) {
+			// everything a box may take, selected (card-diagram-impl.md#selecting-many)
+			event.preventDefault();
+			event.stopPropagation();
+			editor.selectAll();
+		} else if (isMod && ['[', ']', '{', '}'].includes(event.key) && !isInTextField(event.target) && editor && !isFixed && kind === 'diagram' && (store.selection?.nodeId || store.selection?.connectionId || store.isSelectMany)) {
 			// what is selected moved in depth (card-diagram-impl.md#depth): ] forward, [ backward, with
-			// Shift to the front and to the back. Read from the key, not its place on the keyboard
+			// Shift to the front and to the back. Read from the key, not its place on the keyboard; many
+			// things selected move together
 			event.preventDefault();
 			event.stopPropagation();
 			const isUp = event.key === ']' || event.key === '}';
+			const how = event.shiftKey ? (isUp ? 'front' : 'back') : isUp ? 'forward' : 'backward';
 			const selection = store.selection;
-			editor.depthMove(selection.connectionId ? { connectionId: selection.connectionId } : { nodeId: selection.nodeId }, event.shiftKey ? (isUp ? 'front' : 'back') : isUp ? 'forward' : 'backward');
+			if (store.isSelectMany) editor.depthMoveMany(store.selectKeyList.map(selectTargetOfKey).map(target => (target.kind === 'node' ? { nodeId: target.nodeId } : { connectionId: target.connectionId })), how);
+			else editor.depthMove(selection.connectionId ? { connectionId: selection.connectionId } : { nodeId: selection.nodeId }, how);
 		} else if ((event.key === 'Delete' || event.key === 'Backspace') && !event.ctrlKey && !event.metaKey && !event.altKey && !isInTextField(event.target) && editor && !store.cell && !store.create) {
 			// what is selected taken away (card-diagram-impl.md#removing-what-is-selected): at once, or
 			// after a question when other things depend on it. A key held down takes nothing more
@@ -357,6 +379,43 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 			? [{ id: 'footer-remove', label: 'Remove footer', description: 'The container keeps no footer (a footer emptied stays, with no words).', icon: Trash2, keywordList: ['footer', 'message', 'bottom', 'delete'], start: () => { editorRef.current?.change(() => store.containFooterRemove(nodeId)); } }]
 			: [{ id: 'footer-add', label: 'Add footer', description: 'A strip across its bottom, its message typed where it stands.', icon: PanelBottom, keywordList: ['footer', 'message', 'bottom', 'note'], start: () => { editorRef.current?.containFooterAdd(nodeId); } }];
 	};
+	// what the engine offers for many things selected at once, right-clicked: taking them away, lining
+	// them up, their depth (card-diagram-impl.md#selecting-many)
+	const selectionActionListGet = (target) => {
+		if (!store || kind !== 'diagram' || target?.kind !== 'selection') return [];
+		const count = store.selectKeyList.length;
+		const actionList = [{ id: 'selection-remove', label: `Delete ${count} things`, description: 'Lines on their handles keep a free end; asked first when something depends on them.', icon: Trash2, keywordList: ['delete', 'remove'], start: () => { editorRef.current?.removeAsk(); } }];
+		if (isFixed) return actionList;
+		const boxList = editorRef.current?.arrangeBoxListGet() ?? [];
+		for (const how of ALIGN_LIST) {
+			const reason = arrangeReasonGet(boxList, 'align');
+			actionList.push({ id: `align-${how}`, label: `Line up: ${ALIGN_LABEL[how].toLowerCase()}`, description: 'Their places written in line, by the edge or the middle of them all.', keywordList: ['align', 'line up', how], isDisabled: Boolean(reason), reason, start: () => { editorRef.current?.selectionArrange('align', how); } });
+		}
+		for (const how of DISTRIBUTE_LIST) {
+			const reason = arrangeReasonGet(boxList, 'distribute');
+			actionList.push({ id: `distribute-${how}`, label: DISTRIBUTE_LABEL[how], description: 'Equal gaps between them, the first and the last staying.', keywordList: ['distribute', 'spread', 'space', how], isDisabled: Boolean(reason), reason, start: () => { editorRef.current?.selectionArrange('distribute', how); } });
+		}
+		const depthTargetList = store.selectKeyList.map(selectTargetOfKey).map(item => (item.kind === 'node' ? { nodeId: item.nodeId } : { connectionId: item.connectionId })).filter(item => !store.depthRefuseReasonGet(item));
+		if (depthTargetList.length) for (const how of DEPTH_MOVE_LIST) actionList.push({ id: `depth-${how}`, label: DEPTH_MOVE_LABEL[how], description: `${DEPTH_MOVE_KEY[how]}: ${DEPTH_MOVE_DESCRIPTION[how]}`, icon: DEPTH_MOVE_ICON[how], keywordList: ['depth', 'order', 'layer', 'front', 'back'], start: () => { editorRef.current?.depthMoveMany(depthTargetList, how); } });
+		return actionList;
+	};
+	// what the engine offers for groups (card-diagram-impl.md#groups): many things, or one, grouped; a
+	// group let go of, or what it holds selected; the group of a thing selected (Alt + click does it)
+	const groupActionListGet = (target) => {
+		if (!store || kind !== 'diagram' || isFixed || !store.groupType) return [];
+		const nodeIdList = target?.kind === 'selection' ? store.selectKeyList.filter(item => item.startsWith('node:')).map(item => item.slice('node:'.length)) : target?.kind === 'node' && store.nodeGet(target.nodeId) ? [target.nodeId] : [];
+		if (!nodeIdList.length) return [];
+		const actionList = [];
+		const reason = store.groupCreateReasonGet(nodeIdList);
+		actionList.push({ id: 'group', label: nodeIdList.length > 1 ? 'Group them' : 'Group it', description: 'Ctrl/⌘ + G: a group holding them, each where it is; drawn only while selected', icon: Group, keywordList: ['group', 'together'], isDisabled: Boolean(reason), reason, start: () => { editorRef.current?.groupNodeList(nodeIdList); } });
+		const groupIdList = nodeIdList.filter(id => store.nodeIsGroup(id));
+		if (groupIdList.length) {
+			actionList.push({ id: 'ungroup', label: groupIdList.length > 1 ? 'Ungroup them' : 'Ungroup', description: 'Ctrl/⌘ + Shift + G: the group goes, what it held stays where it is', icon: Ungroup, keywordList: ['ungroup', 'group'], start: () => { editorRef.current?.ungroupNodeList(groupIdList); } });
+			if (groupIdList.length === 1) actionList.push({ id: 'group-select-held', label: 'Select what it holds', description: 'Each thing in it selected, the group no more', keywordList: ['select', 'group', 'members'], start: () => { editorRef.current?.selectKeyListSet(store.nodeGet(groupIdList[0]).group?.nodeIdList?.map(selectKeyOfNode) ?? [], { gesture: 'box' }); } });
+		}
+		if (target?.kind === 'node' && store.groupOfGet(target.nodeId)) actionList.push({ id: 'group-up', label: 'Select its group', description: 'Alt + click: the group it is in', keywordList: ['group', 'parent', 'up'], start: () => { editorRef.current?.select(store.groupOfGet(target.nodeId)); } });
+		return actionList;
+	};
 	const handleActionListGet = (target) => {
 		if (!store || isFixed || kind !== 'diagram' || target?.kind !== 'node' || !store.nodeGet(target.nodeId)) return [];
 		return [{ id: 'handles', label: 'Handles…', description: 'Where lines attach to it: add one, move one along an edge, remove one.', icon: Plug, keywordList: ['handle', 'line', 'attach', 'connect', 'port'], start: () => { editorRef.current?.handleModeOpen(target.nodeId); } }];
@@ -380,7 +439,7 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 		// ---- the features this viewport offers (their sessions) ----
 		featureList,
 		paneClick: position => featureList.some(item => item.paneClick?.(position, editor)),
-		createActionListGet: target => [...(config.createActionList ?? []), ...containActionListGet(target), ...containFooterActionListGet(target), ...handleActionListGet(target), ...lineLabelActionListGet(target), ...depthActionListGet(target), ...featureList.flatMap(item => item.createActionListGet?.(target ?? { kind: 'canvas' }, editor) ?? [])],
+		createActionListGet: target => [...(config.createActionList ?? []), ...selectionActionListGet(target), ...groupActionListGet(target), ...containActionListGet(target), ...containFooterActionListGet(target), ...handleActionListGet(target), ...lineLabelActionListGet(target), ...depthActionListGet(target), ...featureList.flatMap(item => item.createActionListGet?.(target ?? { kind: 'canvas' }, editor) ?? [])],
 		// a node or a line moved in depth, as one step: front, forward, backward, back (DiagramDepth.js);
 		// forward and backward pass the nearest thing lying on it as the canvas draws them
 		depthMove: (target, how) => { let isChanged = false; change(() => { isChanged = store.depthMove(target, how, { geometry: depthGeometry }); }); return isChanged; },
@@ -392,9 +451,13 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 		// a right-click: the panel of a double-click with what can be done there: on a node or a line
 		// its place in depth (the engine's own), and what a feature or the host offers for it; on the
 		// empty canvas what a feature offers. false leaves the browser's own menu
-		contextOpen: (target) => {
-			if (isLocked || (!featureList.length && !depthActionListGet(target).length && !handleActionListGet(target).length && !lineLabelActionListGet(target).length) || !editor.createActionListGet(target).length) return false;
-			if (target.kind === 'node') store.select(target.nodeId);
+		contextOpen: (targetGiven) => {
+			// a thing of many selected at once: what can be done with all of them
+			const keyOfTarget = targetGiven.kind === 'node' ? selectKeyOfNode(targetGiven.nodeId) : targetGiven.kind === 'line' ? selectKeyOfConnection(targetGiven.connectionId) : null;
+			const target = keyOfTarget && store.selectManyHas(keyOfTarget) ? { kind: 'selection', position: targetGiven.position, label: `${store.selectKeyList.length} selected` } : targetGiven;
+			if (isLocked || (!featureList.length && !selectionActionListGet(target).length && !groupActionListGet(target).length && !depthActionListGet(target).length && !handleActionListGet(target).length && !lineLabelActionListGet(target).length) || !editor.createActionListGet(target).length) return false;
+			if (target.kind === 'selection') { /* what is selected stays */ }
+			else if (target.kind === 'node') store.select(target.nodeId);
 			else if (target.kind === 'line') store.selectConnection(target.connectionId);
 			else store.selectionClear();
 			store.createOpen(target.position, { target });
@@ -421,7 +484,8 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 		// a node dragged: the holder under the pointer marked (it takes it, or why not), told the store
 		// only when it changes
 		nodeDrag: (node, pointer) => {
-			if (store.interaction?.type !== 'nodeDrag' || isFixed || isLocked) return;
+			// many dragged together go nowhere but where they are let go (no holder takes them)
+			if (store.interaction?.type !== 'nodeDrag' || store.interaction.isMany || isFixed || isLocked) return;
 			const dropped = store.nodeGet(node.id);
 			let take = dropped ? editor.nodeTakeTargetGet({ dropped, point: pointer, exceptIdList: [node.id] }) : null;
 			// a container: where among what it holds the node would go, by the middles of the others
@@ -464,6 +528,18 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 		removalGet: ({ sessionId = null } = {}) => {
 			if (!store || isLocked) return null;
 			const options = { positionGet: editor.handlePositionGet, boxGet: nodeBoxGet, sessionId };
+			// many things at once: the removal of each, a feature answering first for its own (a node it
+			// places), as one question and one step
+			if (!sessionId && store.isSelectMany) {
+				return diagramRemovalManyOf(store, store.selectKeyList.map((key) => {
+					const baseOne = diagramRemovalOfKey(store, key, options);
+					for (const session of featureSessionList) {
+						const own = baseOne ? session.removalGet?.(baseOne, editor, options) : undefined;
+						if (own !== undefined) return own;
+					}
+					return baseOne;
+				}));
+			}
 			const base = sessionId ? null : diagramRemovalOf(store, options);
 			for (const session of featureSessionList) {
 				if (sessionId && session.id !== sessionId) continue;
@@ -492,8 +568,96 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 		removeCancel: ({ isFocusKept = false } = {}) => { store.removalSet(null); if (!isFocusKept) focusRoot(); },
 		// ---- the path of the edit card ----
 		navigate: path => { store.pathSet(path); },
-		select: (nodeId, options = {}) => { featureList.forEach(item => item.focusClear?.()); store.select(nodeId, options); },
-		selectConnection: connectionId => { featureList.forEach(item => item.focusClear?.()); store.selectConnection(connectionId); },
+		// a thing reached by a gesture (a click on it, on a part of it, on its row in a tree): selected
+		// when the rule of selecting lets a click select it (DiagramSelect.js), else nothing happens
+		select: (nodeId, options = {}) => { if (!store.selectGestureIsAllowed(selectKeyOfNode(nodeId), 'click')) return; featureList.forEach(item => item.focusClear?.()); store.select(nodeId, options); },
+		selectConnection: connectionId => { if (connectionId && !store.selectGestureIsAllowed(selectKeyOfConnection(connectionId), 'click')) return; featureList.forEach(item => item.focusClear?.()); store.selectConnection(connectionId); },
+		// ---- many things selected (DiagramSelect.js, card-diagram-impl.md#selecting-many) ----
+		// a thing put in or taken out of what is selected (Shift or Ctrl/⌘ + click; a row of a tree
+		// with Ctrl/⌘); the store says why when the rule refuses it
+		selectToggle: (key, { gesture = 'toggle' } = {}) => { featureList.forEach(item => item.focusClear?.()); const isDone = store.selectToggle(key, { gesture }); focusRoot(); return isDone; },
+		// what is selected made a list of keys (a range of a tree, Ctrl/⌘ + A): what the rule lets that
+		// gesture take, and what may be one of many; isAdded: over what was selected
+		selectKeyListSet: (keyList, { gesture = 'range', isAdded = false } = {}) => {
+			featureList.forEach(item => item.focusClear?.());
+			const taken = keyList.filter(item => store.selectGestureIsAllowed(item, gesture));
+			const wanted = [...new Set(isAdded ? [...store.selectKeyList, ...taken] : taken)];
+			const next = selectKeyListManyOf(store.selectPolicy, wanted, store.selectTypeOf);
+			store.selectKeyListSet(next);
+			if (next.length < wanted.length && next.length >= store.selectPolicy.countMax) store.message = selectCountReasonGet(store.selectPolicy, next.length);
+			return next;
+		},
+		// ---- groups (card-diagram-impl.md#groups) ----
+		// nodes grouped, as one step; the new group selected
+		groupNodeList: (nodeIdList) => { let groupId = null; change(() => { groupId = store.groupCreate(nodeIdList); }); focusRoot(); return groupId; },
+		groupSelection: () => {
+			const nodeIdList = store.selectKeyList.filter(item => item.startsWith('node:')).map(item => item.slice('node:'.length));
+			if (nodeIdList.length) editor.groupNodeList(nodeIdList); else store.message = 'Select what to group first.';
+		},
+		// groups let go of, each one step together; what they held selected
+		ungroupNodeList: (groupIdList) => {
+			let keyList = [];
+			change(() => store.stepJoin(() => { for (const id of groupIdList) keyList = [...keyList, ...(store.groupUngroup(id) ?? []).map(selectKeyOfNode)]; }));
+			if (keyList.length) store.selectKeyListSet(keyList);
+			focusRoot();
+		},
+		ungroupSelection: () => {
+			const groupIdList = store.selectKeyList.filter(item => item.startsWith('node:')).map(item => item.slice('node:'.length)).filter(id => store.nodeIsGroup(id));
+			if (groupIdList.length) editor.ungroupNodeList(groupIdList); else store.message = 'Select a group to ungroup.';
+		},
+		// Alt + click on a thing: the group it is in. From the thing selected alone (or a group of it
+		// selected), one group up; nothing where there is none
+		selectGroupUp: (nodeId) => {
+			const selected = !store.isSelectMany && store.selection?.nodeId && !store.selection.connectionId ? store.selection.nodeId : null;
+			const from = selected && (selected === nodeId || store.groupAncestorIdListGet(nodeId).includes(selected)) ? selected : nodeId;
+			const groupId = store.groupOfGet(from);
+			if (groupId) editor.select(groupId);
+		},
+		// everything a box may take (Ctrl/⌘ + A)
+		selectAll: () => {
+			const keyList = [...store.nodes.filter(node => !node.isDerived && node.pin === undefined).map(node => selectKeyOfNode(node.id)), ...store.connections.map(connection => selectKeyOfConnection(connection.id))];
+			editor.selectKeyListSet(keyList, { gesture: 'box' });
+			focusRoot();
+		},
+		// a box dragged from the empty canvas (DiagramBoxSelect.jsx): whether one may start (the rule lets
+		// a box take something, no feature keeps the drag), what it takes as it is dragged (the selection
+		// follows it), and its end; while it lasts the edit card hides
+		boxSelectIsAllowed: () => !isLocked && kind === 'diagram' && selectBoxIsAllowed(store.selectPolicy) && !featureList.some(item => item.paneDragIsOwn?.()),
+		boxSelectStart: () => { if (store.cell) store.cellEnd(); store.createClose(); store.interactionSet({ type: 'boxSelect' }); },
+		boxSelectApply: (keyList, { isAdded = false, keyListBefore = [] } = {}) => {
+			// a group the box takes is taken as one thing: what it holds is not taken besides
+			const taken = store.selectKeyListGroupCollapse(keyList.filter(item => store.selectGestureIsAllowed(item, 'box')));
+			const next = selectKeyListManyOf(store.selectPolicy, isAdded ? [...keyListBefore, ...taken] : taken, store.selectTypeOf);
+			if (next.join('\n') !== store.selectKeyList.join('\n')) { featureList.forEach(item => item.focusClear?.()); store.selectKeyListSet(next); }
+		},
+		boxSelectEnd: ({ isCancelled = false, keyListBefore = [] } = {}) => {
+			if (isCancelled) store.selectKeyListSet(keyListBefore);
+			if (store.interaction?.type === 'boxSelect') store.interactionSet(null);
+			focusRoot();
+		},
+		// many things moved in depth together, as one step (DiagramEditStore.depthMoveMany)
+		depthMoveMany: (targetList, how) => { let isChanged = false; change(() => { isChanged = store.depthMoveMany(targetList, how, { geometry: depthGeometry }); }); return isChanged; },
+		// a node of many that moves with them (dragged together, lined up): no feature places it (a
+		// member of a group follows its rule), no container holds it, not locked in place nor drawn
+		// around others
+		nodeIsMovedWithMany: (nodeId) => {
+			const node = store.nodeGet(nodeId);
+			return Boolean(node) && !node.isPositionLocked && !node.isDerived && node.pin === undefined && !node.around && !store.containerOfGet(nodeId) && !featureSessionList.some(item => item.nodeIsPlaced?.(nodeId));
+		},
+		// a node that moves with what is selected when one of them is dragged: one of many selected, or a
+		// thing in a group selected (CardDiagram.jsx marks them for React Flow)
+		nodeIsMovedWithSelection: (nodeId) => store.selectMoveIdSet.size > 1 && store.selectMoveIdSet.has(nodeId) && editor.nodeIsMovedWithMany(nodeId),
+		// the boxes, as drawn, of the nodes selected that lining up moves
+		arrangeBoxListGet: () => (store.isSelectMany ? store.selectKeyList.map(selectTargetOfKey).filter(target => target?.kind === 'node' && editor.nodeIsMovedWithMany(target.nodeId)).map((target) => { const box = nodeBoxGet(target.nodeId); return box ? { id: target.nodeId, ...box } : null; }).filter(Boolean) : []),
+		// what is selected lined up (align: left, center, …) or spread (distribute: horizontal, vertical),
+		// as one step; a node placed by the layout gets its place written
+		selectionArrange: (kindOf, how) => {
+			const boxList = editor.arrangeBoxListGet();
+			const plan = kindOf === 'distribute' ? distributePlanOf(boxList, how) : alignPlanOf(boxList, how);
+			let isChanged = false;
+			if (plan.length) change(() => { isChanged = store.nodeMoveList(plan.map(item => ({ nodeId: item.id, position: { x: item.x, y: item.y } })), { isAutoWritten: true }); });
+			return isChanged;
+		},
 		handleClick: (nodeId, handleId) => { store.handleClick(nodeId, handleId); },
 		// ---- the mode of a node's handles (card-diagram-impl.md#the-handles-of-a-node) ----
 		// the tab Handles of its card: the list, or one handle open. Any mode of a feature is left (one
@@ -553,6 +717,16 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 		anchorRectGet: () => {
 			const display = store.display;
 			if (!display) return null;
+			// many things: beside the box of them all
+			if (display.principal === 'selection') {
+				const rectList = display.keyList.map(selectTargetOfKey).map(target => (target?.kind === 'node' ? canvas.current?.nodeRectGet(target.nodeId) : target?.kind === 'line' ? canvas.current?.edgeRectGet(target.connectionId) : null)).filter(Boolean);
+				if (!rectList.length) return null;
+				const left = Math.min(...rectList.map(rect => rect.left));
+				const top = Math.min(...rectList.map(rect => rect.top));
+				const right = Math.max(...rectList.map(rect => rect.right));
+				const bottom = Math.max(...rectList.map(rect => rect.bottom));
+				return { left, top, right, bottom, width: right - left, height: bottom - top };
+			}
 			if (display.nodeId) {
 				const fromCanvas = canvas.current?.nodeRectGet(display.nodeId);
 				if (fromCanvas) return fromCanvas;
@@ -656,14 +830,33 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 			if (!interaction.isDone && state?.to) endFreeSet(interaction.connectionId, interaction.role, pointer ?? state.to);
 			store.interactionSet(null);
 		},
-		nodeDragStart: node => { store.interactionSet({ type: 'nodeDrag', nodeId: node.id }); },
+		// a node dragged that is not of what is selected becomes what is selected (others selected no
+		// longer move with it); one of many drags them all (CardDiagram.jsx marks them for React Flow)
+		nodeDragStart: (node) => {
+			const key = selectKeyOfNode(node.id);
+			const isMany = node.type === 'visualizationNode' && store.selectMoveIdSet.size > 1 && store.selectMoveIdSet.has(node.id);
+			if (node.type === 'visualizationNode' && !node.data?.node?.isDerived && !store.selectMoveIdSet.has(node.id)) {
+				if (store.selectGestureIsAllowed(key, 'click')) editor.select(node.id); else if (store.isSelectMany) store.selectionClear();
+			}
+			store.interactionSet({ type: 'nodeDrag', nodeId: node.id, ...(isMany ? { isMany: true } : {}) });
+		},
 		// the last position change of a drag reaches the canvas store a frame
 		// after the drop, so the final position is read then; the pointer is
 		// where the author let go
-		nodeDragStop: (node, pointer) => {
+		nodeDragStop: (node, pointer, nodeDraggedList = []) => {
 			// a holder under the pointer that takes it: the node goes into it (DiagramNodeTake.js)
 			const take = store.interaction?.type === 'nodeDrag' ? store.interaction.take : null;
+			const isMany = store.interaction?.type === 'nodeDrag' && store.interaction.isMany;
 			if (store.interaction?.type === 'nodeDrag') store.interactionSet(null);
+			// many dragged together: their places written as one step, a frame after the drop (a node
+			// placed by the layout keeps the place it was dragged to, as one dragged alone does)
+			if (isMany && nodeDraggedList.length > 1) {
+				requestAnimationFrame(() => {
+					const moveList = nodeDraggedList.filter(item => item.type === 'visualizationNode').map(item => ({ nodeId: item.id, position: canvas.current?.positionGet(item.id) ?? item.position }));
+					change(() => store.nodeMoveList(moveList));
+				});
+				return;
+			}
 			// a container: the node goes in at the place marked (also where it was: a reorder, or nothing)
 			if (take && take.reason === '' && take.isContain) {
 				let isChanged = false;

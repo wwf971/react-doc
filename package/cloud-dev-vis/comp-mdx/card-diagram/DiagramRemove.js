@@ -2,6 +2,7 @@ import { endpointIsDangling } from './DiagramERData.js';
 import { cardSchemaGet, cardRowAnchorBuild } from './TableCardSchema.js';
 import { nodeLineListGet, rowNameGet } from './DiagramEditPath.js';
 import { cardIconTextStrip } from './CardIconTokenData.js';
+import { selectTargetOfKey } from './DiagramSelect.js';
 
 // What Delete (or Backspace) takes away in the visual editor (card-diagram-impl.md#removing-what-is-selected):
 // the one thing selected, and what depends on it, said before anything goes when something does.
@@ -17,6 +18,10 @@ import { cardIconTextStrip } from './CardIconTokenData.js';
 //                    refused
 //     reason?        it cannot be taken away, and why (said instead of asking)
 //     undoHint?      how it is taken back, when not by the keys of the editor (a scene: in its tree)
+//
+// Many things selected at once (the path root selection) go together: the removal of each (a
+// feature answering first for its own, as for one), said as one question with what depends on each,
+// run as one step (diagramRemovalManyOf).
 //
 // What is selected is read off the path of the editor, the deepest thing first, and nothing in the
 // middle of a list: a line (by itself, or of a card), an anchor of a line, a node handle open in the
@@ -59,6 +64,22 @@ export function nodeDependentListOf(store, nodeId) {
 function nodeRemoval(store, nodeId, { positionGet, boxGet }) {
 	const node = store.nodeGet(nodeId);
 	if (!node) return null;
+	// a group goes with everything it holds (Ungroup keeps them): said first, with the lines of what goes
+	if (store.nodeIsGroup?.(nodeId)) {
+		const idList = store.groupDescendantIdListGet(nodeId);
+		const thingCount = idList.filter(id => !store.nodeIsGroup(id)).length;
+		const groupCount = idList.length - thingCount;
+		const lineCount = store.connections.filter(connection => ['source', 'target'].some(role => !endpointIsDangling(connection[role]) && idList.includes(connection[role].nodeId))).length;
+		return {
+			key: `node:${nodeId}`, kind: 'group', nodeId, what: `the group "${nodeWordsOf(node) === node.id && !node.data?.name ? 'Group' : nodeWordsOf(node)}"`,
+			dependentList: [
+				...(thingCount ? [{ id: 'held', count: thingCount, label: plural(thingCount, 'thing') + ' in it', effect: `${thingCount === 1 ? 'goes' : 'go'} with it (Ungroup, Ctrl/⌘ + Shift + G, keeps them)` }] : []),
+				...(groupCount ? [{ id: 'groups', count: groupCount, label: plural(groupCount, 'group') + ' in it', effect: `${groupCount === 1 ? 'goes' : 'go'} with it` }] : []),
+				...(lineCount ? [{ id: 'lines', count: lineCount, label: plural(lineCount, 'line'), effect: lineCount === 1 ? 'keeps a free end where it was attached' : 'each keeps a free end where it was attached' }] : []),
+			],
+			run: () => store.groupRemoveWith(nodeId, positionGet, { boxGet }),
+		};
+	}
 	return {
 		key: `node:${nodeId}`, kind: 'node', nodeId, what: `"${nodeWordsOf(node)}"`,
 		dependentList: nodeDependentListOf(store, nodeId),
@@ -123,4 +144,46 @@ export function diagramRemovalOf(store, { positionGet, boxGet } = {}) {
 	// a cell is typed, not removed; the card itself only on its own tab (its properties, a head field)
 	if (display.rowId || display.fieldId || display.tab !== 'table' || display.isViews || display.isRowDisplay) return null;
 	return nodeRemoval(store, node.id, { positionGet, boxGet });
+}
+
+// the removal of the thing a key of a selection names, by itself (DiagramSelect.js keys): a node, a
+// line; null when it cannot be taken away with a key (a node where the structure is given)
+export function diagramRemovalOfKey(store, key, { positionGet, boxGet } = {}) {
+	const target = selectTargetOfKey(key);
+	if (!target || store.kind !== 'diagram') return null;
+	if (target.kind === 'line') {
+		const connection = store.connectionGet(target.connectionId);
+		return connection ? { key: `line:${connection.id}`, kind: 'line', connectionId: connection.id, what: lineWordsOf(store, connection), dependentList: [], run: () => store.connectionRemove(connection.id) } : null;
+	}
+	if (store.isStructureFixed) return null;
+	return nodeRemoval(store, target.nodeId, { positionGet, boxGet });
+}
+
+// what shows of a list of things in a question: the first few by their words, then how many more
+const DEPENDENT_SHOWN_MAX = 6;
+function whatManyOf(removalList) {
+	const shownList = removalList.slice(0, 3).map(removal => removal.what);
+	const restCount = removalList.length - shownList.length;
+	return `${removalList.length} things: ${shownList.join(', ')}${restCount ? ` and ${restCount} more` : ''}`;
+}
+
+// many removals as one: one question naming what depends on each, run as one step of the history
+// (store.stepJoin), in the order given. A removal that cannot go (reason) is left out and said; none
+// left: null. Of one, that one
+export function diagramRemovalManyOf(store, removalList) {
+	const list = removalList.filter(Boolean);
+	const goList = list.filter(removal => !removal.reason);
+	if (!goList.length) return list[0] ?? null;
+	if (goList.length === 1 && list.length === 1) return goList[0];
+	const dependentAllList = goList.flatMap(removal => removal.dependentList.map(dependent => ({ ...dependent, id: `${removal.key}/${dependent.id}`, label: `${dependent.label} of ${removal.what}` })));
+	const dependentList = dependentAllList.slice(0, DEPENDENT_SHOWN_MAX);
+	const restList = dependentAllList.slice(DEPENDENT_SHOWN_MAX);
+	if (restList.length) dependentList.push({ id: 'more', count: restList.length, label: `${restList.length} more things depending on them`, effect: 'are kept as said for each' });
+	const keptList = list.filter(removal => removal.reason);
+	if (keptList.length) dependentList.push({ id: 'kept', count: keptList.length, label: plural(keptList.length, 'thing selected', 'things selected'), effect: `${keptList.length === 1 ? 'stays' : 'stay'}: ${keptList.map(removal => removal.reason).join(' ')}` });
+	return {
+		key: `selection:${goList.map(removal => removal.key).join(',')}`, kind: 'selection', what: whatManyOf(goList),
+		dependentList,
+		run: () => store.stepJoin(() => goList.reduce((isAny, removal) => removal.run() !== false || isAny, false)),
+	};
 }

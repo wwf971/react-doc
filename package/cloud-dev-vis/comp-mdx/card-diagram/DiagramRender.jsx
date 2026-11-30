@@ -17,6 +17,11 @@ import { useNodeOverflowWatch } from './DiagramNodeOverflow.js';
 import { nodeTakeMarkText } from './DiagramNodeTake.js';
 import { DiagramEdgeLabel } from './DiagramEdgeLabel.jsx';
 import { HANDLE_OFFSET_STEP, HANDLE_OFFSET_STEP_FINE, handleListOf, handleOffsetFreeOf, handlePlaceOfPoint } from './DiagramNodeHandle.js';
+import { selectKeyOfConnection, selectKeyOfNode } from './DiagramSelect.js';
+
+// a click with Shift or Ctrl/⌘ puts a thing in or out of what is selected (card-diagram-impl.md#selecting-many),
+// except in a text being typed, where it is the text's (a range of words)
+const isClickToggle = event => (event.shiftKey || event.ctrlKey || event.metaKey) && !(event.target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName));
 
 // what every node and edge of a canvas shares: the component config, the
 // node registry of the component (registry, node-registry.js: the card of
@@ -153,6 +158,8 @@ export const DiagramNode = observer(function DiagramNode({ id, data }) {
 	// the node is what is selected (not one of its lines): marked on its box, for every kind. A card
 	// that draws its own selection (a table, an operator, a label) keeps its own (DiagramVisualEdit.css)
 	const isSelectedWhole = Boolean(editor) && selection?.nodeId === id && !selection.connectionId;
+	// one of many selected at once: the same frame, no resize handles (card-diagram-impl.md#selecting-many)
+	const isSelectedMany = Boolean(editor) && editor.store.selectManyHas(selectKeyOfNode(id));
 	const isConnectable = Boolean(editor) && !editor.isLocked;
 	// something dragged over it that it holds (DiagramNodeTake.js): it takes it, or why not; marked on
 	// its box, for every kind, as the selection is
@@ -186,11 +193,29 @@ export const DiagramNode = observer(function DiagramNode({ id, data }) {
 	// which stops the click before the canvas sees it), makes it the thing selected: its frame, its edit
 	// card, its row in the tree. Taken before the content (capture), and only when the node is not the
 	// thing selected already, so a click on one of its parts (a row, a cell) still goes where it goes
+	// With Shift or Ctrl/⌘ the click puts the node in or out of what is selected, and its content does
+	// nothing with it. Of many selected, a plain click makes it the one selected
 	const selectByClick = editorContent && !editor.isLocked ? (event) => {
-		const selectionNow = editor.store.selection;
-		if (selectionNow?.nodeId === id && !selectionNow.connectionId) return;
 		// a handle has a click of its own (its lines, its mode); a control of the editor over the node too
 		if (event.target.closest?.('.react-flow__handle, .doc-vis-handle-add, .react-flow__resize-control')) return;
+		// Alt + click: the group it is in, or one group up from the one selected (card-diagram-impl.md#groups),
+		// also from a text being typed in it (Alt + click means nothing to a text)
+		if (event.altKey) {
+			event.stopPropagation();
+			event.preventDefault();
+			editor.selectGroupUp(id);
+			return;
+		}
+		if (isClickToggle(event)) {
+			event.stopPropagation();
+			event.preventDefault();
+			editor.selectToggle(selectKeyOfNode(id));
+			return;
+		}
+		// a node the rule of selecting never selects is as the empty canvas: a click lets go of what is selected
+		if (!editor.store.selectGestureIsAllowed(selectKeyOfNode(id), 'click')) { if (editor.store.display) editor.clearSelection(); return; }
+		const selectionNow = editor.store.selection;
+		if (selectionNow?.nodeId === id && !selectionNow.connectionId) return;
 		editor.select(id);
 	} : undefined;
 	const handlePressHandlers = (handle) => ({
@@ -233,7 +258,7 @@ export const DiagramNode = observer(function DiagramNode({ id, data }) {
 		return point ? { side, offset, ...point } : null;
 	}).filter(Boolean) : [];
 	return (
-		<div ref={root} className={`doc-vis-node${node.isBackground && !editor ? ' is-background' : ''}${node.size.height === 'auto' ? ' is-height-auto' : ''}${node.isDerived ? ' is-derived' : ''}`} data-search={searchMark.state ?? undefined} data-selected={isSelectedWhole ? '' : undefined} data-handle-mode={handleMode ? '' : undefined} data-take={takeMark ? (takeMark.reason ? 'refused' : 'taken') : undefined} style={{ height: node.size.height === 'auto' ? 'auto' : '100%' }} onClickCapture={selectByClick}>
+		<div ref={root} className={`doc-vis-node${node.isBackground && !editor ? ' is-background' : ''}${node.group ? ' is-group' : ''}${node.size.height === 'auto' ? ' is-height-auto' : ''}${node.isDerived ? ' is-derived' : ''}`} data-search={searchMark.state ?? undefined} data-selected={isSelectedWhole ? '' : isSelectedMany ? 'many' : undefined} data-handle-mode={handleMode ? '' : undefined} data-take={takeMark ? (takeMark.reason ? 'refused' : 'taken') : undefined} style={{ height: node.size.height === 'auto' ? 'auto' : '100%' }} onClickCapture={selectByClick}>
 			{takeMark ? <div className="doc-vis-take-mark nodrag nopan" role="status">{nodeTakeMarkText(takeMark)}</div> : null}
 			<div ref={contentRef} className="doc-vis-node-content not-prose" style={nodeStyleVarsOf(node)}>
 				<DiagramNodeContent id={id} node={node} config={config} registry={registry} editor={editorContent} anchorRef={anchorRef} visualization={visualization} />
@@ -355,7 +380,9 @@ export const DiagramEdge = observer(function DiagramEdge(props) {
 	const searchState = useDiagramSearchMark('').lineStateOf(props.id);
 	const pathRef = useRef(null);
 	const [labelPoint, labelPointSet] = useState(null);
-	const isSelected = editor?.store.selection?.connectionId === props.id;
+	// selected by itself (its route editable), or one of many (marked alone)
+	const isSelectedOne = editor?.store.selection?.connectionId === props.id;
+	const isSelected = isSelectedOne || Boolean(editor?.store.selectManyHas(selectKeyOfConnection(props.id)));
 	// while an anchor or a handle of this line is dragged, the route being dragged
 	// (the draft holds the route it had, until the drop)
 	const routeDraft = isSelected && editor.store.routeDraft?.connectionId === props.id ? editor.store.routeDraft.route : undefined;
@@ -402,7 +429,7 @@ export const DiagramEdge = observer(function DiagramEdge(props) {
 		</>;
 	}
 	return <>
-		{isSelected && routeTypeHasAnchors(connection.renderer.type) && !editor.isLocked && !editor.store.isStructureFixed ? <ViewportPortal><DiagramRouteControls editor={editor} connection={connectionDrawn} ends={props} /></ViewportPortal> : null}
+		{isSelectedOne && routeTypeHasAnchors(connection.renderer.type) && !editor.isLocked && !editor.store.isStructureFixed ? <ViewportPortal><DiagramRouteControls editor={editor} connection={connectionDrawn} ends={props} /></ViewportPortal> : null}
 		<path ref={pathRef} d={pathValue} fill="none" stroke="none" pointerEvents="none" />
 		{isSelected ? <path d={pathValue} fill="none" className="doc-vis-edge-selection" pointerEvents="none" /> : null}
 		<BaseEdge id={props.id} path={pathValue} markerStart={props.markerStart} markerEnd={props.markerEnd} style={connection.style} interactionWidth={props.interactionWidth ?? 24} />

@@ -1,5 +1,6 @@
 import { cardSchemaGet, nodePropertyListGet } from './TableCardSchema.js';
 import { endpointIsDangling } from './DiagramERData.js';
+import { selectTargetOfKey } from './DiagramSelect.js';
 
 // The path of the edit card (card-diagram-impl.md#the-path-of-the-edit-card): where
 // the author is in the principal of the card (a node, or a line by itself),
@@ -13,6 +14,10 @@ import { endpointIsDangling } from './DiagramERData.js';
 //   segment kinds
 //     node        { kind: 'node', id }                        the root: a card
 //     connection  { kind: 'connection', id }                  the root: a line selected by itself
+//     selection   { kind: 'selection', keyList }              the root: many things selected at once
+//                                                             (DiagramSelect.js: node:<id>, connection:<id>);
+//                                                             nothing follows it. Of fewer than two
+//                                                             things it is the path of that one, or none
 //     prop        { kind: 'prop', id }                        a property of the card (a head field, the description)
 //     rows        { kind: 'rows' }                            the rows of the card (its columns, options, properties)
 //     row         { kind: 'row', id | index | name }          one row
@@ -37,9 +42,10 @@ import { endpointIsDangling } from './DiagramERData.js';
 // for the fields of a generic table): the schema's own plural.
 //
 //   display   what the card shows for a path
-//     principal      'node' | 'connection'
+//     principal      'node' | 'connection' | 'selection'
 //     nodeId, connectionId, rowId, fieldId, propId, anchorId, handleId   the subjects, null when none
-//     tab            table | row | column | cell | line | handle
+//     keyList        of a selection: what it holds, in the order it was selected
+//     tab            table | row | column | cell | line | handle | selection
 //     view           'detail' | 'list'
 //
 // A tab is a mode of the thing selected (card-diagram-impl.md#object-first-then-its-mode): what its
@@ -62,7 +68,37 @@ function segmentIsItem(segment, kind) {
 export function pathEquals(a, b) {
 	if (a === b) return true;
 	if (!a || !b || a.length !== b.length) return false;
-	return a.every((segment, index) => segment.kind === b[index].kind && segment.id === b[index].id && segment.index === b[index].index && segment.name === b[index].name);
+	return a.every((segment, index) => segment.kind === b[index].kind && segment.id === b[index].id && segment.index === b[index].index && segment.name === b[index].name && keyListEquals(segment.keyList, b[index].keyList));
+}
+
+function keyListEquals(a, b) {
+	if (a === b) return true;
+	if (!a || !b || a.length !== b.length) return false;
+	return a.every((key, index) => key === b[index]);
+}
+
+// the path of what a key of a selection names alone: a card, or a line by itself
+export function selectKeyPathOf(key) {
+	const target = selectTargetOfKey(key);
+	if (target?.kind === 'node') return [{ kind: 'node', id: target.nodeId }];
+	if (target?.kind === 'line') return [{ kind: 'connection', id: target.connectionId }];
+	return [];
+}
+
+// the path of a list of keys: none, the one thing, or a selection of them all
+export function selectionPathOf(keyList) {
+	const list = [...new Set((keyList ?? []).map(String))];
+	if (list.length === 0) return [];
+	if (list.length === 1) return selectKeyPathOf(list[0]);
+	return [{ kind: 'selection', keyList: list }];
+}
+
+// whether a key names something of the draft
+function selectKeyExists(key, store) {
+	const target = selectTargetOfKey(key);
+	if (target?.kind === 'node') return Boolean(store.nodeGet(target.nodeId));
+	if (target?.kind === 'line') return Boolean(store.connectionGet(target.connectionId));
+	return false;
 }
 
 // the id of a row read from a row segment: by id, by index, or by name (the
@@ -144,6 +180,13 @@ function handleFind(handleList, segment) {
 export function pathResolveStep(path, store) {
 	if (!path?.length) return { path: [], display: null };
 	const [root, ...rest] = path;
+	// many things at once: what is still there of them; one left is that one, none is nothing
+	if (segmentIs(root, 'selection')) {
+		const keyList = [...new Set((root.keyList ?? []).map(String))].filter(key => selectKeyExists(key, store));
+		if (keyList.length < 2) return { redirect: selectionPathOf(keyList) };
+		if (rest.length || !keyListEquals(keyList, root.keyList)) return { redirect: [{ kind: 'selection', keyList }] };
+		return { path: [{ kind: 'selection', keyList }], display: { principal: 'selection', keyList, nodeId: null, connectionId: null, rowId: null, fieldId: null, propId: null, anchorId: null, handleId: null, tab: 'selection', view: 'detail' } };
+	}
 	if (segmentIs(root, 'connection')) {
 		const connection = store.connectionGet(root.id);
 		if (!connection) return { redirect: [] };
@@ -249,7 +292,7 @@ export function pathResolve(pathInput, store, ruleList = []) {
 // the path a tab leads to from a display: the subject the display has for
 // that tab, or the tab's list. null when the tab has no subject at all
 export function tabPathGet(display, tab) {
-	if (!display) return null;
+	if (!display || display.principal === 'selection') return null;
 	if (display.principal === 'connection') return tab === 'line' ? [{ kind: 'connection', id: display.connectionId }] : null;
 	const node = { kind: 'node', id: display.nodeId };
 	switch (tab) {
@@ -282,8 +325,10 @@ export function pathLabelListGet(path, store) {
 	const schema = node ? cardSchemaGet(node, store.registry) : null;
 	return path.map(segment => {
 		switch (segment.kind) {
-			case 'node': return String(node?.data?.name ?? node?.data?.label ?? segment.id);
+			// a group without a name: the word every unnamed group is shown with (GroupCard.jsx)
+			case 'node': return String(node?.data?.name || node?.data?.label || (store.nodeIsGroup?.(segment.id) ? 'Group' : segment.id));
 			case 'connection': { const connection = store.connectionGet(segment.id); return String(connection?.label?.text || segment.id); }
+			case 'selection': return `${segment.keyList?.length ?? 0} selected`;
 			case 'prop': return String(nodePropertyListGet(node, store.registry).find(item => item.id === segment.id)?.label ?? segment.id);
 			case 'rows': return schema?.labelRowPlural ?? 'Rows';
 			case 'fields': return schema?.labelFieldPlural ?? 'Columns';
@@ -311,12 +356,14 @@ export function pathLabelListGet(path, store) {
 //   node(id=customer) > columns > name=Account     by its name
 //   node(id=customer) > columns > all              the list (all is dropped)
 //   connection(id=order-customer)
+//   selection(node:customer, node:order)           many things at once (their keys)
 //
 // a bare key=value is an item of the collection before it (kind 'item'):
 // the resolution reads it as a row, a field or a line by its place
 
 export function pathFormat(path) {
 	return (path ?? []).map(segment => {
+		if (segment.kind === 'selection') return `selection(${(segment.keyList ?? []).join(', ')})`;
 		const key = ['id', 'index', 'name'].find(name => segment[name] !== undefined);
 		return key === undefined ? segment.kind : `${segment.kind}(${key}=${segment[key]})`;
 	}).join(' > ');
@@ -335,6 +382,11 @@ export function pathParse(text) {
 		else if (part.includes('=')) { kind = implied; argument = part; }
 		else kind = part.toLowerCase();
 		if (!kind) throw new Error(`"${part}": a key=value needs a collection before it.`);
+		if (kind === 'selection') {
+			path.push({ kind, keyList: argument.split(',').map(item => item.trim()).filter(Boolean) });
+			implied = null;
+			continue;
+		}
 		const segment = { kind };
 		for (const pair of argument.split(',').map(item => item.trim()).filter(Boolean)) {
 			const [key, ...valueParts] = pair.split('=');

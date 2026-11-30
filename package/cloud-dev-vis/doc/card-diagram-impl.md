@@ -15,6 +15,10 @@ diagram
 	connections    lines between two named handles
 	defaults       shared layout and line settings
   viewport       canvas size, view, pan range, zoom limits, and minimap
+  select         what may be selected while editing, how many at once, by which gesture (#selecting)
+
+a node may also hold others: in place (contain: a container), around them (around: a background),
+or as a group (group: what it holds, each keeping its place: #groups)
 
 example:  [source table: email] --> [normalize text] --> [target table: email]
 ```
@@ -80,7 +84,7 @@ feature
 - **A placer** (`graph.layout.placerList`) is asked by `diagramPlacesGet` each time the nodes of a diagram are placed, with their sizes as drawn, so again with every measurement, as a background drawn `around` other nodes is. A node it places has no place in the automatic layout, and its own `position` is not read. While such a node is dragged the canvas hands the placer where the pointer has it (`DiagramERStore.placeOverride`), so what follows it follows it frame by frame; what the placer answers is kept (`DiagramERStore.placed`) for whoever draws over the canvas.
 - **Data and editing are told apart.** The section of a feature is read wherever the registry has the feature, so a diagram is drawn the same everywhere, and what the feature draws over a canvas being read is its `ReadLayer` (the parametric canvas: the frames of its layouts). Its editing layer is offered only in a viewport that names it: `viewport.featureList` of the diagram, or `config.featureList` from a host (a block of scenes names it for all its scenes, a scene edited in place in `edit.featureList`: [card-diagram-flexible-switch.md](card-diagram-flexible-switch.md#editing-a-block-of-scenes)).
 - **Kinds and apis of a feature.** What a feature draws with is kinds like any other (`kindList`), so a diagram of a registry with the feature reads them, its create panel offers them, and a registry built again from another's kinds (the switch layer) holds each once. Its apis are built on the two helpers of the engine: a change goes through `changeApply` on the draft of an open session or the data of the block, as every api of a diagram does.
-- **A session** may take a drop of a node, a click on the empty canvas and a key, add actions to the create panel (also for a thing right-clicked: the panel then lists what can be done with it and nothing to add), say what words typed in the create panel make (`createTextGet`: the panel lists them first), add sections to the edit card of a node or of a line, answer the whole edit card of a node while the node is in a mode of the session's own (`cardModelGet`: its tabs, segments and items then say what a click opens, `open`), say which of the axes of a node its resize handles leave alone (`nodeResizeAxisListGet`: a size the feature decides), show an edit card for a focus of its own, bring a tab to [the panel](#the-panel) under the canvas (`panelTabGet`), take something dragged from outside onto the canvas (`dropAccept`, `drop`: a row of a tree of the panel), be given the editor for what it is asked from outside it (`editorAttach`), and draw over the canvas. The whole list is in `DiagramVisualEdit.jsx`. The switch layer is a feature of this kind too, with an editing session and no data of its own ([card-diagram-flexible-switch.md](card-diagram-flexible-switch.md#the-switch-layer-in-the-editor)).
+- **A session** may take a drop of a node, a click on the empty canvas and a key, add actions to the create panel (also for a thing right-clicked: the panel then lists what can be done with it and nothing to add), say what words typed in the create panel make (`createTextGet`: the panel lists them first), add sections to the edit card of a node or of a line, answer the whole edit card of a node while the node is in a mode of the session's own (`cardModelGet`: its tabs, segments and items then say what a click opens, `open`), say which of the axes of a node its resize handles leave alone (`nodeResizeAxisListGet`: a size the feature decides), show an edit card for a focus of its own, keep a drag on the empty canvas for itself (`paneDragIsOwn`: a tool armed, so no box of selection starts), bring a tab to [the panel](#the-panel) under the canvas (`panelTabGet`), take something dragged from outside onto the canvas (`dropAccept`, `drop`: a row of a tree of the panel), be given the editor for what it is asked from outside it (`editorAttach`), and draw over the canvas. The whole list is in `DiagramVisualEdit.jsx`. The switch layer is a feature of this kind too, with an editing session and no data of its own ([card-diagram-flexible-switch.md](card-diagram-flexible-switch.md#the-switch-layer-in-the-editor)).
 
 ## Example
 
@@ -515,7 +519,7 @@ The new schema uses one rule: missing `position` or `position: auto` requests la
 
 ### Around other nodes
 
-A background (a kind with `contract.isBackground`, the `color-block`) may be placed and sized by what it holds instead of by numbers: `around: { nodeIdList, padding? }`, the padding a number or `{ top, right, bottom, left }`. Its rect is the union of the rects of those nodes **as drawn**, measured sizes included, plus its padding (`diagramPlacesGet`, which `diagramPositionsGet` answers the positions of), so a frame around cards of `height: auto` (a stack at full height, a table) grows as they do. Its own `position` and `size` are not read, and it does not move by hand. It cannot name itself, a node that does not exist, or another node drawn around others. The canvas (`DiagramERStore`) resolves it when the diagram is read and again with every measurement; the switch layer through `entryPositionsGet` and `nodeSizeOf`, for the canvas, the static scenes and the boxes alike.
+A background (a kind with `contract.isBackground`, the `color-block`) may be placed and sized by what it holds instead of by numbers: `around: { nodeIdList, padding? }`, the padding a number or `{ top, right, bottom, left }`. Its rect is the union of the rects of those nodes **as drawn**, measured sizes included, plus its padding (`diagramPlacesGet`, which `diagramPositionsGet` answers the positions of), so a frame around cards of `height: auto` (a stack at full height, a table) grows as they do. Its own `position` and `size` are not read, and it does not move by hand. It cannot name itself, a node that does not exist, or another node drawn around others; it may name a [group](#groups), whose box it follows. The canvas (`DiagramERStore`) resolves it when the diagram is read and again with every measurement; the switch layer through `entryPositionsGet` and `nodeSizeOf`, for the canvas, the static scenes and the boxes alike.
 
 ### A container
 
@@ -610,6 +614,32 @@ DiagramNodeTake.js   a container answers a drop (isContain); the editor says whe
 DiagramContainFooter.js  its footer: modes, read and written; ContainFooter.jsx draws it (+ Footer)
 CardStack.jsx        the stack; card-diagram-node-registry.js: cardStackNodeKind
 ```
+
+### Groups
+
+A **group** holds things of a diagram together by membership: each keeps its own place, the group moves them, selects them as one and names them, never lays them out (that is a [container](#a-container)) and draws nothing while it is read. It is a node of the kind `group` (`GroupCard.jsx`, base series), the things it holds named at node level, as a container's and a background's are:
+
+```yaml
+- id: ordering
+  renderer: { type: group }
+  data: { name: Ordering }          # typed on its chip; empty: the grey word Group
+  group:
+    nodeIdList: [orders, lines]     # what it holds, other groups among them
+    padding: 8                      # around what it holds (a number, or top/right/bottom/left), 0 by default
+  # a box of its own instead of the box around what it holds:
+  # position: { x: 0, y: 0 }
+  # size: { width: 400, height: 240 }
+```
+
+- **What it holds** is checked by the normalization (`groupCheck`): nodes of the canvas (none pinned to the viewport), each in one group at most, no group holding itself through others, no box derived from itself (a background drawn around a group that holds it); a container holds no group (a group stands where what it holds stands). A kind is a group by `contract.isGroup`; the engine reads the generic key `group`, never the kind's name, and makes a group of the kind its registry has.
+- **Its box is one of two size modes** ([Size modes](#size-modes), in its own words): *Around what it holds* (`fit`: no size written, the union of their boxes as drawn with the padding, placed after them by `diagramPlacesGet`, one recursion for these and for backgrounds drawn around others, so a group in a group and a block around a group follow), nothing to resize; *A box of its own* (`box`: a place and a size written, resized by its handles as any node; what it holds may stand partly or wholly out of it, and is never resized with it). Switching writes the box as drawn (`nodeSizeModeSet`: the place too), so nothing moves.
+- **On the canvas.** Its box takes no pointer, read or edited, so what it holds is reached through it. Selected (alone or among many) it is framed on its box as every node, its **chip** over its top left corner (its name typed in place with the cell editing kit, how many things it holds) is what takes the pointer, and it comes over the others meanwhile. A drag of the chip moves everything in it; so does a drag of anything in it while the group is selected (`selectMoveIdSet`: React Flow's selection given to them). A thing in a group dragged alone moves the box around it at once.
+- **Selecting.** A click on a thing in a group selects that thing; **Alt + click** selects the group it is in, and from a thing (or a group) selected, one group up; where there is none, nothing changes. A box of selection that takes a group takes it as one thing (what it holds is not taken besides: `selectKeyListGroupCollapse`); the tree of Structure holds a group's things under its row.
+- **Commands** (one step each, `DiagramEditStore`): **Group** (Ctrl/⌘ + G, the right-click of what is selected, the card of many: `groupCreate`; what a group among them holds goes with that group, the new group goes into the deepest group holding them all, stands before the first of them among the nodes so it is drawn under them, and is selected); **Ungroup** (Ctrl/⌘ + Shift + G, its card, its right-click: `groupUngroup`; what it held takes its place in the group it was in, and is selected); **Take out of the group** (the card of a thing in it: `groupLeave`); **Select what it holds**, **Select its group**. A group around what it holds left with nothing goes, and leaves its own group, so up (`groupMembershipWrite`); one with a box of its own stays.
+- **Delete** on a group takes everything in it, saying first how many things and lines (`groupRemoveWith`, one step); a group taken away by a command alone (`nodeRemoveWrite`) leaves what it held, as Ungroup does.
+- **A scene from a group**, in a block of scenes: [card-diagram-flexible-switch.md](card-diagram-flexible-switch.md#a-scene-from-a-group) (`groupSubgraphGet`: what it holds and the lines between them).
+
+A group is not a [parametric group](card-diagram-parametric-canvas.md), whose members are placed by rules from an origin: a group places nothing, and a parametric group takes no group as a member (what the group holds goes in instead). The words of that layer say *parametric group* where both are offered.
 
 ### Size modes
 
@@ -843,7 +873,7 @@ It has three anchors: `icon`, the mark, where the lines of a graph end; `text` (
 | --- | --- |
 | YAML draft | Preserves authored data and comments, without serializing React Flow objects. Every command changes the YAML document through `changeApply`, which validates the result with `diagramNormalize`, keeps the previous draft with a message when it is invalid, and records the step in the history. |
 | `history` | The states the draft went through in this session ([below](#history)): what undo puts back and redo repeats. Kept with the session in the browser, never saved. |
-| `path` | Where the author is in the principal of the edit card ([below](#the-path-of-the-edit-card)): a card with one of its rows, fields, cells, properties or lines, or a line by itself; `[]` for nothing. The one state the edit card and the highlights of the canvas are drawn from; `selection` (`{ nodeId, rowId, fieldId, connectionId, propId }` or `{ connectionId }`) and `cardTab` are computed from it for the cards. Not a step of the history. |
+| `path` | Where the author is in the principal of the edit card ([below](#the-path-of-the-edit-card)): a card with one of its rows, fields, cells, properties or lines, a line by itself, or many things at once ([Selecting](#selecting)); `[]` for nothing. The one state the edit card and the highlights of the canvas are drawn from; `selection` (`{ nodeId, rowId, fieldId, connectionId, propId }` or `{ connectionId }`) and `cardTab` are computed from it for the cards. Not a step of the history. |
 | `cell` | The cell being typed, with the value it had, so Escape restores it. |
 | `interaction` | A gesture in progress (`connect`, `detach`, `reconnect`, `nodeDrag`): the edit card is hidden while it lasts. |
 | `create` | The create panel, at a canvas position. |
@@ -906,7 +936,7 @@ DiagramApiList.js          nodeHandleListGet, nodeHandleAdd, nodeHandleSet, node
 
 ### The path of the edit card
 
-The path (`DiagramEditPath.js`) is a list of segments: a root (`node(id)` or `connection(id)`), then a collection of the card (`rows`, `fields`, `lines`, `handles`) or a property (`prop(id)`), then an item of the collection (`row`, `field`, `line`, `handle`, named by `id`, `index` or `name`), and under a row a `field` for the cell. `pathResolve(path, store)` turns a path into its **display** (`principal`, `nodeId`, `connectionId`, `rowId`, `fieldId`, `propId`, `handleId`, `tab`, `view: detail | list`) and its canonical form, following redirects: an item that does not exist goes to its collection, a collection a card does not have goes to the card, a root that is gone goes to nothing, and the store's `redirectRuleList` (`(display, path, store) => path | null`, a hook for hosts) is applied after the built-in redirects, with a hop limit so a wrong rule ends at the root. A collection may be spelled with the card's own word for it (`columns` for the rows of a Dataverse table, the fields of a generic table), and `pathParse` / `pathFormat` give the text form (`node(id=customer) > rows > index=1`). `tabPathGet(display, tab)` is where a tab leads: the subject the display has for it, or its list; `selectionPathBuild` is the path of a click on the canvas.
+The path (`DiagramEditPath.js`) is a list of segments: a root (`node(id)`, `connection(id)`, or `selection(node:a, node:b)` for many things at once, which nothing follows: [Selecting](#selecting)), then a collection of the card (`rows`, `fields`, `lines`, `handles`) or a property (`prop(id)`), then an item of the collection (`row`, `field`, `line`, `handle`, named by `id`, `index` or `name`), and under a row a `field` for the cell. `pathResolve(path, store)` turns a path into its **display** (`principal`, `nodeId`, `connectionId`, `rowId`, `fieldId`, `propId`, `handleId`, `tab`, `view: detail | list`) and its canonical form, following redirects: an item that does not exist goes to its collection, a collection a card does not have goes to the card, a root that is gone goes to nothing, and the store's `redirectRuleList` (`(display, path, store) => path | null`, a hook for hosts) is applied after the built-in redirects, with a hop limit so a wrong rule ends at the root. A collection may be spelled with the card's own word for it (`columns` for the rows of a Dataverse table, the fields of a generic table), and `pathParse` / `pathFormat` give the text form (`node(id=customer) > rows > index=1`). `tabPathGet(display, tab)` is where a tab leads: the subject the display has for it, or its list; `selectionPathBuild` is the path of a click on the canvas.
 
 The store keeps the path canonical: `pathSet` resolves what it is given, and every successful `changeApply` re-resolves (`pathNormalize`), so the display is always of things in the draft. Commands that create focus their result; commands that remove go to the list the thing was in. `cardTabSet`, `select`, `selectConnection`, `handleClick` (the rotation through the connections of a handle, ending on the card's `lines` list) and `pathUp` (Escape) are all `pathSet` in other words.
 
@@ -922,7 +952,7 @@ The store keeps the path canonical: `pathSet` resolves what it is given, and eve
 
 **Connections.** A click on a handle rotates the selection through the connections attached to it and back to none (`handleClick`), keeping the card selected. A drag from a handle starts a new line (`connect` interaction) unless a connection at that handle is selected, or the handle takes one line and has it: then the drag detaches that end and carries it (`detach`), drawn by the custom connection line from the line's other end. React Flow's edge anchors move an end (`reconnect`); a free end is a hidden point node whose dot can also be dragged, snapping to the nearest handle within reach on drop. Every drop goes through one validation (`endpointAttachReasonGet`: direction, same handle, attach policy), and a drop that is refused or lands on nothing leaves the end free where it was dropped (`connectionEndpointSet`). **A line carried by one end and dropped on a handle that takes only its other end moves that other end there**: picked up where it leaves a row and dropped on a row taking arrivals, the line has a new target, which is what the gesture means. A new line is oriented so that it leaves a handle that can send and enters one that can receive (`connectionOrient`). `connectionSet` changes the presentation fields; `connectionRemove` deletes.
 
-<a id="working-inside-a-thing-selects-it"></a>**Working inside a thing selects it.** The content of a node and the node itself are not two contexts to switch between: a click anywhere in a node makes it the thing selected (its frame, its resize handles, its edit card, its row in the tree of the panel), **also a click its content keeps for itself**, such as a value of a component in a card opened for typing (a formula, a field of a Zoom card), which stops the click before the canvas sees it. `DiagramNode` takes the click before its content (`onClickCapture`), and only when the node is not selected already, so a click on a part of it (a row, a cell, a handle) still goes where it goes. The same holds for a line: a click on its label selects it. So the author never hunts for the edge of a card to reach its settings, and the panel always shows where the author is. Escape steps out as everywhere: the value open, then the node, then nothing.
+<a id="working-inside-a-thing-selects-it"></a>**Working inside a thing selects it.** The content of a node and the node itself are not two contexts to switch between: a click anywhere in a node makes it the thing selected (its frame, its resize handles, its edit card, its row in the tree of the panel), **also a click its content keeps for itself**, such as a value of a component in a card opened for typing (a formula, a field of a Zoom card), which stops the click before the canvas sees it. `DiagramNode` takes the click before its content (`onClickCapture`), and only when the node is not selected already, so a click on a part of it (a row, a cell, a handle) still goes where it goes. The same holds for a line: a click on its label selects it. So the author never hunts for the edge of a card to reach its settings, and the panel always shows where the author is. With Shift or Ctrl/⌘ the click puts the node in or out of what is selected instead, and its content does nothing with it ([Selecting](#selecting)). Escape steps out as everywhere: the value open, then the node, then nothing.
 
 <a id="the-selection-and-resizing"></a>**The selection and resizing.** The node selected is marked by one frame on its box (`data-selected`, `--doc-vis-focus`), for every kind, and has **resize handles** on that frame wherever its box can change (`DiagramResizeHandles.jsx`, drawn by `DiagramNode` beside the content). What they change is one rule for every node, read from the node, so no kind asks for them (`DiagramNodeResize.js`): a node drawn to a size (a width and a height written: a shape, a color block, a database, a scene embedded) changes both; a node as high as its content (a table, a note, a resource card) its width, its height following the content; a node as wide as its words (a label), drawn around others, derived or pinned, nothing. A kind for which the rule is wrong says so (`contract.resizeAxisList`: an icon its width; the matrix, a mark and what a generator writes, nothing). A kind whose box follows what it holds lists its **size modes** instead (`contract.sizeModeList`, the first that of a node with no size; an entry is an id, or `{ id, label, note }` in the kind's own words, `nodeSizeModeListOf`), and is resized as its mode says: `fit`, no size written, as wide and as high as what it holds (a text: its words, lines broken only where they say), nothing to resize (the box is derived from what it holds); `wrap`, a width alone, what it holds taking that width (a text wraps within it, a long word too) and the height following, its width resized; `tall`, a height alone, as wide as what it holds, its height resized; `box`, a width and a height, both resized. What does not fit an axis given is the kind's to show: a component in a card scrolls it ([A component in a card](#a-component-in-a-card)). The mode is read from the size as written, never written beside it, and a size in a mode the kind does not list is refused, naming the modes it takes. The edit card switches between them (**Size** › **Box**, in the kind's words, with a number for each axis the mode gives, its note under them; `nodeSizeModeSet` writes the box the node has as drawn, so nothing moves); the text of the parametric canvas has `fit` (its default) and `wrap`, a card holding a component all four. What is read must wrap as what is typed: an editable field breaks long words by itself, so the read words break them too, else the lines seen while typing vanish once the field closes and the words run out of the box and its fill. Corners are circles, the middle of an edge a pill where no node handle stands, each edge a thin strip along its length. With both axes a corner keeps the ratio of the box, Shift held reshaping it freely, also in the middle of a drag, or the other way round: the component config key `DiagramResizeCorner` (`ratio`, the default, or `free`), declared by every diagram component and a block of scenes. With one axis the corners are drawn as ever and act as the edges of that axis. While the drag lasts the interaction is `resize` (the edit card hides); when the pointer goes up the box is written as one step: the axes that change, the place only when it moved (a node placed by the layout stays so; one locked in place grows from its right and bottom edges only), not below the minimum of the kind (`editor.nodeResize`: a feature placing the node writes it its own way, else `DiagramEditStore.nodeResize`).
 
@@ -975,6 +1005,7 @@ The states know nothing of a diagram and the panel nothing of what they ask for:
 | an anchor of a line | the anchor | never |
 | a node handle open in the mode of its handles | the handle | lines are on it: which move to another handle of its part, which keep a free end |
 | what a feature selects (a group, a layout, a node it places, a thing open in a mode) | what the feature says (`removalGet` of its session) | the feature says |
+| many things at once ([Selecting](#selecting)) | each of them, as it would alone (a feature answering for its own), as one step | anything depends on any of them |
 
 - **One thing, the deepest selected.** A cell is typed, not removed; a list of a collection takes nothing, so after a row is removed (the path then is the list of rows) a second Delete does not take the card; a key held down takes nothing more; a draft whose structure is given takes lines alone; a standalone card nothing.
 - **The question** has the focus: Enter (or its Delete) takes it away, Escape, Cancel or a pointer going down elsewhere gives up. It stands where the edit card would, which hides meanwhile. It is the state of the editor (`store.removal`), never a step; the removal is one step, undone by Ctrl/⌘ + Z.
@@ -983,6 +1014,83 @@ The states know nothing of a diagram and the panel nothing of what they ask for:
 Escape first gives up a question of a removal, restores the active cell, then closes the create panel, then drops the last segment of the path. It never saves or cancels the block session. Save (or Ctrl/Command + Enter) submits and Cancel discards. For an asset-backed block, **Save to > Inline YAML** replaces the reference with the draft without writing the asset; the default **Asset item** target follows the object's save policy and leaves the document unchanged.
 
 The card tab's **Remember** captures the current canvas coordinates in `position`; while remembered, dragging updates those coordinates in the draft (read a frame after the drop, when the last position change has reached the canvas store). Clearing it returns the node to `auto`. **Locked** captures the position and sets `isPositionLocked`, preventing dragging in both edit and read views. The camera is transient state scoped to the document block, kept across the edit-to-read remount without rewriting `viewport.view`.
+
+### Selecting
+
+Two things are kept apart (`DiagramSelect.js`): **what may be selected**, a property of the diagram, and **how the pointer works on the empty canvas**, the habit of whoever edits.
+
+**What may be selected** while editing, how many things at once and by which gesture is a rule written in the diagram and changed in its card (**Selecting**, in the card of the diagram when nothing is selected); a host may put its own over it. One grammar for both:
+
+```yaml
+select: many                     # a word: none (nothing), one (one at a time), many (the default)
+select:
+  count: 5                       # none | one | many | a whole number: the most at once
+  node: all                      # the gestures that select a node: all | none | a gesture | a list
+  line: click                    # the same for a line (the default: a click alone)
+  type: { color-block: none }    # a node type of the registry: its own gestures, over node's
+```
+
+The rule an editor reads is three layers, each over the one before (`diagramSelectPolicyOf`): the framework's default, the diagram's `select`, the host's `config.selectPolicy`. A value the data cannot hold is refused by the validation, naming it (a gesture, a count, a node type the registry does not know; a key of the pointer, naming the setting it is); a host's wrong one is said in the editor and dropped. The rule is of editing: while reading nothing is selected.
+
+**How the pointer works on the empty canvas** is three keys of the component config of every diagram component (a block of scenes too), each a choice of the settings, as `DiagramResizeCorner` is (`diagramCanvasPointerDefineList`, read by `diagramCanvasPointerOf(config.compConfig)`); a host that gives none has the defaults:
+
+| Key | Values | |
+| --- | --- | --- |
+| `DiagramCanvasDrag` | `pan` (the default), `box` | a plain drag from the empty canvas: the camera moved, or a box of selection |
+| `DiagramBoxLeftToRight` | `inside` (the default), `touching` | what a box dragged from left to right takes |
+| `DiagramBoxRightToLeft` | `inside`, `touching` (the default) | what a box dragged from right to left takes |
+
+Whatever a plain drag does, the other is a key away, the same keys either way: **Shift + drag draws a box**, **Space + drag (or the middle button) moves the camera**; Ctrl/⌘ held as a box starts adds to what is selected.
+
+| Gesture | Where | What it does |
+| --- | --- | --- |
+| `click` | a click on a thing, or on its row in a tree | it alone becomes the selection (a part of it focused, as ever) |
+| `toggle` | Shift or Ctrl/⌘ + click on the canvas; Ctrl/⌘ + click in a tree | it is put in or taken out; its content does nothing with that click |
+| `range` | Shift + click, Shift + ↑ ↓ in a tree | the rows from the one last clicked, as laid out |
+| `box` | Shift + drag from the empty canvas (a plain drag, where `DiagramCanvasDrag` is `box`); Ctrl/⌘ + A for everything | what the box takes, as it is dragged |
+
+<!--renderComp=DiagramText-->
+```text
+ left to right: inside it whole     right to left: what it touches
+ ┌─────────────────┐                ┌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┐
+ │  ┌───┐    ┌─────┼──┐             ╎  ┌───┐    ┌─────╎──┐
+ │  │ A │    │ B   │  │             ╎  │ A │    │ B   ╎  │
+ │  └───┘    └─────┼──┘             ╎  └───┘    └─────╎──┘
+ └─────────────────┘                └╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘
+ A is taken, B is not               A and B are taken
+```
+
+- **Which way is which** is the convention of CAD programs (window and crossing selection) by default, and the setting's (`DiagramBoxLeftToRight`, `DiagramBoxRightToLeft`). A box is drawn only where it can take something (the count allows many, some kind is taken by a box: `selectBoxIsAllowed`) and no feature keeps the drag (a tool armed); elsewhere the drag moves the camera, as while reading. A press the box takes is kept from React Flow (its default prevented, so no mouse press reaches its pan); every other press is React Flow's, which pans.
+- **A thing no gesture of many reaches** (`toggle`, `range`, `box`) is never one of many: it is selected alone, by a click, and a list of several leaves it (a line selected, then a card Shift-clicked: the card alone). With one at a time no gesture of many acts, with none no gesture selects anything; a value typed in place is still typed. A gesture refused says why, in the editor (*A line is selected by a click on it alone*), and changes nothing; so does a count reached.
+- **A card's own parts** select their card by a click, a part reached by the keyboard as it takes the focus; never by the press of the pointer, so a press on one of many keeps them for a drag.
+- **A node no click selects is not grabbed either** (a backdrop of `type: { color-block: none }`): while editing it is as the empty canvas, a drag on it drawing the box (or moving the camera) and a click on it letting go of what is selected. What it holds that is typed in place is still typed.
+
+<a id="selecting-many"></a>**Many things at once** are one path, `selection(node:a, node:b)` (its keys are those of `DiagramDepth.js`), so the selection is still one state: what is gone leaves it, one left is that one's own path, Escape steps out to nothing, and it is never a step of the history.
+
+| | Many selected |
+| --- | --- |
+| the canvas | each framed as one selected (`data-selected="many"`), no resize handles; a line marked, without its route controls |
+| a drag | one of them drags them all (React Flow's own selection, given only to those that move), their places written as one step; a node placed by a rule (a member of a parametric group), held by a container, locked, or drawn around others stays. A node dragged that is not selected becomes what is selected |
+| the edit card | beside the box of them all, or docked: the list of them (a click selects one alone, its button takes it out), **Line up** (by an edge or a middle, spread with equal gaps: the nodes whose place may be written, those placed by the layout getting their place written), **Style** (a key every one of them draws, one value for all; *differs* where they do), **Depth** (front, forward, backward, back, their order among themselves kept), **Delete**, **Select none** (`selectionCardModelBuild`). None where the structure is given |
+| a right-click on one of them | the same actions in the panel of a right-click, and those of a feature (`createActionListGet({ kind: 'selection' })`: the parametric canvas makes a group of them) |
+| Delete | each of them, a feature answering for its own, said as one question and run as one step (`diagramRemovalManyOf`) |
+| Ctrl/⌘ + ] [ | their depth, together |
+
+A command of many is one step through `stepJoin(run)` of the store: every change inside it takes one group key of the history, whatever command makes it (a feature's too), so an undo takes them all back. The store answers the rule and the list (`selectPolicy`, `selectKeyList`, `isSelectMany`, `selectManyHas(key)`, read per thing), changes it (`selectKeyListSet`, `selectToggle`), and acts on many (`nodeMoveList`, `nodeStyleSetMany`, `depthMoveMany`, `selectDataSet`).
+
+```text
+DiagramSelect.js        pure: the grammar of select (selectDataNormalize, selectDataCompact), the rule of an
+                        editor (diagramSelectPolicyOf), which gesture selects what, the list of many; the
+                        settings of the pointer (diagramCanvasPointerDefineList, diagramCanvasPointerOf);
+                        the box and what it takes (inside, touching, a line by its points); lining up and
+                        spreading
+DiagramBoxSelect.jsx    the box over the canvas: the pane's pointer (the press it takes kept from React
+                        Flow), Shift, Space, Escape
+DiagramEditPath.js      the root selection: resolved, redirected, formatted (selectionPathOf)
+DiagramEditCardModel.js selectionCardModelBuild; the section Selecting of the card of the diagram
+DiagramRemove.js        diagramRemovalOfKey, diagramRemovalManyOf
+DiagramPanelTree.jsx    many rows (onItemToggle, onItemRange, selectedKeyList)
+```
 
 ### A draft whose structure is given
 
@@ -1083,6 +1191,7 @@ state   by key: open or not, its page, the filter of its level; the search; the 
 - **Revealing what is selected elsewhere** (a node clicked on the canvas, a scene chosen in a graph, a thing a command made): every item above it opened, the page of each turned to the next one down, a filter hiding it emptied, its row scrolled into view only when it is out of view. The search keeps the selected item in sight whatever it holds.
 - **Rows in view only.** Rows are one height (a pager row two lines), so only the rows in view and a few around them are drawn; what one page draws is bounded by the page size.
 - **Keys**: ↑ ↓ move the cursor over items (pager rows skipped), → opens or goes in, ← closes or goes up, Home, End, Page Up and Page Down (the page of the cursor's level), Enter as a click. What moving the cursor does is the tab's (Structure selects; Scenes focuses without opening).
+- **Many rows**: a tab that selects many things (`onItemToggle`, `onItemRange`) has Ctrl/⌘ + click put a row in or out, and Shift + click (or Shift + ↑ ↓) take the rows from the one last clicked, as they are laid out (`treeRangeKeyListOf`); its rows of many are marked (`selectedKeyList`). A tab giving neither takes those clicks as plain clicks. Structure maps its rows to the things of the canvas (a group or a layout is selected alone), and Delete on a row of many takes them all.
 - **A row dragged out** carries its key in a type its tab names (`dragTypeGet`): a scene dropped on the canvas becomes a link there.
 
 ## React Flow Boundary

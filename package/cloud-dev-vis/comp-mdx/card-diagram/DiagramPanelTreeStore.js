@@ -26,6 +26,8 @@ export class DiagramPanelTreeStore {
 	pageSize = TREE_PAGE_SIZE_DEFAULT;
 	// the item the keys move from, when nothing is selected
 	cursorKey = null;
+	// where a range of rows starts (Shift + click, Shift + ↑ ↓): the row last clicked without Shift
+	anchorKey = null;
 	// where the list is scrolled and how high its box is: the rows drawn are those in view
 	scrollTop = 0;
 	viewHeight = 240;
@@ -100,6 +102,7 @@ export class DiagramPanelTreeStore {
 	}
 
 	cursorSet(key) { this.cursorKey = key; }
+	anchorSet(key) { this.anchorKey = key; }
 
 	viewSet({ scrollTop, viewHeight }) {
 		if (scrollTop !== undefined) this.scrollTop = scrollTop;

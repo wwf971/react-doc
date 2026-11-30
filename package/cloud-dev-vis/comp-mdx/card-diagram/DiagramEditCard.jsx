@@ -143,32 +143,43 @@ function detailNodeListBuild(sectionList, propertyById) {
 				}),
 			});
 		}
-		if (section.note) children.push({ id: `${section.id}-note`, type: 'custom', compName: 'note', data: { text: section.note } });
-		if (section.actionList.length) children.push({ id: `${section.id}-actions`, type: 'custom', compName: 'actions', data: { actionList: section.actionList } });
+		const restList = [
+			...(section.note ? [{ id: `${section.id}-note`, type: 'custom', compName: 'note', data: { text: section.note } }] : []),
+			...(section.actionList.length ? [{ id: `${section.id}-actions`, type: 'custom', compName: 'actions', data: { actionList: section.actionList } }] : []),
+		];
+		// a section of actions alone keeps its heading: its note and actions under it
+		if (!section.propertyList.length && section.label && restList.length) return [{ id: section.id, type: 'group', label: section.label, isCollapsible: false, children: restList }];
+		children.push(...restList);
 		return children;
 	});
 }
 
 // the PropEditor nodes of a list view: one group whose children are the
 // items, each with a drag handle and a remove button before it, then the
-// note and the add action
-function listNodeListBuild(view) {
+// note, the add action and the sections under the list. A list whose items
+// are taken out rather than removed (itemOut: the things selected at once)
+// has a button taking one out in the place of both
+function listNodeListBuild(view, propertyById) {
 	const reorderTitle = view.isReorderable ? 'Drag to reorder' : view.reorderReason;
+	const controlListOf = item => (view.itemOut
+		? [{ id: 'remove', type: 'action', iconCompName: 'iconOut', title: `${view.itemOut.label} ${item.name}`, ariaLabel: `${view.itemOut.label} ${item.name}` }]
+		: [
+			{ id: 'drag', type: 'drag', title: reorderTitle, ariaLabel: `Reorder ${item.name}`, isDisabled: !view.isReorderable },
+			{ id: 'remove', type: 'action', iconName: 'delete', kind: 'danger', title: item.isRemovable ? `Remove ${item.name}` : item.removeReason, ariaLabel: `Remove ${item.name}`, isDisabled: !item.isRemovable },
+		]);
 	return [
 		{
 			id: view.id, type: 'group', label: view.label, isCollapsible: false, isChildrenDraggable: view.isReorderable,
-			children: view.itemList.map(item => ({
-				id: item.id, type: 'custom', compName: 'listItem', data: item,
-				leadingControlList: [
-					{ id: 'drag', type: 'drag', title: reorderTitle, ariaLabel: `Reorder ${item.name}`, isDisabled: !view.isReorderable },
-					{ id: 'remove', type: 'action', iconName: 'delete', kind: 'danger', title: item.isRemovable ? `Remove ${item.name}` : item.removeReason, ariaLabel: `Remove ${item.name}`, isDisabled: !item.isRemovable },
-				],
-			})),
+			children: view.itemList.map(item => ({ id: item.id, type: 'custom', compName: 'listItem', data: item, leadingControlList: controlListOf(item) })),
 		},
 		...(view.note ? [{ id: `${view.id}-note`, type: 'custom', compName: 'note', data: { text: view.note } }] : []),
 		...(view.add || view.actionList ? [{ id: `${view.id}-actions`, type: 'custom', compName: 'actions', data: { actionList: [...(view.add ? [view.add] : []), ...(view.actionList ?? [])] } }] : []),
+		...detailNodeListBuild(view.sectionList ?? [], propertyById),
 	];
 }
+
+// the button taking an item out of a list (itemOut)
+const IconOut = props => <X {...props} />;
 
 function propertyMetaBuild(id, property) {
 	const meta = { id, label: property.label, value: property.value, isReadOnly: property.isReadOnly === true };
@@ -240,14 +251,15 @@ const PropEditorView = observer(function PropEditorView({ PropEditor, model, sto
 	const [dragStateByGroupPath, dragStateSet] = useState({});
 	const { view } = model;
 	const propertyById = {};
-	const panelList = view.type === 'list' ? listNodeListBuild(view) : detailNodeListBuild(view.sectionList, propertyById);
+	const panelList = view.type === 'list' ? listNodeListBuild(view, propertyById) : detailNodeListBuild(view.sectionList, propertyById);
+	// the properties of the sections of either view (a list may have sections under it)
 	const propertyByPath = useMemo(() => {
 		const map = new Map();
-		if (view.type === 'detail') for (const section of view.sectionList) for (const property of section.propertyList) map.set(propertyPathBuild(section, property), property);
+		for (const section of view.sectionList ?? []) for (const property of section.propertyList) map.set(propertyPathBuild(section, property), property);
 		return map;
 	}, [view]);
 	const compByName = useMemo(() => ({
-		menu: MenuValueComp, textMultiline: TextMultilineComp, color: ColorValueComp, actions: ActionsComp, note: NoteComp,
+		menu: MenuValueComp, textMultiline: TextMultilineComp, color: ColorValueComp, actions: ActionsComp, note: NoteComp, iconOut: IconOut,
 		listItem: props => <ListItemComp {...props} editor={editor} />,
 	}), [editor]);
 	return <PropEditor
@@ -307,18 +319,26 @@ const PlainView = observer(function PlainView({ model, store, editor }) {
 			<div className="doc-vis-card-section-label">{view.label}</div>
 			<div className="doc-vis-list">
 				{view.itemList.map((item, index) => <div key={item.id} className="doc-vis-list-row">
-					<button type="button" className="doc-button-icon" title={view.isReorderable ? 'Move up' : view.reorderReason} aria-label={`Move ${item.name} up`} disabled={editor.isLocked || !view.isReorderable || index === 0} onClick={() => view.move(index, index - 1)}><ArrowUp size={12} /></button>
-					<button type="button" className="doc-button-icon" title={view.isReorderable ? 'Move down' : view.reorderReason} aria-label={`Move ${item.name} down`} disabled={editor.isLocked || !view.isReorderable || index === view.itemList.length - 1} onClick={() => view.move(index, index + 1)}><ArrowDown size={12} /></button>
-					<button type="button" className="doc-button-icon" title={item.isRemovable ? `Remove ${item.name}` : item.removeReason} aria-label={`Remove ${item.name}`} disabled={editor.isLocked || !item.isRemovable} onClick={() => view.remove(item.id)}><Trash2 size={12} /></button>
+					{view.itemOut ? <button type="button" className="doc-button-icon" title={`${view.itemOut.label} ${item.name}`} aria-label={`${view.itemOut.label} ${item.name}`} onClick={() => view.remove(item.id)}><X size={12} /></button> : <>
+						<button type="button" className="doc-button-icon" title={view.isReorderable ? 'Move up' : view.reorderReason} aria-label={`Move ${item.name} up`} disabled={editor.isLocked || !view.isReorderable || index === 0} onClick={() => view.move(index, index - 1)}><ArrowUp size={12} /></button>
+						<button type="button" className="doc-button-icon" title={view.isReorderable ? 'Move down' : view.reorderReason} aria-label={`Move ${item.name} down`} disabled={editor.isLocked || !view.isReorderable || index === view.itemList.length - 1} onClick={() => view.move(index, index + 1)}><ArrowDown size={12} /></button>
+						<button type="button" className="doc-button-icon" title={item.isRemovable ? `Remove ${item.name}` : item.removeReason} aria-label={`Remove ${item.name}`} disabled={editor.isLocked || !item.isRemovable} onClick={() => view.remove(item.id)}><Trash2 size={12} /></button>
+					</>}
 					<ListItemComp data={item} editor={editor} />
 				</div>)}
 			</div>
 			{view.note ? <p className="doc-note doc-vis-card-note">{view.note}</p> : null}
 			{view.add || view.actionList ? <ActionsComp data={{ actionList: [...(view.add ? [view.add] : []), ...(view.actionList ?? [])] }} config={{ isReadOnly: editor.isLocked }} /> : null}
+			{view.sectionList?.length ? <PlainSectionList sectionList={view.sectionList} editor={editor} /> : null}
 		</div>;
 	}
+	return <PlainSectionList sectionList={view.sectionList} editor={editor} />;
+});
+
+// the sections of a view, in the plain form
+const PlainSectionList = observer(function PlainSectionList({ sectionList, editor }) {
 	return <>
-		{view.sectionList.map(section => <div key={section.id} className="doc-vis-card-section">
+		{sectionList.map(section => <div key={section.id} className="doc-vis-card-section">
 			{section.label ? <div className="doc-vis-card-section-label">{section.label}</div> : null}
 			{section.propertyList.map((property, index) => (section.reorder || property.remove
 				// a section in an order of its own: each property moved up or down, or taken away, beside it

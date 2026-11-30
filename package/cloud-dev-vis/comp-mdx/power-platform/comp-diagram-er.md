@@ -787,6 +787,22 @@ In edit mode, every part of a card or a line answers a click with a visible focu
 
 A button that the card does not support is greyed out, never missing, and its tooltip says why (*The fields of a Dataverse table card are fixed: Key, Column, Logical name and Type.*, *Already first.*, *A standalone card has no lines.*).
 
+### Selecting many
+
+- **Shift + drag a box from the empty canvas.** Dragged from left to right it takes what lies inside it whole (a solid frame, *Inside the box*), from right to left what it touches (a dashed frame, *Touching the box*), as in CAD programs; what it takes is selected as it is dragged, and Escape puts back what was selected before. Ctrl/⌘ held too adds to what is selected. A plain drag on the empty canvas moves the camera, as while reading; an author who prefers a plain drag to draw the box sets **DiagramCanvasDrag** to *box* in the settings (the camera then moves with Space + drag or the middle button), and which way takes what with **DiagramBoxLeftToRight** and **DiagramBoxRightToLeft**.
+- **Shift or Ctrl/⌘ + click** a card on the canvas puts it in or takes it out; **Ctrl/⌘ + A** selects everything. In the tree of the panel, Ctrl/⌘ + click puts a row in or out, and Shift + click (or Shift + ↑ ↓) takes the rows from the one last clicked.
+- **A line is selected by a click on it alone** by default: a box passes over it, and Shift + click on it says so.
+- **What is done to one is done to all.** Drag one of them and they all move; Delete asks once, naming what depends on each; Ctrl/⌘ + ] and [ move them in depth together. The edit card lists them (a click on one selects it alone, its × takes it out) and lines them up (by an edge, a middle, or with equal gaps), gives them one color, moves them in depth, deletes them; a right-click on one of them offers the same. Each is one step, which one undo takes back. A card placed by the rule of a group, held by a stack, or locked in place stays where it is.
+- **A diagram says what may be selected**, and how many things at once: `select: one`, `select: none`, or a map (`count`, the gestures of `node` and `line`, a node type's own), also in the **Selecting** section of the card of the diagram (with nothing selected). How a drag works on the canvas is each author's own setting, never the diagram's. The grammar is in [Selecting](../../doc/card-diagram-impl.md#selecting).
+
+### Groups
+
+- **Group what is selected** with Ctrl/⌘ + G (or **Group** in its right-click, or the card of many). The group draws nothing until it is selected; then its frame, and over its top left corner its chip: its name (click to type it; empty, it says *Group*) and how many things it holds. Drag the chip, or anything in the group while it is selected, to move them all.
+- **A click on a thing in a group selects that thing; Alt + click selects its group**, and again the group above. A box dragged over a group takes the group as one thing. Groups hold groups; the tree of the panel shows them nested.
+- **Ungroup** with Ctrl/⌘ + Shift + G (or its card, or its right-click): what it held stays where it is, selected. A thing is taken out of its group from its card. Delete on a group takes everything in it, after saying so.
+- **Its box** is around what it holds, or one of its own (**Size › Box** of its card): then it is moved and resized by itself, what it holds may stand out of it, and resizing it resizes nothing in it.
+- In a block of scenes, a right-click on a group offers **New scene from this group…**: its path, then what stays here (a link to the scene, the scene embedded, the group as it is, or nothing).
+
 ### The edit card and its path
 
 The edit card stands **beside the principal** of what is focused: the whole card (not the row or the cell within it), or the line. Its top edge is computed from the principal alone, so it does not move while the author works in it: the card grows and shrinks downward as its content changes (a handle switched on adds a row of settings; a tab changes the view), and what does not fit scrolls inside it. Nothing the author does in the card moves the card.

@@ -1,11 +1,12 @@
 import { comparer, computed, makeAutoObservable, observable } from 'mobx';
 import { parseDocument, stringify } from 'yaml';
-import { diagramLegacyConvert, diagramNormalize, diagramPlacesGet, cardStandaloneNormalize, endpointIsDangling, handleRoleAccepts, lineTypeList, markerTypeList, attachPolicyList, nodeAnchorListOf } from './DiagramERData.js';
+import { diagramGroupMapGet, diagramLegacyConvert, diagramNormalize, diagramPlacesGet, cardStandaloneNormalize, endpointIsDangling, handleRoleAccepts, lineTypeList, markerTypeList, attachPolicyList, nodeAnchorListOf } from './DiagramERData.js';
 import { HANDLE_DIRECTION_LIST, handleAnchorWrite, handleIdNew, handleListOf, handleOffsetFreeOf, handleRemovePlanOf, handleSideFreeOf } from './DiagramNodeHandle.js';
 import { cardSchemaGet, cardRowAnchorBuild, cardFooterProperty, nodePropertyListGet } from './TableCardSchema.js';
-import { pathResolve, pathEquals, selectionPathBuild, tabPathGet, nodeLineListGet, cardTabList } from './DiagramEditPath.js';
+import { pathResolve, pathEquals, selectionPathBuild, selectionPathOf, tabPathGet, nodeLineListGet, cardTabList } from './DiagramEditPath.js';
+import { diagramSelectPolicyOf, selectCountReasonGet, selectDataCompact, selectDataNormalize, selectKeyListManyOf, selectKeyListToggle, selectKeyOfConnection, selectKeyOfNode, selectRefuseReasonGet, selectGestureIsAllowed, selectTargetOfKey } from './DiagramSelect.js';
 import { EditHistory } from './DiagramEditHistory.js';
-import { nodeSizeModeIdListOf, nodeSizeOfMode } from './DiagramNodeResize.js';
+import { nodeSizeModeIdListOf, nodeSizeModeOf, nodeSizeOfMode } from './DiagramNodeResize.js';
 import { diagramArrangeRun } from './DiagramArrange.js';
 import { cardRowDisplayIdListOf, cardRowDisplayWithout, cardViewDefaultGet, cardViewListGet, cardViewListPrune, cardViewRowListGet, cardViewSourceOf } from './TableCardData.js';
 import { routeAnchorCoupleSet, routeAnchorHandleSet, routeAnchorHandlesPull, routeAnchorIdNext, routeAnchorInsertAt, routeAnchorMove, routeAnchorPlaceOf, routeAnchorRemove, routeCompact, routeEndHandleSet, routeNormalize, routeTypeFamilyGet, routeTypeHasAnchors } from './DiagramRoute.js';
@@ -16,6 +17,9 @@ import { containFooterWrite } from './DiagramContainFooter.js';
 import { DEPTH_MOVE_LIST, DEPTH_MOVE_NOTHING_REASON, depthKeyOfTarget, depthRectIsOverlapping, depthTargetOfKey, diagramDepthMove, diagramDepthOrderListGet } from './DiagramDepth.js';
 
 export { cardTabList };
+
+// one number per step made of several commands (stepJoin), for its group key
+let stepJoinCount = 0;
 
 // how long a pause in the typing of a value is before the canvas draws what follows from it (rawShown)
 export const SHOWN_LATER_MS = 300;
@@ -49,7 +53,9 @@ export const strokeDashList = [
 //
 //   path         where the author is in the principal of the edit card
 //                (DiagramEditPath.js): a card with one of its rows, fields,
-//                cells, properties or lines, or a line selected by itself;
+//                cells, properties or lines, a line selected by itself, or
+//                many things selected at once (a root selection of their
+//                keys: DiagramSelect.js, card-diagram-impl.md#selecting-many);
 //                [] when nothing is selected. The path is kept canonical
 //                (ids), and every change of the draft re-resolves it, so a
 //                subject that is gone redirects to its list. selection and
@@ -117,6 +123,11 @@ export class DiagramEditStore {
 	shownTimer = null;
 	// one computed per node and per line, compared by content (nodeGet, connectionGet)
 	itemComputedByKey = new Map();
+	// the host's rule of selecting over the diagram's (config.selectPolicy, DiagramSelect.js): a
+	// regular layer, {} for none
+	selectPolicyHost = {};
+	// the group key every change takes while several commands are one step (stepJoin)
+	stepJoinKey = null;
 
 	// kind: 'diagram', or 'card' for one card outside a canvas. registry: the
 	// node registry of the component (node-registry.js): what the draft may
@@ -145,7 +156,7 @@ export class DiagramEditStore {
 		this.history = new EditHistory({ isSame: (a, b) => a.valueCurrent === b.valueCurrent });
 		// what is read off the path is compared by content: a change of the draft that leaves the
 		// selection as it was notifies nobody (every node reads the selection)
-		makeAutoObservable(this, { assetHome: observable.ref, documentDraft: false, resolve: false, registry: false, scope: false, history: false, path: observable.ref, redirectRuleList: false, routeDraft: observable.ref, removal: observable.ref, shownTimer: false, itemComputedByKey: false, display: computed.struct, selection: computed.struct, arrangerUnavailableIdList: computed.struct, depthOrderList: computed.struct }, { autoBind: true });
+		makeAutoObservable(this, { assetHome: observable.ref, documentDraft: false, resolve: false, registry: false, scope: false, history: false, path: observable.ref, redirectRuleList: false, routeDraft: observable.ref, removal: observable.ref, shownTimer: false, itemComputedByKey: false, selectPolicyHost: observable.ref, stepJoinKey: false, selectPolicy: computed.struct, selectData: computed.struct, display: computed.struct, selection: computed.struct, selectKeyList: computed.struct, arrangerUnavailableIdList: computed.struct, depthOrderList: computed.struct }, { autoBind: true });
 	}
 
 	// ---------- the draft ----------
@@ -175,7 +186,9 @@ export class DiagramEditStore {
 	// (groupKey: the typing it is part of, see DiagramEditHistory.js). a
 	// refused change leaves the draft and the history as they were
 	// isShownLater: a value being typed (rawShown follows after a pause)
-	changeApply(change, { groupKey = null, isShownLater = false } = {}) {
+	changeApply(change, { groupKey: groupKeyGiven = null, isShownLater = false } = {}) {
+		// several commands made one step (stepJoin): every change of them joins it
+		const groupKey = this.stepJoinKey ?? groupKeyGiven;
 		const documentNext = this.documentDraft.clone();
 		try {
 			change(documentNext);
@@ -228,6 +241,20 @@ export class DiagramEditStore {
 	}
 
 	historyClear() { this.history.clear(); }
+
+	// several commands as one step of the history: what is done to many things selected at once (they
+	// go, move, or change depth together), also through the commands of a feature, which know nothing
+	// of it. Every change inside takes one group key and nothing closes the group meanwhile (a command
+	// moving the path does elsewhere); an undo then takes them all back. -> what run answers
+	stepJoin(run) {
+		if (this.stepJoinKey) return run();
+		this.history.groupClose();
+		this.stepJoinKey = `step-join:${stepJoinCount += 1}`;
+		try { return run(); } finally {
+			this.stepJoinKey = null;
+			this.history.groupClose();
+		}
+	}
 
 	// ---------- the data of cards in asset items (card-diagram-impl.md#cards-in-asset-items) ----------
 
@@ -571,6 +598,7 @@ export class DiagramEditStore {
 		const display = this.display;
 		if (!display) return null;
 		if (display.principal === 'connection') return { connectionId: display.connectionId, ...(display.anchorId ? { anchorId: display.anchorId } : {}) };
+		if (display.principal === 'selection') return { keyList: display.keyList };
 		return { nodeId: display.nodeId, rowId: display.rowId, fieldId: display.fieldId, connectionId: display.connectionId, propId: display.propId, ...(display.anchorId ? { anchorId: display.anchorId } : {}) };
 	}
 
@@ -581,9 +609,9 @@ export class DiagramEditStore {
 		const previous = this.display;
 		const next = route.display;
 		if (this.cell && (this.cell.nodeId !== next?.nodeId || this.cell.rowId !== (next?.rowId ?? null))) this.cell = null;
-		// going elsewhere ends the typing step in progress; the path itself is
-		// not a step of the history
-		if (!pathEquals(route.path, this.path)) { this.path = route.path; this.history.groupClose(); }
+		// going elsewhere ends the typing step in progress (not the step several commands make
+		// together: stepJoin); the path itself is not a step of the history
+		if (!pathEquals(route.path, this.path)) { this.path = route.path; if (!this.stepJoinKey) this.history.groupClose(); }
 		if (next?.viewId) this.cardViewSet(next.nodeId, next.viewId);
 		if (previous?.nodeId !== next?.nodeId || previous?.connectionId !== next?.connectionId) this.message = '';
 	}
@@ -616,6 +644,79 @@ export class DiagramEditStore {
 		this.pathSet([]);
 		this.cell = null;
 		this.message = '';
+	}
+
+	// ---------- many things selected (DiagramSelect.js, card-diagram-impl.md#selecting-many) ----------
+
+	// what may be selected, how many at once, by which gesture (DiagramSelect.js): the framework's
+	// rule, the diagram's own (select of the draft), the host's over them
+	get selectData() {
+		if (this.kind !== 'diagram') return {};
+		try { return selectDataNormalize(this.value.select); } catch { return {}; }
+	}
+	get selectPolicy() { return diagramSelectPolicyOf([this.selectData, this.selectPolicyHost]); }
+
+	// the host's layer (config.selectPolicy), in the grammar of select; a wrong one is said and dropped
+	selectPolicyHostSet(value) {
+		try { this.selectPolicyHost = selectDataNormalize(value, { where: 'config.selectPolicy' }); } catch (error) { this.selectPolicyHost = {}; this.message = error.message; }
+	}
+
+	// the type of the node a key names (its kind in the registry), for a rule of its type
+	selectTypeOf(key) {
+		const target = selectTargetOfKey(key);
+		return target?.kind === 'node' ? this.nodeGet(target.nodeId)?.renderer?.type ?? null : null;
+	}
+
+	selectGestureIsAllowed(key, gesture) { return selectGestureIsAllowed(this.selectPolicy, key, gesture, this.selectTypeOf); }
+	selectRefuseReasonGet(key, gesture) { return selectRefuseReasonGet(this.selectPolicy, key, gesture, this.selectTypeOf); }
+
+	// the diagram's own rule of selecting changed (the card of the diagram): patch over what it says,
+	// written as short as it says (DiagramSelect.js: selectDataCompact), one step; a part undefined goes
+	selectDataSet(patch) {
+		if (this.kind !== 'diagram' || this.isStructureFixed) return false;
+		const layer = { ...this.selectData };
+		for (const [key, value] of Object.entries(patch ?? {})) { if (value === undefined) delete layer[key]; else layer[key] = value; }
+		const written = selectDataCompact(selectDataNormalize(selectDataCompact(layer) ?? null));
+		return this.changeApply((documentNext) => {
+			if (written === undefined) { if (documentNext.has('select')) documentNext.delete('select'); }
+			else documentNext.set('select', documentNext.createNode(written));
+		});
+	}
+
+	// the keys of what is selected (node:<id>, connection:<id>), in the order they were: of many, all
+	// of them; of one, its own (a card with a row of it focused is the card); [] for none
+	get selectKeyList() {
+		const display = this.display;
+		if (!display) return [];
+		if (display.principal === 'selection') return display.keyList;
+		if (display.principal === 'connection') return [selectKeyOfConnection(display.connectionId)];
+		return display.nodeId ? [selectKeyOfNode(display.nodeId)] : [];
+	}
+
+	get isSelectMany() { return this.display?.principal === 'selection'; }
+
+	// whether a thing is one of many selected: read by its node or line as it is drawn, a computed of
+	// its own, so a thing joining or leaving the selection draws that thing alone
+	selectManyHas(key) { return this.itemComputedGet(`select-many:${key}`, () => this.isSelectMany && this.display.keyList.includes(key)); }
+
+	// what is selected made a list of keys: none, the one thing (its path), or many. What may not be
+	// one of many (DiagramSelect.js: a line, by the policy) leaves a list of several
+	selectKeyListSet(keyList) {
+		this.cell = null;
+		this.pathSet(selectionPathOf(selectKeyListManyOf(this.selectPolicy, keyList ?? [], this.selectTypeOf)));
+		this.message = '';
+	}
+
+	// a thing put in or taken out of what is selected (a Shift or Ctrl/⌘ + click). A thing the policy
+	// does not let a gesture of many reach is not: the selection stays and the store says why
+	selectToggle(key, { gesture = 'toggle' } = {}) {
+		if (!this.selectGestureIsAllowed(key, gesture)) { this.message = this.selectRefuseReasonGet(key, gesture); return false; }
+		const listBefore = this.selectKeyList;
+		const isAdded = !listBefore.includes(key);
+		const listNext = selectKeyListToggle(this.selectPolicy, listBefore, key, this.selectTypeOf);
+		if (isAdded && !listNext.includes(key)) { this.message = selectCountReasonGet(this.selectPolicy, listBefore.length); return false; }
+		this.selectKeyListSet(listNext);
+		return true;
 	}
 
 	// a tab is a place in the path: the subject the display has for it, or
@@ -739,6 +840,23 @@ export class DiagramEditStore {
 				const style = documentNext.getIn(path);
 				if (style && style.items?.length === 0) documentNext.deleteIn(path);
 			} else documentNext.setIn([...path, key], value);
+		}, { groupKey });
+	}
+
+	// a key of the style of many nodes at once, as nodeStyleSet does it to one: one step (a color picked
+	// by dragging, under its groupKey); a node whose kind draws no such key is left as it is
+	nodeStyleSetMany(nodeIdList, key, value, { groupKey = null } = {}) {
+		const idList = (nodeIdList ?? []).filter(id => this.nodeGet(id));
+		if (this.isStructureFixed || !idList.length) return false;
+		return this.changeApply((documentNext) => {
+			for (const nodeId of idList) {
+				const path = [...this.nodePathGet(nodeId), 'style'];
+				if (value === undefined || value === null || value === '') {
+					if (documentNext.hasIn([...path, key])) documentNext.deleteIn([...path, key]);
+					const style = documentNext.getIn(path);
+					if (style && style.items?.length === 0) documentNext.deleteIn(path);
+				} else documentNext.setIn([...path, key], value);
+			}
 		}, { groupKey });
 	}
 
@@ -1330,6 +1448,185 @@ export class DiagramEditStore {
 		return this.nodes.filter(node => node.around?.nodeIdList?.includes(nodeId)).map(node => ({ node, isAlone: node.around.nodeIdList.length === 1 }));
 	}
 
+	// ---------- groups (card-diagram-impl.md#groups, GroupCard.jsx) ----------
+	// A group holds nodes by membership (group.nodeIdList of its node), other groups among them; each
+	// node is in one group at most. Its nodes keep their own places: a group around what it holds
+	// (fit) has its box from theirs, one with a box of its own (box) its place and size written
+
+	nodeIsGroup(nodeId) { return this.registry?.kindByType[this.nodeGet(nodeId)?.renderer?.type]?.contract.isGroup === true; }
+	// the group holding each node (Map nodeId -> groupId), as written
+	get groupMap() { return diagramGroupMapGet(this.nodes); }
+	groupOfGet(nodeId) { return this.groupMap.get(nodeId) ?? null; }
+	// the groups holding a node, the nearest first
+	groupAncestorIdListGet(nodeId) {
+		const list = [];
+		for (let id = this.groupOfGet(nodeId); id && !list.includes(id); id = this.groupOfGet(id)) list.push(id);
+		return list;
+	}
+	// everything a group holds, at every depth (the groups in it too), in the order of the nodes
+	groupDescendantIdListGet(groupId) {
+		const idSet = new Set();
+		const visit = (id) => { for (const child of this.nodeGet(id)?.group?.nodeIdList ?? []) if (!idSet.has(child)) { idSet.add(child); visit(child); } };
+		visit(groupId);
+		return this.nodes.filter(node => idSet.has(node.id)).map(node => node.id);
+	}
+	// the nodes that move with what is selected: those selected, and everything a group selected holds
+	get selectMoveIdSet() {
+		const idSet = new Set();
+		for (const key of this.selectKeyList) {
+			if (!key.startsWith('node:')) continue;
+			const id = key.slice('node:'.length);
+			idSet.add(id);
+			if (this.nodeIsGroup(id)) for (const child of this.groupDescendantIdListGet(id)) idSet.add(child);
+		}
+		return idSet;
+	}
+	// a list of keys without what a group in it holds (a box taking a group takes it as one thing)
+	selectKeyListGroupCollapse(keyList) {
+		const nodeIdSet = new Set(keyList.filter(key => key.startsWith('node:')).map(key => key.slice('node:'.length)));
+		return keyList.filter(key => !key.startsWith('node:') || !this.groupAncestorIdListGet(key.slice('node:'.length)).some(id => nodeIdSet.has(id)));
+	}
+
+	// the group a node of a change is at (its place in the nodes being written): by id, as the change
+	// may have moved the others
+	nodeIndexIn(documentNext, nodeId) { return (documentNext.get('nodes')?.items ?? []).findIndex(item => item.get?.('id') === nodeId); }
+
+	// the lists of the groups written as a map says (parentOfNext: Map nodeId -> groupId of what is held),
+	// inside a change and before any node of it is deleted or added: what stays keeps its order, what
+	// joins comes after it in the order of the nodes; a group around what it holds left with nothing
+	// goes, and leaves its own group, and so up. groupNewIdSet: groups being made by the change (their
+	// lists written by the caller); replaceById: Map id -> ids taking its place in the list it was in (a
+	// group let go of: what it held stands where it stood). -> the ids of the groups that go
+	groupMembershipWrite(documentNext, parentOfNext, { groupNewIdSet = new Set(), replaceById = new Map() } = {}) {
+		const nodeOrder = this.nodes.map(node => node.id);
+		const orderOf = id => { const at = nodeOrder.indexOf(id); return at < 0 ? nodeOrder.length : at; };
+		const listById = new Map();
+		const listBeforeById = new Map();
+		for (const node of this.nodes) {
+			if (!this.nodeIsGroup(node.id)) continue;
+			const before = node.group?.nodeIdList ?? [];
+			const kept = before.flatMap(id => (parentOfNext.get(id) === node.id ? [id] : (replaceById.get(id) ?? []).filter(other => parentOfNext.get(other) === node.id)));
+			const joined = [...parentOfNext.entries()].filter(([id, groupId]) => groupId === node.id && !kept.includes(id)).map(([id]) => id).sort((a, b) => orderOf(a) - orderOf(b));
+			listById.set(node.id, [...kept, ...joined]);
+			listBeforeById.set(node.id, before);
+		}
+		const goneSet = new Set();
+		const isFitOf = id => !groupNewIdSet.has(id) && nodeSizeModeOf(this.nodeGet(id)) === 'fit';
+		for (let isChanged = true; isChanged;) {
+			isChanged = false;
+			for (const [groupId, list] of listById) {
+				if (goneSet.has(groupId) || list.length || !isFitOf(groupId)) continue;
+				goneSet.add(groupId);
+				const parentId = parentOfNext.get(groupId);
+				parentOfNext.delete(groupId);
+				if (parentId && listById.has(parentId)) listById.set(parentId, listById.get(parentId).filter(id => id !== groupId));
+				isChanged = true;
+			}
+		}
+		for (const [groupId, list] of listById) {
+			if (goneSet.has(groupId) || JSON.stringify(list) === JSON.stringify(listBeforeById.get(groupId))) continue;
+			documentNext.setIn([...this.nodePathGet(groupId), 'group', 'nodeIdList'], documentNext.createNode(list));
+		}
+		return goneSet;
+	}
+
+	// nodes deleted from a change, the last first (deleting one shifts the places of those after it),
+	// their lines detached where they were
+	nodeDeleteWrite(documentNext, idList, positionGet) {
+		const idSet = new Set(idList);
+		this.endpointsDetach(documentNext, endpoint => idSet.has(endpoint.nodeId), positionGet);
+		for (const index of idList.map(id => this.nodes.findIndex(node => node.id === id)).filter(index => index >= 0).sort((a, b) => b - a)) documentNext.deleteIn(['nodes', index]);
+	}
+
+	// why nodes cannot be grouped ('' when they can): a node pinned to the viewport is on no canvas
+	// the kind of a group in the registry of the diagram (contract.isGroup), null where it has none
+	get groupType() { return Object.values(this.registry?.kindByType ?? {}).find(kind => kind.contract?.isGroup === true)?.type ?? null; }
+
+	groupCreateReasonGet(nodeIdList) {
+		if (this.kind !== 'diagram' || this.isStructureFixed) return 'The structure of this diagram is given here.';
+		if (!this.groupType) return 'This diagram has no groups.';
+		const nodeList = (nodeIdList ?? []).map(id => this.nodeGet(id)).filter(Boolean);
+		if (!nodeList.length) return 'Select what to group first.';
+		if (nodeList.some(node => node.pin !== undefined)) return 'A node pinned to the viewport is on no canvas to group.';
+		return '';
+	}
+
+	// a new group holding nodes, as one step, selected. What a group among them holds goes with that
+	// group; the new group goes into the deepest group holding all of them (they leave the groups they
+	// were in), and stands before the first of them among the nodes, so it is drawn under them. -> its id
+	groupCreate(nodeIdListGiven, { name = '' } = {}) {
+		const reason = this.groupCreateReasonGet(nodeIdListGiven);
+		if (reason) { this.message = reason; return null; }
+		const givenSet = new Set(nodeIdListGiven.filter(id => this.nodeGet(id)));
+		const idList = this.nodes.map(node => node.id).filter(id => givenSet.has(id) && !this.groupAncestorIdListGet(id).some(groupId => givenSet.has(groupId)));
+		const chainList = idList.map(id => this.groupAncestorIdListGet(id));
+		const parentId = chainList[0].find(groupId => chainList.every(chain => chain.includes(groupId))) ?? null;
+		const groupId = idNext('group', this.nodes);
+		const isChanged = this.changeApply((documentNext) => {
+			const parentOfNext = new Map(this.groupMap);
+			for (const id of idList) parentOfNext.set(id, groupId);
+			if (parentId) parentOfNext.set(groupId, parentId);
+			const goneSet = this.groupMembershipWrite(documentNext, parentOfNext, { groupNewIdSet: new Set([groupId]) });
+			this.nodeDeleteWrite(documentNext, [...goneSet]);
+			const at = Math.max(0, this.nodeIndexIn(documentNext, idList[0]));
+			documentNext.get('nodes').items.splice(at, 0, documentNext.createNode({ id: groupId, renderer: { type: this.groupType }, data: name ? { name } : {}, group: { nodeIdList: idList } }));
+		});
+		if (!isChanged) return null;
+		this.select(groupId);
+		return groupId;
+	}
+
+	// a group let go of, as one step: what it held goes into the group it was in (or stands alone), the
+	// group goes; what it held is selected. -> the ids it held, null when refused
+	groupUngroup(groupId) {
+		if (this.isStructureFixed || !this.nodeIsGroup(groupId)) return null;
+		const childList = [...(this.nodeGet(groupId).group?.nodeIdList ?? [])];
+		const parentId = this.groupOfGet(groupId);
+		const isChanged = this.changeApply((documentNext) => {
+			const parentOfNext = new Map(this.groupMap);
+			parentOfNext.delete(groupId);
+			for (const id of childList) { if (parentId) parentOfNext.set(id, parentId); else parentOfNext.delete(id); }
+			const goneSet = this.groupMembershipWrite(documentNext, parentOfNext, { replaceById: new Map([[groupId, childList]]) });
+			this.nodeDeleteWrite(documentNext, [groupId, ...[...goneSet].filter(id => id !== groupId)]);
+		});
+		if (!isChanged) return null;
+		this.selectKeyListSet(childList.map(selectKeyOfNode));
+		return childList;
+	}
+
+	// a thing taken out of its group, as one step: it goes into the group that one is in (or stands
+	// alone); a group around what it holds left with nothing goes
+	groupLeave(nodeId) {
+		const groupId = this.groupOfGet(nodeId);
+		if (this.isStructureFixed || !groupId) return false;
+		const parentId = this.groupOfGet(groupId);
+		return this.changeApply((documentNext) => {
+			const parentOfNext = new Map(this.groupMap);
+			if (parentId) parentOfNext.set(nodeId, parentId); else parentOfNext.delete(nodeId);
+			this.nodeDeleteWrite(documentNext, [...this.groupMembershipWrite(documentNext, parentOfNext)]);
+		});
+	}
+
+	// a group taken away with everything it holds, as one step (Delete on a group): the lines of what
+	// goes keep a free end, as for any node taken away
+	groupRemoveWith(groupId, positionGet, { boxGet } = {}) {
+		if (this.isStructureFixed || !this.nodeIsGroup(groupId)) return false;
+		const idList = [...this.groupDescendantIdListGet(groupId).filter(id => !this.nodeIsGroup(id)), ...this.groupDescendantIdListGet(groupId).filter(id => this.nodeIsGroup(id)).reverse(), groupId];
+		return this.stepJoin(() => idList.reduce((isAny, id) => (this.nodeGet(id) ? this.nodeRemove(id, positionGet, { boxGet }) || isAny : isAny), false));
+	}
+
+	// a group as a diagram of its own (a scene made from it: card-diagram-flexible-switch.md#a-scene-from-a-group):
+	// everything it holds as written (its groups too), and the lines between them; how many of its
+	// lines run out of it. -> { nodeList, connectionList, lineOutCount }
+	groupSubgraphGet(groupId) {
+		const idSet = new Set(this.groupDescendantIdListGet(groupId));
+		const nodeList = this.nodes.filter(node => idSet.has(node.id)).map(node => JSON.parse(JSON.stringify(node)));
+		const isIn = endpoint => !endpointIsDangling(endpoint) && idSet.has(endpoint.nodeId);
+		const connectionList = this.connections.filter(connection => isIn(connection.source) && isIn(connection.target)).map(connection => JSON.parse(JSON.stringify(connection)));
+		const lineOutCount = this.connections.filter(connection => isIn(connection.source) !== isIn(connection.target)).length;
+		return { nodeList, connectionList, lineOutCount };
+	}
+
 	// what taking a node away writes, inside a change (nodeRemove, and a feature removing a node of
 	// its own: a member of a parametric group): its lines detached, the backgrounds around it told,
 	// the node deleted. The backgrounds first: deleting the node shifts the places of those after it
@@ -1366,6 +1663,20 @@ export class DiagramEditStore {
 			if (!this.nodeGet(heldId)) continue;
 			const box = boxOf(heldId);
 			documentNext.setIn([...this.nodePathGet(heldId), 'position'], documentNext.createNode({ x: Math.round(box.x), y: Math.round(box.y) }));
+		}
+		// the group holding it lets it go (a group around what it holds left with nothing goes with it);
+		// a group taken away alone leaves what it held in the group it was in (as Ungroup does)
+		const groupMap = this.groupMap;
+		if (groupMap.has(nodeId) || this.nodeGet(nodeId)?.group) {
+			const parentOfNext = new Map(groupMap);
+			const parentId = groupMap.get(nodeId);
+			parentOfNext.delete(nodeId);
+			const childList = this.nodeGet(nodeId)?.group?.nodeIdList ?? [];
+			for (const id of childList) { if (parentId) parentOfNext.set(id, parentId); else parentOfNext.delete(id); }
+			const goneSet = this.groupMembershipWrite(documentNext, parentOfNext, { replaceById: new Map([[nodeId, childList]]) });
+			goneSet.delete(nodeId);
+			this.nodeDeleteWrite(documentNext, [nodeId, ...goneSet], positionGet);
+			return;
 		}
 		this.endpointsDetach(documentNext, endpoint => endpoint.nodeId === nodeId, positionGet);
 		documentNext.deleteIn(this.nodePathGet(nodeId));
@@ -1406,6 +1717,27 @@ export class DiagramEditStore {
 		return this.changeApply(documentNext => documentNext.setIn([...this.nodePathGet(nodeId), 'position'], { x: Math.round(position.x), y: Math.round(position.y) }));
 	}
 
+	// whether a node's place is written and may change (what a move writes): not auto, not locked
+	nodeIsMovable(nodeId) {
+		const node = this.nodeGet(nodeId);
+		return Boolean(node) && !node.isPositionLocked && Boolean(node.position) && node.position !== 'auto';
+	}
+
+	// many nodes moved at once (dragged together, lined up), as one step: moveList [{ nodeId, position }].
+	// A node locked in place, or drawn around others, is left as it is; one placed by the layout (auto)
+	// too, unless isAutoWritten (lining up writes where it goes)
+	nodeMoveList(moveList, { isAutoWritten = false } = {}) {
+		const isMovable = (nodeId) => {
+			const node = this.nodeGet(nodeId);
+			return isAutoWritten ? Boolean(node) && !node.isPositionLocked && !node.around && node.pin === undefined : this.nodeIsMovable(nodeId);
+		};
+		const list = (moveList ?? []).filter(item => item?.position && isMovable(item.nodeId));
+		if (!list.length) return false;
+		return this.changeApply((documentNext) => {
+			for (const { nodeId, position } of list) documentNext.setIn([...this.nodePathGet(nodeId), 'position'], { x: Math.round(position.x), y: Math.round(position.y) });
+		});
+	}
+
 	// a node resized by its resize handles (DiagramResizeHandles.jsx): its new box, as one step.
 	// axisList: what of the size is written (a node as high as its content keeps its height auto);
 	// isMoved: the place is written only when it moved (a left or top edge), so a node placed by the
@@ -1436,11 +1768,19 @@ export class DiagramEditStore {
 			return false;
 		}
 		const sizeOf = axis => (typeof node.size?.[axis] === 'number' ? node.size[axis] : contract.sizeDefault?.[axis] ?? 100);
-		const size = nodeSizeOfMode(mode, boxNow ?? { width: sizeOf('width'), height: sizeOf('height') });
+		// a group: a box of its own is the box drawn, its place written too (so nothing moves); around
+		// what it holds, neither (both follow what it holds)
+		const isGroup = contract?.isGroup === true;
+		const boxGiven = boxNow?.width ? boxNow : { width: sizeOf('width'), height: sizeOf('height') };
+		const size = isGroup
+			? (mode === 'fit' ? undefined : { width: Math.max(1, Math.round(boxGiven.width)), height: Math.max(1, Math.round(boxGiven.height)) })
+			: nodeSizeOfMode(mode, boxNow ?? { width: sizeOf('width'), height: sizeOf('height') });
 		return this.changeApply((documentNext) => {
 			const path = this.nodePathGet(nodeId);
 			if (size) documentNext.setIn([...path, 'size'], documentNext.createNode(size));
 			else documentNext.deleteIn([...path, 'size']);
+			if (isGroup && size) documentNext.setIn([...path, 'position'], documentNext.createNode({ x: Math.round(boxNow?.x ?? 0), y: Math.round(boxNow?.y ?? 0) }));
+			else if (isGroup && documentNext.hasIn([...path, 'position'])) documentNext.deleteIn([...path, 'position']);
 		});
 	}
 
@@ -1519,6 +1859,22 @@ export class DiagramEditStore {
 		return this.changeApply((documentNext) => {
 			for (const [keyChanged, depth] of depthByKey) this.depthWrite(documentNext, depthTargetOfKey(keyChanged), depth);
 		});
+	}
+
+	// many things moved in depth together, as one step: their order among themselves kept. To the
+	// front the one drawn lowest goes first (each next one over it), to the back the highest first; a
+	// step forward starts from the highest, a step backward from the lowest, so none passes another of
+	// them. targetList: [{ nodeId } | { connectionId }]. -> whether any moved
+	depthMoveMany(targetList, how, { geometry } = {}) {
+		const orderList = this.depthOrderList;
+		const indexOf = target => orderList.findIndex(item => item.key === depthKeyOfTarget(target));
+		const list = (targetList ?? []).filter(target => !this.depthRefuseReasonGet(target)).sort((a, b) => indexOf(a) - indexOf(b));
+		if (how === 'back' || how === 'forward') list.reverse();
+		if (!list.length) return false;
+		let isChanged = false;
+		this.stepJoin(() => { for (const target of list) if (this.depthMove(target, how, { geometry })) isChanged = true; });
+		if (isChanged) this.message = '';
+		return isChanged;
 	}
 
 	// ---------- connections ----------

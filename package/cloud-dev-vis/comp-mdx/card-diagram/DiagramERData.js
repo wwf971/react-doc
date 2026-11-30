@@ -4,6 +4,7 @@ import { CARD_FOOTER_ANCHOR } from './TableCardSchema.js';
 import { nodeStyleRead } from './DiagramNodeStyle.js';
 import { nodeSizeModeListOf, nodeSizeModeOf } from './DiagramNodeResize.js';
 import { depthRead } from './DiagramDepth.js';
+import { selectDataNormalize } from './DiagramSelect.js';
 
 const sides = ['left', 'right', 'top', 'bottom'];
 const lineTypes = ['straight', 'bezier', 'step', 'smoothstep', 'polyline'];
@@ -270,6 +271,20 @@ export function diagramNormalize(input, registry, resolve, height = 620) {
 			return { ...handle, attachPolicy, anchor: { target, side: anchor.side, offset } };
 		});
 		unique(handles, `${id}.handles`);
+		// a group (a kind holding others by membership: card-diagram-impl.md#groups): the nodes it holds
+		// (group.nodeIdList), a group among them too. Its box by its size mode: around what it holds (fit:
+		// no size written, the box derived as a background drawn around others is, its place too), or a
+		// box of its own (box: a size, and a place, written; what it holds may lie partly or wholly out of
+		// it). Its nodes keep their own places: the group moves them, never places them
+		if (node.group !== undefined || contract.isGroup === true) {
+			if (contract.isGroup !== true) throw new Error(`${id}: only a group holds other nodes as a group (group).`);
+			if (node.around !== undefined || node.contain !== undefined) throw new Error(`${id}: a group is drawn around nothing and holds nothing in place.`);
+			const group = groupRead(node.group ?? {}, id);
+			const isFit = sizeResolved.width === 'auto' && sizeResolved.height === 'auto';
+			if (isFit && group.nodeIdList.length === 0) throw new Error(`${id}: a group around what it holds holds at least one node (or has a box of its own: a size).`);
+			const position = isFit || node.position === undefined || node.position === 'auto' ? 'auto' : point(node.position, `${id}.position`);
+			return { ...node, id, renderer, data, anchors, handles, group: { ...group, isFit }, size: isFit ? { width: 1, height: 1 } : sizeResolved, sizeDefault, position };
+		}
 		// a background around other nodes: where it is and how large is theirs (diagramPlacesGet)
 		if (node.around !== undefined) {
 			if (contract.isBackground !== true) throw new Error(`${id}: only a background (a color block) is drawn around other nodes.`);
@@ -306,6 +321,7 @@ export function diagramNormalize(input, registry, resolve, height = 620) {
 		}
 	}
 	containCheck(nodes, nodesById);
+	groupCheck(nodes, nodesById);
 	const connectionDefault = mapping(defaults.connection ?? {}, 'defaults.connection');
 	if (['id', 'source', 'target'].some(key => own(connectionDefault, key))) throw new Error('Connection defaults cannot contain identity or endpoints.');
 	const countByHandle = new Map();
@@ -353,7 +369,10 @@ export function diagramNormalize(input, registry, resolve, height = 620) {
 		return result;
 	});
 	unique(connections, 'connections');
-	const graph = { nodes, pinList, connections, layout: layoutResolved, viewport: viewportNormalize(value.viewport, height), featureById: {} };
+	// what may be selected while editing, how many at once, by which gesture (DiagramSelect.js): a node
+	// type it names is one of the registry
+	const select = selectDataNormalize(value.select, { typeList: registry?.kindByType ? Object.keys(registry.kindByType) : null });
+	const graph = { nodes, pinList, connections, layout: layoutResolved, viewport: viewportNormalize(value.viewport, height), select, featureById: {} };
 	// the features of the registry (node-registry.js): each reads the section of the diagram it
 	// owns, and may derive nodes and place nodes. The engine knows none of them by name
 	for (const feature of registry?.featureList ?? []) {
@@ -411,6 +430,7 @@ function containCheck(nodes, nodesById) {
 			const other = nodesById.get(idOther);
 			if (!other) throw new Error(`${node.id}.contain names ${idOther}, which is not a node.`);
 			if (other.around) throw new Error(`${node.id}.contain names ${idOther}, which is drawn around other nodes.`);
+			if (other.group) throw new Error(`${node.id}.contain names ${idOther}, a group: a group stands where what it holds stands.`);
 			if (containerById.has(idOther)) throw new Error(`${idOther} is held by two containers: ${containerById.get(idOther)} and ${node.id}.`);
 			containerById.set(idOther, node.id);
 		}
@@ -422,6 +442,62 @@ function containCheck(nodes, nodesById) {
 			seen.add(id);
 		}
 	}
+}
+
+// what groups hold (card-diagram-impl.md#groups): every node named is a node of the canvas (not one
+// pinned to the viewport), in one group at most, and no group holds itself through another; nor is a
+// box derived from itself (a background drawn around a group that holds it)
+function groupCheck(nodes, nodesById) {
+	const groupById = new Map();
+	for (const node of nodes) {
+		for (const idOther of node.group?.nodeIdList ?? []) {
+			if (!nodesById.has(idOther)) throw new Error(`${node.id}.group names ${idOther}, which is not a node on the canvas.`);
+			if (groupById.has(idOther)) throw new Error(`${idOther} is in two groups: ${groupById.get(idOther)} and ${node.id}.`);
+			groupById.set(idOther, node.id);
+		}
+	}
+	for (const node of nodes) {
+		const seen = new Set([node.id]);
+		for (let id = groupById.get(node.id); id; id = groupById.get(id)) {
+			if (seen.has(id)) throw new Error(`${node.id}: groups hold each other in a circle.`);
+			seen.add(id);
+		}
+	}
+	// a box derived from others (around, a group around what it holds) never from itself
+	const dependListOf = node => (node.around ? node.around.nodeIdList : node.group?.isFit ? node.group.nodeIdList : []);
+	const state = new Map();
+	const visit = (node) => {
+		if (state.get(node.id) === 'done') return;
+		if (state.get(node.id) === 'visiting') throw new Error(`${node.id}: its box is derived from itself, through what it is drawn around or holds.`);
+		state.set(node.id, 'visiting');
+		for (const idOther of dependListOf(node)) { const other = nodesById.get(idOther); if (other) visit(other); }
+		state.set(node.id, 'done');
+	};
+	for (const node of nodes) visit(node);
+}
+
+// group: { nodeIdList, padding? } of a group: what it holds, and the room around it of a box derived
+// from it (a number for every side, or { top, right, bottom, left }, each 0 when absent)
+function groupRead(input, id) {
+	mapping(input, `${id}.group`);
+	const nodeIdList = list(input.nodeIdList ?? [], `${id}.group.nodeIdList`).map((idOther) => text(idOther, `${id}.group.nodeIdList`));
+	if (nodeIdList.includes(id)) throw new Error(`${id}.group cannot name the group itself.`);
+	if (new Set(nodeIdList).size !== nodeIdList.length) throw new Error(`${id}.group names a node twice.`);
+	return { nodeIdList, padding: paddingRead(input.padding, `${id}.group.padding`) };
+}
+
+function paddingRead(input, where) {
+	const value = input ?? 0;
+	return typeof value === 'number'
+		? { top: value, right: value, bottom: value, left: value }
+		: Object.fromEntries(['top', 'right', 'bottom', 'left'].map((side) => [side, number(mapping(value, where)[side] ?? 0, `${where}.${side}`, Number.NEGATIVE_INFINITY)]));
+}
+
+// the group holding each node: Map nodeId -> groupId
+export function diagramGroupMapGet(nodes) {
+	const map = new Map();
+	for (const node of nodes ?? []) for (const id of node.group?.nodeIdList ?? []) map.set(id, node.id);
+	return map;
 }
 
 // the container holding each node: Map nodeId -> containerId
@@ -442,11 +518,7 @@ function aroundRead(input, id) {
 	const nodeIdList = list(input.nodeIdList, `${id}.around.nodeIdList`).map((idOther) => text(idOther, `${id}.around.nodeIdList`));
 	if (nodeIdList.length === 0) throw new Error(`${id}.around needs at least one node in nodeIdList.`);
 	if (nodeIdList.includes(id)) throw new Error(`${id}.around cannot name the node itself.`);
-	const paddingInput = input.padding ?? 0;
-	const padding = typeof paddingInput === 'number'
-		? { top: paddingInput, right: paddingInput, bottom: paddingInput, left: paddingInput }
-		: Object.fromEntries(['top', 'right', 'bottom', 'left'].map((side) => [side, number(mapping(paddingInput, `${id}.around.padding`)[side] ?? 0, `${id}.around.padding.${side}`, Number.NEGATIVE_INFINITY)]));
-	return { nodeIdList, padding };
+	return { nodeIdList, padding: paddingRead(input.padding, `${id}.around.padding`) };
 }
 
 // where every node is, and the size of those drawn around others: a background with `around`
@@ -479,26 +551,48 @@ export function diagramPlacesGet(nodes, layout, measurements = {}, override, { s
 	const placerList = layout.placerList ?? [];
 	const containerOf = diagramContainerMapGet(nodes);
 	const isPlaced = node => containerOf.has(node.id) || placerList.some(placer => placer.isPlaced(node.id));
-	const positions = diagramPositionsBaseGet(nodes.filter(node => !node.around && !isPlaced(node)), layout, measurements);
+	// a box derived from others (a background around them, a group) is placed after them; a group with a
+	// box of its own stands where it is written, outside the automatic layout
+	const positions = diagramPositionsBaseGet(nodes.filter(node => !node.around && !node.group && !isPlaced(node)), layout, measurements);
+	for (const node of nodes) if (node.group && !node.group.isFit && node.position !== 'auto') positions.set(node.id, node.position);
 	const sizeById = new Map();
 	const placedById = new Map();
 	for (const placer of placerList) placedById.set(placer.id, placer.place({ nodes, positions, sizeById, sizeOf: node => nodeDimensionsGet(node, measurements), override }));
 	const byId = new Map(nodes.map(node => [node.id, node]));
 	const { containById, clipById } = containPlace(nodes, byId, containerOf, positions, sizeById, measurements, override, scrollById, heightFullIdSet);
-	for (const node of nodes) {
-		if (!node.around) continue;
-		const rectList = node.around.nodeIdList.flatMap((idOther) => {
-			const other = byId.get(idOther);
-			const position = positions.get(idOther);
-			return other && position ? [{ ...position, ...nodeSizePlacedOf(nodeDimensionsGet(other, measurements), sizeById.get(idOther)) }] : [];
-		});
-		if (rectList.length === 0) continue;
-		const { top, right, bottom, left } = node.around.padding;
-		const x = Math.min(...rectList.map(rect => rect.x)) - left;
-		const y = Math.min(...rectList.map(rect => rect.y)) - top;
-		positions.set(node.id, { x, y });
-		sizeById.set(node.id, { width: Math.max(...rectList.map(rect => rect.x + rect.width)) + right - x, height: Math.max(...rectList.map(rect => rect.y + rect.height)) + bottom - y });
+	// the boxes derived from others, each after what it is derived from (a group in a group, a
+	// background around a group): a background around nodes, a group around what it holds, and the
+	// place of a group with a box of its own and no place written (where what it holds begins)
+	const derivedById = new Map();
+	const rectOf = (idOther) => {
+		const other = byId.get(idOther);
+		if (!other) return null;
+		if (other.around || other.group) return derivedPlace(other);
+		const position = positions.get(idOther);
+		return position ? { ...position, ...nodeSizePlacedOf(nodeDimensionsGet(other, measurements), sizeById.get(idOther)) } : null;
+	};
+	function derivedPlace(node) {
+		if (derivedById.has(node.id)) return derivedById.get(node.id);
+		derivedById.set(node.id, null);
+		const isOwnBox = node.group && !node.group.isFit;
+		const rectList = (node.around ?? node.group).nodeIdList.map(rectOf).filter(Boolean);
+		let rect = null;
+		if (isOwnBox) {
+			const at = positions.get(node.id) ?? (rectList.length ? { x: Math.min(...rectList.map(item => item.x)), y: Math.min(...rectList.map(item => item.y)) } : { x: 0, y: 0 });
+			positions.set(node.id, at);
+			rect = { ...at, width: node.size.width, height: node.size.height };
+		} else if (rectList.length) {
+			const { top, right, bottom, left } = (node.around ?? node.group).padding;
+			const x = Math.min(...rectList.map(item => item.x)) - left;
+			const y = Math.min(...rectList.map(item => item.y)) - top;
+			rect = { x, y, width: Math.max(...rectList.map(item => item.x + item.width)) + right - x, height: Math.max(...rectList.map(item => item.y + item.height)) + bottom - y };
+			positions.set(node.id, { x, y });
+			sizeById.set(node.id, { width: rect.width, height: rect.height });
+		}
+		derivedById.set(node.id, rect);
+		return rect;
 	}
+	for (const node of nodes) if (node.around || node.group) derivedPlace(node);
 	return { positions, sizeById, placedById, containById, clipById };
 }
 

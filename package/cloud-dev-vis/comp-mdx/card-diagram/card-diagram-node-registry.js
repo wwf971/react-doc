@@ -25,6 +25,7 @@ import { CardGraph } from './CardGraph.jsx';
 import { cardGraphNormalize, cardGraphSearchMatch, cardGraphSizeGet } from './CardGraphData.js';
 import { parametricCanvasFeature } from '../card-diagram-parametric-canvas/ParametricFeature.jsx';
 import { CardComp } from './CardComp.jsx';
+import { GROUP_SIZE_MODE_LIST, GROUP_TYPE, GroupCard, groupNormalize, groupSearchMatch } from './GroupCard.jsx';
 import { CARD_COMP_SIZE_MODE_LIST, CARD_COMP_TYPE, cardCompNodeCreate, cardCompNormalize, cardCompSectionListBuild } from './CardCompData.js';
 import { cardCompTake, cardCompTakeReasonGet } from './CardCompHold.js';
 
@@ -252,6 +253,23 @@ export const cardStackNodeKind = {
 	},
 };
 
+// a group (GroupCard.jsx, card-diagram-impl.md#groups): things held together by membership, each where
+// it is; drawn only while selected (its frame, its name typed where it stands). Made from what is
+// selected (Ctrl/⌘ + G), never from the create panel: no create entry. No lines attach to it
+export const groupNodeKind = {
+	type: GROUP_TYPE,
+	label: 'Group',
+	contract: {
+		dataNormalize: groupNormalize, anchorListGet: () => [], isGroup: true,
+		sizeDefault: { width: 200, height: 120 }, sizeMin: { width: 24, height: 24 },
+		sizeModeList: GROUP_SIZE_MODE_LIST, searchMatch: groupSearchMatch,
+		// its name is in the section Group of its card (DiagramEditCardModel.js), typed on its chip too
+		propertyList: [],
+	},
+	schema: null,
+	Card: GroupCard,
+};
+
 // many things as small cards of their names in a grid, each opening what it stands for
 // (CardIndexData.js). written by a generator of views, not offered by the editor
 export const cardIndexNodeKind = {
@@ -324,7 +342,7 @@ export const cardCompNodeKind = {
 	},
 };
 
-export const cardDiagramNodeKindList = [tableNodeKind, operatorNodeKind, cardNoteNodeKind, cardBriefNodeKind, cardLabelNodeKind, cardThreeDotsNodeKind, cardDatabaseNodeKind, cardIconNodeKind, cardCaptionNodeKind, cardMatrixNodeKind, sceneBoxNodeKind, colorBlockNodeKind, cardIndexNodeKind, cardLegendNodeKind, cardGraphNodeKind, cardCompNodeKind, cardStackNodeKind];
+export const cardDiagramNodeKindList = [tableNodeKind, operatorNodeKind, cardNoteNodeKind, cardBriefNodeKind, cardLabelNodeKind, cardThreeDotsNodeKind, cardDatabaseNodeKind, cardIconNodeKind, cardCaptionNodeKind, cardMatrixNodeKind, sceneBoxNodeKind, colorBlockNodeKind, cardIndexNodeKind, cardLegendNodeKind, cardGraphNodeKind, cardCompNodeKind, cardStackNodeKind, groupNodeKind];
 
 // the features of the diagrams of the base series: the parametric canvas (card-diagram-parametric-canvas.md).
 // a series lists the ones its diagrams have in its own registry
