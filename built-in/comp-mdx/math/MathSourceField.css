@@ -1,8 +1,10 @@
 /* ---------- the source of a formula, below it (MathSourceField) ----------
    a quiet box floating under the formula, as the popovers of the page are
    (popover.css): a hairline, a small radius, the background of a popover and a
-   light shadow; the source in the code font of the page, at the size of the
-   compact controls of the edit layer. nothing of it is in the flow of the page */
+   light shadow; the source in the sans-serif of the page (the user does not
+   want a monospace face here, 2026-11-29: AGENTS.md#typography), at the size
+   of the compact controls of the edit layer. nothing of it is in the flow of
+   the page */
 .doc-edit-math-field {
   position: fixed;
   z-index: 75;
@@ -27,7 +29,7 @@
   overflow: hidden;
   background: transparent;
   color: inherit;
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: inherit;
   font-size: 0.8rem;
   line-height: 1.45;
   white-space: pre-wrap;

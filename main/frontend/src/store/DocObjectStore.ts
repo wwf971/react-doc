@@ -173,6 +173,14 @@ export type ObjectProvider = {
   // { kind: 'item', ref, label, detail, isNew? } (ref: the reference of what it names;
   // isNew: nothing is there yet, the reference names a thing to be made)
   innerComplete?: (ref: string, text: string, registry: any) => ObjectInnerCompleteResult;
+  // capability innerValue: something inside one of its objects that is a string kept as it is (a
+  // value of a profile), which a token naming it types in place (doc_page_impl_obj.md#a-value-inside-an-object).
+  // innerValue answers at once from what its layer holds, read in an observer: { status: found |
+  // none | loading, value?, isStyled? (kept with the styles of its words), label?, message? };
+  // none: nothing there is such a value now (made of others, not writable). innerValueWrite keeps
+  // a value typed: { code, message }
+  innerValue?: (ref: string, registry: any) => ObjectInnerValueResult;
+  innerValueWrite?: (ref: string, text: string, registry: any) => Promise<{ code: number; message?: string }> | { code: number; message?: string };
   // facts about a type beyond its definition that this provider knows (the
   // modes of a frontend object type): merged into typeInfoGet
   typeInfoGet?: (typeId: string, registry: any) => Record<string, any> | undefined;
@@ -196,6 +204,8 @@ export type ObjectProvider = {
 
 export type ObjectInnerCompleteItem = { kind: 'dir' | 'item'; text?: string; ref?: string; label: string; detail?: string };
 export type ObjectInnerCompleteResult = { status: 'done' | 'loading' | 'none'; itemList: ObjectInnerCompleteItem[]; message: string };
+// a string kept as it is inside an object (capability innerValue)
+export type ObjectInnerValueResult = { status: 'found' | 'none' | 'loading'; value?: string; isStyled?: boolean; label?: string; message?: string };
 
 type ResolveEntry = { status: 'loading' | 'done'; descriptor: ObjectDescriptor; time: number; version: any; promise?: Promise<ObjectDescriptor> };
 type RequestEntry<T> = { status: 'loading' | 'done'; result: T | null; time: number; version: any; promise?: Promise<T>; providerIdList: string[] };
@@ -554,6 +564,35 @@ export class DocObjectStore {
       };
     } catch (error: any) {
       return { status: 'done', itemList: [], message: String(error?.message ?? error) };
+    }
+  }
+
+  // a string kept as it is inside an object (doc_page_impl_obj.md#a-value-inside-an-object): asked of
+  // the provider of the reference, answered at once from its layer, read in an observer (a cell
+  // typing a token as its value). status none: no such value there now, or the provider knows none
+  innerValueGet(ref: string): ObjectInnerValueResult {
+    const provider = this.providerOfRefGet(ref);
+    if (!provider?.innerValue || !provider.capabilityList.includes('innerValue')) return { status: 'none', message: provider ? `${provider.label} keeps no value inside its objects` : `no provider of ${ref}` };
+    try {
+      const result = provider.innerValue(ref, this.typeRegistry);
+      if (result?.status === 'loading') return { status: 'loading', message: '' };
+      if (result?.status !== 'found' || typeof result.value !== 'string') return { status: 'none', message: String(result?.message ?? '') };
+      return { status: 'found', value: result.value, isStyled: result.isStyled === true, ...(typeof result.label === 'string' && result.label ? { label: result.label } : {}), message: '' };
+    } catch (error: any) {
+      return { status: 'none', message: String(error?.message ?? error) };
+    }
+  }
+
+  // a value typed in place kept where the reference names it: { code, message }
+  async innerValueWrite(ref: string, text: string): Promise<{ code: number; message: string }> {
+    const provider = this.providerOfRefGet(ref);
+    if (!provider?.innerValueWrite || !provider.capabilityList.includes('innerValue')) return { code: -1, message: provider ? `${provider.label} keeps no value inside its objects` : `no provider of ${ref}` };
+    try {
+      const result = await provider.innerValueWrite(ref, String(text ?? ''), this.typeRegistry);
+      const code = typeof result?.code === 'number' ? result.code : 0;
+      return { code, message: String(result?.message ?? (code === 0 ? '' : `${ref} was not written`)) };
+    } catch (error: any) {
+      return { code: -1, message: String(error?.message ?? error) };
     }
   }
 

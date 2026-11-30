@@ -115,16 +115,22 @@ import { PORTAL_DEVICE_LIST, PORTAL_SWITCHER_PLACE_LIST } from '../../frontend/s
 //                  and config.objectView { context, isEditAllowed,
 //                  editUnavailableReason }; priority orders two views of
 //                  the same type (default 0)
-//   objectInner    { typeList, resolve?({ service, path }), complete?({ service, text }) }:
+//   objectInner    { typeList, resolve?({ service, path }), complete?({ service, text }),
+//                  valueWrite?({ service, path, text }) }:
 //                  the component answers for the inner paths of the frontend
 //                  objects of these types (and their subtypes), for a type
 //                  whose inner paths are not the paths of its assets
 //                  (doc_page_impl_obj_frontend.md#things-inside-an-object-inner-paths):
 //                  resolve says what an inner path names ({ status, path,
-//                  label, detail, kind, text?, typeId? }), complete lists the
+//                  label, detail, kind, text?, typeId?, value?, isValueStyled? }), complete lists the
 //                  candidates completing a typed one ([{ kind: 'dir' | 'item',
 //                  path, label, detail }]). service is the api of a mode
-//                  (config.objectFrontend) of the object asked about
+//                  (config.objectFrontend) of the object asked about.
+//                  value: what it names is a string kept as it is, which the object
+//                  writes now: a token naming it is typed as that value
+//                  (doc_page_impl_edit_cell.md#a-token-typed-as-its-value), with the
+//                  styles of its words when isValueStyled; valueWrite keeps a value
+//                  typed so ({ code, message })
 //   blockLabelGet(component, context)
 //                  what a block of the component is called where the page names a block
 //                  (its toolbar and its editor bar in edit mode, the lists of blocks
@@ -352,16 +358,17 @@ function objectViewNormalize(objectView) {
 function objectInnerNormalize(objectInner) {
   if (objectInner === undefined) return undefined;
   if (!objectInner || typeof objectInner !== 'object' || Array.isArray(objectInner)) {
-    throw new Error('compDefine: expose.objectInner must be { typeList, resolve?, complete? }.');
+    throw new Error('compDefine: expose.objectInner must be { typeList, resolve?, complete?, valueWrite? }.');
   }
-  const { typeList, resolve, complete } = objectInner;
+  const { typeList, resolve, complete, valueWrite } = objectInner;
   if (!Array.isArray(typeList) || typeList.length === 0 || !typeList.every((typeId) => REGEX_TYPE_ID.test(String(typeId)))) {
     throw new Error('compDefine: expose.objectInner.typeList must list type ids of frontend objects (cv.profile).');
   }
   if (resolve !== undefined && typeof resolve !== 'function') throw new Error('compDefine: expose.objectInner.resolve({ service, path }) must be a function.');
   if (complete !== undefined && typeof complete !== 'function') throw new Error('compDefine: expose.objectInner.complete({ service, text }) must be a function.');
+  if (valueWrite !== undefined && typeof valueWrite !== 'function') throw new Error('compDefine: expose.objectInner.valueWrite({ service, path, text }) must be a function.');
   if (!resolve && !complete) throw new Error('compDefine: expose.objectInner needs resolve or complete.');
-  return { typeList: [...typeList], resolve, complete };
+  return { typeList: [...typeList], resolve, complete, ...(valueWrite ? { valueWrite } : {}) };
 }
 
 // the apis a component exposes: definitions made with apiDefine, or the

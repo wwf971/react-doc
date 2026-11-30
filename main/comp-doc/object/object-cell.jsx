@@ -21,6 +21,12 @@ import { objectSlashActionBuild } from './object-slash.js';
 // (doc_page_impl_edit_cell.md#the-card-of-a-token): whatever type it names says
 // what is shown there and what may be changed (a value of a profile typed in
 // place); the fallback shows the object's card.
+//
+// A reference naming a string kept as it is inside an object (the registry's
+// innerValue: a value of a profile the object can write now) is typed as that
+// value while the cell is typed (doc_page_impl_edit_cell.md#a-token-typed-as-its-value),
+// with the styles of its words where the object keeps them; its card is then told
+// so, and offers the rest (its versions, where it is kept).
 export const OBJECT_CELL_SIGIL = '@';
 
 export const objectCellToken = cellTokenDefine({
@@ -36,7 +42,20 @@ export const objectCellToken = cellTokenDefine({
   Card: ObjectCellCard,
   // drawn, a click on the object opens it as before: the card is offered while the text is typed
   cardPlaceList: ['surface'],
+  // a string kept inside an object, typed in place; written by its object when the cell is saved
+  valueInline: {
+    read: (token, cell) => innerValueOf(token, cell)?.value,
+    write: (token, text, cell) => (cell?.object?.innerValueWrite ? cell.object.innerValueWrite(token.data.ref, text) : { code: -1, message: 'no registry of objects here' }),
+    labelGet: (token, cell) => innerValueOf(token, cell)?.label ?? token.data.ref,
+    isStyled: (token, cell) => innerValueOf(token, cell)?.isStyled === true,
+  },
 });
+
+// what the registry says of the reference, when it names a string kept as it is
+function innerValueOf(token, cell) {
+  const result = cell?.object?.innerValueGet?.(token.data.ref);
+  return result?.status === 'found' ? result : undefined;
+}
 
 function ObjectCellRender({ token, cell }) {
   return <ObjectViewHost objectRef={token.data.ref} context="inline" isEditable={false} sourcePath={cell?.sourcePath} />;
@@ -44,7 +63,8 @@ function ObjectCellRender({ token, cell }) {
 
 // the card of a token naming an object: the object in the context panel, where it may be changed
 // (the cell is being typed, so the consumer allows it; the view and its layer decide), and closed
-// by the view when its work is done (config.objectView.close)
-function ObjectCellCard({ token, cell, close, widthSet }) {
-  return <ObjectViewHost objectRef={token.data.ref} context="panel" isEditable sourcePath={cell?.sourcePath} onClose={close} onWidthSet={widthSet} />;
+// by the view when its work is done (config.objectView.close). a value typed in place: the view is
+// told so (config.objectView.isValueInline), and reads what was typed (valueDraftGet)
+function ObjectCellCard({ token, cell, close, widthSet, isValueInline = false, valueDraftGet }) {
+  return <ObjectViewHost objectRef={token.data.ref} context="panel" isEditable sourcePath={cell?.sourcePath} onClose={close} onWidthSet={widthSet} isValueInline={isValueInline} valueDraftGet={valueDraftGet} />;
 }

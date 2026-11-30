@@ -429,6 +429,7 @@ const VersionSection = observer(function VersionSection({ item, panel, isWritabl
                   <td className="doc-asset-version-badges">
                     {isHead ? <span className="doc-badge-outline" data-primary="">head</span> : null}
                     {isRead && panel.versionIdRef ? <span className="doc-badge-outline">read here</span> : null}
+                    {version.alias ? <span className="doc-badge-outline" title="its alias: names it wherever a version is named">{version.alias}</span> : null}
                   </td>
                   <td className="doc-asset-version-lock" title={version.isLocked ? 'locked: not rewritten in place, not deleted' : undefined}>
                     {version.isLocked ? <Lock size={11} aria-label="locked" /> : null}
@@ -489,6 +490,14 @@ const VersionSection = observer(function VersionSection({ item, panel, isWritabl
             {versionSelected.isLocked ? <LockOpen size={11} aria-hidden="true" /> : <Lock size={11} aria-hidden="true" />}
             {versionSelected.isLocked ? ' Unlock version' : ' Lock version'}
           </button>
+          {/* its alias: a short name naming it wherever a version is named; '' removes it. it names the
+              version and changes nothing of its data, so a locked version takes one, a locked item none */}
+          <span className="doc-asset-version-alias" title={isItemLocked ? 'the item is locked' : 'its alias: a short name, unique in the item, naming the version wherever a version is named'}>
+            <span className="doc-asset-muted">alias </span>
+            {isItemLocked || isBusy
+              ? <span className="doc-asset-value">{versionSelected.alias || '(none)'}</span>
+              : <EditValueInline key={versionSelected.versionId} value={versionSelected.alias ?? ''} placeholder="(none)" className="doc-asset-value" onCommit={(alias) => panel.versionAliasSet(versionSelected.versionId, alias)} />}
+          </span>
           <button
             type="button"
             className="doc-button"

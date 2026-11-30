@@ -39,6 +39,10 @@ import { typeDefineNormalize } from './doc-object-type.js';
 //   innerComplete(frontend:{id}, text)     the candidates completing a typed inner path, asked of the
 //                                          same: the capability innerComplete, on the provider and on
 //                                          every object, which the slash action /object reads
+//   innerValue(frontend:{id}#{inner path}), innerValueWrite(…, text)
+//                                          the capability innerValue: what the path names, when it is
+//                                          a string kept as it is (the value of the type's resolve),
+//                                          and a value typed for it kept (the type's valueWrite)
 
 export function objectProviderFrontendCreate({ objectFrontendStore }) {
   const descriptorBuild = (state) => ({
@@ -136,7 +140,8 @@ export function objectProviderFrontendCreate({ objectFrontendStore }) {
     relationTypeList: ['core.member'],
     // relationText: its relation query takes the text itself (the asset search)
     // innerComplete: it completes a text typed for something inside one of its objects
-    capabilityList: ['query', 'resolve', 'read', 'relationQuery', 'relationText', 'create', 'update', 'delete', 'relationCreate', 'relationUpdate', 'relationDelete', 'innerComplete'],
+    // innerValue: something inside one of them may be a string kept as it is, typed where a token names it
+    capabilityList: ['query', 'resolve', 'read', 'relationQuery', 'relationText', 'create', 'update', 'delete', 'relationCreate', 'relationUpdate', 'relationDelete', 'innerComplete', 'innerValue'],
     // objects of frontend.object and every type below it
     createTypeList: [OBJECT_FRONTEND_TYPE_ROOT],
     versionGet: () => [objectFrontendStore.config, objectFrontendStore.stores.assetStore.itemById],
@@ -183,6 +188,23 @@ export function objectProviderFrontendCreate({ objectFrontendStore }) {
           ? { kind: 'dir', text: item.path, label: item.label, detail: item.detail }
           : { kind: 'item', ref: objectFrontendInnerRefBuild(id, item.path), label: item.label, detail: item.detail, ...(item.isNew ? { isNew: true } : {}) })),
       };
+    },
+
+    // something inside an object that is a string kept as it is: what the type of the object says of
+    // the inner path (its objectInner: the value of its resolve, valueWrite), read at once
+    innerValue: (ref) => {
+      const split = splitOfRef(ref);
+      if (!split.id || !split.isInner) return { status: 'none', message: `${ref} names no thing inside an object` };
+      const inner = objectFrontendStore.innerResolve(split.id, split.innerPath);
+      if (inner.status === 'loading') return { status: 'loading' };
+      if (inner.status !== 'found' || typeof inner.value !== 'string') return { status: 'none', message: inner.message ?? '' };
+      return { status: 'found', value: inner.value, isStyled: inner.isValueStyled === true, label: inner.path || inner.label };
+    },
+
+    innerValueWrite: (ref, text) => {
+      const split = splitOfRef(ref);
+      if (!split.id || !split.isInner) return { code: -1, message: `${ref} names no thing inside an object` };
+      return objectFrontendStore.innerValueWrite(split.id, split.innerPath, text);
     },
 
     read: async (ref) => {

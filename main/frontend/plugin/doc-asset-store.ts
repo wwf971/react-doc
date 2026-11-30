@@ -14,6 +14,7 @@ import {
 import { lineOperationApply, lineOperationListApply } from './doc-edit-lines.ts';
 import { yamlScalarTextBuild, yamlStringListSetBuild, yamlValueSetOperationBuild } from './doc-yaml-edit.ts';
 import { timeTextGet } from '../src/lib/time-text.js';
+import { assetVersionAliasCheck, assetVersionIdResolve } from '../src/lib/doc-asset-version.js';
 import {
   ASSET_STORAGE_POINT_FILE_TREE, ASSET_STORAGE_TYPE_FILE_PACK, ASSET_STORAGE_TYPE_FILE_TREE,
   assetStoragePartitionFileRead, assetStoragePartitionFileWrite, assetStorageTypeGet,
@@ -52,7 +53,7 @@ import { assetStorageFilePackDriverCreate, assetStorageFilePackFileListRemove } 
 // item.yaml:
 //   itemId, name, lang, contentType, fileExt, component?, saveMode?, versionIdHead,
 //   isDeleted, isLocked, timeCreated,
-//   versionList: [{ versionId, versionIdPrevList, time, note, size, hash, isLocked, dependencyList }]
+//   versionList: [{ versionId, versionIdPrevList, time, note, size, hash, isLocked, alias?, dependencyList }]
 //   eventList:   [{ eventType, time, versionId?, userId?, placeFrom?, placeTo? }]
 //
 // what each file records: item.yaml is what the store itself keeps and
@@ -195,7 +196,7 @@ export type AssetManager = { ref: string; role?: string };
 
 export type AssetEventType =
   | 'create' | 'updateInPlace' | 'versionCreate' | 'checkout' | 'versionDelete' | 'metaSet' | 'delete' | 'restore'
-  | 'lock' | 'unlock' | 'dependencySet' | 'versionMetadataSet' | 'move';
+  | 'lock' | 'unlock' | 'dependencySet' | 'versionMetadataSet' | 'versionAliasSet' | 'move';
 
 // what the writer of a version's data says about it ({versionId}.metadata.yaml);
 // the store keeps it and never interprets it
@@ -231,6 +232,9 @@ export type AssetVersionMeta = {
   hash: string;
   // not rewritten in place, not deleted
   isLocked: boolean;
+  // a short name a person gives it, unique in the item; it may stand for its id wherever a version
+  // is named (doc_page_impl_asset.md#version-aliases). absent when it has none
+  alias?: string;
   dependencyList: AssetDependency[];
 };
 
@@ -1350,11 +1354,12 @@ export function assetStoreCreate(config: AssetStoreConfig) {
     container.driver.groupEmptyRemove(container.dirAbs, groupPathInner);
   }
 
-  // the head moves to an existing version; a later new version branches from it
-  function versionCheckout(itemId: string, versionId: string): AssetItemMeta {
+  // the head moves to an existing version (named by its id or its alias); a later new version
+  // branches from it
+  function versionCheckout(itemId: string, versionIdRequested: string): AssetItemMeta {
     const meta = itemGet(itemId);
     itemUnlockedCheck(meta);
-    versionMetaGet(meta, versionId);
+    const versionId = versionIdResolve(meta, versionIdRequested);
     meta.versionIdHead = versionId;
     meta.eventList.push({ eventType: 'checkout', time: timeTextGet(), versionId });
     itemMetaWrite(meta);
@@ -1364,9 +1369,11 @@ export function assetStoreCreate(config: AssetStoreConfig) {
   // removes a version and its data file. the head cannot be removed. the
   // versions made from the removed one now name its own previous versions,
   // so the ancestry of every remaining version is kept.
-  function versionDelete(itemId: string, versionId: string): AssetItemMeta {
+  function versionDelete(itemId: string, versionIdRequested: string): AssetItemMeta {
     const meta = itemGet(itemId);
     itemUnlockedCheck(meta);
+    if (versionIdRequested === '' || versionIdRequested === 'head') throw new AssetError(-1, 'the head version cannot be deleted; set another head first');
+    const versionId = versionIdResolve(meta, versionIdRequested);
     const version = versionMetaGet(meta, versionId);
     versionUnlockedCheck(meta, versionId, 'deleted');
     if (meta.versionIdHead === versionId) throw new AssetError(-1, 'the head version cannot be deleted; set another head first');
@@ -1401,14 +1408,33 @@ export function assetStoreCreate(config: AssetStoreConfig) {
 
   // the lock of one version; changing it is a change of the item, so a
   // locked item refuses it
-  function versionLockSet(itemId: string, versionId: string, isLocked: boolean): AssetItemMeta {
+  function versionLockSet(itemId: string, versionIdRequested: string, isLocked: boolean): AssetItemMeta {
     const meta = itemGet(itemId);
     itemUnlockedCheck(meta);
     if (typeof isLocked !== 'boolean') throw new AssetError(-1, 'isLocked must be true or false');
+    const versionId = versionIdResolve(meta, versionIdRequested);
     const version = versionMetaGet(meta, versionId);
     if (version.isLocked === isLocked) return meta;
     version.isLocked = isLocked;
     meta.eventList.push({ eventType: isLocked ? 'lock' : 'unlock', time: timeTextGet(), versionId });
+    itemMetaWrite(meta);
+    return meta;
+  }
+
+  // the alias of one version: a short name a person gives it, unique in the item, never the id of a
+  // version nor "head"; '' or null removes it. it names the version and leaves its bytes as they
+  // are, so a locked version takes one; a locked item does not (doc_page_impl_asset.md#version-aliases)
+  function versionAliasSet(itemId: string, versionIdRequested: string, aliasInput: unknown): AssetItemMeta {
+    const meta = itemGet(itemId);
+    itemUnlockedCheck(meta);
+    const versionId = versionIdResolve(meta, versionIdRequested);
+    const version = versionMetaGet(meta, versionId);
+    const { alias, message } = assetVersionAliasCheck(aliasInput, meta.versionList, versionId);
+    if (message) throw new AssetError(-1, message);
+    if ((version.alias ?? '') === alias) return meta;
+    if (alias) version.alias = alias;
+    else delete version.alias;
+    meta.eventList.push({ eventType: 'versionAliasSet', time: timeTextGet(), versionId });
     itemMetaWrite(meta);
     return meta;
   }
@@ -1806,6 +1832,7 @@ export function assetStoreCreate(config: AssetStoreConfig) {
     versionMetadataSet: itemWriteGuard(versionMetadataSet),
     itemLockSet: itemWriteGuard(itemLockSet),
     versionLockSet: itemWriteGuard(versionLockSet),
+    versionAliasSet: itemWriteGuard(versionAliasSet),
     dependencyListGet,
     dependencyListSet: itemWriteGuard(dependencyListSet),
     dependencyAdd: itemWriteGuard(dependencyAdd),
@@ -1902,7 +1929,7 @@ const contentTypeByLang: Record<string, string> = {
 
 const eventTypeList: AssetEventType[] = [
   'create', 'updateInPlace', 'versionCreate', 'checkout', 'versionDelete', 'metaSet', 'delete', 'restore', 'lock', 'unlock',
-  'dependencySet', 'versionMetadataSet', 'move',
+  'dependencySet', 'versionMetadataSet', 'versionAliasSet', 'move',
 ];
 
 // ---------- version metadata ----------
@@ -1978,8 +2005,10 @@ function versionUnlockedCheck(meta: AssetItemMeta, versionId: string, action: st
   if (versionMetaGet(meta, versionId).isLocked) throw new AssetError(-1, `version ${versionId} is locked and cannot be ${action}`);
 }
 
+// the id of the version a request names: 'head' or '' the head, an id, or an alias (doc-asset-version.js)
 function versionIdResolve(meta: AssetItemMeta, versionIdRequested: string): string {
-  const versionId = versionIdRequested === '' || versionIdRequested === 'head' ? meta.versionIdHead : versionIdRequested;
+  const versionId = assetVersionIdResolve(meta.versionList, meta.versionIdHead, versionIdRequested);
+  if (!versionId) throw new AssetError(-3, `version ${versionIdRequested} not found in item ${meta.itemId}`);
   versionMetaGet(meta, versionId);
   return versionId;
 }
@@ -2067,6 +2096,7 @@ function itemMetaNormalize(
       size: Number.isFinite(Number(version?.size)) ? Number(version.size) : 0,
       hash: String(version?.hash ?? ''),
       isLocked: version?.isLocked === true,
+      ...(typeof version?.alias === 'string' && version.alias.trim() !== '' ? { alias: version.alias.trim() } : {}),
       dependencyList: dependencyListRead(version?.dependencyList),
     })),
     eventList,

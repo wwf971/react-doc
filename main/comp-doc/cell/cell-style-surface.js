@@ -1,13 +1,14 @@
 import { action, observable } from 'mobx';
 import {
   CELL_VALUE_KEY, cellStyleCaretInsertStyleGet, cellStyleCaretIsBetween, cellStyleCaretSideDefaultGet, cellStyleCaretStyleGet, cellStyleClean,
-  cellStyleInsertRangeGet, cellStyleIsEmpty, cellStyleMerge, cellStyleOffsetMapGet, cellStyleRangeChange, cellStyleRangeSet, cellStyleRangeStateGet,
-  cellStyleSegAtGet, cellStyleSegListLengthGet, cellStyleSegListNormalize, cellStyleSegListRead, cellStyleSegListSplice, cellStyleSegListTextGet,
-  cellStyleSpecRead, cellStyleSpecWrite, cellStyleValueKeyGet, cellStyleValueOffsetMapGet, cellStyleValueTextKeptGet,
+  cellStyleInsertRangeGet, cellStyleIsEmpty, cellStyleMerge, cellStyleOfWordsGet, cellStyleOffsetMapGet, cellStyleRangeChange, cellStyleRangeClear,
+  cellStyleRangeSet, cellStyleRangeStateGet, cellStyleSegAtGet, cellStyleSegListLengthGet, cellStyleSegListNormalize, cellStyleSegListRead,
+  cellStyleSegListSplice, cellStyleSegListTextGet, cellStyleSpecRead, cellStyleSpecWrite, cellStyleTextIsStyled, cellStyleValueKeyGet,
+  cellStyleValueOffsetMapGet, cellStyleValueSegListBuild, cellStyleValueTextGet, cellStyleValueTextKeptGet, cellStyleValueTextNormalize,
 } from '../../frontend/src/lib/doc-cell-style.js';
 import { cellStyleShortcutKindGet } from './cell-style-define.js';
 import { cellSurfaceCaretSet, cellSurfaceRangeBuild, cellSurfaceSelectionGet, cellSurfaceSelectionSet } from './cell-surface.js';
-import { cellValueInlineIs, cellValueRead } from './cell-value.js';
+import { cellValueInlineIs, cellValueIsStyled, cellValueRead } from './cell-value.js';
 
 // The typed text of a cell with its styles drawn (doc_page_impl_edit_cell.md#typing-styled-text):
 // the surface of a cell accepting styles shows its bare text, the words of a styled segment
@@ -31,9 +32,9 @@ import { cellValueInlineIs, cellValueRead } from './cell-value.js';
 // and all, and this only follows its selection (the bar of the cell has the switch).
 //
 // Values typed in place (doc_page_impl_edit_cell.md#a-token-typed-as-its-value, cell-value.js):
-// a token whose kind types it as its value (valueInline) is not written out. Its value is, as a
-// segment of its own (a style of the key CELL_VALUE_KEY alone, naming it: 'v1'), drawn in an element
-// of its own, the words of it typed as any words. The text as kept still says the token: a value is
+// a token whose kind types it as its value (valueInline) is not written out. Its value is, as
+// segments of its own (whose style holds the key CELL_VALUE_KEY, naming it: 'v1'), drawn in elements
+// of their own, the words of it typed as any words. The text as kept still says the token: a value is
 // written as its token when the text is (textKeptGet), and what is typed in it is a draft of the
 // value (valueByRaw), told to the owner apart (onValueChange). So:
 //
@@ -44,10 +45,13 @@ import { cellValueInlineIs, cellValueRead } from './cell-value.js';
 //   emptied from inside          it stays, empty, where it stood: what is typed there next is it
 //   a token of such a kind       becomes its value: one written by a slash action, or completed
 //     completed in the text      by hand
-//   a style set over it          passes it over: a value has no style of the cell's
+//   a style set over it          a value kept with styles (its kind's valueInline.isStyled) takes it
+//                                on its words, as words of the cell do, and its draft is its text
+//                                with their markup ([[強み|b]]); a value of words only is passed over
 //
 // It also types the cells whose words take no style (cell.isStyled false) but have such kinds: the
-// text is then read and written as words, '[[a|b]]' being those characters.
+// text is then read and written as words, '[[a|b]]' being those characters; a value kept with
+// styles is not typed in place there (it is written out as its token).
 //
 // It is the codec of an EditSourceSurface ({ write, read, insert }), and tells its owner the
 // text when a change was not typed (a style set, an undo): onTextChange(text as kept).
@@ -335,14 +339,23 @@ export class CellStyleSurface {
     // from the last: the offsets of those before stay what they were
     for (const token of [...tokenList].reverse()) {
       const draft = this.valueByRaw.get(token.raw);
-      const text = draft ? draft.text : cellValueRead(token, this.cell);
+      const isStyled = this.valueTokenIsStyled(token);
+      let text = draft ? draft.text : cellValueRead(token, this.cell);
       if (typeof text !== 'string') continue;
-      if (!draft) this.valueByRaw.set(token.raw, { raw: token.raw, token, textOld: text, text });
+      // a value kept with styles, in a cell whose words take none: written out, its token kept
+      if (!draft && !isStyled && cellValueIsStyled(token, this.cell) && cellStyleTextIsStyled(text)) continue;
+      // as the kit writes it, so that a value opened and left as it was is no change
+      if (!draft) {
+        if (isStyled) text = cellStyleValueTextNormalize(text);
+        this.valueByRaw.set(token.raw, { raw: token.raw, token, textOld: text, text });
+      }
       this.valueKeyCount += 1;
       const key = `v${this.valueKeyCount}`;
       this.valueByKey.set(key, { raw: token.raw, token });
-      result = cellStyleSegListSplice(result, token.start, token.end, [{ text, style: { [CELL_VALUE_KEY]: key } }]);
-      replaceList.unshift({ start: token.start, end: token.end, length: text.length });
+      const pieceList = cellStyleValueSegListBuild(text, key, { isStyled });
+      result = cellStyleSegListSplice(result, token.start, token.end, pieceList);
+      // what it shows: its words, not the markup of their styles
+      replaceList.unshift({ start: token.start, end: token.end, length: cellStyleSegListTextGet(pieceList).length });
     }
     if (replaceList.length === 0) return none;
     const shift = (offset) => {
@@ -412,18 +425,38 @@ export class CellStyleSurface {
     return [...rawSet].map((raw) => ({ ...this.valueByRaw.get(raw) }));
   }
 
-  // the drafts follow what the values say now; the owner is told when one changed
+  // whether a token's value is typed with the styles of its words: its kind keeps them, and the
+  // words of this cell take styles
+  valueTokenIsStyled(token) {
+    return this.isStyleOn && cellValueIsStyled(token, this.cell);
+  }
+
+  // whether the words of the value of a key take a style here
+  valueKeyIsStyled(key) {
+    return this.valueTokenIsStyled(this.valueByKey.get(key)?.token);
+  }
+
+  // the text of the value of a key as typed: with the markup of its styles where it keeps them
+  valueTextGet(key, segList = this.segList) {
+    return cellStyleValueTextGet(segList, key, { isStyled: this.valueKeyIsStyled(key) });
+  }
+
+  // the drafts follow what the values say now; the owner is told when one changed. a token written
+  // twice is one value, shown twice: what was typed in one of them is its draft
   valueDraftSync() {
     if (!this.isValueOn || this.isRaw) return;
-    const textByRaw = new Map();
-    for (const seg of this.segList) {
-      const raw = this.valueByKey.get(cellStyleValueKeyGet(seg.style))?.raw;
+    const textListByRaw = new Map();
+    for (const key of new Set(this.segList.map((seg) => cellStyleValueKeyGet(seg.style)).filter(Boolean))) {
+      const raw = this.valueByKey.get(key)?.raw;
       if (raw === undefined) continue;
-      textByRaw.set(raw, (textByRaw.get(raw) ?? '') + seg.text);
+      textListByRaw.set(raw, [...(textListByRaw.get(raw) ?? []), this.valueTextGet(key)]);
     }
     let isChanged = false;
-    for (const [raw, text] of textByRaw) {
+    const textByRaw = new Map();
+    for (const [raw, textList] of textListByRaw) {
       const draft = this.valueByRaw.get(raw);
+      const text = textList.find((one) => one !== draft?.text) ?? textList[0];
+      textByRaw.set(raw, text);
       if (!draft || draft.text === text) continue;
       this.valueByRaw.set(raw, { ...draft, text });
       isChanged = true;
@@ -556,19 +589,26 @@ export class CellStyleSurface {
     if (!range || this.isRaw || !this.isStyleOn) return { style: {}, isStylable: false };
     if (range.start === range.end) {
       const style = this.pending ?? this.insertStyleGet(range.start, range.end);
-      // typing in a value: its words take no style
-      if (cellStyleValueKeyGet(style)) return { style: {}, isStylable: false };
-      return { style, isStylable: true };
+      // typing in a value: its words take a style only where it keeps them
+      const valueKey = cellStyleValueKeyGet(style);
+      if (valueKey && !this.valueKeyIsStyled(valueKey)) return { style: {}, isStylable: false };
+      return { style: cellStyleOfWordsGet(style), isStylable: true };
     }
-    const state = cellStyleRangeStateGet(this.segList, range.start, range.end, { rangeSkipList: this.tokenRangeListGet(cellStyleSegListTextGet(this.segList)) });
+    const rangeSkipList = [...this.tokenRangeListGet(cellStyleSegListTextGet(this.segList)), ...this.valueRangePlainListGet()];
+    const state = cellStyleRangeStateGet(this.segList, range.start, range.end, { rangeSkipList });
     return { style: state.styleCommon, isStylable: state.isStylable };
   }
 
-  // the parts of a range outside the values: what a style set over it reaches
-  rangeOutsideValuesGet(range) {
+  // the words of the values that keep no style: no style is set on them
+  valueRangePlainListGet() {
+    return this.valueRangeListGet().filter((value) => !this.valueKeyIsStyled(value.key));
+  }
+
+  // the parts of a range a style set over it reaches: all but the values that keep no style
+  rangeStylableGet(range) {
     const list = [];
     let from = range.start;
-    for (const value of this.valueRangeListGet()) {
+    for (const value of this.valueRangePlainListGet()) {
       if (value.end <= from || value.start >= range.end) continue;
       if (value.start > from) list.push({ start: from, end: value.start });
       from = Math.max(from, value.end);
@@ -583,9 +623,13 @@ export class CellStyleSurface {
     this.styleApply((segList, range) => cellStyleRangeChange(segList, range.start, range.end, change), (style) => cellStyleMerge(style, change));
   }
 
-  // no style at all: over the selected words; at a caret, for what is typed next
+  // no style at all: over the selected words; at a caret, for what is typed next. words of a value
+  // stay words of it
   styleClear() {
-    this.styleApply((segList, range) => cellStyleRangeSet(segList, range.start, range.end, {}), () => ({}));
+    this.styleApply((segList, range) => cellStyleRangeClear(segList, range.start, range.end), (style) => {
+      const valueKey = cellStyleValueKeyGet(style);
+      return valueKey ? { [CELL_VALUE_KEY]: valueKey } : {};
+    });
   }
 
   // a flag on or off: off when every word selected has it, else on
@@ -610,7 +654,7 @@ export class CellStyleSurface {
       return;
     }
     let segListNext = this.segList;
-    for (const part of this.rangeOutsideValuesGet(range)) segListNext = segListOf(segListNext, part);
+    for (const part of this.rangeStylableGet(range)) segListNext = segListOf(segListNext, part);
     const segList = this.normalize(segListNext);
     if (segListSignatureGet(segList) === segListSignatureGet(this.segList)) {
       this.surfaceFocus(range);
@@ -771,12 +815,14 @@ export function cellStyleSurfaceWrite(element, segList, cssGet) {
     const span = document.createElement('span');
     span.className = CELL_SEG_CLASS;
     span.setAttribute(CELL_SEG_ATTRIBUTE, one.spec);
-    // the words of a value typed in place: no style, a look of their own (Cell.css)
+    // the words of a value typed in place: a look of their own (Cell.css), and the style of the words
+    // where the value keeps one
     const valueKey = cellStyleValueKeyGet(segList[index]?.style);
     if (valueKey) {
       span.classList.add(CELL_VALUE_CLASS);
       span.setAttribute(CELL_VALUE_ATTRIBUTE, valueKey);
-    } else Object.assign(span.style, cssGet ? cssGet(segList[index].style) : {});
+    }
+    Object.assign(span.style, cssGet ? cssGet(cellStyleOfWordsGet(segList[index].style)) ?? {} : {});
     span.textContent = one.text;
     return span;
   }));

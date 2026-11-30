@@ -1,8 +1,8 @@
-<!-- The contract of the storage type aws-utils.remote: what a storage point of this type declares, and every request the page sends to the storage service. This document is the source of truth; the AWS backend (aws_oa `_5_doc_storage`) is written to answer it. Parent document: README.md. The layer it plugs into: @react-doc/main/doc_page_impl_asset_storage.md. -->
+<!-- The contract of the storage type aws-utils.remote: what a storage point of this type declares, and every request the page sends to the storage service. This document is the source of truth; the AWS backend (aws_oa `_doc_page_storage`) is written to answer it. Parent document: README.md. The layer it plugs into: @react-doc/main/doc_page_impl_asset_storage.md. -->
 
 # Storage Contract of `aws-utils.remote`
 
-A storage point of the type `aws-utils.remote` keeps partitions of frontend objects at a **storage service** on AWS. The page talks to the service directly from the browser, over https with CORS, so it works the same on the development server and on a statically hosted page. This document fixes what the two sides promise each other. The page side is `storage/` of this package; the service is the sub-project `_5_doc_storage` of the repository `aws_oa`, which is implemented against this document and never the other way round.
+A storage point of the type `aws-utils.remote` keeps partitions of frontend objects at a **storage service** on AWS. The page talks to the service directly from the browser, over https with CORS, so it works the same on the development server and on a statically hosted page. This document fixes what the two sides promise each other. The page side is `storage/` of this package; the service is the sub-project `_doc_page_storage` of the repository `aws_oa`, which is implemented against this document and never the other way round.
 
 ```text
 the page (browser)                                         the storage service (AWS)
@@ -112,15 +112,16 @@ Sharing a space between accounts is not part of this contract yet ([what is left
 
 ```text
 GET  /status          no token      { service: "react-doc-storage", contractVersion: 1,
-                                      apiSetList: ["item", "partition", "cache", "auth", "notify"?],
+                                      apiSetList: ["item", "partition", "cache", "auth", "notify"?, "upload"?],
                                       auth: { kind: "cognito", region, userPoolId, clientIdList },
                                       clientInstanceHeader: "X-Client-Instance-Id",
                                       limit: { dataInlineMax, dataRowAutoMax, dataSizeMax, itemMetaSizeMax,
-                                               requestListMax, spaceCountMax, spaceSizeMax, notifyTopicMax? } }
+                                               requestListMax, spaceCountMax, spaceSizeMax, notifyTopicMax? },
+                                      upload?: { partSizeMin, partSizeDefault, partSizeMax, partCountMax, expireDay } }
 GET  /account                       { userId, name, groupList, limit, usage: { spaceCount, size } }
 ```
 
-`/status` lets a page check a url before anyone signs in, and says which user pool the service trusts, so a point whose auth provider is of another pool is reported before a request fails. `notify` stands in `apiSetList`, and `notifyTopicMax` in `limit`, only where the deployment has the notification channel ([Notifications](#notifications)).
+`/status` lets a page check a url before anyone signs in, and says which user pool the service trusts, so a point whose auth provider is of another pool is reported before a request fails. `notify` stands in `apiSetList`, and `notifyTopicMax` in `limit`, only where the deployment has the notification channel ([Notifications](#notifications)); `upload`, with the bounds of its parts in `upload`, only where it takes uploads in parts ([Uploads in parts](#uploads-in-parts)).
 
 | `limit` | what passes it (`-10`) |
 | --- | --- |
@@ -263,6 +264,31 @@ An answer of `item/get/list` holding many versions switches to `dataUrl` for the
 
 An upload is used by one write, in the partition it was begun for; an `uploadId` that is not there (not sent yet, expired, used) is `-3`. `timeExpire` follows the `timeZone` of the request, as every time the service writes.
 
+### Uploads in parts
+
+The api set `upload`, where `/status` lists it: the bytes of one version sent as **parts**, each signed for its size and its SHA-1, which the service checks. A page sends parts side by side, shows how far it got, pauses, and resumes later (after a reload too: it asks which parts the service holds), and sends again only a part that failed. A completed upload is named by a write exactly as an upload of `/data/upload/begin` is: `uploadId` in `item/create`, `item/update` or a version of `item/import`, used by one write (a second is `-3`).
+
+```text
+POST /data/upload/parted/begin    { space, partitionId, size, contentType?, partSize?, meta? }
+                                    -> { uploadId, partSize, partCount, timeExpire }
+POST /data/upload/parted/target   { space, uploadId, partList: [{ partNumber, sha1 }] }        at most 100 parts
+                                    -> { partList: [{ partNumber, size, url, method: "PUT", headerMap }], timeExpire }
+GET  /data/upload/parted/get      ?space&uploadId  -> { upload, partList: [{ partNumber, size, sha1 }] }   the parts held
+POST /data/upload/parted/complete { space, uploadId, hash } -> { uploadId, size, hash }
+POST /data/upload/parted/abort    { space, uploadId } -> {}
+GET  /data/upload/parted/list     ?space           -> { uploadList: [upload] }   not named by a write yet
+upload = { uploadId, partitionId, size, contentType, partSize, partCount, meta, status: open | complete,
+           timeBegun, timeExpire, hash? }
+```
+
+- **The parts.** `partSize` asked is held within `upload.partSizeMin` and `partSizeMax` (`partSizeDefault` when absent), and made larger when `size` would take more than `partCountMax` parts; every part has that size but the last, which has what is left. `size` is 1 byte at least, and within `dataSizeMax` and what is left of `spaceSizeMax` (`-10`).
+- **A part is PUT** to its url with its `headerMap` (the base64 of its SHA-1, `x-amz-checksum-sha1`), and a body of exactly its size: another size or another SHA-1 than signed is refused with `403`, a body whose SHA-1 is not the one said with `400`, by S3 itself. The urls are valid a few minutes: a page asks again for the parts it has not sent.
+- **Resuming**, a page asks `get` for the parts held, each with the SHA-1 it came with, and sends what is missing, and again a part of its file whose SHA-1 is another now (the file changed meanwhile): what is completed is then the file as it is.
+- **Complete** takes `hash`, the SHA-1 of the whole bytes in hex, as the hash of every version is: the page reads every part in order and says it, since the service checks each part but never reads the bytes. It asks every part `1..partCount` of its size: a part missing is `-1`, its number in `data.partMissingList` (one of another size in `partWrongList`). Asked again with the same hash it answers the same. The version is bytes (`isText: false`) and kept in object storage.
+- **`meta`** is a json object of at most 1 KB the page keeps with its upload (the name, size and time of a file, to find its upload again in `list` when it resumes); the service reads nothing of it.
+- **A session lasts `upload.expireDay` days**: after it, it is `-3` everywhere and its parts are gone. `abort` gives one up at once. Removing a partition or a space removes its uploads.
+- A deployment without the set answers its routes `-3`; a page asks `/status` first.
+
 ### Where the bytes are kept
 
 How the bytes travel (above) and where the service keeps them are two things. The service keeps the bytes of a version either in its **database** (a row of the table: quick to read with the index, dear by the byte) or in its **object storage** (an object of the bucket: cheap by the byte, one more request to read). An item may say which it prefers, `storagePreference`, written by `item/create`, `item/import` (in its `item`) and `item/meta/set`:
@@ -341,7 +367,7 @@ topic   space/{key}      every change of the partitions of that space of the acc
 
 ## The service on AWS
 
-The sub-project `_5_doc_storage` of `aws_oa` holds the implementation and its own design document (`doc_storage_impl.md`): the tables, the bucket, the role, the ensure script and the tests. What matters to a reader of this contract:
+The sub-project `_doc_page_storage` of `aws_oa` holds the implementation and its own design document (`doc_page_storage_impl.md`): the tables, the bucket, the role, the ensure script and the tests. What matters to a reader of this contract:
 
 - **Nothing runs while nobody asks.** An http api of API Gateway, one Lambda function, a DynamoDB table billed per request and an S3 bucket: no instance, no minimum fee.
 - **The limits** answered by `/status` are config of the deployment, and protect the account's bill: the size of one version, the size of a space, the number of spaces of an account.

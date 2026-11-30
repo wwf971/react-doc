@@ -34,6 +34,18 @@ export function cellValueRead(token, cell) {
   }
 }
 
+// whether a token's value is kept with the styles of its words (its kind's valueInline.isStyled)
+export function cellValueIsStyled(token, cell) {
+  const isStyled = token?.kind?.valueInline?.isStyled;
+  if (typeof isStyled !== 'function') return isStyled === true;
+  try {
+    return isStyled(token, cell) === true;
+  } catch (error) {
+    console.warn(`[doc-cell] ${token.kind.name}: valueInline.isStyled failed`, error);
+    return false;
+  }
+}
+
 // what the label over a value says: the kind's, else the body of the token
 export function cellValueLabelGet(token, cell) {
   const label = token?.kind?.valueInline?.labelGet?.(token, cell);

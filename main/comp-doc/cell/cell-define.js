@@ -84,6 +84,13 @@
 //       labelGet(token, cell) -> string
 //                  optional: the label over its words; absent: the body of the token
 //                  (name/jp/last)
+//       isStyled   optional, true (or (token, cell) -> true, for a kind whose tokens name values
+//                  of several sorts): its values are kept with the styles of their words
+//                  ([[強み|b]], doc_page_impl_edit_cell.md#styles). In a cell whose words take
+//                  styles such a value is typed with them, the bar setting them inside it, and
+//                  what is written is the text with its markup; in a cell whose words take none,
+//                  a value holding a style is written out as a token. Absent: a value is words
+//                  only, and no style is set inside it
 //                  the card of such a token is told so (isValueInline): what it offers beside
 //                  the value (a version, another path) is there, the value itself is typed in
 //                  the text
@@ -129,10 +136,11 @@ export function cellTokenDefine(options = {}) {
 function valueInlineRead(name, valueInline) {
   if (valueInline === undefined || valueInline === null) return undefined;
   if (typeof valueInline !== 'object' || typeof valueInline.read !== 'function' || typeof valueInline.write !== 'function') {
-    throw new Error(`cellTokenDefine: valueInline of ${name} must be { read(token, cell), write(token, text, cell), labelGet? }.`);
+    throw new Error(`cellTokenDefine: valueInline of ${name} must be { read(token, cell), write(token, text, cell), labelGet?, isStyled? }.`);
   }
   if (valueInline.labelGet !== undefined && typeof valueInline.labelGet !== 'function') throw new Error(`cellTokenDefine: valueInline.labelGet of ${name} must be a function.`);
-  return Object.freeze({ read: valueInline.read, write: valueInline.write, labelGet: valueInline.labelGet });
+  const isStyled = typeof valueInline.isStyled === 'function' ? valueInline.isStyled : valueInline.isStyled === true;
+  return Object.freeze({ read: valueInline.read, write: valueInline.write, labelGet: valueInline.labelGet, isStyled });
 }
 
 const CARD_PLACE_LIST = ['value', 'surface'];

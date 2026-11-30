@@ -272,3 +272,26 @@ test('the types declared in yaml join the registry; a mode\'s component is found
   assert.equal(store.compIsKnown('pack/PackThing'), true);
   assert.equal(store.compIsKnown('Nope'), false);
 });
+
+test('a string kept inside an object: asked of the provider that says it keeps such values, written through it', async () => {
+  const valueByRef = new Map([['t:1#/pr', '＜強み＞\n[[設計|b]]'], ['t:1#/age', undefined]]);
+  const store = new DocObjectStore();
+  store.providerAdd(providerBuild({
+    capabilityList: ['query', 'resolve', 'innerValue'],
+    innerValue: (ref) => (typeof valueByRef.get(ref) === 'string' ? { status: 'found', value: valueByRef.get(ref), isStyled: true, label: '/pr' } : { status: 'none', message: 'made of others' }),
+    innerValueWrite: (ref, text) => {
+      valueByRef.set(ref, text);
+      return { code: 0 };
+    },
+  }));
+  assert.deepEqual(store.innerValueGet('t:1#/pr'), { status: 'found', value: '＜強み＞\n[[設計|b]]', isStyled: true, label: '/pr', message: '' });
+  assert.equal(store.innerValueGet('t:1#/age').status, 'none');
+  assert.equal(store.innerValueGet('nobody:1#/x').status, 'none');
+  assert.deepEqual(await store.innerValueWrite('t:1#/pr', 'new'), { code: 0, message: '' });
+  assert.equal(store.innerValueGet('t:1#/pr').value, 'new');
+  // a provider that does not say it keeps values is not asked
+  const storeOther = new DocObjectStore();
+  storeOther.providerAdd(providerBuild({ innerValue: () => ({ status: 'found', value: 'x' }) }));
+  assert.equal(storeOther.innerValueGet('t:1#/pr').status, 'none');
+  assert.equal((await storeOther.innerValueWrite('t:1#/pr', 'y')).code, -1);
+});

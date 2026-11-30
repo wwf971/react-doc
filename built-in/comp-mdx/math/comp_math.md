@@ -78,7 +78,7 @@ In a paragraph and in the text of a list item each formula is **a chip of the te
 
 ### The field below
 
-The source is typed in a field under the formula (`MathSourceField`): a box over the page like the popovers of the page, the source in the code font, as wide as a formula on a row (an inline one: a fixed width). It follows the formula when the formula grows or the page scrolls. The formula is drawn again at each key; while KaTeX cannot read it, KaTeX's message is the line under the source.
+The source is typed in a field under the formula (`MathSourceField`): a box over the page like the popovers of the page, the source in the sans-serif of the page (never a monospace face: the user asked, 2026-11-29), as wide as a formula on a row (an inline one: a fixed width). It follows the formula every frame while it is open: when the formula grows, when the page scrolls, and when a canvas holding it is zoomed or panned (a transform, which no resize or scroll event tells). The formula is drawn again at each key; while KaTeX cannot read it, KaTeX's message is the line under the source.
 
 **A formula on a row keeps its room while its source is typed**, as a block being edited keeps the height it had ([the geometry lock](../../../main/doc_page_impl_edit.md#in-place-editing-and-the-no-jitter-rule), rule 4): nothing after it moves at any key. Drawn taller, it extends down over the lines after it, its frame around it, above them on the page background; drawn shorter, its row keeps its height, the formula at its top. When the field closes the row takes the room the formula needs, as a block saved does. A block of math is held so by the lock of its block, and paints the page background over the block after it.
 

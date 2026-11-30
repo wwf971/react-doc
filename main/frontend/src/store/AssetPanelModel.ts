@@ -405,6 +405,11 @@ export class AssetPanelModel {
   versionLockSet(versionId: string, isLocked: boolean): Promise<boolean> {
     return this.actionRun(() => this.assetStore.versionLockSet(this.store, this.itemId, versionId, isLocked));
   }
+
+  // the alias of a version (doc_page_impl_asset.md#version-aliases); '' removes it
+  versionAliasSet(versionId: string, alias: string): Promise<boolean> {
+    return this.actionRun(() => this.assetStore.versionAliasSet(this.store, this.itemId, versionId, alias));
+  }
 }
 
 function fileBase64Read(file: File): Promise<string> {

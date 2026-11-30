@@ -1,6 +1,8 @@
 # YAML Utilities: Editing a YAML File in Place
 
-The page writes into yaml files it did not author: side-panel files, the config files of a doc page. This document is the reference for every such write: the principles, the utilities that implement them (`frontend/plugin/doc-yaml-edit.ts` on top of the line operations of `frontend/plugin/doc-edit-lines.ts`), and where they are used. A new write into a yaml file is built with these utilities, and a utility that is missing is added to `doc-yaml-edit.ts`, general, not inside the feature that needs it.
+The page writes into yaml files it did not author: side-panel files, the config files of a doc page. This document is the reference for every such write: the principles, the utilities that implement them (`frontend/plugin/doc-yaml-edit.ts` on top of the line operations of `frontend/src/lib/doc-line-operation.ts`, which `frontend/plugin/doc-edit-lines.ts` re-exports for the server), and where they are used. A new write into a yaml file is built with these utilities, and a utility that is missing is added to `doc-yaml-edit.ts`, general, not inside the feature that needs it.
+
+**They are public**: `@wwf971/react-doc/yaml-edit` (an export of the package) is `doc-yaml-edit.ts`, pure and free of node's modules, so the server, the page and a program of its own import the same functions; a program not written in JavaScript runs them through [the runner](#a-process-of-its-own).
 
 ## Principles of a write
 
@@ -34,7 +36,7 @@ What precedes a value on its line (the key, the `- `) and what follows it (a tra
 
 ## Line operations: `doc-edit-lines.ts`
 
-The format every write ends in, shared with the edit of documents ([Edit api and line operations](doc_page_impl_edit.md#edit-api-and-line-operations)). Lines are 1-based and inclusive.
+The format every write ends in, shared with the edit of documents ([Edit api and line operations](doc_page_impl_edit.md#edit-api-and-line-operations)). Lines are 1-based and inclusive. They are applied by `src/lib/doc-line-operation.ts` (pure: the page applies them too, and `doc-yaml-edit.ts` re-exports them); `doc-edit-lines.ts` adds what only the server has (`textHashGet`).
 
 ```ts
 type LineOperation =
@@ -162,6 +164,57 @@ if (parseDocument(textAfter).errors.length > 0) { /* refuse, never write */ }
 
 Both builders work on the same `source` and `document`; across two files, the removal is applied to one text and the insertion to the other.
 
+### A whole value
+
+What a program keeps as data and a person keeps as a file (a resource file of db-migration-tool, say) is written whole: the program has the new value, not one change. **`yamlTextUpdateBuild(source, value, option?)` answers the text of the file made to hold `value`, only what differs rewritten**, every other line byte for byte as it was. It walks the file and the value together and ends in the builders above:
+
+| in the file | given | written |
+| --- | --- | --- |
+| a scalar | another scalar on one line | its lines rebuilt around the new text (`nodeReplaceBuild`: what precedes it and a trailing comment kept); `key:` alone gets it on its line (`keyLineValueSetBuild`) |
+| a key of a block mapping | still in the value | its value walked |
+| | gone from the value | the key removed with its comments (`yamlMapKeyRemoveBuild`) |
+| | new in the value | `key: value` inserted after the key that comes before it in the value (none: before the first key kept), at the column of the keys |
+| an item of a block list | | **matched to an item of the value by its `id`, else its `key`**, when every item of both lists has one, a string or a number, once in each list; else by its place |
+| | matched | walked where it stands; **the longest run of matched items still in their order stays** (an increasing subsequence), the others move |
+| | moved | taken to its new place with the comment lines that belong to it, made to hold its new value the same way (the item alone, as a file of its own) |
+| | gone | removed with its comments (one blank line of two around it with it) |
+| | new | inserted where the value has it, at the column of the items; with a blank line when the items of the list are kept apart by one |
+| a flow collection (`[a, b]`, `{ a: 1 }`) on one line | another of its kind | written again in flow form on its line, spaced inside its brackets as it was, while the line fits `flowLineMax` (100) |
+| anything else | | **the node rewritten whole as block lines where it stands**: another type (a scalar become a mapping), a string of several lines (a block scalar `\|-`), a mapping keeping none of its keys, a list emptied (`key: []`) or filled from empty, a flow collection grown too long, changes whose lines would overlap. Comments inside it are lost and said (`rewriteList`); those above and after it stay, and so does a comment after its key |
+
+```ts
+type YamlTextUpdateOption = {
+  version?: '1.1' | '1.2';  // how the file is read and a new value written: the core schema of yaml 1.2 (the
+                            // default, how the page reads its files), or 1.1, what PyYAML reads (a string
+                            // "yes" or "12" is quoted, since 1.1 reads them as a boolean and a number)
+  isTimeText?: boolean;     // a time (2026-11-30) read and written as text, never a timestamp
+  flowLineMax?: number;     // the longest line a changed flow collection stays flow on (100)
+};
+// answer: { code: 0, data: { text, operationList, isChanged, rewriteList } } or { code: -1, message }
+//   rewriteList: the key paths (actionList.0.columnList) of the nodes rewritten whole; '' the whole file
+```
+
+- **The result is read back**: it is parsed again and must be the value (keys in any order, lists in theirs); otherwise the whole file is written as yaml, what stands before its content kept (comments, `---`), and read back again (`rewriteList: ['']`). Refused (`-1`): a file that does not parse, a file of more than one document, a value that is not plain data (null, booleans, finite numbers, strings, lists, mappings).
+- The line endings and the trailing newline of the file are kept (`lineOperationListApply`).
+- `yamlTextDumpBuild(value, option?)`: the text of a new file holding `value`, written as the rewritten nodes are.
+
+```ts
+const result = yamlTextUpdateBuild(source, { ...plan, name: 'Legacy: Cloud' }, { version: '1.1', isTimeText: true });
+if (result.code !== 0) return result;          // the file does not parse: refused, with the reason
+fileWrite(file, result.data.text);              // only the line of name changed, its comment kept
+```
+
+### A process of its own
+
+A program that is not written in JavaScript uses the same functions through **`plugin/doc-yaml-runner.ts`**, a program (importing it runs it): one request read from stdin as JSON, one answer written to stdout as JSON, then it ends.
+
+| request | answer `data` |
+| --- | --- |
+| `{ op: 'update', text, value, option? }` | `{ text, isChanged, rewriteList }` (`yamlTextUpdateBuild`) |
+| `{ op: 'dump', value, option? }` | `{ text }` (`yamlTextDumpBuild`) |
+
+Every answer is `{ code, message?, data? }`: 0 done, -1 refused (the reason in `message`), -2 a request it cannot read. It runs in Node.js 18 or later and in Electron's own runtime (`ELECTRON_RUN_AS_NODE=1`): from the source `node --import tsx plugin/doc-yaml-runner.ts`; an app that ships neither react-doc nor its `node_modules` bundles it into one CommonJS file with `yaml` inside (esbuild, platform node), as db-migration-tool does (`@react-doc-db-migration-tool/main/doc/dmt_impl_yaml_text.md`).
+
 ## Where it is used
 
 All yaml writes go through an api of the development server: the edit api (`plugin/doc-edit-server.ts`, [Edit api and line operations](doc_page_impl_edit.md#edit-api-and-line-operations), called through `lib/doc-edit-api.js`), and, for the asset folders, the asset api (`plugin/doc-asset-server.ts`).
@@ -172,6 +225,7 @@ All yaml writes go through an api of the development server: the edit api (`plug
 | a side-panel item moved with its subtree ([moving an item](doc_page_impl_side_panel.md#moving-an-item)) | `POST side-panel/move` | `sidePanelMoveBuild` (`plugin/doc-side-panel-move.ts`) | `yamlSeqItemRemoveBuild`, `yamlSeqItemInsertBuild`, `lineOperationListApply`; for another file, the `include` paths of the item rebased with `nodeReplaceBuild` + `yamlScalarTextBuild` |
 | a side-panel node inserted, removed, or bound to another document or folder ([changing the structure](doc_page_impl_side_panel.md#changing-the-structure)) | `POST side-panel/node` | `sidePanelNodeBuild` (`plugin/doc-side-panel-node.ts`) | `yamlSeqItemInsertBuild` / `yamlSeqItemRemoveBuild` for a node; for a binding, one step at a time on the text the previous step left: `yamlValueSetOperationBuild` for a key set (`children: []` added), `linesInsertBuild` after the node's first pair for a new `doc` / `sourceFolder` / `text`, `yamlMapKeyRemoveBuild` for a key removed |
 | the asset folders of one doc page ([which folders a doc page declares](doc_page_impl_asset.md#which-folders-a-doc-page-declares)) | `POST /__doc-asset/folder/set` | `assetConfigTextApply` (`plugin/doc-asset-store.ts`) | `yamlStringListSetBuild` for `folderList`, `yamlValueSetOperationBuild` + `yamlScalarTextBuild` for `folderDefault`, `lineOperationListApply`; a file that does not exist yet is created from a template (`assetConfigTextBuild`) |
+| a whole resource a program keeps as a file (db-migration-tool: a resource file, a file opened as External) | the program's own (its backend runs [the runner](#a-process-of-its-own)) | `yamlTextUpdateBuild` | every builder above, through it |
 | one value of a config declaration of a doc page or of the workspace ([the doc page layers](doc_page_impl_config.md#the-doc-page-layers)) | `POST config/value` | the route itself | `yamlValueTextBuild`, `yamlValueGet` (the key is declared, and the base check), `yamlValueSetOperationBuild`, `lineOperationApply` |
 | the doc pages of the workspace file ([editing the workspace file](doc_page_impl_source.md#editing-the-workspace-file)) | `POST workspace/edit` | `workspaceEditBuild` (`plugin/doc-workspace-edit.ts`) | `yamlValueSetOperationBuild` + `yamlScalarTextBuild` for a field, `yamlMapKeyRemoveBuild` for a field emptied, `nodeReplaceBuild` for `dir` ↔ `file`, `yamlSeqItemInsertBuild` / `yamlSeqItemRemoveBuild` to add, remove and move an item, `lineOperationListApply` |
 

@@ -1,6 +1,7 @@
 import { makeAutoObservable, observable, reaction, runInAction } from 'mobx';
 import { assetBackendApiCreate, assetBackendRouteCreate, assetBackendSnapshotCreate } from '../lib/doc-asset-backend.js';
 import { ASSET_STORE_ID_LOCAL } from '../lib/doc-asset-ref.js';
+import { assetVersionIdResolve } from '../lib/doc-asset-version.js';
 import { sourcePathBuild, sourcePathFullGet, sourcePathParse } from '../lib/doc-source-path.js';
 import { AssetPanelModel } from './AssetPanelModel.js';
 
@@ -129,6 +130,8 @@ export type AssetVersionMeta = {
   hash: string;
   // not rewritten in place, not deleted
   isLocked: boolean;
+  // a short name a person gives it, unique in its item (doc_page_impl_asset.md#version-aliases)
+  alias?: string;
   dependencyList: AssetDependency[];
 };
 
@@ -578,10 +581,14 @@ export class DocAssetStore {
     return ref.itemId || this.itemIdGetByName(ref.store, ref.name ?? '');
   }
 
-  // the version a reference names right now, '' while the item is unknown
+  // the version a reference names right now, '' while the item is unknown: its head, the version
+  // of its id, or the version of its alias (doc_page_impl_asset.md#version-aliases); a version the
+  // item does not have is named as given, and its read says so
   refVersionIdGet(ref: AssetRef): string {
-    if (ref.versionId !== 'head') return ref.versionId;
-    return this.itemGet(ref.store, this.refItemIdGet(ref))?.versionIdHead ?? '';
+    const item = this.itemGet(ref.store, this.refItemIdGet(ref));
+    if (ref.versionId === 'head' || ref.versionId === '') return item?.versionIdHead ?? '';
+    if (!item) return ref.versionId;
+    return assetVersionIdResolve(item.versionList, item.versionIdHead, ref.versionId) || ref.versionId;
   }
 
   // the state of a reference, from what is loaded; refLoad() fills it
@@ -717,9 +724,12 @@ export class DocAssetStore {
   // what is marked as being read until the answer comes
   private versionLoadBegin(store: string, itemId: string, versionIdRequested: string): AssetVersionLoad {
     const keyItem = itemKeyGet(store, itemId);
+    const item = this.itemGet(store, itemId);
     const load = {
       isItemKnown: Boolean(this.itemById[keyItem]?.item),
-      versionIdKnown: versionIdRequested === 'head' ? this.itemGet(store, itemId)?.versionIdHead ?? '' : versionIdRequested,
+      // an alias is the version it names once the item is known (else it is settled by the answer)
+      versionIdKnown: versionIdRequested === 'head' ? item?.versionIdHead ?? ''
+        : item ? assetVersionIdResolve(item.versionList, item.versionIdHead, versionIdRequested) || versionIdRequested : versionIdRequested,
     };
     runInAction(() => {
       if (!load.isItemKnown) this.itemById[keyItem] = { status: 'loading' };
@@ -736,6 +746,8 @@ export class DocAssetStore {
     }
     this.itemAccept(store, result.data.item);
     this.versionAccept(store, itemId, result.data.version);
+    // a version asked by its alias before the item was known: kept under its id alone
+    if (load.versionIdKnown && load.versionIdKnown !== result.data.version?.versionId) delete this.versionByKey[versionKeyGet(store, itemId, load.versionIdKnown)];
   }
 
   // the item changed on disk: its metadata and every version in use are
@@ -916,7 +928,7 @@ export class DocAssetStore {
   // the dependencies of a loaded version, from the item metadata
   dependencyListGet(store: string, itemId: string, versionId: string): AssetDependency[] {
     const item = this.itemGet(store, itemId);
-    const versionIdResolved = versionId === '' || versionId === 'head' ? item?.versionIdHead ?? '' : versionId;
+    const versionIdResolved = item ? assetVersionIdResolve(item.versionList, item.versionIdHead, versionId) || versionId : versionId;
     return item?.versionList.find((version) => version.versionId === versionIdResolved)?.dependencyList ?? [];
   }
 
@@ -980,6 +992,11 @@ export class DocAssetStore {
 
   versionLockSet(store: string, itemId: string, versionId: string, isLocked: boolean): Promise<AssetResult> {
     return this.writeApply(store, () => this.backend!.versionLockSet(store, itemId, versionId, isLocked), 'The lock of the version was not changed.');
+  }
+
+  // the alias of one version (a short name, unique in its item); '' removes it
+  versionAliasSet(store: string, itemId: string, versionId: string, alias: string): Promise<AssetResult> {
+    return this.writeApply(store, () => this.backend!.versionAliasSet(store, itemId, versionId, alias), 'The alias of the version was not changed.');
   }
 
   // the item's folder moved: into other group folders ('' the top), of its store folder or of

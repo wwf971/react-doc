@@ -18,6 +18,10 @@
 // notifyOpen (the api set notify, where the service offers it): a channel of the notification
 // contract (doc/notify-contract.md) on the topic space/{space}, its notifications turned into what
 // the storage layer reads (storage-contract.md#notifications).
+//
+// upload* (the api set upload, where the service offers it): the uploads in parts of the contract
+// (storage-contract.md#uploads-in-parts), as the storage layer names them; itemCreate / itemUpdate
+// take { upload: { uploadId } } of a completed one in place of text or bytes.
 
 import { notifyChannelCreate } from '../notify/notify-channel.js';
 
@@ -165,8 +169,15 @@ export function awsStorageDriverCreate({ point, credentialGet, clientInstanceIdG
   };
 
   // a write carrying the data of one version: item/create, item/update. the service answers the
-  // version without its data (the writer has it), so what was sent is put back into the answer
-  const dataWrite = async (route, { text, bytes, partitionId, ...args }) => {
+  // version without its data (the writer has it), so what was sent is put back into the answer.
+  // one naming an upload in parts has no data in hand: its version is answered without it, and
+  // read when it is asked for
+  const dataWrite = async (route, { text, bytes, upload, partitionId, ...args }) => {
+    if (upload) {
+      const uploadId = String(upload.uploadId ?? '');
+      if (!uploadId) return { code: -1, data: null, message: 'upload is { uploadId } of an upload in parts completed' };
+      return post(route, { partitionId, ...args, uploadId });
+    }
     const sent = await dataSend(partitionId, { text, bytes }, args.contentType);
     if (sent.code !== 0) return sent;
     const result = await answerRead(await post(route, { partitionId, ...args, ...sent.data }));
@@ -211,6 +222,50 @@ export function awsStorageDriverCreate({ point, credentialGet, clientInstanceIdG
     },
   };
   for (const [method, route] of Object.entries(ROUTE_BY_METHOD)) driver[method] = (args) => post(route, args);
+
+  // ----- uploads in parts (the api set upload): asked only of a service listing it, one without it
+  // says so. its bounds, as the storage layer names them:
+  //   { partSizeMin, partSizeDefault, partSizeMax, partCountMax, expireSec }
+  const uploadOfferRead = async () => {
+    const status = await statusGet();
+    if (status.code !== 0) return { code: status.code, data: null, message: status.message };
+    const offer = status.data?.upload;
+    if (!(status.data?.apiSetList ?? []).includes('upload') || !offer) {
+      return { code: 0, data: { offer: null }, message: `the storage service of ${label} takes no uploads in parts: it is deployed without them` };
+    }
+    return {
+      code: 0,
+      message: '',
+      data: {
+        offer: {
+          partSizeMin: Number(offer.partSizeMin), partSizeDefault: Number(offer.partSizeDefault), partSizeMax: Number(offer.partSizeMax),
+          partCountMax: Number(offer.partCountMax), expireSec: Number(offer.expireDay) * 86400,
+          // the most bytes one upload carries: the bound of a version at the service
+          sizeMax: Number(status.data?.limit?.dataSizeMax) || 0,
+        },
+      },
+    };
+  };
+  const uploadCall = (call) => async (args = {}) => {
+    const offered = await uploadOfferRead();
+    if (offered.code !== 0) return offered;
+    if (!offered.data.offer) return { code: -3, data: null, message: offered.message };
+    return call(args);
+  };
+  driver.uploadOfferGet = uploadOfferRead;
+  driver.uploadBegin = uploadCall(({ partitionId, size, contentType, partSize, meta, timeZone }) => post('/data/upload/parted/begin', {
+    partitionId, size, ...(contentType ? { contentType } : {}), ...(partSize ? { partSize } : {}), ...(meta ? { meta } : {}), ...(timeZone ? { timeZone } : {}),
+  }));
+  driver.uploadPartTargetGet = uploadCall(({ uploadId, partList, timeZone }) => post('/data/upload/parted/target', { uploadId, partList, ...(timeZone ? { timeZone } : {}) }));
+  driver.uploadGet = uploadCall(({ uploadId, timeZone }) => get('/data/upload/parted/get', { space, uploadId, timeZone }));
+  driver.uploadComplete = uploadCall(({ uploadId, hash, timeZone }) => post('/data/upload/parted/complete', { uploadId, hash, ...(timeZone ? { timeZone } : {}) }));
+  driver.uploadAbort = uploadCall(({ uploadId }) => post('/data/upload/parted/abort', { uploadId }));
+  // the uploads not named by a write yet, of one partition when partitionId is given
+  driver.uploadList = uploadCall(async ({ partitionId, timeZone }) => {
+    const result = await get('/data/upload/parted/list', { space, timeZone });
+    if (result.code !== 0 || !partitionId) return result;
+    return { ...result, data: { uploadList: (result.data?.uploadList ?? []).filter((one) => one.partitionId === partitionId) } };
+  });
 
   // a channel on the space of the point: what the service tells of its partitions, as the storage
   // layer reads it. its ticket is asked only of a service listing notify; one without it says so once

@@ -7,6 +7,9 @@ storageTypeList:
     extends: remote
     label: AWS storage service
     description: the partitions kept at a storage service on AWS (API Gateway, Lambda, DynamoDB, S3), reached by the page itself over https, read through the cache of the browser
+    # beside those of remote: uploads in parts (a deployment may have them off: /status says, and
+    # the driver answers that it takes none)
+    apiSetList: [upload]
     configKeyList:
       - { key: space, description: "the key of the space of this point at the service: its area, which no other point reaches. absent: the id of the point", valueDefault: "" }
     driver: { entry: ./comp-mdx/storage/aws-storage-driver.js, export: awsStorageDriverCreate }

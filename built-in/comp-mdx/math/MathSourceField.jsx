@@ -6,12 +6,13 @@ import './MathSourceField.css';
 // The source of a formula, typed below it (comp_math.md):
 // the editor of the atom kind math (math-atom.js), and of a block of math
 // (MathBlockEdit). The formula stays where it is drawn, and the field floats under it, out of the
-// flow of the page: opening and closing it moves nothing. The formula is drawn
+// flow of the page: opening and closing it moves nothing; it follows the formula wherever it is
+// moved (the page scrolled, a canvas zoomed or panned). The formula is drawn
 // again as the source is typed (by whoever shows it: onChange); what KaTeX
 // says is wrong is the line under the field.
 //
 //   ┌──────────────────────────────┐
-//   │ x^2 + \frac{a}{b}▏            │   the source, in the code font of the page
+//   │ x^2 + \frac{a}{b}▏            │   the source, in the sans-serif of the page
 //   └──────────────────────────────┘
 //    Undefined control sequence: \fra   only while something is wrong
 //
@@ -44,42 +45,41 @@ export function MathSourceField({ anchorGet, value: valueInitial = '', isRow = f
   const textareaRef = useRef(null);
   const [value, valueSet] = useState(String(valueInitial ?? ''));
   const [place, placeSet] = useState(null);
+  const placeRef = useRef(null);
   const onLeaveRef = useRef(onLeave);
   onLeaveRef.current = onLeave;
+  const anchorGetRef = useRef(anchorGet);
+  anchorGetRef.current = anchorGet;
 
-  // under the formula, kept inside the window; follows it when it is drawn
-  // larger or smaller, and when the page scrolls
+  // under the formula, kept inside the window, followed every frame while the
+  // field is open: the formula moves with no event the field could hear (a
+  // canvas zoomed or panned scales and moves its card by a transform, no
+  // resize, no scroll), and grows or shrinks as it is typed. Placed again only
+  // when where it stands changed
   useLayoutEffect(() => {
     let frame = 0;
     const placeMeasure = () => {
-      const anchor = anchorGet();
+      const anchor = anchorGetRef.current?.();
       if (!anchor) return;
       const rect = anchor.getBoundingClientRect();
       const margin = 8;
       const widthWindow = window.innerWidth - margin * 2;
       const width = Math.min(isBlock ? Math.max(rect.width, 320) : 420, widthWindow);
       const left = Math.max(margin, Math.min(rect.left, window.innerWidth - margin - width));
-      placeSet((placeBefore) => (placeBefore && placeBefore.left === left && placeBefore.top === rect.bottom + 4 && placeBefore.width === width
-        ? placeBefore
-        : { left, top: rect.bottom + 4, width }));
+      const top = rect.bottom + 4;
+      const before = placeRef.current;
+      if (before && before.left === left && before.top === top && before.width === width) return;
+      placeRef.current = { left, top, width };
+      placeSet(placeRef.current);
+    };
+    const follow = () => {
+      placeMeasure();
+      frame = requestAnimationFrame(follow);
     };
     placeMeasure();
-    const placeLater = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(placeMeasure);
-    };
-    const anchor = anchorGet();
-    const observer = anchor && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(placeLater) : undefined;
-    if (anchor) observer?.observe(anchor);
-    window.addEventListener('scroll', placeLater, { capture: true, passive: true });
-    window.addEventListener('resize', placeLater);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer?.disconnect();
-      window.removeEventListener('scroll', placeLater, { capture: true });
-      window.removeEventListener('resize', placeLater);
-    };
-  }, [anchorGet, isBlock, value]);
+    frame = requestAnimationFrame(follow);
+    return () => cancelAnimationFrame(frame);
+  }, [isBlock]);
 
   // the caret in the source at once, at its end: once the field is placed (a
   // field still hidden takes no focus)

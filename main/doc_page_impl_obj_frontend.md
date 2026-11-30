@@ -225,6 +225,7 @@ Every frontend object has the same apis for its partitions, whatever its type: a
 | **storage** | `partitionStorageSet(partition, storagePoint, { isSourceKept? })`, `storagePointList` | `object-frontend/partition/storage/set { id, partition, storagePoint }`, `partition/compact { id, partition }` | **Storage…**, a point chosen in its row, with **keep a copy** away from a remote point; **Compact** in the Asset service tab |
 | **copy** | `partitionCopy(from, { id?, partition, storagePoint? })` | done by the page, an `asset/create` per asset | **Copy…**, a partition chosen in its row |
 | **remote** | `partitionWriteUnavailableReasonGet(partition)`, `partitionRefresh(partition)`, `partitionSignIn(partition)`, `partitionNotifyGet(partition)` | asked of the storage point by the page; told by it where it keeps a channel | the state beside its storage point, with **Refresh** or **Sign in**; what the point told, in the Asset service tab |
+| **uploads** | `partitionUploadGet(partition)` (null where its point has no api set `upload`), then `assetCreate({ upload })` | asked of the storage point by the page ([Uploads in parts](doc_page_impl_asset_storage.md#uploads-in-parts)) | the progress of a file, with pause and resume, where a mode shows it |
 
 - **Create** makes the folder with an empty item list, so a record never lands above it; it is how a partition kept out of git exists in a fresh clone before anything is written into it (the first write makes it too). For a remote point it is also the **claim**: the folder gets the bind, and a partition of this object the point holds already is the partition from then on ([Claiming a partition back](doc_page_impl_asset_storage.md#claiming-a-partition-back)).
 - **Rename** moves the folder with what it holds; the item lists move with it, so every record follows, and the paths of the assets are the object's and do not change. The new name must be free and, for a type declaring partitions, declared.
@@ -267,9 +268,11 @@ A reference by path is resolved by any path an asset's patterns stand for; writt
 
 ```text
 config.objectFrontend (a mode's api)        assetResolve(ref), assetGet(ref), assetSearch(text, { kindList, limit }),
-                                            assetComplete(text, { kindList, base }), assetTextGet(ref), assetDataGet(ref),
+                                            assetComplete(text, { kindList, base }), assetTextGet(ref, { versionId }),
+                                            assetDataGet(ref, { versionId }), assetVersionList(ref), assetVersionCheckout,
+                                            assetVersionLockSet, assetVersionAliasSet, assetVersionDelete (#versions-of-an-asset),
                                             assetCreate({ ..., name, pathList }), assetMetaSet(ref, { name, pathList, kind }),
-                                            assetWrite(ref, …), assetRemove(ref)
+                                            assetWrite(ref, …, { note, mode }), assetRemove(ref)
 DocObjectFrontendStore                      the same by object: assetResolve(object, ref), assetSearch, assetComplete,
                                             assetSearchSessionGet(key, { object, kindList }), assetMetaSet(id, key, change)
 ObjectFrontendAssetPathInput                a path typed with completion, the look of SourcePathInput: the field, the dropdown
@@ -283,7 +286,19 @@ ObjectFrontendAssetSearchPanel              the search as a panel, the look of O
 
 Both components take the object by its reference and read the store themselves, so a mode, another block, or a panel uses them alike; the settings tab uses the search to find an asset of the chosen object, the demonstration's mode **find** both. Through the object registry the same is offered to everyone else: `relation/query { fromRef, text }` answers the assets the search finds (the provider has the capability `relationText`), each relation carrying `{ kind, name, pathList, status }`; `relation/update { fromRef, key, data: { name?, pathList?, kind? } }` names and indexes one (paths replaced whole); `object/create` with `memberOf.data` and `relation/create` take a name and paths too.
 
-**Versions.** An object reads the **head** of each of its assets: a record names an asset, never a version of one, so a write of an asset is what every mode shows next. An asset pinned to a version (an object whose part must not change while its source is revised) is [TODO](doc_page_impl_TODO.md#object-frontend-version).
+### Versions of an asset
+
+**An object reads the head of each of its assets**: a record names an asset, never a version of one, so a write of an asset is what every mode shows next. **A mode works with the versions of an asset through its api**, by the asset store's versions ([Stores, items, versions](doc_page_impl_asset.md#stores-items-versions)), with nothing of its own beside them:
+
+| | the api of a mode |
+| --- | --- |
+| the versions, as a list shows them | `assetVersionList(ref)`: each with its place (`number`, 1 the first), its [alias](doc_page_impl_asset.md#version-aliases), time, note, lock, whether it is the head |
+| one version read, beside the head | `assetTextGet(ref, { versionId })`, `assetDataGet(ref, { versionId })`: by its id or its alias, loaded on demand like the head, parsed once per version; `versionId` of the answer says which was read; one the item lacks is an error |
+| the head written in place, or as a new version | `assetWrite(ref, text \| data, { note, mode: inPlace \| newVersion })`: in place onto a locked head is refused by the store and says so (unlock it, or write a new version); a new version is the head from then on, the one before kept as it was (`data.versionId`) |
+| the head moved to a version | `assetVersionCheckout(ref, version)`: what every mode reads and writes from then on |
+| a version kept as it was, named, removed | `assetVersionLockSet`, `assetVersionAliasSet`, `assetVersionDelete` (never the head) |
+
+Each write answers `{ code, message }` and hands the item the store answers to the page, so every mode reading the asset draws it again. What a version means to the object (a document as sent, a release) is the mode's to say. An asset **pinned** to a version in a record of the object (a part that must not change while its source is revised) is [TODO](doc_page_impl_TODO.md#object-frontend-version).
 
 ## Documents of an object
 
@@ -378,11 +393,13 @@ compDefine(CvProfileInfo, {
   expose: {
     objectInner: {
       typeList: ['cv.profile'],                              // and every type below it: the nearest wins
-      // { status: found | missing | unknown | loading, path, label, detail, kind, text?, typeId? }
+      // { status: found | missing | unknown | loading, path, label, detail, kind, text?, typeId?, value?, isValueStyled? }
       resolve: ({ service, path }) => cvProfileInnerResolve(service, path),
       // [{ kind: 'dir' | 'item', path, label, detail, isNew? }]  (a dir's path ends with "/": typing goes on;
       // isNew: nothing is at the path yet, and choosing it names a thing to be made there)
       complete: ({ service, text }) => cvProfileInnerComplete(service, text),
+      // optional: a value typed where a token names it kept ({ code, message })
+      valueWrite: ({ service, path, text }) => cvProfileInnerValueWrite(service, path, text),
     },
   },
 });
@@ -395,6 +412,8 @@ compDefine(CvProfileInfo, {
 **In the registry.** An inner reference is an object of the type `frontend.inner` (a `core.place`): `label` its name, `summary { objectRef, objectLabel, path, kind, text? }`, missing (still of its type) when nothing is at the path. `common/ObjectViewFrontendInner` draws it: a chip in a line (the value itself when it is one), a card, and in the block context the mode declaring `pathParam`. Opening it goes to its document when the asset is one ([Documents of an object](#documents-of-an-object)), else to the object in the settings tab. On the page: `DocObjectFrontendStore.innerResolve(object, path)`, `innerComplete(object, text)`, `innerBlockGet(object, path)`, `innerOpen(object, path)`.
 
 **A thing worked on where it is named.** A token naming a thing inside an object (`{{@frontend:{id}#{inner path}}}` in a cell) has a card, the view of the context `panel` ([The card of a token](doc_page_impl_edit_cell.md#the-card-of-a-token)). `ObjectViewFrontendInner` draws one for every thing (its name, its kind, its object and path, a value's text), read only. A type wanting its things changed there answers a type of its own for them (`typeId` of `objectInner.resolve`, below `frontend.inner`) and exposes a view of that type for `panel`; the view reaches the object with `useObjectFrontendInner(ref)` (exported by the page): `{ service, innerPath, inner, isEditable, editUnavailableReason }`, the api of a mode of the object without a block, and whether a change may be made now: the consumer allows it (`config.objectView.isEditableConsumer`, a cell being typed) and the object can be written. A value of a profile of the package cv is typed so, in its card, from any cell naming it.
+
+**A value typed where it is named.** A thing that is a string kept as it is (a value of a profile) may be typed in the cell itself, as the words the cell drew, rather than in a field of its card ([A value inside an object](doc_page_impl_obj.md#a-value-inside-an-object)): `resolve` answers it as `value` (only while the object can be written: the service's `isWritable`), with `isValueStyled` when the value keeps the styles of its words, and `objectInner.valueWrite({ service, path, text })` keeps a value typed. A resolve answering `value` without a `valueWrite` is not offered so. The store passes them on: `innerResolve` answers `value` and `isValueStyled`, `innerValueWrite(object, path, text)` calls `valueWrite`; the provider of the layer answers the registry's capability `innerValue` with them. The card is then told that the value is typed in the cell (`config.objectView.isValueInline`) and reads what it says there now (`config.objectView.valueDraftGet()`), so it shows the rest: the package cv shows the versions of the value and keeps what the cell says as a new version.
 
 **When a type is added or changed, check this part.** It costs little and is what makes the things of an object reachable from every cell and paragraph:
 
@@ -534,22 +553,34 @@ config.objectFrontend                    the object and its api (getters: the co
   assetList(kind?)                       the assets, of one kind
   assetResolve(ref), assetGet(ref)       what an asset reference (/path, key, name:…, id:…) names, with its status
   assetSearch(text), assetComplete(text) the assets found by words; the candidates completing a typed path
-  assetTextGet(ref), assetDataGet(ref)   { status, message, text, asset, assetStatus } / { ..., data, kindProblemList } of an
-                                         asset's head (yaml read, shared: to be read, not changed); loaded on demand.
-                                         kindProblemList [{ path, message }]: what of the data does not fit its kind
+  assetTextGet(ref, option?), assetDataGet(ref, option?)   { status, message, text, asset, assetStatus, versionId } /
+                                         { ..., data, kindProblemList } of an asset's head, or of one of its versions
+                                         (option { versionId }: its id or its alias); yaml read, shared: to be read, not
+                                         changed; loaded on demand. kindProblemList [{ path, message }]: what of the data
+                                         does not fit its kind
+  assetVersionList(ref)                  its versions, the first first: [{ versionId, number, alias, time, note, isLocked,
+                                         isHead, size }] ([] while its item is not loaded; #versions-of-an-asset)
+  assetVersionCheckout(ref, version), assetVersionLockSet(ref, version, isLocked), assetVersionAliasSet(ref, version,
+  alias), assetVersionDelete(ref, version)   the head moved, a version locked or unlocked, its alias given ('' takes it
+                                         away), a version that is not the head removed; a version by its id or its alias:
+                                         { code, message }
   assetBytesGet(ref)                     Promise<{ code, message, data: { bytes, contentType, fileExt, size } }>: the bytes
                                          of an asset's head (a file, an image), read when asked, wherever it is held; a
                                          large one of a remote point is handed over without being kept by the page
-  assetCreate({ key?, kind?, name?, pathList?, partition?, groupPath?, lang?, text | data | bytes,
+  assetCreate({ key?, kind?, name?, pathList?, partition?, groupPath?, lang?, text | data | bytes | upload,
                contentType?, fileExt?, versionMetadata?, storagePreference? })   a new asset, in the partition named or
                                          the default one: { code, data: { key, itemId } }. bytes (a Uint8Array) make an
                                          asset of a file, lang '' by default; storagePreference: database | objectStorage
-                                         (doc_page_impl_asset_storage.md#a-preference-of-where-bytes-are-kept)
+                                         (doc_page_impl_asset_storage.md#a-preference-of-where-bytes-are-kept). upload:
+                                         { uploadId, size, contentType? } of an upload in parts completed at the point of
+                                         that partition, its bytes there already (refused -6 where the point has none)
   kindList, kindGet(name)                the kinds of data items its type holds (#what-a-type-accepts), each { id (its name
                                          here), kindId, label, content, declaredBy, isOwn, groupPath, … }; undefined: anything
   assetMove(ref, groupPath), assetGroupMove(from, to)   where an asset lies under item/; nothing else depends on it
   assetMetaSet(ref, { name?, pathList?, kind? })   how an asset is named and indexed
-  assetWrite(ref, text | data)           the head of an asset replaced, by its save mode
+  assetWrite(ref, text | data, option?)  the head of an asset replaced: option a note, or { note?, mode? }: inPlace (refused
+                                         on a locked head, saying so) or newVersion (a version made from it, the head from
+                                         then on); none: the save mode of its item. { code, message, data: { versionId } }
   assetRemove(ref, { isAssetKept? })     an asset taken out (deleted softly, or kept and released)
   metadataSet(patch)                     the object's metadata, a key at a time (null removes one)
   blockKey, drawTurnAsk(id), drawTurnIs(id)   a turn to mount what is heavy, one block per frame (#reading-many-assets);
@@ -571,6 +602,10 @@ config.objectFrontend                    the object and its api (getters: the co
   partitionRefresh(p), partitionSignIn(p)   a partition a remote storage point holds: asked again; the sign-in of its point
   partitionNotifyGet(p)                  what its storage point told of it, where the point keeps a channel: the state
                                          of the channel, the id of this page, the notifications with what the page did
+  partitionUploadGet(p)                  the uploads in parts of a partition, where its storage point has them (null: none):
+                                         { pointId, pointLabel, offerGet, begin, partTargetGet, get, complete, abort, list },
+                                         what assetUploadTaskCreate of '@wwf971/react-doc' runs a file with (progress, pause,
+                                         resume; doc_page_impl_asset_storage.md#uploads-in-parts)
   ref                                    the reference of the object: frontend:{id}. something inside it is named
                                          from elsewhere as {ref}#{inner path} (#things-inside-an-object-inner-paths)
   open()                                 the object in the Frontend objects tab

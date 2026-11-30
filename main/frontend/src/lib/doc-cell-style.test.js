@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CELL_VALUE_KEY, cellStyleCaretInsertStyleGet, cellStyleCaretIsBetween, cellStyleCaretSideDefaultGet, cellStyleCaretStyleGet, cellStyleInsertRangeGet,
-  cellStyleMerge, cellStyleOffsetMapGet, cellStyleRangeChange, cellStyleRangeSet, cellStyleRangeStateGet, cellStyleSegAtGet,
+  cellStyleMerge, cellStyleOffsetMapGet, cellStyleRangeChange, cellStyleRangeClear, cellStyleRangeSet, cellStyleRangeStateGet, cellStyleSegAtGet,
   cellStyleSegListNormalize, cellStyleSegListRead, cellStyleSegListSlice, cellStyleSegListSplice, cellStyleSpecRead, cellStyleSpecWrite,
-  cellStyleTextBareGet, cellStyleTextIsStyled, cellStyleTextWrite, cellStyleValueKeyGet, cellStyleValueOffsetMapGet, cellStyleValueTextKeptGet,
+  cellStyleTextBareGet, cellStyleTextIsStyled, cellStyleTextWrite, cellStyleValueKeyGet, cellStyleValueOffsetMapGet, cellStyleValueSegListBuild,
+  cellStyleValueTextGet, cellStyleValueTextKeptGet, cellStyleValueTextNormalize,
 } from './doc-cell-style.js';
 import { cellLinkMatchList, cellRangeRead, cellTextConcat, cellTextParse, cellTextPlainGet, cellTextRangeReplace, cellTextSlice, cellTextStyledParse } from './doc-cell.js';
 import { cellTokenDefine } from '../../../comp-doc/cell/cell-define.js';
@@ -244,9 +245,13 @@ test('the words of a value are a segment of their own: never cut, never joined t
   assert.deepEqual(shapeOf(segList), [['〒', ''], ['100-0001', 'cell-value=v1'], ['', 'cell-value=v2'], ['a\n{{x}}', 'cell-value=v1']]);
   // a text put at the caret of an empty value comes before it; the empty value stays
   assert.deepEqual(shapeOf(cellStyleSegListSplice([{ text: 'ab', style: {} }, { text: '', style: valueOf('v2') }], 2, 2, [{ text: 'X', style: {} }])), [['abX', ''], ['', 'cell-value=v2']]);
-  // its words take no style, and are no words of a style asked about
-  assert.equal(cellStyleRangeStateGet([{ text: 'ab', style: { b: true } }, { text: 'cd', style: valueOf('v1') }], 0, 4).styleCommon.b, true);
-  assert.equal(cellStyleRangeStateGet([{ text: 'cd', style: valueOf('v1') }], 0, 2).isStylable, false);
+  // its words are words of a style asked about, by the style of their words; a value that keeps no
+  // style is skipped as a token is (the surface says which: rangeSkipList)
+  assert.equal(cellStyleRangeStateGet([{ text: 'ab', style: { b: true } }, { text: 'cd', style: { ...valueOf('v1'), b: true } }], 0, 4).styleCommon.b, true);
+  assert.equal(cellStyleRangeStateGet([{ text: 'ab', style: { b: true } }, { text: 'cd', style: valueOf('v1') }], 0, 4).styleCommon.b, undefined);
+  assert.equal(cellStyleRangeStateGet([{ text: 'ab', style: { b: true } }, { text: 'cd', style: valueOf('v1') }], 0, 4, { rangeSkipList: [{ start: 2, end: 4 }] }).styleCommon.b, true);
+  assert.equal(cellStyleRangeStateGet([{ text: 'cd', style: valueOf('v1') }], 0, 2, { rangeSkipList: [{ start: 0, end: 2 }] }).isStylable, false);
+  assert.deepEqual(cellStyleRangeStateGet([{ text: 'cd', style: { ...valueOf('v1'), i: true } }], 0, 2).styleCommon, { i: true });
   // the caret at the end of a value goes on in it; at its start with what is before it
   const caretEnd = cellStyleCaretStyleGet([{ text: '山田', style: valueOf('v2') }, { text: ' 様', style: {} }], 2);
   assert.equal(cellStyleCaretIsBetween(caretEnd), true);
@@ -266,5 +271,30 @@ test('a typed text with values is kept with its tokens, its offsets brought over
   // in the words of a value: the start of its token; at their end: its end
   assert.deepEqual([map.bareOf(0), map.bareOf(1), map.bareOf(5), map.bareOf(9), map.bareOf(10)], [0, 1, 1, 22, 23]);
   assert.deepEqual([map.shownOf(1), map.shownOf(10), map.shownOf(22), map.shownOf(23)], [1, 1, 9, 10]);
+});
+
+test('a value kept with styles: its words in their styles, under its key, cut at a line break; its text written with their markup', () => {
+  const valueBold = { ...valueOf('v1'), b: true };
+  // read from its text as kept: each piece the key and its own style; words only: one segment
+  const segList = cellStyleValueSegListBuild('＜強み＞\n[[設計|b]]から運用まで', 'v1', { isStyled: true });
+  assert.deepEqual(shapeOf(segList), [['＜強み＞\n', 'cell-value=v1'], ['設計', 'b,cell-value=v1'], ['から運用まで', 'cell-value=v1']]);
+  assert.deepEqual(shapeOf(cellStyleValueSegListBuild('[[a|b]]', 'v2')), [['[[a|b]]', 'cell-value=v2']]);
+  assert.deepEqual(shapeOf(cellStyleValueSegListBuild('', 'v2', { isStyled: true })), [['', 'cell-value=v2']]);
+  // its text again, as kept: with the markup of its styles, or its words as they are
+  assert.equal(cellStyleValueTextGet(segList, 'v1', { isStyled: true }), '＜強み＞\n[[設計|b]]から運用まで');
+  assert.equal(cellStyleValueTextGet(segList, 'v1'), '＜強み＞\n設計から運用まで');
+  // a styled piece holding a line break is cut there: the line break keeps only the key
+  assert.deepEqual(shapeOf(cellStyleSegListNormalize([{ text: 'ab\ncd', style: valueBold }])), [['ab', 'b,cell-value=v1'], ['\n', 'cell-value=v1'], ['cd', 'b,cell-value=v1']]);
+  // a style taken off a part joins it to its neighbours; an empty piece of a value with words goes
+  const cleared = cellStyleSegListNormalize(cellStyleRangeClear(segList, 5, 7));
+  assert.deepEqual(shapeOf(cleared), [['＜強み＞\n設計から運用まで', 'cell-value=v1']]);
+  assert.deepEqual(shapeOf(cellStyleSegListNormalize([{ text: '', style: valueBold }, { text: 'x', style: valueOf('v1') }, { text: '', style: valueOf('v2') }, { text: '', style: { ...valueOf('v2'), i: true } }])), [['x', 'cell-value=v1'], ['', 'cell-value=v2']]);
+  // a change of style over words of a value keeps them words of it
+  assert.deepEqual(shapeOf(cellStyleSegListNormalize(cellStyleRangeChange(cellStyleValueSegListBuild('abc', 'v1'), 1, 2, { i: true }))), [['a', 'cell-value=v1'], ['b', 'i,cell-value=v1'], ['c', 'cell-value=v1']]);
+  // a value written by hand is read as the kit writes it
+  assert.equal(cellStyleValueTextNormalize('[[a|color=#c0392b,b]]'), '[[a|b,color=#c0392b]]');
+  assert.equal(cellStyleValueTextNormalize('plain [[x]]'), 'plain [[x]]');
+  // the text as kept of a typed text holding it: its token, once
+  assert.equal(cellStyleValueTextKeptGet([{ text: '〒', style: {} }, ...segList], (key) => (key === 'v1' ? '{{pr/jp}}' : '')), '〒{{pr/jp}}');
 });
 

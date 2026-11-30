@@ -11,7 +11,14 @@ import {
   type YAMLMap,
   type YAMLSeq,
 } from 'yaml';
-import { textLineListGet, type LineOperation } from './doc-edit-lines.ts';
+// the line operations themselves, pure (doc-edit-lines.ts re-exports them with what only the server
+// has): so this module runs in the server, in the page and in a node process of its own alike
+import { lineOperationListApply, textLineListGet, type LineOperation } from '../src/lib/doc-line-operation.ts';
+
+export {
+  lineOperationApply, lineOperationListApply, operationLineListGet, textLineListGet,
+} from '../src/lib/doc-line-operation.ts';
+export type { LineOperation } from '../src/lib/doc-line-operation.ts';
 
 // Changing a yaml file in place, as line operations (doc-edit-lines.ts).
 // Shared by every write of the page into a yaml file it did not author: a
@@ -37,6 +44,12 @@ import { textLineListGet, type LineOperation } from './doc-edit-lines.ts';
 //               put into another list at another indentation; the lists may be
 //               in two files. lineOperationListApply applies the operations
 //               of one file together.
+//   a whole     yamlTextUpdateBuild: the file made to hold a new value, only
+//   value       what differs rewritten (the operations above, recursively)
+//
+// Public: `@wwf971/react-doc/yaml-edit` (package.json exports) is this module,
+// for whatever else edits a yaml file a person keeps (db-migration-tool runs
+// yamlTextUpdateBuild through doc-yaml-runner.ts).
 
 // ---------- a value, written as yaml text on one line ----------
 
@@ -655,4 +668,587 @@ export function yamlStringListSetBuild(
     operationList.push({ action: 'deleteLines', lineStart: lines.data.lineStart, lineEnd: lines.data.lineEnd });
   }
   return { code: 0, data: { operationList }, message: '' };
+}
+
+// ---------- a whole value written into a file ----------
+//
+// yamlTextUpdateBuild(source, value): the text of the file made to hold value,
+// with only what differs rewritten. Every other line stays byte for byte as it
+// was: the comments, the order of the keys, the quoting, the blank lines, the
+// way the lists are indented. It walks the file and the value together:
+//
+//   a scalar changed              its lines rebuilt around the new text
+//                                 (nodeReplaceBuild: a trailing comment kept)
+//   a key of a block mapping      its value walked; a key gone removed with its
+//                                 comments (yamlMapKeyRemoveBuild); a key new
+//                                 inserted after the key before it in the value
+//   an item of a block list       matched to an item of the value by its "id"
+//                                 (else "key") when every item of both has one,
+//                                 else by its place; walked in place; an item
+//                                 gone removed with its comments, a new one
+//                                 inserted where the value has it, one moved
+//                                 taken with its comments to its new place
+//   a flow collection changed     written again in flow form on its line
+//                                 ({ a: 1 }) while it fits flowLineMax
+//   anything else                 the node rewritten whole as block lines in its
+//                                 place: another type (a scalar become a mapping),
+//                                 a multi-line string, a mapping that keeps none
+//                                 of its keys, a list emptied or filled, changes
+//                                 whose lines would overlap. Comments inside it
+//                                 are lost (said in rewriteList); those above and
+//                                 after it stay
+//
+// The result is parsed again and must read as value; otherwise the whole file
+// is written as yaml (rewriteList [''] ) and checked again, and refused when
+// even that does not read back. Refused too: a file that does not parse, more
+// than one document, a value that is not plain data.
+
+export type YamlTextUpdateOption = {
+  // how the file is read and a new value written: '1.2', yaml's core schema
+  // (the default, how the page reads its files), or '1.1' (what PyYAML reads:
+  // a string "yes" is quoted, since 1.1 reads yes as true)
+  version?: '1.1' | '1.2';
+  // a time (2026-11-30) is read and written as text, never as a timestamp: for
+  // a reader that keeps times as strings (db-migration-tool's backend)
+  isTimeText?: boolean;
+  // the longest line a changed flow collection stays flow on; longer, it is
+  // written as block lines
+  flowLineMax?: number;
+};
+
+export type YamlTextUpdateData = {
+  text: string;
+  operationList: LineOperation[];
+  isChanged: boolean;
+  // the key paths (a.b.0) of the nodes rewritten whole, where comments inside
+  // were lost; '' for the whole file
+  rewriteList: string[];
+};
+
+type UpdateOption = Required<YamlTextUpdateOption>;
+
+type UpdateContext = {
+  source: string;
+  document: Document;
+  lineList: string[];
+  option: UpdateOption;
+  indentUnit: number;
+  seqIndentOffset: number;
+  rewriteList: string[];
+};
+
+type UpdateSlot =
+  | { kind: 'root' }
+  | { kind: 'pair'; pair: Pair<Node, Node | null> }
+  | { kind: 'item'; seq: YAMLSeq; index: number };
+
+type KeyPath = (string | number)[];
+
+export function yamlTextUpdateBuild(source: string, value: unknown, option: YamlTextUpdateOption = {}): YamlEditResult<YamlTextUpdateData> {
+  const optionFull: UpdateOption = { version: option.version ?? '1.2', isTimeText: option.isTimeText ?? false, flowLineMax: option.flowLineMax ?? 100 };
+  const why = plainValueWhyNot(value, '');
+  if (why) return resultFail(why);
+  const document = parseDocument(source, schemaOptionOf(optionFull));
+  if (document.errors.length > 0) return resultFail(`the file does not parse: ${document.errors[0].message}`);
+  const root = document.contents as Node | null;
+  const context: UpdateContext = {
+    source,
+    document,
+    lineList: textLineListGet(source),
+    option: optionFull,
+    indentUnit: isMap(root) && !root.flow ? indentUnitGet(source, root) : 2,
+    seqIndentOffset: yamlSeqIndentOffsetGet(source, document),
+    rewriteList: [],
+  };
+  let operationList: LineOperation[];
+  if (root === null || !Array.isArray(root.range)) {
+    operationList = [rootRewriteBuild(context, value)];
+  } else {
+    operationList = nodeUpdateBuild(context, root, value, { kind: 'root' }, []) ?? [rootRewriteBuild(context, value)];
+  }
+  let text = textOfOperationList(source, operationList);
+  if (text === undefined || !yamlTextReadsAs(text, value, optionFull)) {
+    context.rewriteList = [];
+    operationList = [rootRewriteBuild(context, value)];
+    text = textOfOperationList(source, operationList) as string;
+    if (!yamlTextReadsAs(text, value, optionFull)) return resultFail('the value cannot be written as yaml that reads back as it');
+  }
+  return { code: 0, data: { text, operationList, isChanged: text !== source, rewriteList: context.rewriteList }, message: '' };
+}
+
+// the text of a new file holding value, written the way yamlTextUpdateBuild
+// writes what it rewrites
+export function yamlTextDumpBuild(value: unknown, option: YamlTextUpdateOption = {}): YamlEditResult<{ text: string }> {
+  const optionFull: UpdateOption = { version: option.version ?? '1.2', isTimeText: option.isTimeText ?? false, flowLineMax: option.flowLineMax ?? 100 };
+  const why = plainValueWhyNot(value, '');
+  if (why) return resultFail(why);
+  return { code: 0, data: { text: yamlStringify(value, stringifyOptionOf(optionFull, 2, true)) }, message: '' };
+}
+
+function schemaOptionOf(option: UpdateOption): Record<string, unknown> {
+  const out: Record<string, unknown> = { version: option.version };
+  if (option.isTimeText) {
+    out.customTags = (tagList: { tag?: string }[]) => tagList.filter((tag) => tag.tag !== 'tag:yaml.org,2002:timestamp');
+  }
+  return out;
+}
+
+function stringifyOptionOf(option: UpdateOption, indentUnit: number, isSeqIndented: boolean): Record<string, unknown> {
+  return { ...schemaOptionOf(option), lineWidth: 0, indent: indentUnit > 0 ? indentUnit : 2, indentSeq: isSeqIndented };
+}
+
+function textOfOperationList(source: string, operationList: LineOperation[]): string | undefined {
+  if (operationList.length === 1 && operationList[0].action === 'replaceAll') return operationList[0].text;
+  try {
+    return lineOperationListApply(source, operationList);
+  } catch {
+    return undefined;
+  }
+}
+
+function yamlTextReadsAs(text: string, value: unknown, option: UpdateOption): boolean {
+  const document = parseDocument(text, schemaOptionOf(option));
+  if (document.errors.length > 0) return false;
+  return plainValueIsEqual(document.toJS(), value);
+}
+
+// ----- plain data
+
+function plainValueWhyNot(value: unknown, path: string): string {
+  if (value === null || typeof value === 'boolean' || typeof value === 'string') return '';
+  if (typeof value === 'number') return Number.isFinite(value) ? '' : `${path || 'the value'} is a number yaml cannot write (${value})`;
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index++) {
+      const why = plainValueWhyNot(value[index], path ? `${path}.${index}` : String(index));
+      if (why) return why;
+    }
+    return '';
+  }
+  if (plainObjectIs(value)) {
+    for (const [key, item] of Object.entries(value)) {
+      const why = plainValueWhyNot(item, path ? `${path}.${key}` : key);
+      if (why) return why;
+    }
+    return '';
+  }
+  return `${path || 'the value'} is not plain data (null, a boolean, a number, a string, a list, a mapping)`;
+}
+
+function plainObjectIs(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+// equal as data: the order of the keys of a mapping does not matter, the
+// order of a list does
+function plainValueIsEqual(one: unknown, two: unknown): boolean {
+  if (one === two) return true;
+  if (one instanceof Date || two instanceof Date) return false;
+  if (Array.isArray(one) || Array.isArray(two)) {
+    if (!Array.isArray(one) || !Array.isArray(two) || one.length !== two.length) return false;
+    return one.every((item, index) => plainValueIsEqual(item, two[index]));
+  }
+  if (plainObjectIs(one) && plainObjectIs(two)) {
+    const keyListOne = Object.keys(one);
+    if (keyListOne.length !== Object.keys(two).length) return false;
+    return keyListOne.every((key) => Object.prototype.hasOwnProperty.call(two, key) && plainValueIsEqual(one[key], two[key]));
+  }
+  return false;
+}
+
+// a value written on the line of its key or of its "-": a scalar but a string
+// of several lines, an empty list, an empty mapping
+function valueIsInline(value: unknown): boolean {
+  if (value === null || typeof value === 'boolean' || typeof value === 'number') return true;
+  if (typeof value === 'string') return !value.includes('\n');
+  if (Array.isArray(value)) return value.length === 0;
+  if (plainObjectIs(value)) return Object.keys(value).length === 0;
+  return false;
+}
+
+function nodeValueOf(context: UpdateContext, node: Node | null): unknown {
+  if (node === null) return null;
+  return (node as unknown as { toJS: (document: Document) => unknown }).toJS(context.document);
+}
+
+function keyPathText(keyPath: KeyPath): string {
+  return keyPath.join('.');
+}
+
+// ----- writing a value
+
+function inlineTextOf(context: UpdateContext, value: unknown): string {
+  return yamlStringify(value, stringifyOptionOf(context.option, context.indentUnit, context.seqIndentOffset > 0)).replace(/\n$/, '');
+}
+
+// a collection over lines, at column 0
+function blockLinesOf(context: UpdateContext, value: unknown): string[] {
+  return textLineListGet(yamlStringify(value, stringifyOptionOf(context.option, context.indentUnit, context.seqIndentOffset > 0)));
+}
+
+// a string of several lines as the value of a key at column 0: what follows
+// "x: " on the key's line (the indicator of a block scalar: |, |-, |2-) and
+// the lines after it, indented for a key at column 0. So the lines, shifted
+// as far as the key is, keep the indentation the indicator says
+function stringLinesOf(context: UpdateContext, value: string): { header: string; lineList: string[] } {
+  const lineList = textLineListGet(yamlStringify({ x: value }, stringifyOptionOf(context.option, context.indentUnit, context.seqIndentOffset > 0)));
+  return { header: lineList[0].replace(/^x:\s*/, ''), lineList: lineList.slice(1) };
+}
+
+// the lines of an item of a list holding value, its "-" at column
+function itemLinesOf(context: UpdateContext, value: unknown, column: number): string[] {
+  const pad = ' '.repeat(column);
+  if (valueIsInline(value)) return [`${pad}- ${inlineTextOf(context, value)}`];
+  if (typeof value === 'string') {
+    const lineList = textLineListGet(yamlStringify([value], stringifyOptionOf(context.option, context.indentUnit, context.seqIndentOffset > 0)));
+    return [`${pad}${lineList[0]}`, ...yamlLinesIndentShift(lineList.slice(1), column)];
+  }
+  const lineList = blockLinesOf(context, value);
+  return [`${pad}- ${lineList[0]}`, ...yamlLinesIndentShift(lineList.slice(1), column + 2)];
+}
+
+// the lines of "key: value", the key at column
+function pairLinesOf(context: UpdateContext, key: string, value: unknown, column: number): string[] {
+  const lineList = textLineListGet(yamlStringify({ [key]: value }, stringifyOptionOf(context.option, context.indentUnit, context.seqIndentOffset > 0)));
+  return yamlLinesIndentShift(lineList, column);
+}
+
+// " # comment" when text, the rest of a line, is a comment; '' otherwise
+function commentOfRest(text: string): string {
+  const trimmed = text.trim();
+  return trimmed.startsWith('#') ? ` ${trimmed}` : '';
+}
+
+// ----- walking the file and the value together
+
+// the operations making node hold value; null when it cannot be done where
+// the node stands (its slot rewrites it, or the caller's)
+function nodeUpdateBuild(context: UpdateContext, node: Node | null, value: unknown, slot: UpdateSlot, keyPath: KeyPath): LineOperation[] | null {
+  if (plainValueIsEqual(nodeValueOf(context, node), value)) return [];
+  if (node !== null && isScalar(node) && valueIsInline(value)) {
+    const operation = scalarUpdateBuild(context, node, value, slot);
+    if (operation) return [operation];
+  } else if (isMap(node) && plainObjectIs(value)) {
+    const operationList = node.flow ? flowUpdateBuild(context, node, value) : mapUpdateBuild(context, node, value, keyPath);
+    if (operationList) return operationList;
+  } else if (isSeq(node) && Array.isArray(value)) {
+    const operationList = node.flow ? flowUpdateBuild(context, node, value) : seqUpdateBuild(context, node, value, keyPath);
+    if (operationList) return operationList;
+  }
+  return slotRewriteBuild(context, slot, value, keyPath);
+}
+
+// a scalar on one line given another inline value, in place
+function scalarUpdateBuild(context: UpdateContext, node: Scalar, value: unknown, slot: UpdateSlot): LineOperation | null {
+  if (!Array.isArray(node.range)) return null;
+  const text = inlineTextOf(context, value);
+  if (valueNodeIsEmpty(context.source, node)) {
+    return slot.kind === 'pair' && Array.isArray(slot.pair.key?.range) ? keyLineValueSetBuild(context.source, slot.pair.key, text) : null;
+  }
+  const isBlockScalar = node.type === 'BLOCK_LITERAL' || node.type === 'BLOCK_FOLDED';
+  const [offsetStart] = node.range as [number, number, number];
+  const isOneLine = lineIndexOfOffset(context.source, offsetStart) === lineIndexOfOffset(context.source, nodeEndOffsetGet(context.source, node));
+  if (isBlockScalar || !isOneLine) return null;
+  return nodeReplaceBuild(context.source, node, text);
+}
+
+// a flow collection on one line written again in flow form, while it fits,
+// spaced inside its brackets as it was ([a, b] or [ a, b ]). An empty one
+// ([], {}) is how a block file writes nothing: filled, it is written as lines
+function flowUpdateBuild(context: UpdateContext, node: YAMLMap | YAMLSeq, value: unknown): LineOperation[] | null {
+  if (!Array.isArray(node.range) || node.items.length === 0) return null;
+  const [offsetStart] = node.range as [number, number, number];
+  const lineIndexStart = lineIndexOfOffset(context.source, offsetStart);
+  if (lineIndexStart !== lineIndexOfOffset(context.source, nodeEndOffsetGet(context.source, node))) return null;
+  const isPadded = context.source[offsetStart + 1] === ' ';
+  const text = yamlStringify(value, { ...schemaOptionOf(context.option), lineWidth: 0, collectionStyle: 'flow', flowCollectionPadding: isPadded }).replace(/\n$/, '');
+  if (text.includes('\n')) return null;
+  const operation = nodeReplaceBuild(context.source, node, text);
+  if (operation.action !== 'replaceLines' || operation.text.length > context.option.flowLineMax) return null;
+  return [operation];
+}
+
+function mapUpdateBuild(context: UpdateContext, node: YAMLMap, value: Record<string, unknown>, keyPath: KeyPath): LineOperation[] | null {
+  const pairList = node.items as Pair<Node, Node | null>[];
+  if (pairList.length === 0) return null;
+  if (pairList.some((pair) => !isScalar(pair.key) || !Array.isArray(pair.key.range))) return null;
+  const keyListOld = pairList.map((pair) => String((pair.key as Scalar).value));
+  if (new Set(keyListOld).size !== keyListOld.length) return null;
+  const keyListNew = Object.keys(value);
+  const isStaying = (key: string) => keyListOld.includes(key) && Object.prototype.hasOwnProperty.call(value, key);
+  if (!keyListOld.some(isStaying)) return null;
+
+  const operationList: LineOperation[] = [];
+  for (let index = 0; index < pairList.length; index++) {
+    const pair = pairList[index];
+    const key = keyListOld[index];
+    if (isStaying(key)) {
+      const operationListChild = nodeUpdateBuild(context, pair.value, value[key], { kind: 'pair', pair }, [...keyPath, key]);
+      if (!operationListChild) return null;
+      operationList.push(...operationListChild);
+    } else {
+      const removal = yamlMapKeyRemoveBuild(context.source, context.document, [...keyPath, key]);
+      if (removal.code !== 0) return null;
+      operationList.push(...removal.data.operationList);
+    }
+  }
+
+  const column = nodeColumnGet(context.source, pairList[0].key);
+  const indexFirstStaying = keyListOld.findIndex(isStaying);
+  for (let indexNew = 0; indexNew < keyListNew.length; indexNew++) {
+    const key = keyListNew[indexNew];
+    if (keyListOld.includes(key)) continue;
+    const keyBefore = [...keyListNew.slice(0, indexNew)].reverse().find(isStaying);
+    let lineAt: number;
+    if (keyBefore !== undefined) {
+      lineAt = pairLineIndexEndGet(context, node, keyListOld.indexOf(keyBefore)) + 2;
+    } else {
+      const pairFirst = pairList[indexFirstStaying];
+      const lineIndexKey = lineIndexOfOffset(context.source, (pairFirst.key.range as [number, number, number])[0]);
+      const isKeyFirstOnLine = context.lineList[lineIndexKey].slice(0, column).trim() === '';
+      lineAt = isKeyFirstOnLine ? pairLineIndexStartGet(context, node, indexFirstStaying) + 1 : pairLineIndexEndGet(context, node, indexFirstStaying) + 2;
+    }
+    operationList.push(linesInsertBuild(lineAt, pairLinesOf(context, key, value[key], column)));
+  }
+  return operationListIsDisjoint(operationList) ? operationList : null;
+}
+
+// the first line of a pair (0-based): its key's line, or the comment lines
+// right above it at its column
+function pairLineIndexStartGet(context: UpdateContext, mapping: YAMLMap, index: number): number {
+  const pair = mapping.items[index] as Pair<Node, Node | null>;
+  const column = nodeColumnGet(context.source, pair.key);
+  let lineIndex = lineIndexOfOffset(context.source, (pair.key.range as [number, number, number])[0]);
+  while (lineIndex > 0 && lineIsCommentAt(context.lineList[lineIndex - 1], (indent) => indent === column)) lineIndex--;
+  return lineIndex;
+}
+
+// the last line of a pair (0-based): the end of its value, and the comment
+// lines after it indented deeper than its key
+function pairLineIndexEndGet(context: UpdateContext, mapping: YAMLMap, index: number): number {
+  const pair = mapping.items[index] as Pair<Node, Node | null>;
+  const column = nodeColumnGet(context.source, pair.key);
+  const valueNode = pair.value;
+  const nodeLast = valueNode && Array.isArray(valueNode.range) && !(isScalar(valueNode) && valueNodeIsEmpty(context.source, valueNode)) ? valueNode : pair.key;
+  let lineIndexEnd = lineIndexOfOffset(context.source, nodeEndOffsetGet(context.source, nodeLast));
+  const pairNext = mapping.items[index + 1] as Pair<Node, Node | null> | undefined;
+  const lineIndexLimit = pairNext && Array.isArray(pairNext.key?.range)
+    ? lineIndexOfOffset(context.source, (pairNext.key.range as [number, number, number])[0])
+    : context.lineList.length;
+  while (lineIndexEnd + 1 < lineIndexLimit && lineIsCommentAt(context.lineList[lineIndexEnd + 1], (indent) => indent > column)) lineIndexEnd++;
+  return lineIndexEnd;
+}
+
+function seqUpdateBuild(context: UpdateContext, node: YAMLSeq, value: unknown[], keyPath: KeyPath): LineOperation[] | null {
+  const itemList = node.items as (Node | null)[];
+  if (itemList.length === 0 || value.length === 0) return null;
+  const linesList: YamlSeqItemLines[] = [];
+  for (let index = 0; index < itemList.length; index++) {
+    const lines = yamlSeqItemLinesGet(context.source, node, index);
+    if (lines.code !== 0) return null;
+    linesList.push(lines.data);
+  }
+  const column = linesList[0].column;
+  // items separated by a blank line are kept so: a new item gets its blank line
+  const isGapped = itemList.length >= 2 && linesList.slice(0, -1).every((lines) => (context.lineList[lines.lineEnd] ?? '').trim() === '');
+  const valueListOld = itemList.map((item) => nodeValueOf(context, item));
+  const field = matchFieldOf(valueListOld, value);
+  const operationList: LineOperation[] = [];
+  const itemSlotOf = (index: number): UpdateSlot => ({ kind: 'item', seq: node, index });
+
+  // which old item each item of the value is, and which of them stay in place
+  const oldIndexByNew: (number | null)[] = value.map((item, index) => {
+    if (field === null) return index < itemList.length ? index : null;
+    const id = (item as Record<string, unknown>)[field];
+    const found = valueListOld.findIndex((one) => (one as Record<string, unknown>)[field] === id);
+    return found >= 0 ? found : null;
+  });
+  const stayingNew = new Set(field === null
+    ? oldIndexByNew.map((one, index) => (one === null ? -1 : index)).filter((index) => index >= 0)
+    : increasingIndexListOf(oldIndexByNew));
+  const oldStaying = new Set([...stayingNew].map((indexNew) => oldIndexByNew[indexNew] as number));
+
+  for (const indexNew of stayingNew) {
+    const indexOld = oldIndexByNew[indexNew] as number;
+    const operationListChild = nodeUpdateBuild(context, itemList[indexOld], value[indexNew], itemSlotOf(indexOld), [...keyPath, indexOld]);
+    if (!operationListChild) return null;
+    operationList.push(...operationListChild);
+  }
+  for (let indexOld = 0; indexOld < itemList.length; indexOld++) {
+    if (oldStaying.has(indexOld)) continue;
+    operationList.push(itemDeleteBuild(context, linesList[indexOld]));
+  }
+  const indexNewFirstStaying = [...stayingNew].sort((one, two) => one - two)[0];
+  for (let indexNew = 0; indexNew < value.length; indexNew++) {
+    if (stayingNew.has(indexNew)) continue;
+    const indexOld = oldIndexByNew[indexNew];
+    const lineList = indexOld !== null
+      ? itemMovedLinesOf(context, linesList[indexOld], value[indexNew], [...keyPath, indexOld])
+      : itemLinesOf(context, value[indexNew], column);
+    const indexNewBefore = [...stayingNew].filter((one) => one < indexNew).sort((one, two) => two - one)[0];
+    if (indexNewBefore !== undefined) {
+      const linesBefore = linesList[oldIndexByNew[indexNewBefore] as number];
+      operationList.push(linesInsertBuild(linesBefore.lineEnd + 1, isGapped ? ['', ...lineList] : lineList));
+    } else if (indexNewFirstStaying !== undefined) {
+      const linesFirst = linesList[oldIndexByNew[indexNewFirstStaying] as number];
+      operationList.push(linesInsertBuild(linesFirst.lineStart, isGapped ? [...lineList, ''] : lineList));
+    } else {
+      operationList.push(linesInsertBuild(linesList[0].lineStart, lineList));
+    }
+  }
+  return operationListIsDisjoint(operationList) ? operationList : null;
+}
+
+// "id", else "key": the field every item of both lists has, a string or a
+// number, once in each list. null: the items are matched by their places
+function matchFieldOf(listOld: unknown[], listNew: unknown[]): string | null {
+  for (const field of ['id', 'key']) {
+    const idListOf = (list: unknown[]) => list.map((item) => (plainObjectIs(item) ? item[field] : undefined));
+    const idListOld = idListOf(listOld);
+    const idListNew = idListOf(listNew);
+    const isId = (id: unknown) => typeof id === 'string' || typeof id === 'number';
+    if (!idListOld.every(isId) || !idListNew.every(isId)) continue;
+    if (new Set(idListOld).size !== idListOld.length || new Set(idListNew).size !== idListNew.length) continue;
+    return field;
+  }
+  return null;
+}
+
+// the indexes of the longest run of matched items still in their order (an
+// increasing subsequence of the old indexes, in the order of the value):
+// those stay where they are, the others move
+function increasingIndexListOf(oldIndexByNew: (number | null)[]): number[] {
+  const tailList: number[] = [];
+  const previousOf: number[] = new Array(oldIndexByNew.length).fill(-1);
+  for (let indexNew = 0; indexNew < oldIndexByNew.length; indexNew++) {
+    const indexOld = oldIndexByNew[indexNew];
+    if (indexOld === null) continue;
+    let low = 0;
+    let high = tailList.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((oldIndexByNew[tailList[middle]] as number) < indexOld) low = middle + 1;
+      else high = middle;
+    }
+    previousOf[indexNew] = low > 0 ? tailList[low - 1] : -1;
+    tailList[low] = indexNew;
+  }
+  const out: number[] = [];
+  let at = tailList.length > 0 ? tailList[tailList.length - 1] : -1;
+  while (at >= 0) {
+    out.unshift(at);
+    at = previousOf[at];
+  }
+  return out;
+}
+
+// an item removed with its comments; when it stands between two blank lines,
+// one of them goes with it
+function itemDeleteBuild(context: UpdateContext, lines: YamlSeqItemLines): LineOperation {
+  let lineEnd = lines.lineEnd;
+  const lineBefore = context.lineList[lines.lineStart - 2];
+  const lineAfter = context.lineList[lines.lineEnd];
+  if (lineBefore !== undefined && lineBefore.trim() === '' && lineAfter !== undefined && lineAfter.trim() === '') lineEnd++;
+  return { action: 'deleteLines', lineStart: lines.lineStart, lineEnd };
+}
+
+// the lines of an item that moves, with its comments, made to hold its new
+// value: the item alone as a file of its own, updated the same way
+function itemMovedLinesOf(context: UpdateContext, lines: YamlSeqItemLines, value: unknown, keyPath: KeyPath): string[] {
+  const lineList = context.lineList.slice(lines.lineStart - 1, lines.lineEnd);
+  const sourceItem = `${yamlLinesIndentShift(lineList, -lines.column).join('\n')}\n`;
+  const result = yamlTextUpdateBuild(sourceItem, [value], context.option);
+  if (result.code !== 0 || result.data.rewriteList.length > 0) context.rewriteList.push(keyPathText(keyPath));
+  if (result.code !== 0) return itemLinesOf(context, value, lines.column);
+  return yamlLinesIndentShift(textLineListGet(result.data.text), lines.column);
+}
+
+function operationListIsDisjoint(operationList: LineOperation[]): boolean {
+  const rangeList = operationList.filter((one) => one.action === 'replaceLines' || one.action === 'deleteLines') as { lineStart: number; lineEnd: number }[];
+  for (let index = 0; index < rangeList.length; index++) {
+    for (let indexOther = index + 1; indexOther < rangeList.length; indexOther++) {
+      if (rangeList[index].lineStart <= rangeList[indexOther].lineEnd && rangeList[index].lineEnd >= rangeList[indexOther].lineStart) return false;
+    }
+  }
+  for (const one of operationList) {
+    if (one.action !== 'insertLines') continue;
+    if (rangeList.some((range) => one.lineAt > range.lineStart && one.lineAt <= range.lineEnd)) return false;
+  }
+  return !operationList.some((one) => one.action === 'replaceAll');
+}
+
+// ----- a node rewritten whole where it stands
+
+function slotRewriteBuild(context: UpdateContext, slot: UpdateSlot, value: unknown, keyPath: KeyPath): LineOperation[] | null {
+  if (slot.kind === 'root') return [rootRewriteBuild(context, value)];
+  const operation = slot.kind === 'pair' ? pairRewriteBuild(context, slot.pair, value) : itemRewriteBuild(context, slot.seq, slot.index, value);
+  if (!operation) return null;
+  context.rewriteList.push(keyPathText(keyPath));
+  return [operation];
+}
+
+// the lines of "key: value" from its key to the end of its value, written
+// again: what precedes the colon kept (the key as written, a "- " before it),
+// a comment after the value or after the colon kept
+function pairRewriteBuild(context: UpdateContext, pair: Pair<Node, Node | null>, value: unknown): LineOperation | null {
+  const { source, lineList } = context;
+  const keyNode = pair.key;
+  if (!Array.isArray(keyNode?.range)) return null;
+  const [keyStart, keyEnd] = keyNode.range as [number, number, number];
+  const lineIndexKey = lineIndexOfOffset(source, keyStart);
+  const line = lineList[lineIndexKey];
+  const lineOffset = lineOffsetGet(source, lineIndexKey);
+  const indexColon = line.indexOf(':', Math.max(0, Math.min(line.length, keyEnd - lineOffset)));
+  if (indexColon < 0) return null;
+  const before = line.slice(0, indexColon + 1);
+  const valueNode = pair.value;
+  let lineIndexEnd = lineIndexKey;
+  let comment = commentOfRest(line.slice(indexColon + 1));
+  if (valueNode && Array.isArray(valueNode.range) && !(isScalar(valueNode) && valueNodeIsEmpty(source, valueNode))) {
+    const offsetEnd = nodeEndOffsetGet(source, valueNode);
+    lineIndexEnd = lineIndexOfOffset(source, offsetEnd);
+    if (lineIndexOfOffset(source, (valueNode.range as [number, number, number])[0]) === lineIndexKey) {
+      comment = commentOfRest(source.slice(offsetEnd, lineOffsetGet(source, lineIndexEnd) + lineList[lineIndexEnd].length));
+    }
+  }
+  let text: string;
+  if (valueIsInline(value)) {
+    text = `${before} ${inlineTextOf(context, value)}${comment}`;
+  } else if (typeof value === 'string') {
+    const block = stringLinesOf(context, value);
+    text = [`${before} ${block.header}${comment}`, ...yamlLinesIndentShift(block.lineList, nodeColumnGet(source, keyNode))].join('\n');
+  } else {
+    const columnChild = nodeColumnGet(source, keyNode) + (Array.isArray(value) ? context.seqIndentOffset : context.indentUnit);
+    text = [`${before}${comment}`, ...yamlLinesIndentShift(blockLinesOf(context, value), columnChild)].join('\n');
+  }
+  return { action: 'replaceLines', lineStart: lineIndexKey + 1, lineEnd: lineIndexEnd + 1, text };
+}
+
+// the lines of an item of a list from its "-" to the end of its value,
+// written again at the column of its "-" (the comments above it kept)
+function itemRewriteBuild(context: UpdateContext, seq: YAMLSeq, index: number, value: unknown): LineOperation | null {
+  const lines = yamlSeqItemLinesGet(context.source, seq, index);
+  if (lines.code !== 0) return null;
+  const item = seq.items[index] as Node;
+  let lineIndexDash = lines.data.lineStart - 1;
+  while (lineIndexDash < lines.data.lineEnd - 1 && context.lineList[lineIndexDash].trimStart().startsWith('#')) lineIndexDash++;
+  const lineIndexEnd = lineIndexOfOffset(context.source, nodeEndOffsetGet(context.source, item));
+  return {
+    action: 'replaceLines',
+    lineStart: lineIndexDash + 1,
+    lineEnd: Math.max(lineIndexDash, lineIndexEnd) + 1,
+    text: itemLinesOf(context, value, lines.data.column).join('\n'),
+  };
+}
+
+// the whole file written as yaml, what stands before its content (comments, a
+// directive, "---") kept
+function rootRewriteBuild(context: UpdateContext, value: unknown): LineOperation {
+  context.rewriteList.push('');
+  const root = context.document.contents as Node | null;
+  const lineIndexStart = root && Array.isArray(root.range) ? lineIndexOfOffset(context.source, (root.range as [number, number, number])[0]) : context.lineList.length;
+  const head = context.lineList.slice(0, lineIndexStart);
+  const body = textLineListGet(yamlStringify(value, stringifyOptionOf(context.option, context.indentUnit, context.seqIndentOffset > 0)));
+  return { action: 'replaceAll', text: `${[...head, ...body].join('\n')}\n` };
 }

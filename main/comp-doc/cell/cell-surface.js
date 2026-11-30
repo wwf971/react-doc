@@ -118,7 +118,14 @@ export function cellSurfaceRangeRectGet(element, start, end) {
 // stands on it); an empty part, the box of the caret there (a line's height, no width)
 export function cellSurfaceRangeStartRectGet(element, start, end) {
   if (!element) return undefined;
-  const range = cellSurfaceRangeBuild(element, start, Math.max(start, end));
+  // started where the part's own words start: at the end of the node before it, after a line break,
+  // its first box would be that line break's, at the end of the line above
+  const range = document.createRange();
+  const from = surfacePositionGet(element, start, 'after');
+  // an empty part: one place, on the same side
+  const to = surfacePositionGet(element, Math.max(start, end), end > start ? 'before' : 'after');
+  range.setStart(from.node, from.offset);
+  range.setEnd(to.node, to.offset);
   const first = [...range.getClientRects()].find((rect) => rect.height > 0);
   if (first) return first;
   const rect = range.getBoundingClientRect();

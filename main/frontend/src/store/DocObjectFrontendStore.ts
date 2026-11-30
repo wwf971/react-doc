@@ -12,6 +12,7 @@ import {
 import { objectFrontendKindItemCheck, objectFrontendKindProblemText, OBJECT_FRONTEND_KIND_ROOT } from '../lib/doc-object-frontend-kind.js';
 import { objectFrontendServiceBuild } from '../../../comp-doc/object-frontend/object-frontend-service.js';
 import { ASSET_STORE_ID_LOCAL } from '../lib/doc-asset-ref.js';
+import { assetVersionIdResolve, assetVersionListOf } from '../lib/doc-asset-version.js';
 import { portalDeclareListOfObjectGet, portalDeclareListResolve } from '../lib/doc-portal.js';
 
 // the layer as a provider of documents of the source (DocSourceStore.docProvidedSet)
@@ -71,6 +72,9 @@ export type ObjectFrontendInner = {
   kind: string; text?: string;
   // a type of its own below frontend.inner, when the type of the object declares one
   typeId?: string;
+  // a string kept as it is, which a token naming it types in place (the type's objectInner value),
+  // kept with the styles of its words when isValueStyled
+  value?: string; isValueStyled?: boolean;
   asset?: ObjectFrontendAsset;
   message: string;
 };
@@ -698,14 +702,22 @@ export class DocObjectFrontendStore {
 
   // the data of one asset of an object, by an asset reference: { status, text, object, versionId, assetStatus };
   // asks the asset store for it when it is not loaded yet. an asset the object
-  // lists and the store lacks is an error saying so (assetStatus missing | deleted)
-  assetTextGet(idOrRef: string, assetRef: string): { status: 'loading' | 'done' | 'error'; message: string; text: string; item?: any; versionId?: string; asset?: ObjectFrontendAsset; assetStatus?: string } {
+  // lists and the store lacks is an error saying so (assetStatus missing | deleted).
+  // option.versionId: a version of it (its id or its alias, doc_page_impl_asset.md#version-aliases);
+  // absent: its head (#versions-of-an-asset)
+  assetTextGet(idOrRef: string, assetRef: string, option: { versionId?: string } = {}): { status: 'loading' | 'done' | 'error'; message: string; text: string; item?: any; versionId?: string; asset?: ObjectFrontendAsset; assetStatus?: string } {
     const resolved = this.assetResolve(idOrRef, assetRef);
     if (resolved.status === 'loading') return { status: 'loading', message: '', text: '' };
     if (resolved.status !== 'found') return { status: 'error', message: resolved.message, text: '', asset: resolved.asset, assetStatus: resolved.status };
     const asset = resolved.asset!;
     const key = asset.key;
-    const refAsset = { store: ASSET_STORE_ID_LOCAL, itemId: asset.itemId, versionId: 'head' };
+    const versionIdSaid = String(option?.versionId ?? '') || 'head';
+    // a version the item does not have, when the item is known: said at once
+    const itemKnown = this.stores.assetStore.itemGet(ASSET_STORE_ID_LOCAL, asset.itemId);
+    if (versionIdSaid !== 'head' && itemKnown && !assetVersionIdResolve(itemKnown.versionList, itemKnown.versionIdHead, versionIdSaid)) {
+      return { status: 'error', message: `the asset ${key} has no version ${versionIdSaid}`, text: '', item: itemKnown, asset, assetStatus: 'found' };
+    }
+    const refAsset = { store: ASSET_STORE_ID_LOCAL, itemId: asset.itemId, versionId: versionIdSaid };
     const query = this.stores.assetStore.refQuery(refAsset);
     if (query.status === 'loading') {
       this.loadSchedule(refAsset);
@@ -719,18 +731,19 @@ export class DocObjectFrontendStore {
   // the data of one asset read as yaml (or json), by an asset reference: what
   // assetTextGet answers and { data }. parsed once per text of the asset: the same
   // data comes back until the asset changes, so it is to be read and not changed
-  assetDataGet(idOrRef: string, assetRef: string) {
-    const result = this.assetTextGet(idOrRef, assetRef);
+  assetDataGet(idOrRef: string, assetRef: string, option: { versionId?: string } = {}) {
+    const result = this.assetTextGet(idOrRef, assetRef, option);
     if (result.status !== 'done') return { ...result, data: undefined };
-    const itemId = result.item.itemId;
-    let parsed = this.assetDataById.get(itemId);
+    // one parse per version read: the head and a version read beside it keep theirs
+    const cacheKey = `${result.item.itemId}\u0000${result.versionId ?? ''}`;
+    let parsed = this.assetDataById.get(cacheKey);
     if (parsed?.text !== result.text) {
       try {
         parsed = { text: result.text, data: yamlParse(result.text) };
       } catch (error) {
         parsed = { text: result.text, message: String((error as any)?.message ?? error) };
       }
-      this.assetDataById.set(itemId, parsed);
+      this.assetDataById.set(cacheKey, parsed);
     }
     if (parsed.message !== undefined) return { ...result, status: 'error' as const, message: `the asset ${assetRef} is not yaml: ${parsed.message}`, data: undefined, kindProblemList: [] };
     // what of the data does not fit the kind of the asset ([] when it fits, or its kind has no
@@ -850,9 +863,11 @@ export class DocObjectFrontendStore {
   }
 
   // the data: a text, or bytes (a file: with its media type and extension, the metadata of its
-  // version, and where a storage with two places for bytes should keep them)
+  // version, and where a storage with two places for bytes should keep them), or an upload in
+  // parts completed at the point of the partition (partitionUploadGet): { uploadId, size, contentType? }
   assetCreate(id: string, input: {
     key?: string; kind?: string; name?: string; pathList?: string[]; lang?: string; text?: string; bytes?: Uint8Array;
+    upload?: { uploadId: string; size: number; contentType?: string };
     contentType?: string; fileExt?: string; versionMetadata?: Record<string, unknown>; storagePreference?: string;
     note?: string; saveMode?: string; groupPath?: string; partition?: string;
   }) {
@@ -969,6 +984,12 @@ export class DocObjectFrontendStore {
   // undefined where the point tells nothing
   partitionNotifyGet(idOrRef: string, partition: string): any {
     return this.stores.remoteStore?.partitionNotifyGet?.(objectFrontendRefBuild(objectFrontendIdOfRefGet(idOrRef)), partition);
+  }
+
+  // the uploads in parts of a partition (the api set upload), where its storage point has them:
+  // what the runner of an upload is given (lib/doc-asset-upload.js); undefined where it has none
+  partitionUploadGet(idOrRef: string, partition: string): Record<string, any> | undefined {
+    return this.stores.remoteStore?.partitionUploadGet?.(objectFrontendRefBuild(objectFrontendIdOfRefGet(idOrRef)), partition);
   }
 
   // the sign-in dialog of the auth provider the storage point of a partition names: true once signed in
@@ -1107,7 +1128,52 @@ export class DocObjectFrontendStore {
     }
   }
 
-  async assetWrite(idOrRef: string, assetRef: string, text: string, note = ''): Promise<{ code: number; message: string }> {
+  // the versions of an asset as a list shows them, the first first: [{ versionId, number, alias,
+  // time, note, isLocked, isHead, size }] (doc-asset-version.js); [] while its item is not loaded
+  assetVersionList(idOrRef: string, assetRef: string): ReturnType<typeof assetVersionListOf> {
+    const resolved = this.assetResolve(idOrRef, assetRef);
+    if (resolved.status !== 'found') return [];
+    const item = this.stores.assetStore.itemGet(ASSET_STORE_ID_LOCAL, resolved.asset!.itemId) ?? resolved.asset!.item;
+    return item ? assetVersionListOf(item) : [];
+  }
+
+  // one write of the versions of an asset (checkout, lock, alias, delete), named by its id or its
+  // alias: the answered item replaces the loaded one, so the modes reading it draw it again
+  private async assetVersionWrite(idOrRef: string, assetRef: string, write: (itemId: string) => Promise<any>): Promise<{ code: number; message: string }> {
+    const resolved = this.assetResolve(idOrRef, assetRef);
+    if (resolved.status !== 'found') return { code: -1, message: resolved.message || `the object has no asset ${assetRef}` };
+    const result = await write(resolved.asset!.itemId);
+    return { code: result.code, message: result.message ?? '' };
+  }
+
+  // the head moved to a version: what every reader of the asset reads from then on
+  assetVersionCheckout(idOrRef: string, assetRef: string, versionId: string) {
+    return this.assetVersionWrite(idOrRef, assetRef, (itemId) => this.stores.assetStore.versionCheckout(ASSET_STORE_ID_LOCAL, itemId, versionId));
+  }
+
+  // a version locked (not rewritten in place, not deleted) or unlocked
+  assetVersionLockSet(idOrRef: string, assetRef: string, versionId: string, isLocked: boolean) {
+    return this.assetVersionWrite(idOrRef, assetRef, (itemId) => this.stores.assetStore.versionLockSet(ASSET_STORE_ID_LOCAL, itemId, versionId, isLocked === true));
+  }
+
+  // the alias of a version; '' removes it
+  assetVersionAliasSet(idOrRef: string, assetRef: string, versionId: string, alias: string) {
+    return this.assetVersionWrite(idOrRef, assetRef, (itemId) => this.stores.assetStore.versionAliasSet(ASSET_STORE_ID_LOCAL, itemId, versionId, String(alias ?? '')));
+  }
+
+  // a version that is not the head removed
+  assetVersionDelete(idOrRef: string, assetRef: string, versionId: string) {
+    return this.assetVersionWrite(idOrRef, assetRef, (itemId) => this.stores.assetStore.versionDelete(ASSET_STORE_ID_LOCAL, itemId, versionId));
+  }
+
+  // the head of an asset written. option: a note (a string, as before), or { note?, mode? }: mode
+  // inPlace rewrites the head (refused by the store on a locked head), newVersion makes a version
+  // from it, the head from then on; absent: the save mode of its item. data.versionId: the head
+  // written. what is written fits the kind of the asset, or is not written
+  async assetWrite(idOrRef: string, assetRef: string, text: string, option: string | { note?: string; mode?: string } = ''): Promise<{ code: number; message: string; data?: { versionId: string } }> {
+    const note = typeof option === 'string' ? option : String(option?.note ?? '');
+    const mode = typeof option === 'string' ? undefined : option?.mode;
+    if (mode !== undefined && mode !== 'inPlace' && mode !== 'newVersion') return { code: -1, message: `an asset is written in place or as a new version (mode inPlace | newVersion), not ${String(mode)}` };
     const state = this.objectGet(idOrRef);
     const resolved = this.assetResolve(idOrRef, assetRef);
     if (resolved.status !== 'found') return { code: -1, message: resolved.message || `the object has no asset ${assetRef}` };
@@ -1121,8 +1187,10 @@ export class DocObjectFrontendStore {
     }
     const { assetStore } = this.stores;
     await assetStore.refLoad({ store: ASSET_STORE_ID_LOCAL, itemId: asset.itemId, versionId: 'head' });
-    const result = await assetStore.itemUpdate(ASSET_STORE_ID_LOCAL, asset.itemId, { text }, undefined, note || `${key} of ${state.name || state.id}`);
-    return { code: result.code, message: result.message };
+    const result = await assetStore.itemUpdate(ASSET_STORE_ID_LOCAL, asset.itemId, { text }, mode as any, note || `${key} of ${state.name || state.id}`);
+    if (result.code !== 0) return { code: result.code, message: result.message };
+    const versionId = (result as any).data?.version?.versionId ?? (result as any).data?.item?.versionIdHead ?? '';
+    return { code: 0, message: '', data: { versionId } };
   }
 
   // the metadata of the object written into its entry, a key at a time
@@ -1166,7 +1234,7 @@ export class DocObjectFrontendStore {
 
   // what answers for the inner paths of a type: the component exposing objectInner for the
   // nearest type; undefined when none does, and the layer reads the paths of the assets
-  innerProviderGet(typeId: string): { compId: string; resolve?: (input: any) => any; complete?: (input: any) => any } | undefined {
+  innerProviderGet(typeId: string): { compId: string; resolve?: (input: any) => any; complete?: (input: any) => any; valueWrite?: (input: any) => any } | undefined {
     const objectStore = this.stores.objectStore;
     const registry = objectStore?.typeRegistry;
     if (!registry || !objectStore.compExposeListGet) return undefined;
@@ -1177,7 +1245,7 @@ export class DocObjectFrontendStore {
         if (distance !== undefined && (!best || distance < best.distance)) best = { compId, value, distance };
       }
     }
-    return best ? { compId: best.compId, resolve: best.value.resolve, complete: best.value.complete } : undefined;
+    return best ? { compId: best.compId, resolve: best.value.resolve, complete: best.value.complete, valueWrite: best.value.valueWrite } : undefined;
   }
 
   // the api of a mode for an object, without a block: what a component answering for the inner
@@ -1220,11 +1288,30 @@ export class DocObjectFrontendStore {
         kind: String(answer.kind ?? ''),
         ...(answer.text === undefined || answer.text === null ? {} : { text: String(answer.text) }),
         ...(typeof answer.typeId === 'string' && answer.typeId ? { typeId: answer.typeId } : {}),
+        // a string kept as it is, typed where a token names it, when the type also keeps a value typed
+        ...(typeof answer.value === 'string' && provider.valueWrite ? { value: answer.value, isValueStyled: answer.isValueStyled === true } : {}),
         message: String(answer.message ?? ''),
       };
     } catch (error: any) {
       console.warn(`[doc-object-frontend] ${provider.compId}: objectInner.resolve failed`, error);
       return { ...base, status: 'unknown', message: String(error?.message ?? error) };
+    }
+  }
+
+  // a value typed where a token names a string kept inside an object (doc_page_impl_obj.md#a-value-inside-an-object):
+  // kept by the type of the object (objectInner.valueWrite). { code, message }
+  async innerValueWrite(idOrRef: string, innerPath: string, text: string): Promise<{ code: number; message: string }> {
+    const state = this.objectGet(idOrRef);
+    if (state.status !== 'found') return { code: -1, message: state.message || `${idOrRef} is not found` };
+    const provider = this.innerProviderGet(state.typeId);
+    if (!provider?.valueWrite) return { code: -1, message: `the type ${state.typeId} keeps no value typed inside its objects` };
+    try {
+      const result = await provider.valueWrite({ service: this.innerServiceGet(state.ref), path: String(innerPath ?? '').trim(), text: String(text ?? '') });
+      const code = typeof result?.code === 'number' ? result.code : 0;
+      return { code, message: String(result?.message ?? '') };
+    } catch (error: any) {
+      console.warn(`[doc-object-frontend] ${provider.compId}: objectInner.valueWrite failed`, error);
+      return { code: -1, message: String(error?.message ?? error) };
     }
   }
 

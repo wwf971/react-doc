@@ -72,5 +72,6 @@ export const AssetPanelPopup = observer(function AssetPanelPopup() {
 // store and the host supplies a panel component for the popup
 export function useAssetPanelIsAvailable() {
   const { assetStore, compConfigHost } = useDocStores();
-  return assetStore.isAvailable && Boolean(compConfigHost.panelComponent);
+  // a host with no asset store (an app drawing diagrams outside a doc page) has no panel either
+  return Boolean(assetStore?.isAvailable && compConfigHost?.panelComponent);
 }

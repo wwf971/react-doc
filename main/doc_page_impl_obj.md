@@ -196,6 +196,22 @@ frontend:w5j7ozoijzl#/book/sci-fi/dune        something inside a frontend object
 - **Completion is the provider's.** `innerCompleteGet(ref, text)` of the store hands the text typed after the `#` to the provider of the reference, which answers at once from what its layer holds (the menu reading it is an observer, so the list follows the layer): `{ status: done | loading | none, itemList, message }`, each item a folder to go on in (`{ kind: 'dir', text, label, detail }`) or a thing to write (`{ kind: 'item', ref, label, detail }`; with `isNew`, a thing that is not there yet and may be made: its reference is written all the same, and it is made where the reference is worked on, [A thing made where it is named](doc_page_impl_obj_frontend.md#things-inside-an-object-inner-paths)). The doc page source lists the sections of a document, compiling it when it was not yet; the frontend objects ask the type of the object ([Things inside an object](doc_page_impl_obj_frontend.md#things-inside-an-object-inner-paths)).
 - **A missing thing keeps its type.** A provider answering `missing` for an inner reference may still say what it is (its types), so the view of that type says where the reference stands that nothing is there, instead of the fallback view.
 
+### A value inside an object
+
+Some things inside an object are a **string kept as it is**: a value of a profile, a title. A reference naming one in a cell is typed as that string, where the cell drew it ([A token typed as its value](doc_page_impl_edit_cell.md#a-token-typed-as-its-value)), rather than written out with a card holding a field:
+
+```text
+the cell as kept    {{@frontend:w5pbeilkczg#/real/info/pr/jp}}
+typed                ┌/real/info/pr/jp┐
+                    ＜設計から運用まで＞ …          the value's lines, in the styles of its words
+saved               innerValueWrite(ref, text): the object keeps it; the cell still says the reference
+```
+
+- **A provider says that it has such values** with the capability `innerValue`, and answers two calls: `innerValue(ref)` at once from its layer (read in an observer: `{ status: found | none | loading, value, isStyled, label }`), and `innerValueWrite(ref, text)` when the cell is saved (`{ code, message }`). The store routes them: `innerValueGet(ref)`, `innerValueWrite(ref, text)` (`DocObjectStore.ts`).
+- **The object decides, reference by reference.** `none` (a value made of others, one shown in a format, one the object cannot write now) leaves the reference written out as before, with its card. `isStyled`: the value is kept with the styles of its words (`[[強み|b]]`) and typed with them.
+- **The token kind is the registry's** (`object/view`, `comp-doc/object/object-cell.jsx`): it asks the store, so a cell of any component gets it. Its card, the view of the thing in the context `panel`, is told that the value is typed in the cell (`config.objectView.isValueInline`) and what it says there now (`config.objectView.valueDraftGet()`), and shows the rest: its versions, where it is kept.
+- The frontend objects answer by the type of the object: the `value` of its resolve, and its `valueWrite` ([Things inside an object](doc_page_impl_obj_frontend.md#things-inside-an-object-inner-paths)).
+
 ### Writing a reference
 
 Resolution reads a reference; its inverse writes one while the author types. The object service layer offers this as the slash action **`/object`** ([Slash mode](doc_page_impl_edit_slash.md)), which walks the registry as it is organized, a step per choice (`lib/doc-object-complete.js`):

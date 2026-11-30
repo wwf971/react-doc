@@ -26,6 +26,9 @@ import './Cell.css';
 //                     token just made may take the focus, to go on with it at once
 //   isValueInline     the token is typed as its value (doc_page_impl_edit_cell.md#a-token-typed-as-its-value):
 //                     its value is typed in the text, the card offers the rest; handed to the Card
+//   valueDraftGet()   with isValueInline: what its value says in the typed text now (its draft, with
+//                     the markup of its styles where it keeps them), for a card keeping it otherwise
+//                     than the cell will (as a new version); handed to the Card
 //   tokenSet(change)  the token written again ({ body?, param? }), or taken out (null)
 //   close(how)        how: 'escape' | 'button' | 'outside' (a pointer going down outside the card
 //                     and outside isInsideGet(target): the token, the surface it is typed in) |
@@ -36,7 +39,7 @@ import './Cell.css';
 // typed in (a block: as wide as the block, so a text breaks into the lines it will have there;
 // twice the usual width where no place is known), 'normal' gives the usual width back. What is
 // wide is the kind's to say (a value that is a text), never the frame's
-export function CellTokenCard({ anchorRectGet, observeElementGet, placeRectGet, placement = 'right', part, cell, where = 'value', markedBy, isValueInline = false, tokenSet, close, isInsideGet }) {
+export function CellTokenCard({ anchorRectGet, observeElementGet, placeRectGet, placement = 'right', part, cell, where = 'value', markedBy, isValueInline = false, valueDraftGet, tokenSet, close, isInsideGet }) {
   const cardRef = useRef(null);
   const [place, placeSet] = useState(null);
   const [widthMode, widthModeSet] = useState('normal');
@@ -147,7 +150,7 @@ export function CellTokenCard({ anchorRectGet, observeElementGet, placeRectGet, 
       </div>
       {/* the Card may close itself when its work is done (close()): the kind decides, e.g. after a
           value is saved; the token stays, and a click on it opens the card again */}
-      <Card token={part} cell={cell} tokenSet={tokenSet} close={(how = 'done') => close(how)} widthSet={widthSet} where={where} markedBy={markedBy} isValueInline={isValueInline} />
+      <Card token={part} cell={cell} tokenSet={tokenSet} close={(how = 'done') => close(how)} widthSet={widthSet} where={where} markedBy={markedBy} isValueInline={isValueInline} valueDraftGet={valueDraftGet} />
     </div>,
     host,
   );

@@ -56,6 +56,7 @@ storage                 items · partitions                     the root: what e
 └── remote              + cache · authorization                behind a network; no driver of its own
     │                   (+ change notification, when a point turns it on)
     └── aws-utils.remote   a storage service on AWS            brought by the package aws-utils, with its driver
+                        + uploads in parts
 any type may add        + backups
 ```
 
@@ -67,11 +68,14 @@ any type may add        + backups
 | **cache** | the local copies of what a remote point holds | `cacheInfoGet`, `cacheRefresh`, `cacheClear` |
 | **auth** | who the page is to a point that asks | `authStatusGet`, `authSignIn`, `authSignOut` |
 | **notify** | a point telling the page of a change made elsewhere (another tab, device or program), over a channel the page keeps open | `notifyOpen` (the driver), `notifyStateGet`, `partitionNotifyGet` ([Being told of changes](#being-told-of-changes)) |
+| **upload** | the bytes of one large version sent as parts, each checked on its own: its progress shown, paused, resumed after a reload; the completed upload named by the write making the version | `uploadOfferGet`, `uploadBegin`, `uploadPartTargetGet`, `uploadGet`, `uploadComplete`, `uploadAbort`, `uploadList` (the driver), `partitionUploadGet` ([Uploads in parts](#uploads-in-parts)) |
 | **backup** | copies of whole partitions, of this point or of another | `backupCreate`, `backupList`, `backupRestore`, `backupDelete` |
 
 **Why two common sets.** The item set serves whoever holds an item id: a document, the asset panel, a mode. The partition set serves the frontend objects, which think in partitions: make one, move one whole, find one again. A point is addressed through both, and the item set never needs to know partitions exist.
 
 **A set of its own is asked for, never assumed.** A point says the sets it promises (`apiSetList`), and whoever shows something of a set looks first: a mode shows "last fetched" and a Refresh button only where `cache` is promised, the Asset service tab offers **Compact** only where `pack` is.
+
+**A set a type adds, a backend may still lack.** `upload` is promised by a type that adds it (`aws-utils.remote`), and a deployment of its backend may be made without it: the driver then answers `uploadOfferGet` with no offer and every other call of the set with `-3`, and a mode sends its file as bytes ([Uploads in parts](#uploads-in-parts)).
 
 **An optional set is turned on per point.** `notify` is not promised by being of a remote type: a point promises it only when its config says `isNotifyEnabled: true` *and* its type and backend offer it. Being told of changes costs something (a connection kept open, a backend that fans changes out), so it is a decision of each point, visible in its file, and of each deployment of a backend, which may be made without its channel. A point asking a backend that has none says so where its state is shown, and is asked as before ([Being told of changes](#being-told-of-changes)).
 
@@ -393,6 +397,15 @@ every method answers { code, data, message }:
 optional, the api set notify:
   notifyOpen({ onNotification, onStateChange })  -> { close() }     a channel kept open, opened again by the
                                                                     driver when it closes
+the api set upload, of a type adding it:
+  uploadOfferGet()                                                  { offer: { partSizeMin, partSizeDefault, partSizeMax,
+                                                                      partCountMax, expireSec, sizeMax } | null }
+  uploadBegin({ partitionId, size, contentType?, partSize?, meta? }) { uploadId, partSize, partCount, timeExpire }
+  uploadPartTargetGet({ uploadId, partList: [{ partNumber, sha1 }] })  { partList: [{ partNumber, size, method, url,
+                                                                      headerMap }], timeExpire }
+  uploadGet({ uploadId })                                           { upload, partList: [{ partNumber, size, sha1 }] }
+  uploadComplete({ uploadId, hash })  uploadAbort({ uploadId })  uploadList({ partitionId })
+  itemCreate / itemUpdate ({ ..., upload: { uploadId } })           a completed upload in place of text or bytes
 ```
 
 The driver is only the wire: how each call is sent to its backend. It keeps no index and no cache, and decides nothing about a session. What an item is and how it behaves is the same as in the local store; the backend applies the rules, so they hold whichever client writes. An item of a point has no name of the store (people name it in its record), and its `groupPath` is its place inside its partition.
@@ -484,6 +497,54 @@ a partition removed, the space of the point removed        the partitions concer
 - **A cache mode `pinned`** trusts the cache until a refresh: the channel does not read the partitions when it opens, and a notification still does (it says the cache is out of date).
 - **What a type brings**: a driver with `notifyOpen`, turning the frames of its backend into notifications of partitions. For `aws-utils.remote` it is the notification channel of the package (`@react-doc/package/aws-utils/doc/notify-contract.md`), one topic per space.
 
+### Uploads in parts
+
+A file of hundreds of MB does not travel as one request: a request that fails at 90 % starts again from nothing, and a backend has a limit on what it reads in one request (API Gateway: 30 seconds). The api set `upload` sends the bytes of one version as **parts**: each signed for its size and its SHA-1, sent straight to where the backend keeps it, a few side by side; the page shows how far it got, pauses, resumes after a reload, and sends again only a part that failed. Nothing above the storage layer knows parts: what an upload makes is an ordinary version of an ordinary item.
+
+```text
+the layer                  what it does                                                where
+api set upload             the contract: offer, begin, part targets, the parts held,   plugin/doc-asset-storage.ts, this section
+                           complete, abort, list; a write naming a completed upload
+a storage type             promises it (apiSetList); its driver asks its backend       aws-utils: asset-storage-type.yaml,
+                                                                                       comp-mdx/storage/aws-storage-driver.js
+its backend                the sessions, the parts, their checks, their expiry         aws_oa/_doc_page_storage
+                                                                                       (@react-doc/package/aws-utils/doc/storage-contract.md#uploads-in-parts)
+the page's storage layer   the uploads of one partition (the partition made at its     DocAssetRemoteStore.partitionUploadGet,
+                           point by the first begin); asset/create naming an upload     assetCreate
+the frontend object layer  what a mode is given                                        service.partitionUploadGet(partition),
+                                                                                       service.assetCreate({ upload })
+the runner                 a file read in order a part at a time, its SHA-1s, parts     lib/doc-asset-upload.js
+                           side by side, progress, pause, resume, tries again          (assetUploadTaskCreate)
+a mode                     when a file goes in parts, how its progress is shown,       a package
+                           which upload of the partition a file resumes
+```
+
+```text
+mode        api = service.partitionUploadGet(partition)          null: the point has no uploads in parts
+            (await api.offerGet()).data.offer                    null: its backend takes none now; else its bounds,
+                                                                 sizeMax the most bytes one upload carries (0: not said)
+runner      task = assetUploadTaskCreate({ api, source: file, meta: assetUploadMetaBuild(file), onChange })
+            task.start()   api.begin -> { uploadId, partSize, partCount }
+              part n, in order: read (Blob.slice), the SHA-1 of the whole fed, its own SHA-1 (base64)
+                -> api.partTargetGet -> PUT url (headerMap) -> held         a few side by side; tried again
+            task.pause()   the parts on their way dropped               task.resume(): sent again
+            api.complete({ uploadId, hash })                            hash: the SHA-1 of the whole bytes
+            await task.done -> { code: 0, data: { uploadId, size, hash, contentType } }
+mode        service.assetCreate({ kind, name, upload: { uploadId, size, contentType }, partition })
+            -> the item and its record made at the point, its version the bytes of the upload (named once)
+after a reload
+            (await api.list()).data.uploadList, assetUploadMatch(list, file)   the upload of the same file
+            assetUploadTaskCreate({ api, source: file, uploadIdResume })      the parts held not sent again
+```
+
+- **The hash of the version is the SHA-1 of its bytes**, as for every version, so the same bytes sent whole or in parts are the same to the store (a partition moved between points is checked by its hashes). The page computes it while it reads the parts in order (`lib/doc-sha1.js`, fed a part at a time, since WebCrypto digests only whole buffers) and says it at complete; the backend checks each part against the SHA-1 it was signed with, and never reads the bytes.
+- **Resuming reads the file again**: the hash of the whole needs every byte in order. A part the point holds with the SHA-1 the file has now is not sent; one whose SHA-1 is another (the file changed since) is sent again, so what is completed is the file as it is. A file of another size than its upload is refused.
+- **The session is the point's**, kept `offer.expireSec`; the page keeps nothing of it but what it gives as `meta` (the name, size and time of the file), which `list` answers back. A mode offers to resume what `list` holds for the file chosen, or to give it up (`abort`).
+- **A write names an upload once**, in the partition it was begun for: an upload not complete is `-1`, one named already or expired `-3`. A completed upload nobody names is removed at its expiry.
+- **Where it is not.** A partition of a local point takes no uploads in parts: its bytes go to the development server, a hop on the same machine, whole (`partitionUploadGet` answers null, and `asset/create` refuses an `upload` with `-6`). A mode asks for the uploads of a partition and falls back to `assetCreate({ bytes })` without them, and below the size it would use them for (`offer.partSizeMin`: a file of one part gains nothing).
+- **A file larger than one version is the mode's to cut.** An upload carries at most `offer.sizeMax` bytes (what one version of the point holds; 0 when the point does not say). A mode keeping a larger file keeps it as several items, each its own upload: the package asset-service cuts it into pieces, a blob each, sends each in parts, and names them only when all are in (aws_oa/_doc_page_asset, its README, Large files). Nothing of the store knows of pieces.
+- **The version comes without its bytes**: the write that names an upload answers the version's size and hash only, and the page reads its bytes from the point when they are asked for ([the cache](#the-cache-of-a-remote-point) keeps none of a large one).
+
 ### Who the page is to a point
 
 A point with the api set `auth` names an auth provider (`auth: { provider: frontend:{id} }`), and its driver sends the credential of that provider's session with every request ([auth layer](doc_page_impl_auth.md)). The point signs nobody in: where a partition says `authRequired`, a **Sign in** button opens the dialog of the provider. One provider serves any number of points.
@@ -544,6 +605,8 @@ service.partitionWriteUnavailableReasonGet(partition)     '' when it can be writ
 service.partitionRefresh(partition)   service.partitionSignIn(partition)      for a partition of a point of the page
 service.partitionNotifyGet(partition) what its point told of it: the state of the channel, the id of this page,
                                       the notifications about it with what the page did (undefined: told nothing)
+service.partitionUploadGet(partition) the uploads in parts of a partition where its point has them (null: none),
+                                      for assetUploadTaskCreate; assetCreate({ upload }) names a completed one
 ```
 
 `apiSetList` is how a mode learns what more a point offers (a mode showing "last fetched" only where `cache` is promised). `remote.changeElsewhere` lets a mode say that something changed in another tab or device, and light up what (the notebook of `aws-utils` lights the notes a notification names). A form creating something says where it goes with the storage point when that is not file-tree ("goes to item/packed/book/, tracked by git, held by file-pack", `objectFrontendPartitionPlaceText`).
@@ -584,7 +647,11 @@ frontend/src/store/DocAssetStore.ts              storage, storageOfBindGet, part
 frontend/src/store/DocAssetRemoteStore.ts        the page's half: the page drivers, the state of the partitions of the points of
                                                  the page, reading and writing their items, the structural writes of an object
                                                  about them, the cache api set, moving a partition through the page, the channel
-                                                 of each point that tells of changes (notifySync, notifyAccept)
+                                                 of each point that tells of changes (notifySync, notifyAccept), the uploads in
+                                                 parts of a partition (partitionUploadGet)
+frontend/src/lib/doc-asset-upload.js             uploads in parts run in the page: assetUploadTaskCreate, assetUploadMatch
+frontend/src/lib/doc-sha1.js                     SHA-1 fed a part at a time (the hash of bytes never held whole)
+frontend/src/lib/doc-asset-upload.test.js        the runner against a fake point: parallel, pause, retries, resume, a changed file
 frontend/src/lib/doc-client-instance.js          the id the page names itself with (doc_page_impl_client_instance.md)
 frontend/src/lib/doc-asset-backend.js            assetBackendRouteCreate: the backend routing by item
 frontend/src/lib/doc-asset-storage-cache.js      the cache of the remote points: IndexedDB, or memory

@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { observable, runInAction } from 'mobx';
 import { DocAssetStore } from '../store/DocAssetStore.ts';
 import { DocObjectFrontendStore } from '../store/DocObjectFrontendStore.ts';
 import { DocAssetRemoteStore } from '../store/DocAssetRemoteStore.ts';
 import { assetStorageCacheCreate } from './doc-asset-storage-cache.js';
 import { clientInstanceIdGet } from './doc-client-instance.js';
+import { assetUploadTaskCreate } from './doc-asset-upload.js';
 
 // the page's half of the asset storage layer (doc_page_impl_asset_storage.md#points-of-the-page):
 // a partition of a frontend object held by a storage point of the page, read and written through
@@ -24,7 +26,7 @@ const fail = (code, message) => ({ code, message, data: null });
 // a backend of one storage point: partitions with a revision, items, records. `isDown` makes every
 // call throw, as a network that is gone does
 function backendFakeCreate() {
-  const state = { partitionList: [], sequence: 0, isDown: false, callList: [] };
+  const state = { partitionList: [], sequence: 0, isDown: false, callList: [], uploadById: new Map() };
   const idNext = (prefix) => `${prefix}${String(++state.sequence).padStart(4, '0')}`;
   const hashOf = (text) => `hash:${text}`;
   const metaOf = (partition) => ({
@@ -34,7 +36,7 @@ function backendFakeCreate() {
   const partitionOf = (partitionId) => state.partitionList.find((one) => one.partitionId === partitionId);
   const itemOf = (partition, itemId) => partition.itemList.find((one) => one.itemId === itemId);
   const itemPublic = (item) => {
-    const { textByVersionId: _text, ...rest } = item;
+    const { textByVersionId: _text, bytesByVersionId: _bytes, ...rest } = item;
     return JSON.parse(JSON.stringify(rest));
   };
   // every write of a partition: its revision grows, the item written carries it
@@ -67,10 +69,29 @@ function backendFakeCreate() {
       else partition.isDeleted = true;
       return ok({});
     },
-    itemCreate: ({ partitionId, itemId, lang, text, groupPath, owner, record }) => {
+    itemCreate: ({ partitionId, itemId, lang, text, upload, contentType, groupPath, owner, record }) => {
       const partition = partitionOf(partitionId);
       if (!partition) return fail(-3, 'no such partition');
       if (record && partition.recordList.some((one) => one.key === record.key)) return fail(-1, `the key ${record.key} is taken`);
+      if (upload) {
+        // an upload in parts completed: its bytes are the version's, named by one write
+        const session = state.uploadById.get(upload.uploadId);
+        if (!session || session.status !== 'complete' || session.partitionId !== partitionId) return fail(-3, `no upload ${upload.uploadId} in the partition`);
+        state.uploadById.delete(upload.uploadId);
+        const versionId = idNext('v');
+        const item = {
+          itemId: itemId ?? idNext('i'), name: '', lang, contentType: contentType ?? session.contentType, fileExt: '', owner, versionIdHead: versionId, isDeleted: false, isLocked: false,
+          timeCreated: '20261130_10000000+09', groupPath: groupPath ?? '', revision: 0,
+          versionList: [{ versionId, versionIdPrevList: [], time: '20261130_10000000+09', note: '', size: session.size, hash: session.hash, isLocked: false, dependencyList: [] }],
+          eventList: [{ eventType: 'create', time: '20261130_10000000+09' }],
+          textByVersionId: {}, bytesByVersionId: { [versionId]: session.bytes },
+        };
+        partition.itemList.push(item);
+        const recordMade = record ? { ...record, itemId: item.itemId } : undefined;
+        if (recordMade) partition.recordList.push(recordMade);
+        const revision = write(partition, item);
+        return ok({ item: itemPublic(item), version: { versionId, size: session.size, hash: session.hash, isText: false, metadata: {} }, ...(recordMade ? { record: recordMade } : {}), revision });
+      }
       const versionId = idNext('v');
       const item = {
         itemId: itemId ?? idNext('i'), name: '', lang, contentType: 'text/markdown', fileExt: lang, owner, versionIdHead: versionId, isDeleted: false, isLocked: false,
@@ -123,11 +144,54 @@ function backendFakeCreate() {
           if (!item) return fail(-3, 'no such item');
           const versionIdResolved = versionId === 'head' ? item.versionIdHead : versionId;
           const version = item.versionList.find((one) => one.versionId === versionIdResolved);
+          const bytes = item.bytesByVersionId?.[versionIdResolved];
+          if (bytes) return ok({ item: itemPublic(item), version: { versionId: versionIdResolved, size: version.size, hash: version.hash, isText: false, bytes, metadata: {} } });
           const text = item.textByVersionId[versionIdResolved];
           return ok({ item: itemPublic(item), version: { versionId: versionIdResolved, size: version.size, hash: version.hash, isText: true, text, metadata: {} } });
         }),
       });
     },
+    // uploads in parts (the api set upload): the parts are put by partPutFake below
+    uploadOfferGet: () => ok({ offer: { partSizeMin: 100, partSizeDefault: 1000, partSizeMax: 10000, partCountMax: 100, expireSec: 172800 } }),
+    uploadBegin: ({ partitionId, size, contentType, meta }) => {
+      if (!partitionOf(partitionId)) return fail(-3, 'no such partition');
+      const session = { uploadId: idNext('u'), partitionId, size, contentType: contentType ?? '', partSize: 1000, partCount: Math.ceil(size / 1000), meta: meta ?? {}, status: 'open', partByNumber: new Map() };
+      state.uploadById.set(session.uploadId, session);
+      return ok({ uploadId: session.uploadId, partSize: session.partSize, partCount: session.partCount, timeExpire: '20261202_10000000+09' });
+    },
+    uploadPartTargetGet: ({ uploadId, partList }) => {
+      if (!state.uploadById.has(uploadId)) return fail(-3, 'no such upload');
+      return ok({ partList: partList.map(({ partNumber, sha1 }) => ({ partNumber, method: 'PUT', url: `fake://${uploadId}/${partNumber}`, headerMap: { 'x-amz-checksum-sha1': sha1 } })), timeExpire: '20261202_10000000+09' });
+    },
+    uploadGet: ({ uploadId }) => {
+      const session = state.uploadById.get(uploadId);
+      if (!session) return fail(-3, 'no such upload');
+      return ok({ upload: { ...session, partByNumber: undefined }, partList: [...session.partByNumber.keys()].map((partNumber) => ({ partNumber, size: session.partByNumber.get(partNumber).length, sha1: '' })) });
+    },
+    uploadComplete: ({ uploadId, hash }) => {
+      const session = state.uploadById.get(uploadId);
+      if (!session) return fail(-3, 'no such upload');
+      const bytes = new Uint8Array(session.size);
+      for (let number = 1; number <= session.partCount; number++) {
+        const part = session.partByNumber.get(number);
+        if (!part) return fail(-1, 'not whole', { partMissingList: [number], partWrongList: [] });
+        bytes.set(part, (number - 1) * session.partSize);
+      }
+      Object.assign(session, { status: 'complete', hash, bytes });
+      return ok({ uploadId, size: session.size, hash });
+    },
+    uploadAbort: ({ uploadId }) => {
+      state.uploadById.delete(uploadId);
+      return ok({});
+    },
+    uploadList: ({ partitionId }) => ok({ uploadList: [...state.uploadById.values()].filter((one) => one.partitionId === partitionId).map((one) => ({ ...one, partByNumber: undefined, bytes: undefined })) }),
+  };
+  const partPutFake = async (target, bytes) => {
+    const [uploadId, number] = target.url.replace('fake://', '').split('/');
+    const session = state.uploadById.get(uploadId);
+    if (!session) return { status: 404 };
+    session.partByNumber.set(Number(number), Uint8Array.from(bytes));
+    return { status: 200 };
   };
   const driver = {};
   for (const [method, run] of Object.entries(methodMap)) {
@@ -137,7 +201,7 @@ function backendFakeCreate() {
       return run(args);
     };
   }
-  return { state, driver };
+  return { state, driver, partPutFake };
 }
 
 function assetEntryBuild(itemId, text, owner) {
@@ -537,4 +601,62 @@ test('notifications: a point that does not ask has no channel; a driver without 
   assert.equal(pagePlain.remoteStore.notifyStateGet('cloud').status, 'unsupported');
   assert.equal(partitionOf(pagePlain).storage.remote.status, 'absent', 'the partition is read as before');
   pagePlain.remoteStore.dispose();
+});
+
+// a point of a type that has the api set upload (a package's apiSetList)
+const STORAGE_UPLOAD = {
+  ...STORAGE,
+  typeList: STORAGE.typeList.map((type) => (type.id === 'fake.remote' ? { ...type, apiSetList: ['upload'] } : type)),
+  pointList: STORAGE.pointList.map((point) => (point.id === 'cloud' ? { ...point, apiSetList: [...point.apiSetList, 'upload'] } : point)),
+};
+
+test('uploads in parts: only where the type of the point has them; the partition made by the upload, the upload named by one asset', async () => {
+  // a point whose type has no api set upload: no uploads to hand to a mode, and an asset naming one is refused
+  const plain = await pageCreate();
+  plain.authStore.signIn();
+  await settle();
+  assert.equal(plain.objectFrontendStore.partitionUploadGet(OBJECT_ID, 'cloud'), undefined);
+  const refused = await plain.objectFrontendStore.assetCreate(OBJECT_ID, { kind: 'file', upload: { uploadId: 'u0001', size: 10 }, partition: 'cloud' });
+  assert.equal(refused.code, -6);
+  assert.match(refused.message, /takes no uploads in parts/);
+  // nor a partition the development server holds
+  assert.equal(plain.objectFrontendStore.partitionUploadGet(OBJECT_ID, 'local'), undefined);
+  plain.remoteStore.dispose();
+
+  const page = await pageCreate({ storage: STORAGE_UPLOAD });
+  page.authStore.signIn();
+  await settle();
+  assert.equal(partitionOf(page).storage.remote.status, 'absent');
+  const api = page.objectFrontendStore.partitionUploadGet(OBJECT_ID, 'cloud');
+  assert.equal(api, page.objectFrontendStore.partitionUploadGet(OBJECT_ID, 'cloud'), 'one object per partition: a mode may keep it');
+  assert.deepEqual([api.pointId, api.pointLabel], ['cloud', 'Cloud']);
+  assert.deepEqual((await api.list()).data, { uploadList: [] }, 'nothing while the point holds no partition');
+  const bytes = new Uint8Array(2600).map((_, index) => (index * 7 + 3) % 256);
+  const task = assetUploadTaskCreate({ api, source: new Blob([bytes], { type: 'application/zip' }), partPut: page.backend.partPutFake });
+  task.start();
+  const done = await task.done;
+  assert.equal(done.code, 0, done.message);
+  assert.equal(done.data.hash, createHash('sha1').update(bytes).digest('hex'));
+  // the partition was made at the point by the upload's begin
+  assert.equal(page.backend.state.partitionList.length, 1);
+  assert.equal(partitionOf(page).storage.remote.status, 'ready');
+  assert.equal((await api.list()).data.uploadList[0].status, 'complete');
+
+  const made = await page.objectFrontendStore.assetCreate(OBJECT_ID, { kind: 'file', name: 'Archive', upload: { uploadId: done.data.uploadId, size: done.data.size, contentType: done.data.contentType }, fileExt: 'zip', partition: 'cloud' });
+  assert.equal(made.code, 0, made.message);
+  const createCall = page.backend.state.callList.filter((one) => one === 'itemCreate');
+  assert.equal(createCall.length, 1);
+  const asset = page.objectFrontendStore.objectGet(OBJECT_ID).assetList.find((one) => one.key === made.data.key);
+  assert.deepEqual([asset.name, asset.item.contentType, asset.item.versionList[0].size], ['Archive', 'application/zip', 2600]);
+  // the write answered the version without its bytes: they are read from the point when asked, never taken as empty
+  page.backend.state.callList.length = 0;
+  const read = await page.objectFrontendStore.assetBytesGet(OBJECT_ID, made.data.key);
+  assert.equal(read.code, 0, read.message);
+  assert.deepEqual([...read.data.bytes], [...bytes]);
+  assert.equal(page.backend.state.callList.includes('itemGetList'), true);
+  // named once: a second asset naming it is refused by the point
+  const again = await page.objectFrontendStore.assetCreate(OBJECT_ID, { kind: 'file', upload: { uploadId: done.data.uploadId, size: done.data.size }, partition: 'cloud' });
+  assert.equal(again.code, -3);
+  assert.deepEqual((await api.list()).data.uploadList, []);
+  page.remoteStore.dispose();
 });

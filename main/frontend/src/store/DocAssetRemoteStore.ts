@@ -51,7 +51,9 @@ import {
 //   partitionRename({ partitionId, partition }) / partitionDelete({ partitionId, isPurged }) / partitionRestore({ partitionId })
 //   itemGetList({ partitionId, requestList })  { answerList: [{ code, data: { item, version }, message }] }; a version is
 //                                              { versionId, size, hash, isText, metadata, text | bytes }
-//   itemCreate / itemUpdate / itemImport       take text | bytes; the driver decides how the bytes travel
+//   itemCreate / itemUpdate / itemImport       take text | bytes; the driver decides how the bytes travel.
+//                                              itemCreate / itemUpdate take upload: { uploadId } instead (the api
+//                                              set upload): its version is answered without its data
 //   itemMetaSet, itemMove, itemDelete, itemRestore, itemLockSet, itemRemove, versionCheckout, versionDelete,
 //   versionLockSet, versionMetadataSet, dependencyListSet, dependencyAdd, dependencyRemove, groupMove,
 //   recordSet, recordRemove                    each { partitionId, ... } -> what the write answers, with revision
@@ -63,6 +65,18 @@ import {
 //                                                pointChanged (something the page cannot name: read every partition)
 //                                              onStateChange({ status: connecting | open | waiting | unsupported |
 //                                                refused | closed, message, timeOpened })
+//   uploadOfferGet()                           the api set upload, of a type promising it: { offer: { partSizeMin,
+//                                              partSizeDefault, partSizeMax, partCountMax, expireSec, sizeMax } | null };
+//                                              sizeMax: the most bytes one upload carries (0: not said); null: its
+//                                              backend takes none now (the message says why)
+//   uploadBegin({ partitionId, size, contentType?, partSize?, meta? })   { uploadId, partSize, partCount, timeExpire }
+//   uploadPartTargetGet({ uploadId, partList: [{ partNumber, sha1 }] })  { partList: [{ partNumber, size, method,
+//                                              url, headerMap }], timeExpire }: where each part is put (sha1: base64)
+//   uploadGet({ uploadId })                    { upload, partList: [{ partNumber, size, sha1 }] }: the parts held
+//   uploadComplete({ uploadId, hash })         { uploadId, size, hash }: hash, the SHA-1 of the whole bytes (hex)
+//   uploadAbort({ uploadId }) / uploadList({ partitionId })   {} / { uploadList: [upload] } not named by a write yet
+//                                              upload = { uploadId, partitionId, size, contentType, partSize, partCount,
+//                                                meta, status: open | complete, timeBegun, timeExpire, hash? }
 //
 // an item of a point carries groupPath as its place INSIDE its partition; the page shows it at
 // {partition}/{groupPath}, as the folders of a local partition read.
@@ -164,6 +178,8 @@ const PURGE_ROUND_MAX = 40;
 const NOTIFY_LOG_MAX = 40;
 const NOTIFY_READ_DELAY_MS = 150;
 const NOTIFY_SELF_CHECK_MS = 4000;
+// the api set of uploads in parts (plugin/doc-asset-storage.ts ASSET_STORAGE_API_SET_LIST)
+const ASSET_STORAGE_API_SET_UPLOAD = 'upload';
 
 const partitionKeyBuild = (ownerRef: string, partition: string) => `${ownerRef}#${partition}`;
 const versionKeyBuild = (itemId: string, versionId: string) => `${itemId}|${versionId}`;
@@ -194,6 +210,8 @@ export class DocAssetRemoteStore {
   notifyChannelByPointId = new Map<string, { channel: any; scope: string; driver: any }>();
   notifyTimerByKey = new Map<string, ReturnType<typeof setTimeout>>();
   notifyTiming = { readDelayMs: NOTIFY_READ_DELAY_MS, selfCheckMs: NOTIFY_SELF_CHECK_MS };
+  // the uploads of a partition handed to modes, one object per partition and point
+  uploadApiByKey = new Map<string, Record<string, any>>();
 
   //   cache          the cache to keep what is read in (a test hands in its own; default: the browser's)
   //   notifyTiming   { readDelayMs, selfCheckMs } of notifications (a test makes them short)
@@ -215,6 +233,7 @@ export class DocAssetRemoteStore {
       disposeList: false,
       timerByPointId: false,
       notifyChannelByPointId: false,
+      uploadApiByKey: false,
       notifyTimerByKey: false,
       notifyTiming: false,
     });
@@ -565,6 +584,49 @@ export class DocAssetRemoteStore {
     if (!state || point?.config?.isNotifyEnabled !== true) return undefined;
     const notify = this.notifyStateGet(state.pointId);
     return { ...notify, clientInstanceId: clientInstanceIdGet(), logList: notify.logList.filter((one) => one.partitionKey === state.key) };
+  }
+
+  // ---------- uploads in parts (the api set upload) ----------
+
+  // the uploads of one partition of an object, where the point holding it (or that would hold it)
+  // has a type promising the api set upload: what the runner of an upload (lib/doc-asset-upload.js)
+  // is given. undefined where it has none. the partition is made at its point when an upload begins
+  //   { pointId, pointLabel, offerGet, begin, partTargetGet, get, complete, abort, list }, each
+  //   answering { code, data, message } as the driver's upload* (see the driver contract above)
+  partitionUploadGet(ownerRef: string, partition: string): Record<string, any> | undefined {
+    const id = objectFrontendIdOfRefGet(ownerRef);
+    const target = this.partitionTargetGet(id, partition);
+    if (!target?.point || !(target.point.apiSetList ?? []).includes(ASSET_STORAGE_API_SET_UPLOAD)) return undefined;
+    const cacheKey = `${partitionKeyBuild(objectFrontendRefBuild(id), partition)}@${target.point.id}`;
+    const held = this.uploadApiByKey.get(cacheKey);
+    if (held) return held;
+    const point = target.point;
+    const pointCallOf = (method: string) => (args: Record<string, any> = {}) => this.driverCall(this.pointGet(point.id, target.docPageAlias), method, { timeZone: this.timeZoneGet(), ...args });
+    const api = Object.freeze({
+      pointId: point.id,
+      pointLabel: point.label || point.id,
+      offerGet: () => this.driverCall(this.pointGet(point.id, target.docPageAlias), 'uploadOfferGet'),
+      // the partition made at its point first (an object's partition not written to yet has none)
+      begin: async (args: { size: number; contentType?: string; partSize?: number; meta?: Record<string, any> }) => {
+        const targetNow = this.partitionTargetGet(id, partition);
+        if (!targetNow) return fail(-6, `the partition ${partition} is not held by a storage point of the page now`);
+        const ensured = await this.partitionEnsure(id, partition, targetNow);
+        if (ensured.code !== 0) return ensured;
+        return this.partitionCall(ensured.data.state, 'uploadBegin', args);
+      },
+      partTargetGet: pointCallOf('uploadPartTargetGet'),
+      get: pointCallOf('uploadGet'),
+      complete: pointCallOf('uploadComplete'),
+      abort: pointCallOf('uploadAbort'),
+      // the uploads of this partition not named by a write yet (none while the point holds no partition)
+      list: async () => {
+        const state = this.partitionGet(objectFrontendRefBuild(id), partition);
+        if (!state?.partitionId) return { code: 0, message: '', data: { uploadList: [] } };
+        return this.partitionCall(state, 'uploadList', {});
+      },
+    });
+    this.uploadApiByKey.set(cacheKey, api);
+    return api;
   }
 
   private notifyPatch(pointId: string, patch: Partial<RemoteNotify>) {
@@ -1338,17 +1400,27 @@ export class DocAssetRemoteStore {
     const { objectFrontendStore } = this.stores;
     const lang = String(body.lang ?? 'yaml');
     const pathListNormalized = Array.isArray(body.pathList) ? body.pathList.map((one: any) => objectFrontendAssetPathNormalize(one).path) : [];
-    // what is written fits the kind: the text of data against its schema, bytes against their form
+    // the data: a text, bytes in hand, or an upload in parts the point holds completed (its bytes
+    // are there already: only their size and type are checked here)
+    const upload = body.upload && typeof body.upload === 'object' ? body.upload : undefined;
     const isBytes = body.bytes instanceof Uint8Array;
+    // what is written fits the kind: the text of data against its schema, bytes against their form
     const accept = objectFrontendAssetAcceptCheck(objectFrontendStore.kindListGet(objectState.ref), {
       kind: body.kind, lang, pathList: pathListNormalized,
-      ...(isBytes ? { contentType: body.contentType, fileExt: body.fileExt, size: body.bytes.length } : { text: String(body.text ?? '') }),
+      ...(upload ? { contentType: body.contentType ?? upload.contentType, fileExt: body.fileExt, size: Number(upload.size ?? 0) }
+        : isBytes ? { contentType: body.contentType, fileExt: body.fileExt, size: body.bytes.length } : { text: String(body.text ?? '') }),
     });
     const place = objectFrontendPartitionGroupPathBuild(objectFrontendStore.partitionListOfTypeGet(objectState.typeId), body.partition, body.groupPath ?? accept.kindDeclared?.groupPath);
-    if (place.message) return undefined;
+    // an upload is of one point: a partition the development server holds has none to name
+    const uploadRefusal = (message: string) => Promise.resolve(fail(-6, message));
+    if (place.message) return upload ? uploadRefusal(place.message) : undefined;
     const partition = place.groupPath.split('/')[0];
     const target = this.partitionTargetGet(id, partition);
-    if (!target) return undefined;
+    if (!target) return upload ? uploadRefusal(`the partition ${partition} is not held by a storage point of the page: it takes no upload in parts`) : undefined;
+    if (upload && !(target.point?.apiSetList ?? []).includes(ASSET_STORAGE_API_SET_UPLOAD)) {
+      return uploadRefusal(`the storage point ${target.point?.label || target.point?.id} of the partition ${partition} takes no uploads in parts (its type has no api set ${ASSET_STORAGE_API_SET_UPLOAD})`);
+    }
+    if (upload && !String(upload.uploadId ?? '')) return Promise.resolve(fail(-1, 'upload is { uploadId, size, contentType? } of an upload in parts completed'));
     if (accept.message) return Promise.resolve(fail(-1, accept.message));
     if (body.key !== undefined && body.key !== '' && !OBJECT_FRONTEND_KEY_REGEX.test(String(body.key))) return Promise.resolve(fail(-1, 'a key is letters, digits, "_", "-" and "."'));
     const key = objectFrontendAssetKeyFree({ assetList: objectState.assetList }, body.key ?? '', accept.kind);
@@ -1362,9 +1434,10 @@ export class DocAssetRemoteStore {
       // the data: a text, or bytes (a file) with their media type and extension; the driver decides
       // how they travel, the point where they are kept (storagePreference)
       const bytes = body.bytes instanceof Uint8Array ? body.bytes : typeof body.dataBase64 === 'string' ? base64ToBytes(body.dataBase64) : undefined;
+      const data = upload ? { upload: { uploadId: String(upload.uploadId) } } : bytes ? { bytes } : { text: String(body.text ?? '') };
       const result = await this.partitionCall(state, 'itemCreate', {
-        lang, ...(bytes ? { bytes } : { text: String(body.text ?? '') }),
-        contentType: body.contentType || undefined, fileExt: body.fileExt || undefined,
+        lang, ...data,
+        contentType: body.contentType || upload?.contentType || undefined, fileExt: body.fileExt || undefined,
         versionMetadata: body.versionMetadata, storagePreference: body.storagePreference || undefined,
         note: body.note ?? `${accept.kind || 'an asset'} of the frontend object ${objectState.name || id}`,
         saveMode: body.saveMode, groupPath: place.groupPath.split('/').slice(1).join('/'), owner: { ref: objectState.ref },

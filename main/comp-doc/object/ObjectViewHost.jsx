@@ -25,6 +25,9 @@ import './DocObject.css';
 //                  work is done (a value saved)
 //   onWidthSet     the same holder's width asked for: config.objectView.widthSet('wide' | 'normal'),
 //                  a view showing a text asking for the width of the place it is named in
+//   isValueInline  the card of a token typed as its value (doc_page_impl_edit_cell.md#a-token-typed-as-its-value):
+//                  config.objectView.isValueInline, so the view shows no field of the value, typed in the
+//                  cell; valueDraftGet() what the value says there now (config.objectView.valueDraftGet)
 export const ObjectViewHost = observer(function ObjectViewHost({
   objectRef,
   context = 'card',
@@ -35,6 +38,8 @@ export const ObjectViewHost = observer(function ObjectViewHost({
   sourcePath,
   onClose,
   onWidthSet,
+  isValueInline = false,
+  valueDraftGet,
 }) {
   const { objectStore } = useDocStores();
   const state = objectStore.resolveStateGet(objectRef);
@@ -52,7 +57,7 @@ export const ObjectViewHost = observer(function ObjectViewHost({
         configRuntime={{
           // isEditableConsumer: the consumer alone allows a change; a view of a thing written through
           // a layer of its own (a value inside a frontend object) asks that layer too
-          objectView: { context: contextDrawn, contextAsked: context, isEditAllowed: editUnavailableReason === '', isEditableConsumer: isEditable, editUnavailableReason, note, viewCompId: view.compId, isFallback: view.isFallback, ...(onClose ? { close: onClose } : {}), ...(onWidthSet ? { widthSet: onWidthSet } : {}) },
+          objectView: { context: contextDrawn, contextAsked: context, isEditAllowed: editUnavailableReason === '', isEditableConsumer: isEditable, editUnavailableReason, note, viewCompId: view.compId, isFallback: view.isFallback, ...(onClose ? { close: onClose } : {}), ...(onWidthSet ? { widthSet: onWidthSet } : {}), ...(isValueInline ? { isValueInline: true, valueDraftGet } : {}) },
           ...(sourcePath !== undefined ? { sourcePath } : {}),
           instanceId: `object:${objectRef}:${context}`,
         }}

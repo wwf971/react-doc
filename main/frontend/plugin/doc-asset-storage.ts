@@ -7,7 +7,7 @@ import { parse as yamlParse, stringify as yamlStringify } from 'yaml';
 // local); a storage point is one place, or one way, the store keeps a part of its items.
 //
 //   storage type     a contract: a common set of apis (item, partition) and the sets it adds
-//                    (pack, cache, notify, auth, backup); types extend one another
+//                    (pack, cache, notify, auth, upload, backup); types extend one another
 //   storage point    one instance of a type with its config: the two built-in ones (file-tree,
 //                    file-pack) and those a workspace or a doc page declares in asset-storage.yaml
 //   partition        what a storage point holds for a frontend object: "the partition real of
@@ -79,6 +79,15 @@ export const ASSET_STORAGE_API_SET_LIST: AssetStorageApiSet[] = [
     label: 'Change notification',
     description: 'a point that tells the page of a change made elsewhere (another tab, device or program) over a channel it keeps open, instead of being asked',
     apiList: ['notifyOpen', 'notifyStateGet', 'partitionNotifyGet'],
+    isImplemented: true,
+  },
+  {
+    // a type adds it (a package's apiSetList); a backend of it may be deployed without it, which
+    // uploadOfferGet says (offer: null)
+    id: 'upload',
+    label: 'Uploads in parts',
+    description: 'the bytes of one large version sent as parts, each checked on its own, a few side by side: its progress shown, paused, resumed after a reload; the completed upload named by the write making the version',
+    apiList: ['uploadOfferGet', 'uploadBegin', 'uploadPartTargetGet', 'uploadGet', 'uploadComplete', 'uploadAbort', 'uploadList'],
     isImplemented: true,
   },
   {

@@ -185,3 +185,11 @@ export {
   sourcePathNameGet,
 } from './lib/doc-source-path.js';
 export { SourcePathInput } from '../../comp-doc/source/SourcePathInput.jsx';
+// ranks: things put in an order by comparing texts alone (doc_page_impl_config.md#ranks), so a
+// package orders what it keeps as the page orders its own
+export { RANK_PATTERN_TEXT, rankBetween, rankCompare, rankIsValid, rankOrderCompare } from './lib/doc-rank.js';
+// uploads in parts (doc_page_impl_asset_storage.md#uploads-in-parts): the runner a mode gives the
+// uploads of a partition (objectFrontend.partitionUploadGet) and a file, with progress, pause and resume
+export {
+  ASSET_UPLOAD_PART_PARALLEL, assetUploadMatch, assetUploadMetaBuild, assetUploadTaskCreate,
+} from './lib/doc-asset-upload.js';

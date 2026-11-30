@@ -413,6 +413,7 @@ export const CellEdit = observer(function CellEdit({
           where="surface"
           markedBy={mark.by}
           isValueInline={Boolean(markValueRange)}
+          valueDraftGet={markValueRange ? () => styleSurface?.valueListGet().find((one) => one.raw === markToken.raw)?.text : undefined}
           part={markToken}
           cell={cell}
           anchorRectGet={() => cellSurfaceRangeRectGet(surfaceRef.current, markToken.start, markToken.end)}

@@ -1,4 +1,4 @@
-<!-- The architecture of the backends behind aws-utils (aws_oa _5_doc_storage and _0_auth_cognito) as scenes generated from a description, which the describe scripts of the backends write: what a reader can open, where the facts come from, how the block is kept in step. The block is DiagramAwsArchitecture of the package cloud-dev-vis (its comp-mdx/aws/comp-aws.md). Parent document: README.md. -->
+<!-- The architecture of the backends behind aws-utils (aws_oa _doc_page_storage and _0_auth_cognito) as scenes generated from a description, which the describe scripts of the backends write: what a reader can open, where the facts come from, how the block is kept in step. The block is DiagramAwsArchitecture of the package cloud-dev-vis (its comp-mdx/aws/comp-aws.md). Parent document: README.md. -->
 
 # Storage Service Architecture
 
@@ -24,7 +24,7 @@ The storage service that answers [the storage contract](storage-contract.md), an
 **Where the facts come from, and keeping them in step.** The description is written by a script of each backend, offline, from what its ensure script makes the resources from: the config (limits, the lambda, throttles, MFA, how long an upload is kept), the names (with the prefix written `{prefix}`, so no deployment's own names appear), the routes of the code, the environment of the function and the policy of its role, the modules of `backend/` and what imports what; the kinds of rows of the tables are listed in the scripts as the design documents of the backends list them. Each script writes only its own group into this block:
 
 ```sh
-cd aws_oa/_5_doc_storage  && python3 describe_architect.py --write-doc {react-doc}/package/aws-utils/doc/storage-architecture.md --block storage-architecture
+cd aws_oa/_doc_page_storage  && python3 describe_architect.py --write-doc {react-doc}/package/aws-utils/doc/storage-architecture.md --block storage-architecture
 cd aws_oa/_0_auth_cognito && python3 describe_architect.py --write-doc {react-doc}/package/aws-utils/doc/storage-architecture.md --block storage-architecture
 ```
 
@@ -40,7 +40,7 @@ clientList:
 groupList:
 - id: storage
   label: Storage service
-  project: _5_doc_storage
+  project: _doc_page_storage
   tone: teal
   icon: cloud
   description: partitions of frontend objects, kept for the person signed in
@@ -113,6 +113,12 @@ groupList:
         name: Large data
         routes:
         - {method: POST, path: /data/upload/begin, auth: token}
+        - {method: POST, path: /data/upload/parted/begin, auth: token}
+        - {method: POST, path: /data/upload/parted/target, auth: token}
+        - {method: GET, path: /data/upload/parted/get, auth: token}
+        - {method: POST, path: /data/upload/parted/complete, auth: token}
+        - {method: POST, path: /data/upload/parted/abort, auth: token}
+        - {method: GET, path: /data/upload/parted/list, auth: token}
   - id: function
     kind: aws-lambda
     name: '{prefix}--api'
@@ -151,6 +157,7 @@ groupList:
       - {from: storage_service, to: item_logic}
       - {from: storage_service, to: storage_db}
       - {from: storage_service, to: time_text}
+      - {from: storage_service, to: user_identity_util}
       - {from: storage_db, to: table}
       - {from: storage_s3, to: bucket}
   - id: table
@@ -234,6 +241,18 @@ groupList:
         - {name: kind, type: S}
         - {name: itemId, type: S, holds: its item}
         - {name: order, type: N, holds: its place in the list}
+      - id: uploadParted
+        name: upload in parts
+        pk: s#{spaceId}
+        sk: m#{uploadId}
+        column: 1
+        description: 'the session of an upload in parts: removed by the one write naming it, or at its expiry'
+        attributes:
+        - {name: uploadIdS3, type: S, holds: the multipart upload of s3}
+        - {name: dataId, type: S, holds: the object it makes under data/}
+        - {name: status, type: S, holds: 'open, complete'}
+        - {name: hash, type: S, holds: 'the SHA-1 of the bytes, said by the page'}
+        - {name: timeExpireMs, type: N}
       - id: bytes
         name: bytes in a row
         pk: p#{spaceId}#{partitionId}
@@ -263,16 +282,18 @@ groupList:
     detail:
       partList:
       - {id: data, title: 'data/{spaceId}/{partitionId}/{dataId}', text: 'the bytes of one version kept in object
-          storage, named by a write. Kept', tone: green}
+          storage, named by a write. Kept. An upload in parts is made here, tagged react-doc-storage=upload until
+          a write names it', tone: green}
       - {id: upload, title: 'upload/{spaceId}/{partitionId}/{uploadId}', text: 'bytes on their way: PUT by the page,
           not yet named by a write', tone: amber}
       - {id: temp, title: 'temp/{spaceId}/{partitionId}/{dataId}', text: 'a copy of a version kept in a row, made
           to answer it as dataUrl', tone: amber}
       - {id: lifecycle, title: Lifecycle, tag: upload_keep_day, text: 'removes what is under upload/ and temp/ after
-          1 day, and an unfinished multipart upload', tone: red}
+          1 day; an unfinished multipart upload, and an object still tagged as an upload, after 3 days', tone: red}
       linkList:
       - {from: lifecycle, to: upload, label: removed}
       - {from: lifecycle, to: temp, label: removed}
+      - {from: lifecycle, to: data, label: 'tagged: removed'}
   - id: role
     kind: aws-iam-role
     name: '{prefix}--api-role'
@@ -284,7 +305,8 @@ groupList:
       - {id: usertable, name: UserTable, value: 'GetItem, Query, PutItem'}
       - {id: datatable, name: DataTable, value: 'GetItem, BatchGetItem, Query, PutItem, UpdateItem, DeleteItem,
           BatchWriteItem'}
-      - {id: databucketobjects, name: DataBucketObjects, value: 'GetObject, PutObject, DeleteObject'}
+      - {id: databucketobjects, name: DataBucketObjects, value: 'GetObject, PutObject, DeleteObject, AbortMultipartUpload,
+          ListMultipartUploadParts, PutObjectTagging, DeleteObjectTagging, GetObjectTagging'}
       - {id: databucketlist, name: DataBucketList, value: ListBucket}
   - id: logs
     kind: aws-log-group
@@ -334,6 +356,22 @@ groupList:
     - {from: page, to: api, label: 'item/update, uploadId'}
     - {from: function, to: bucket, label: 'read once; kept in a row, or copied to data/'}
     - {from: function, to: table, label: the transaction names it}
+  - id: uploadParted
+    label: Uploads in parts
+    title: 'Uploads in parts: straight to data/, the function never reads the bytes'
+    stepList:
+    - {from: page, to: api, label: data/upload/parted/begin}
+    - {from: function, to: bucket, label: 'CreateMultipartUpload, SHA-1 checksums'}
+    - {from: function, to: table, label: 'the session m#{uploadId}'}
+    - {from: page, to: api, label: 'parted/target, the SHA-1 of each part'}
+    - {from: function, to: bucket, label: 'a PUT url per part, signed for its size and SHA-1'}
+    - {from: page, to: bucket, label: 'PUT the parts, a few at once'}
+    - {from: page, to: api, label: 'parted/complete, the hash of the whole'}
+    - {from: function, to: bucket, label: 'ListParts, CompleteMultipartUpload'}
+    - {from: page, to: api, label: 'item/create, uploadId'}
+    - {from: function, to: table, label: the transaction names it and removes its session}
+    note: {title: 'Paused, resumed', text: 'parted/get says the parts held with their SHA-1s: a page resuming sends
+        only what is missing. A session nobody names is removed at its expiry', tone: blue}
   - id: deploy
     label: Deploy
     title: 'ensure_architect.py: what it makes, in order'

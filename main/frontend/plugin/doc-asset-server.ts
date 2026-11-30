@@ -61,6 +61,7 @@ import {
 //   POST {endpoint}/version/delete   { store, itemId, versionId }                      -> { item }
 //   POST {endpoint}/item/lock/set  { store, itemId, isLocked }                       -> { item }
 //   POST {endpoint}/version/lock/set { store, itemId, versionId, isLocked }            -> { item }
+//   POST {endpoint}/version/alias/set { store, itemId, versionId, alias }              -> { item }   ('' removes it)
 //   POST {endpoint}/folder/set       { configFile, folderList: [~root/path | ~page:root/path], folderDefault } -> { ok }
 //                                     the folders of one doc page, written into its asset store config in place
 //   POST {endpoint}/item/move      { store, itemId, groupPath, folder? }             -> { item }   -5: a folder an object owns
@@ -366,6 +367,9 @@ async function routeHandle(
     if (route === '/version/checkout') return { item: store.versionCheckout(itemId, String(body?.versionId ?? '')) };
     if (route === '/version/delete') return { item: store.versionDelete(itemId, String(body?.versionId ?? '')) };
     if (route === '/item/lock/set') return { item: store.itemLockSet(itemId, body?.isLocked) };
+    if (route === '/version/alias/set') {
+      return { item: store.versionAliasSet(itemId, String(body?.versionId ?? ''), body?.alias ?? '') };
+    }
     if (route === '/version/lock/set') {
       return { item: store.versionLockSet(itemId, String(body?.versionId ?? ''), body?.isLocked) };
     }

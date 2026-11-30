@@ -47,17 +47,32 @@ const VALUE_STRIP_REGEX = /[,|[\]{}\n]/g;
 // ---------- a value typed in place ----------
 //
 // A token typed as its value (doc_page_impl_edit_cell.md#a-token-typed-as-its-value) is, in the
-// typed text of a cell, a segment whose words are that value: its style holds the key
-// CELL_VALUE_KEY alone, naming the value among those of the surface ('v1'). It is no style: no kind
-// draws it and it is never written as markup (the surface writes the token in its place); it holds
-// what the value holds, a line break or words that read as a token included, so it is never cut;
-// no style is set over it; and it stays while it is empty, where it stood
+// typed text of a cell, words whose segments say so: their style holds the key CELL_VALUE_KEY,
+// naming the value among those of the surface ('v1'). That key is no style: no kind draws it and it
+// is never written as markup (the surface writes the token in its place). The words of a value hold
+// what the value holds, a line break or words that read as a token included, so a token never cuts
+// them; they stay while they are empty, where they stood. A value kept with styles (its kind says
+// so: valueInline.isStyled) is several segments, each with the key and the style of its words
+// ({ 'cell-value': 'v1', b: true }), cut at a line break as any styled words are; a value of words
+// only is one segment of the key alone
 export const CELL_VALUE_KEY = 'cell-value';
 
 // the value a segment is the words of, by its style: its key, '' for words of the cell
 export function cellStyleValueKeyGet(style) {
   const key = style?.[CELL_VALUE_KEY];
   return typeof key === 'string' ? key : '';
+}
+
+// the style of the words of a segment: its style without the key of a value
+export function cellStyleOfWordsGet(style) {
+  if (!cellStyleValueKeyGet(style)) return cellStyleClean(style);
+  const { [CELL_VALUE_KEY]: _key, ...rest } = style;
+  return cellStyleClean(rest);
+}
+
+// a style of words given to words of a value (key: the value's; '' none): the key kept with it
+function valueStyleWith(style, key) {
+  return key ? { ...cellStyleOfWordsGet(style), [CELL_VALUE_KEY]: key } : cellStyleOfWordsGet(style);
 }
 
 // ---------- a style ----------
@@ -233,9 +248,21 @@ export function cellStyleSegListNormalize(segListInput, { rangePlainList = [] } 
     const text = String(seg?.text ?? '');
     const start = offset;
     offset += text.length;
-    // the words of a value: as they are, never cut, kept while empty
-    if (cellStyleValueKeyGet(seg?.style)) {
-      segPush(segList, text, seg.style);
+    // the words of a value: never cut by a token, kept while empty. words of it in a style of
+    // their own are cut at a line break, which keeps only the key of the value
+    const valueKey = cellStyleValueKeyGet(seg?.style);
+    if (valueKey) {
+      if (cellStyleIsEmpty(cellStyleOfWordsGet(seg.style)) || !text.includes('\n')) {
+        segPush(segList, text, seg.style);
+        continue;
+      }
+      let indexLast = 0;
+      for (let index = text.indexOf('\n'); index >= 0; index = text.indexOf('\n', index + 1)) {
+        if (index > indexLast) segPush(segList, text.slice(indexLast, index), seg.style);
+        segPush(segList, '\n', { [CELL_VALUE_KEY]: valueKey });
+        indexLast = index + 1;
+      }
+      if (indexLast < text.length) segPush(segList, text.slice(indexLast), seg.style);
       continue;
     }
     if (text === '') continue;
@@ -252,7 +279,26 @@ export function cellStyleSegListNormalize(segListInput, { rangePlainList = [] } 
     }
     if (indexLast < text.length) segPush(segList, text.slice(indexLast), seg.style);
   }
-  return segList;
+  return valueEmptyPieceDrop(segList);
+}
+
+// a value with words: no empty segment of it is kept (one left by a style set over a part of it, by
+// words of it cut). a value without words keeps one, where it first stood
+function valueEmptyPieceDrop(segList) {
+  const keyWordedSet = new Set(segList.filter((seg) => seg.text !== '').map((seg) => cellStyleValueKeyGet(seg.style)).filter(Boolean));
+  const keyEmptySet = new Set();
+  const isDropped = (seg) => {
+    const key = cellStyleValueKeyGet(seg.style);
+    if (!key || seg.text !== '') return false;
+    if (keyWordedSet.has(key) || keyEmptySet.has(key)) return true;
+    keyEmptySet.add(key);
+    return false;
+  };
+  if (!segList.some(isDropped)) return segList;
+  keyEmptySet.clear();
+  const keptList = [];
+  for (const seg of segList) if (!isDropped(seg)) segPush(keptList, seg.text, seg.style);
+  return keptList;
 }
 
 // where a text (standing at start in the whole) may hold no style: its line breaks, and what
@@ -327,9 +373,15 @@ export function cellStyleRangeChange(segList, start, end, change) {
   return segListRangeMap(segList, start, end, (style) => cellStyleMerge(style, change));
 }
 
-// the style of a part of the text set, whatever it had ({}: none)
+// the style of a part of the text set, whatever it had ({}: none). what it says of a value is what
+// the part is then: words of the value it names, or of none
 export function cellStyleRangeSet(segList, start, end, style) {
   return segListRangeMap(segList, start, end, () => cellStyleClean(style));
+}
+
+// no style of words over a part of the text: words of a value stay words of it
+export function cellStyleRangeClear(segList, start, end) {
+  return segListRangeMap(segList, start, end, (style) => valueStyleWith({}, cellStyleValueKeyGet(style)));
 }
 
 // whether an offset of the text lies in one of the ranges, not at their edges
@@ -337,13 +389,14 @@ function rangeListHolds(rangeList, index) {
   return rangeList.some((range) => range.start <= index && index < range.end);
 }
 
-// what the words of a part of the text have of style (bare offsets; the words of a value count
-// as no words):
+// what the words of a part of the text have of style (bare offsets; the words of a value by the
+// style of their words, the key of the value aside):
 //   styleCommon   the keys every word of it has, with the value they share ({ b: true })
 //   keyAnyList    the keys some word of it has
 //   isStylable    it holds a word a style can be given to
-// a token (rangeSkipList: the tokens of the text) and a line break are no words: they never
-// have a style, and do not count against one the words around them share
+// a token and a line break are no words: they never have a style, and do not count against one the
+// words around them share. rangeSkipList: what is no words here either (the tokens of the text, the
+// words of a value that takes no style)
 export function cellStyleRangeStateGet(segList, start, end, { rangeSkipList = [] } = {}) {
   let styleCommon;
   const keyAnySet = new Set();
@@ -353,12 +406,11 @@ export function cellStyleRangeStateGet(segList, start, end, { rangeSkipList = []
     const to = Math.min(end, offset + seg.text.length);
     const segStart = offset;
     offset += seg.text.length;
-    // the words of a value take no style: they are no words of the cell here
-    if (to <= from || cellStyleValueKeyGet(seg.style)) continue;
+    if (to <= from) continue;
     let isWord = false;
     for (let index = from; index < to && !isWord; index += 1) isWord = seg.text[index - segStart] !== '\n' && !rangeListHolds(rangeSkipList, index);
     if (!isWord) continue;
-    const style = cellStyleClean(seg.style);
+    const style = cellStyleOfWordsGet(seg.style);
     for (const key of Object.keys(style)) keyAnySet.add(key);
     if (styleCommon === undefined) styleCommon = { ...style };
     else for (const key of Object.keys(styleCommon)) if (styleCommon[key] !== style[key]) delete styleCommon[key];
@@ -442,6 +494,32 @@ export function cellStyleInsertRangeGet(textOld, textNew, caretNew) {
 // ---------- the typed text and the text as kept, with values in it ----------
 //
 // rawOf(key): the token a value stands for, as written ('{{name/jp/last}}')
+
+// the segments of a value of the key, from its text as kept: with the styles of its words
+// (isStyled: a value kept with styles, in a cell whose words take them), else its words as they
+// are. a value without words is one empty segment, where its words will be
+export function cellStyleValueSegListBuild(textInput, key, { isStyled = false } = {}) {
+  const text = String(textInput ?? '');
+  const segList = [];
+  const pieceList = isStyled ? cellStyleSegListRead(text) : [{ text, style: {} }];
+  for (const piece of pieceList) segPush(segList, piece.text, valueStyleWith(piece.style, key));
+  if (segList.length === 0) segPush(segList, '', { [CELL_VALUE_KEY]: key });
+  return cellStyleSegListNormalize(segList);
+}
+
+// the text of a value of the key as typed, to be kept: its words wherever they stand, in their
+// styles written as markup (isStyled), else as they are
+export function cellStyleValueTextGet(segList, key, { isStyled = false } = {}) {
+  const pieceList = (segList ?? []).filter((seg) => cellStyleValueKeyGet(seg.style) === key).map((seg) => ({ text: seg.text, style: cellStyleOfWordsGet(seg.style) }));
+  return isStyled ? cellStyleTextWrite(pieceList) : pieceList.map((seg) => seg.text).join('');
+}
+
+// a value kept with styles as the kit writes it: the same words in the same styles, written as the
+// kit writes them (a value written by hand may say its keys in another order)
+export function cellStyleValueTextNormalize(textInput) {
+  const text = String(textInput ?? '');
+  return cellStyleTextIsStyled(text) ? cellStyleTextWrite(cellStyleSegListRead(text)) : text;
+}
 
 // the text as kept of a typed text: every value written as its token, once, where its words first
 // stand; the rest as the cell keeps words: segments written with their styles (isStyled), or the

@@ -211,6 +211,15 @@
   gap: 0.25rem;
 }
 
+/* the alias of the version chosen, typed in place among its buttons: room for a short name */
+.doc-asset-version-alias {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  min-width: 7rem;
+  margin: 0 0.25rem;
+}
+
 /* the data text with its buttons: one area, the inside of "editing" for a
    pointer going down (outside it, the editing is left) */
 .doc-asset-data {

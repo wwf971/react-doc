@@ -49,6 +49,7 @@
 //   versionDelete(store, itemId, versionId)
 //   itemLockSet(store, itemId, isLocked)
 //   versionLockSet(store, itemId, versionId, isLocked)
+//   versionAliasSet(store, itemId, versionId, alias)     '' removes it (doc_page_impl_asset.md#version-aliases)
 //   folderSet(configFile, folderList, folderDefault)  the folders of one doc page (~root/path, or ~page:root/path),
 //                                               written into its asset store config
 //   itemMove(store, itemId, { groupPath, folder? })  the item's folder moved: into group folders, or another store folder
@@ -59,6 +60,7 @@
 //                                               asset/attach): { id, itemList, config }
 
 import { bytesToBase64 } from './doc-asset-storage-cache.js';
+import { assetVersionIdResolve } from './doc-asset-version.js';
 
 export function assetBackendApiCreate(endpoint) {
   const endpointNormalized = String(endpoint ?? '').replace(/\/+$/, '');
@@ -105,6 +107,7 @@ export function assetBackendApiCreate(endpoint) {
     versionMetadataSet: (store, itemId, versionId, versionMetadata) => requestPost('/version/metadata/set', { store, itemId, versionId, versionMetadata }),
     itemLockSet: (store, itemId, isLocked) => requestPost('/item/lock/set', { store, itemId, isLocked }),
     versionLockSet: (store, itemId, versionId, isLocked) => requestPost('/version/lock/set', { store, itemId, versionId, isLocked }),
+    versionAliasSet: (store, itemId, versionId, alias) => requestPost('/version/alias/set', { store, itemId, versionId, alias }),
     dependencyListGet: (store, itemId, versionId = 'head') => requestSend(`/dependency/list?${itemQueryBuild(store, itemId, versionId)}`),
     dependentListGet: (store, itemId, versionId = '') => requestSend(`/dependent/list?${itemQueryBuild(store, itemId, versionId)}`),
     dependencyListSet: (store, itemId, versionId, dependencyList) => requestPost('/dependency/set', { store, itemId, versionId, dependencyList }),
@@ -147,7 +150,8 @@ export function assetBackendSnapshotCreate(snapshot, storeIdLocal = 'local') {
     if (failureStore) return { failure: failureStore };
     const entry = itemById[itemId];
     if (!entry) return { failure: { code: -3, data: null, message: `asset item not found: ${itemId}` } };
-    const versionId = versionIdRequested === '' || versionIdRequested === 'head' ? entry.versionIdHead : versionIdRequested;
+    // an id, 'head' or '', or an alias (doc-asset-version.js)
+    const versionId = assetVersionIdResolve(entry.versionList, entry.versionIdHead, versionIdRequested) || versionIdRequested;
     const versionData = entry.versionDataById[versionId];
     if (!versionData) return { failure: { code: -3, data: null, message: `version ${versionId} not found in item ${itemId}` } };
     return { entry, versionId, versionData };
@@ -164,7 +168,7 @@ export function assetBackendSnapshotCreate(snapshot, storeIdLocal = 'local') {
     if (failureStore) return Promise.resolve(failureStore);
     const entryTarget = itemById[itemId];
     if (!entryTarget) return Promise.resolve({ code: -3, data: null, message: `asset item not found: ${itemId}` });
-    const versionIdWanted = versionIdRequested === '' ? '' : (versionIdRequested === 'head' ? entryTarget.versionIdHead : versionIdRequested);
+    const versionIdWanted = versionIdRequested === '' ? '' : (assetVersionIdResolve(entryTarget.versionList, entryTarget.versionIdHead, versionIdRequested) || versionIdRequested);
     const dependentList = [];
     for (const entry of Object.values(itemById)) {
       for (const version of entry.versionList) {
@@ -233,6 +237,7 @@ export function assetBackendSnapshotCreate(snapshot, storeIdLocal = 'local') {
     versionMetadataSet: readOnly,
     itemLockSet: readOnly,
     versionLockSet: readOnly,
+    versionAliasSet: readOnly,
     dependencyListGet,
     dependentListGet,
     dependencyListSet: readOnly,
@@ -326,11 +331,15 @@ export function assetBackendRouteCreate(base, { remoteGet, writeUnavailableReaso
     versionMetadataSet: (store, itemId, versionId, versionMetadata) => itemWrite(itemId, 'versionMetadataSet', { versionId, versionMetadata }, () => base.versionMetadataSet(store, itemId, versionId, versionMetadata)),
     itemLockSet: (store, itemId, isLocked) => itemWrite(itemId, 'itemLockSet', { isLocked }, () => base.itemLockSet(store, itemId, isLocked)),
     versionLockSet: (store, itemId, versionId, isLocked) => itemWrite(itemId, 'versionLockSet', { versionId, isLocked }, () => base.versionLockSet(store, itemId, versionId, isLocked)),
+    // the contract of a remote point carries no alias yet (doc_page_impl_TODO.md#asset-version-alias-remote)
+    versionAliasSet: (store, itemId, versionId, alias) => (isRemote(itemId)
+      ? refuse('a version of an item held by a remote storage point takes no alias yet: its backend does not keep one')
+      : baseWrite(() => base.versionAliasSet(store, itemId, versionId, alias))),
     // the dependencies of a version travel with the metadata of its item
     dependencyListGet: (store, itemId, versionId = 'head') => {
       if (!isRemote(itemId)) return base.dependencyListGet(store, itemId, versionId);
       const item = remote().itemList.find((one) => one.itemId === itemId);
-      const versionIdResolved = versionId === 'head' || versionId === '' ? item.versionIdHead : versionId;
+      const versionIdResolved = assetVersionIdResolve(item.versionList, item.versionIdHead, versionId) || versionId;
       const version = item.versionList.find((one) => one.versionId === versionIdResolved);
       return Promise.resolve(version
         ? { code: 0, data: { versionId: versionIdResolved, dependencyList: version.dependencyList ?? [] }, message: '' }
