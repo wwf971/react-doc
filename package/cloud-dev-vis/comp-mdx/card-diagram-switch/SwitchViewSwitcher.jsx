@@ -84,7 +84,8 @@ export const SwitchViewTabs = observer(function SwitchViewTabs({ store, presenta
 						tabIndex={isInert ? -1 : undefined}
 						onClick={() => choose(item.id)}
 					>
-						{item.label}
+						{/* over a hidden copy in the weight of the tab chosen: choosing one moves no tab beside it */}
+						<span className="doc-switch-tab-words"><span>{item.label}</span><span aria-hidden="true">{item.label}</span></span>
 					</button>
 				))}
 				{foundList.length === 0 ? <span className="doc-switch-view-tabs-none">No view matches</span> : null}

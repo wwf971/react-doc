@@ -312,7 +312,7 @@ export const SceneTabsCard = observer(function SceneTabsCard({ node, anchorRef }
 						if (tab.link && !context?.isStatic) void context?.store.pathSet(tab.link);
 					}}
 				>
-					{tab.label}
+					<span className="doc-switch-tab-words"><span>{tab.label}</span><span aria-hidden="true">{tab.label}</span></span>
 				</button>
 			))}
 		</div>

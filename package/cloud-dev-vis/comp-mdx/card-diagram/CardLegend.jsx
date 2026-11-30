@@ -6,9 +6,9 @@ import { CARD_LEGEND_TRANSLUCENT_DEFAULT, cardLegendTranslucentRead, cardLegendT
 function LegendLine({ line }) {
 	const width = line.width ?? 1.5;
 	return (
-		<svg className="doc-card-legend-line" width="40" height="12" viewBox="0 0 40 12" aria-hidden="true" opacity={line.opacity ?? undefined}>
-			<line x1="2" y1="6" x2={line.isArrow ? 31 : 38} y2="6" stroke={line.color} strokeWidth={width} strokeDasharray={line.dash || undefined} />
-			{line.isArrow ? <path d="M30 2 L38 6 L30 10 Z" fill={line.color} /> : null}
+		<svg className="doc-card-legend-line" width="26" height="10" viewBox="0 0 26 10" aria-hidden="true" opacity={line.opacity ?? undefined}>
+			<line x1="1" y1="5" x2={line.isArrow ? 19 : 25} y2="5" stroke={line.color} strokeWidth={width} strokeDasharray={line.dash || undefined} />
+			{line.isArrow ? <path d="M18 1.5 L25 5 L18 8.5 Z" fill={line.color} /> : null}
 		</svg>
 	);
 }

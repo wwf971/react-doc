@@ -1,6 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { ArrowLeft, ArrowRight, ArrowUp, ChevronRight } from '../../../../main/frontend/UICommon.js';
+import { ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Search } from '../../../../main/frontend/UICommon.js';
+import { diagramSearchRegexBuild } from '../card-diagram/DiagramSearch.js';
+import { diagramSearchHighlightClear, diagramSearchHighlightSet } from '../card-diagram/DiagramSearchHighlight.js';
 import { AnchoredPopover } from '../../../../main/comp-doc/popup/AnchoredPopover.jsx';
 import { ScrollHorizontal } from '../../../../main/comp-doc/scroll/ScrollHorizontal.jsx';
 import './PathNavBar.css';
@@ -22,8 +24,10 @@ import './PathNavBar.css';
 //   rootIcon       an icon component drawn for the root segment instead of its words (a house for the
 //                  top of a tree of folders, which has no name of its own); its words stay its title
 //   className      added to the bar's own (doc-switch-bar)
-export const PathNavBar = observer(function PathNavBar({ nav, noun, isHeld = false, pathEnd, trailing, itemRender, rootIcon: RootIcon, className = '', label = 'Path' }) {
-	const word = pathNavWordBuild(noun);
+//   menuSearchMin  a menu holding at least this many places has a search at its top (PATH_NAV_MENU_SEARCH_MIN
+//                  by default; 0: every menu, Infinity: none): see PathNavMenu
+export const PathNavBar = observer(function PathNavBar({ nav, noun, isHeld = false, pathEnd, trailing, itemRender, rootIcon: RootIcon, className = '', label = 'Path', menuSearchMin = PATH_NAV_MENU_SEARCH_MIN }) {
+	const word = { ...pathNavWordBuild(noun), searchMin: menuSearchMin };
 	const current = nav.pathCurrent;
 	const childList = nav.childListGet(current);
 	// the segment of the place shown, with what follows it, stays in sight
@@ -55,7 +59,7 @@ export const PathNavBar = observer(function PathNavBar({ nav, noun, isHeld = fal
 						<span key={path} className="doc-switch-path-item">
 							{index > 0 ? <PathNavSibling nav={nav} path={path} word={word} itemRender={itemRender} /> : null}
 							<button type="button" className={`doc-switch-path-segment${isIcon ? ' is-icon' : ''}`} aria-current={path === current ? 'page' : undefined} aria-label={isIcon ? nav.labelGet(path) : undefined} title={nav.labelGet(path)} onClick={() => void nav.pathSet(path)}>
-								{isIcon ? <RootIcon size={15} aria-hidden="true" /> : nav.labelGet(path)}
+								{isIcon ? <RootIcon size={15} aria-hidden="true" /> : <PathNavWords text={nav.labelGet(path)} />}
 							</button>
 						</span>
 					);
@@ -68,24 +72,101 @@ export const PathNavBar = observer(function PathNavBar({ nav, noun, isHeld = fal
 	);
 });
 
-// the titles of the bar: with the noun of a place, or in words that need none
-function pathNavWordBuild(noun) {
-	if (!noun) return { back: 'Back', forward: 'Forward', beside: 'What lies beside this one', below: 'What lies below this one' };
-	return { back: `Back to the previous ${noun.one}`, forward: `Forward to the ${noun.one} left`, beside: `The ${noun.many} beside this one`, below: `The ${noun.many} below this one` };
+// the words of a segment over a hidden copy of them in bold, in one cell: a segment is as wide shown or not,
+// so going to a place moves no segment after it (its words bold) nor before it
+function PathNavWords({ text }) {
+	return <span className="doc-switch-path-segment-words"><span>{text}</span><span aria-hidden="true">{text}</span></span>;
 }
 
-function PathNavMenuItem({ nav, item, isCurrent, itemRender, onGo }) {
+// the titles of the bar: with the noun of a place, or in words that need none
+function pathNavWordBuild(noun) {
+	if (!noun) return { back: 'Back', forward: 'Forward', beside: 'What lies beside this one', below: 'What lies below this one', many: 'places' };
+	return { back: `Back to the previous ${noun.one}`, forward: `Forward to the ${noun.one} left`, beside: `The ${noun.many} beside this one`, below: `The ${noun.many} below this one`, many: noun.many };
+}
+
+// a menu holding at least this many places has a search at its top
+export const PATH_NAV_MENU_SEARCH_MIN = 12;
+
+// the words of a place a search of a menu looks in: its label, its description, the words of its labelItemList
+export const pathNavItemWordList = (item) => [item.label, item.description, ...(item.labelItemList ?? []).filter((part) => part?.type === 'text').map((part) => part.text)]
+	.filter((one) => typeof one === 'string' && one !== '');
+
+// the places of a menu whose words hold what is typed (the rule of the framework's search: no case, the words anywhere)
+export function pathNavMenuSearch(itemList, text) {
+	const regex = text ? diagramSearchRegexBuild({ text }) : null;
+	return regex ? itemList.filter((item) => pathNavItemWordList(item).some((one) => regex.test(one))) : itemList;
+}
+
+// isSearched: a search is on, its words are lit in the item (data-search, read by the highlight)
+function PathNavMenuItem({ nav, item, isCurrent, itemRender, onGo, isSearched = false }) {
 	return (
-		<button type="button" aria-label={item.label} data-current={isCurrent ? '' : undefined} onClick={() => { onGo(); void nav.pathSet(item.path); }}>
+		<button type="button" aria-label={item.label} data-current={isCurrent ? '' : undefined} data-search={isSearched ? '' : undefined} onClick={() => { onGo(); void nav.pathSet(item.path); }}>
 			{itemRender ? itemRender(item) : <span>{item.label}</span>}
 			{item.description ? <em>{item.description}</em> : null}
 		</button>
 	);
 }
 
-// a menu of places at a chevron: it closes on a choice (its items) and when the focus leaves it
-function PathNavMenu({ anchorRef, isOpen, children }) {
-	return isOpen ? <AnchoredPopover anchorRef={anchorRef} className="doc-switch-path-menu">{children}</AnchoredPopover> : null;
+// A menu of places at a chevron: it closes on a choice (its items), when the focus leaves it and on Escape.
+// Holding at least word.searchMin places, it has a search at its top, which takes the focus as it opens:
+// what is typed narrows the places to those whose words hold it (pathNavMenuSearch), lit where they hold it
+// with the highlight of the framework's search (DiagramSearchHighlight.js: yellow, the items untouched, so
+// an item drawn of a labelItemList is lit as one of words). The menu keeps the height it opened with while
+// it is searched. Down goes from the field into the places, the arrows from place to place, Enter in the
+// field opens the first; Escape empties the field, then closes the menu
+function PathNavMenu({ isOpen, ...props }) {
+	return isOpen ? <PathNavMenuOpen {...props} /> : null;
+}
+
+function PathNavMenuOpen({ anchorRef, itemList, renderItem, word, onClose }) {
+	const ownerId = useId();
+	const listRef = useRef(null);
+	const [text, textSet] = useState('');
+	const [listHeight, listHeightSet] = useState(null);
+	const isSearchable = itemList.length >= word.searchMin;
+	const shownList = pathNavMenuSearch(itemList, text);
+	// the list is mounted once the menu is shown (isShownFirst): measured as it comes
+	const listRefSet = (element) => {
+		listRef.current = element;
+		if (element && isSearchable && listHeight === null) listHeightSet(element.offsetHeight);
+	};
+	useLayoutEffect(() => { diagramSearchHighlightSet(ownerId, listRef.current, text ? { text } : null); }, [ownerId, text, shownList.length]);
+	useEffect(() => () => diagramSearchHighlightClear(ownerId), [ownerId]);
+	const buttonList = () => [...(listRef.current?.querySelectorAll(':scope > button') ?? [])];
+	const close = (isFocusBack) => { onClose(); if (isFocusBack) anchorRef.current?.focus(); };
+	return (
+		<AnchoredPopover anchorRef={anchorRef} className={`doc-switch-path-menu${isSearchable ? ' is-searchable' : ''}`} isShownFirst={isSearchable}
+			onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== anchorRef.current) close(false); }}
+			onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); close(true); } }}>
+			{isSearchable ? (
+				<label className="doc-search-field doc-switch-path-menu-search">
+					<Search size={12} className="doc-search-field-icon" aria-hidden="true" />
+					<input className="doc-search-field-input" type="search" value={text} placeholder={`Search the ${word.many}`} aria-label={`Search the ${word.many}`} autoFocus
+						onChange={(event) => textSet(event.target.value)}
+						onKeyDown={(event) => {
+							if (event.key === 'ArrowDown') { event.preventDefault(); buttonList()[0]?.focus(); }
+							else if (event.key === 'Enter' && shownList.length > 0) { event.preventDefault(); buttonList()[0]?.click(); }
+							else if (event.key === 'Escape' && text) { event.stopPropagation(); textSet(''); }
+						}} />
+					{text ? <span className="doc-switch-path-menu-count">{shownList.length} / {itemList.length}</span> : null}
+				</label>
+			) : null}
+			<div ref={listRefSet} className="doc-switch-path-menu-list" style={listHeight ? { height: listHeight } : undefined}
+				onKeyDown={(event) => {
+					if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+					const list = buttonList();
+					const index = list.indexOf(event.target);
+					if (index < 0) return;
+					event.preventDefault();
+					const next = index + (event.key === 'ArrowDown' ? 1 : -1);
+					if (next >= 0 && next < list.length) list[next].focus();
+					else if (next < 0) listRef.current?.parentElement?.querySelector('.doc-switch-path-menu-search input')?.focus();
+				}}>
+				{shownList.map((item) => renderItem(item, Boolean(text)))}
+				{shownList.length === 0 ? <span className="doc-switch-path-menu-none">No {word.many} hold “{text.trim()}”</span> : null}
+			</div>
+		</AnchoredPopover>
+	);
 }
 
 const pathNavMenuBlur = (isOpenSet) => (event) => {
@@ -103,9 +184,8 @@ const PathNavSibling = observer(function PathNavSibling({ nav, path, word, itemR
 			<button ref={ref} type="button" className="doc-switch-path-chevron" title={word.beside} aria-label={`List ${word.beside.charAt(0).toLowerCase()}${word.beside.slice(1)}`} aria-expanded={isOpen} onClick={() => isOpenSet(!isOpen)} onBlur={pathNavMenuBlur(isOpenSet)}>
 				<ChevronRight size={13} aria-hidden="true" />
 			</button>
-			<PathNavMenu anchorRef={ref} isOpen={isOpen}>
-				{siblingList.map((item) => <PathNavMenuItem key={item.path} nav={nav} item={item} isCurrent={item.path === path} itemRender={itemRender} onGo={() => isOpenSet(false)} />)}
-			</PathNavMenu>
+			<PathNavMenu anchorRef={ref} isOpen={isOpen} itemList={siblingList} word={word} onClose={() => isOpenSet(false)}
+				renderItem={(item, isSearched) => <PathNavMenuItem key={item.path} nav={nav} item={item} isCurrent={item.path === path} itemRender={itemRender} isSearched={isSearched} onGo={() => isOpenSet(false)} />} />
 		</>
 	);
 });
@@ -120,9 +200,8 @@ const PathNavChildren = observer(function PathNavChildren({ nav, childList, word
 				<ChevronRight size={13} aria-hidden="true" />
 				<span>{childList.length}</span>
 			</button>
-			<PathNavMenu anchorRef={ref} isOpen={isOpen}>
-				{childList.map((item) => <PathNavMenuItem key={item.path} nav={nav} item={item} itemRender={itemRender} onGo={() => isOpenSet(false)} />)}
-			</PathNavMenu>
+			<PathNavMenu anchorRef={ref} isOpen={isOpen} itemList={childList} word={word} onClose={() => isOpenSet(false)}
+				renderItem={(item, isSearched) => <PathNavMenuItem key={item.path} nav={nav} item={item} itemRender={itemRender} isSearched={isSearched} onGo={() => isOpenSet(false)} />} />
 		</span>
 	);
 });

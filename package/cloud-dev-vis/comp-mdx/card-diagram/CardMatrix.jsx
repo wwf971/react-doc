@@ -9,6 +9,17 @@ const linkPropsOf = (item) => (item.link ? { 'data-switch-link': item.link } : {
 const bandPropsOf = (band) => (band ? { 'data-band': band.tone, ...(band.isCross ? { 'data-band-cross': '' } : {}) } : {});
 const groupClassOf = (item) => (item.isGroupStart ? ' is-group-start' : '');
 
+// a cell where a row meets itself (isLoop: a table looking itself up): a small arrow going round the dot,
+// in the cell, never past its edges
+function MatrixLoop() {
+	return (
+		<svg className="doc-card-matrix-loop" viewBox="0 0 20 20" aria-hidden="true">
+			<path d="M13.5 3.94 A7 7 0 1 1 7.6 3.42" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+			<path d="M10.2 2.5 L7.0 6.0 L6.6 1.1 Z" fill="currentColor" />
+		</svg>
+	);
+}
+
 export const CardMatrix = observer(function CardMatrix({ node, nodeId }) {
 	const { data } = node;
 	const rowList = data.rowList ?? [];
@@ -50,7 +61,8 @@ export const CardMatrix = observer(function CardMatrix({ node, nodeId }) {
 							{columnList.map((column) => {
 								const cell = cellOf(row.id, column.id);
 								return (
-									<td key={column.id} title={cell?.title} data-tone={cell?.tone || undefined} className={`doc-card-matrix-cell${data.isDiagonalMarked && row.id === column.id ? ' is-diagonal' : ''}${cell?.link ? ' is-link' : ''}${groupClassOf(column)}`} {...bandPropsOf(cardMatrixBandOf(row, column))} {...(cell ? linkPropsOf(cell) : {})}>
+									<td key={column.id} title={cell?.title} data-tone={cell?.tone || undefined} className={`doc-card-matrix-cell${data.isDiagonalMarked && row.id === column.id ? ' is-diagonal' : ''}${cell?.isLoop ? ' is-loop' : ''}${cell?.link ? ' is-link' : ''}${groupClassOf(column)}`} {...bandPropsOf(cardMatrixBandOf(row, column))} {...(cell ? linkPropsOf(cell) : {})}>
+										{cell?.isLoop ? <MatrixLoop /> : null}
 										{cell ? <span className="doc-card-matrix-dot" /> : null}
 										{cell?.mark !== undefined ? <span className="doc-card-matrix-mark">{cell.mark}</span> : null}
 									</td>

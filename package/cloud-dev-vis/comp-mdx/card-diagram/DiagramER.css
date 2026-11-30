@@ -764,6 +764,11 @@
 /* rows left out (rowDisplay): the mark of a broken axis. it stands in the middle of the card
    whether or not there is text, the text beside it, and it reaches a little over the rows
    above and below, as a mark across an axis does */
+/* a card whose rows behind a row break are open grows over what stands under it (the cards of a scene are
+   placed once, by what they show at first): it stands over the others while open, so what was opened is
+   read whole, and closed it goes back under. React Flow writes the z-index of a node on it: hence important */
+.react-flow__node:has(.doc-card-row-break.is-open) { z-index: 20 !important; }
+.doc-switch-static-node:has(.doc-card-row-break.is-open), .doc-diagram-static-node:has(.doc-card-row-break.is-open) { z-index: 20; }
 .doc-card-row-break { --doc-card-row-break-mark-width: 1.875rem; position: relative; height: 1.5rem; color: var(--color-fd-muted-foreground); }
 .doc-card-row-break:not(:last-child) { border-bottom: 1px solid color-mix(in srgb, var(--color-fd-border) 72%, transparent); }
 .doc-card-row-break-mark { position: absolute; top: 50%; left: 50%; z-index: 1; width: var(--doc-card-row-break-mark-width); height: 2rem; overflow: visible; transform: translate(-50%, -50%); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; pointer-events: none; }
@@ -835,6 +840,11 @@
 	font-size: 0.64rem;
 	line-height: 1.25;
 }
+/* a note drawn as a node fills it: the box a diagram gives it is where its handles stand and its lines
+   end, so a card shorter than its box would leave them below it (in a node of height auto it is as
+   high as its words); what it says stands at its top. The class lent to the entries of other cards
+   (an index, the swatch of a legend) keeps their own sizes */
+.doc-vis-node-content > .doc-card-note, .doc-switch-static-node > .doc-vis-node-content > .doc-card-note { height: 100%; align-content: start; }
 .doc-card-note-head { display: flex; align-items: baseline; gap: 0.3rem; }
 .doc-card-note-title { font-size: 0.68rem; font-weight: 700; }
 .doc-card-note-tag { color: var(--color-fd-muted-foreground); font-size: 0.56rem; }
@@ -903,22 +913,25 @@
 .doc-card-index-item.is-link:hover { background: color-mix(in srgb, var(--doc-card-accent, #64748b) 18%, var(--color-fd-background)); }
 
 /* a legend (CardLegend.jsx): a swatch or a line, and what it stands for */
+/* tight: a legend says what the looks stand for and takes as little of the canvas as it can. Its
+   measures are those cardLegendHeightGet (CardLegendData.js) counts with: padding 6, title 18,
+   a head 14, a row 16, 2 under a group */
 .doc-card-legend {
 	box-sizing: border-box;
-	padding: 10px 12px;
+	padding: 6px 9px;
 	border: 1px solid var(--color-fd-border);
-	border-radius: 0.65rem;
+	border-radius: 0.5rem;
 	background: var(--color-fd-background);
 	box-shadow: 0 1px 4px rgb(15 23 42 / 8%);
 	color: var(--color-fd-foreground);
-	font-size: 0.64rem;
+	font-size: 0.62rem;
 }
-.doc-card-legend-title { height: 22px; font-size: 0.72rem; font-weight: 700; }
-.doc-card-legend-group { margin-bottom: 6px; }
-.doc-card-legend-head { height: 18px; color: var(--color-fd-muted-foreground); font-size: 0.58rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
+.doc-card-legend-title { height: 18px; font-size: 0.68rem; font-weight: 700; }
+.doc-card-legend-group { margin-bottom: 2px; }
+.doc-card-legend-head { display: flex; align-items: center; height: 14px; color: var(--color-fd-muted-foreground); font-size: 0.52rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
 /* a long label wraps under its own column rather than widening the legend */
-.doc-card-legend-item { display: flex; align-items: center; gap: 0.5rem; min-height: 22px; line-height: 1.2; overflow-wrap: anywhere; }
-.doc-card-legend-swatch { flex: none; width: 40px; height: 14px; padding: 0; border-radius: 0.3rem; }
+.doc-card-legend-item { display: flex; align-items: center; gap: 0.4rem; min-height: 16px; line-height: 1.15; overflow-wrap: anywhere; }
+.doc-card-legend-swatch { flex: none; width: 26px; height: 10px; padding: 0; border-radius: 0.25rem; }
 .doc-card-legend-line { flex: none; }
 .doc-card-legend-title { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .doc-card-legend-fold { padding: 0 0.25rem; border: 0; border-radius: 0.3rem; background: none; color: var(--color-fd-muted-foreground); font: inherit; font-size: 0.6rem; cursor: pointer; }
@@ -1088,10 +1101,14 @@
 .doc-card-matrix-cell { position: relative; height: var(--doc-card-matrix-cell); text-align: center; line-height: 1; white-space: nowrap; }
 .doc-card-matrix-cell.is-diagonal { background: color-mix(in srgb, var(--color-fd-muted) 55%, transparent); }
 .doc-card-matrix-dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 999px; background: var(--doc-card-matrix-accent); vertical-align: middle; }
+/* a row meeting itself (isLoop): an arrow round the dot, centred in the cell and inside it, on a lighter tint */
+.doc-card-matrix-loop { position: absolute; left: 50%; top: 50%; width: calc(var(--doc-card-matrix-cell) - 5px); height: calc(var(--doc-card-matrix-cell) - 5px); transform: translate(-50%, -50%); color: var(--doc-card-matrix-cell-tone, var(--doc-card-matrix-accent)); pointer-events: none; }
+.doc-card-matrix-cell.is-loop .doc-card-matrix-dot { width: 0.36rem; height: 0.36rem; }
 .doc-card-matrix-mark { position: absolute; left: calc(50% + 0.4rem); top: 50%; transform: translateY(-50%); color: var(--doc-card-matrix-accent); font-size: 0.58rem; font-weight: 700; line-height: 1; }
 .doc-card-matrix-cell[data-tone] { --doc-card-matrix-cell-tone: var(--doc-card-matrix-accent); background: color-mix(in srgb, var(--doc-card-matrix-cell-tone) 24%, transparent); }
 .doc-card-matrix-cell[data-tone] .doc-card-matrix-dot { background: var(--doc-card-matrix-cell-tone); }
 .doc-card-matrix-cell[data-tone] .doc-card-matrix-mark { color: var(--doc-card-matrix-cell-tone); }
+.doc-card-matrix-cell.is-loop[data-tone] { background: color-mix(in srgb, var(--doc-card-matrix-cell-tone) 12%, transparent); }
 .doc-card-matrix-cell[data-tone='blue'] { --doc-card-matrix-cell-tone: #2563eb; }
 .doc-card-matrix-cell[data-tone='teal'] { --doc-card-matrix-cell-tone: #0d9488; }
 .doc-card-matrix-cell[data-tone='green'] { --doc-card-matrix-cell-tone: #16a34a; }

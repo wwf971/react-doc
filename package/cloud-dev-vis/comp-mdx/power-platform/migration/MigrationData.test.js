@@ -12,7 +12,7 @@ import { cardIconTextStrip } from '../../card-diagram/CardIconTokenData.js';
 import { switchPresentationBuild, switchViewHoverResolve, switchViewListOf, switchViewResolve } from '../../card-diagram-switch/SwitchData.js';
 import { powerPlatformNodeRegistry } from '../power-platform-node-registry.js';
 import { migrationCategoryOf, migrationModelBuild, migrationPathBuild, migrationRankBuild } from './MigrationData.js';
-import { migrationDbProviderBuild, migrationExternalListOf, migrationProviderBuild } from './MigrationScenes.js';
+import { migrationDbProviderBuild, migrationExternalListOf, migrationProviderBuild, migrationRelationCountOf, migrationRelationIsHeavy, migrationRelationShapeOf } from './MigrationScenes.js';
 import { migrationCanvasSync, migrationCanvasTableListOf } from './MigrationCanvas.js';
 import { migrationEditAdapterByKind, migrationItemNewBuild } from './MigrationEditData.js';
 
@@ -647,9 +647,12 @@ test('an option set has a scene: the tables using it cut down to the columns poi
 	assert.doesNotThrow(() => diagramNormalize({ version: 1, ...diagram }, registry));
 	assert.deepEqual(diagram.nodes.map((node) => node.id), ['table:pw:a', 'table:pw:b', 'choice:pw:shared']);
 	const tableA = diagram.nodes[0];
-	assert.deepEqual(tableA.data.rowDisplay, ['id', { break: '5 cols' }, 'shared', { break: '1 cols' }]);
+	// cut down to its key and the column pointing to the option set; the rest behind breaks a reader opens, each holding its columns
+	const displayOf = (node) => node.data.rowDisplay.map((one) => (typeof one === 'string' ? one : `${one.break}:${one.rowList.length}`));
+	assert.deepEqual(displayOf(tableA), ['id', '5 cols:5', 'shared', '1 cols:1']);
 	assert.equal(tableA.data.columns.length, 8, 'the rows stay in the data');
-	assert.deepEqual(diagram.nodes[1].data.rowDisplay, ['id', 'shared', { break: '5 cols' }]);
+	assert.deepEqual(displayOf(diagram.nodes[1]), ['id', 'shared', '5 cols:5']);
+	assert.ok(tableA.data.rowDisplay.filter((one) => typeof one !== 'string').every((one) => !one.isExpanded), 'closed at first');
 	assert.deepEqual(diagram.connections.map((line) => line.target.nodeId), ['choice:pw:shared', 'choice:pw:shared']);
 	for (const line of diagram.connections) assert.ok(line.route.anchorList.length, 'an arranger gave it a lane');
 	assert.equal(diagramShownOf(provider, '/overview/pw').nodes.find((node) => node.id === 'choice:pw:shared').link, '/overview/pw/shared');
@@ -967,6 +970,20 @@ test('the relationships of a database: a line from each table to what it looks u
 	// the lines of an intersect table are told apart in its own scene too
 	const table = provider.sceneGet('/canvas/i').diagram;
 	assert.ok(table.connections.every((connection) => connection.style.stroke === many.style.stroke));
+});
+
+test('the shape of the relationships is the reader\'s when chosen, else by how many there are; a shape past what it draws well is said heavy', () => {
+	assert.deepEqual([migrationRelationShapeOf(10), migrationRelationShapeOf(151), migrationRelationShapeOf(10001)], ['card', 'label', 'square']);
+	assert.deepEqual([migrationRelationShapeOf(10, 'label'), migrationRelationShapeOf(500, 'card'), migrationRelationShapeOf(5, 'square')], ['label', 'card', 'square']);
+	assert.deepEqual([migrationRelationIsHeavy(150, 'card'), migrationRelationIsHeavy(151, 'card'), migrationRelationIsHeavy(151, 'label'), migrationRelationIsHeavy(10001, 'label'), migrationRelationIsHeavy(1e6, 'square')], [false, true, false, true, false]);
+	const model = migrationModelBuild('canvas', relationItemList);
+	// its tables and the table they look up outside
+	assert.equal(migrationRelationCountOf(model, 'pw'), 4);
+	const graphOf = (relationShape) => diagramNormalize({ version: 1, ...migrationDbProviderBuild(model, 'pw', { root: '/canvas', relationShape }).sceneGet('/canvas').viewList.find((view) => view.id === 'relation').diagram }, registry);
+	assert.ok(graphOf('auto').nodes.some((node) => node.id === 'table:pw:a'), 'few: a card each');
+	const labelled = graphOf('label');
+	assert.equal(labelled.nodes.find((node) => node.renderer.type === 'card-graph').data.itemList.find((item) => item.id === 'table:pw:a').shape, 'label');
+	assert.ok(!labelled.nodes.some((node) => node.id === 'table:pw:a'));
 });
 
 test('the relationships of many tables: labels in one graph card, placed free, that a search finds', () => {

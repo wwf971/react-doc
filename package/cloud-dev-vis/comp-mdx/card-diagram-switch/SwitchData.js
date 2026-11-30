@@ -142,6 +142,16 @@ export function switchPathChain(path) {
 	return chain;
 }
 
+// the places of a path from the root of its provider, nothing above it: a provider whose root is a deep
+// path (one scene shown alone: /plan/actions/a1) names no scene above it, so its path bar shows none.
+// A root at the top ('/', '') leaves the chain as switchPathChain has it
+export function switchPathChainFrom(path, root = '') {
+	const chain = switchPathChain(path);
+	const top = switchPathNormalize(root);
+	const at = top && top !== '/' ? chain.indexOf(top) : -1;
+	return at > 0 ? chain.slice(at) : chain;
+}
+
 // a path may name an item of a scrolling stack of its scene: /overview/plan#batch
 export function switchPathHashRead(path) {
 	const [pathOnly, itemId] = String(path ?? '').split('#');

@@ -31,6 +31,10 @@
 }
 .doc-switch-path-segment:hover { background: var(--color-fd-accent); color: var(--color-fd-foreground); }
 .doc-switch-path-segment[aria-current='page'] { color: var(--color-fd-foreground); font-weight: 650; }
+/* its words over a hidden copy in the weight of the place shown: as wide shown or not (PathNavWords) */
+.doc-switch-path-segment-words { display: inline-grid; }
+.doc-switch-path-segment-words > span { grid-area: 1 / 1; white-space: nowrap; }
+.doc-switch-path-segment-words > span[aria-hidden] { font-weight: 650; visibility: hidden; user-select: none; }
 /* a segment drawn as an icon (rootIcon): as tall as one of words */
 .doc-switch-path-segment.is-icon { display: inline-flex; align-items: center; padding-inline: 0.35rem; }
 .doc-switch-path-segment.is-icon > svg { display: block; }
@@ -53,13 +57,12 @@
 .doc-switch-path-chevron:hover, .doc-switch-path-chevron[aria-expanded='true'] { background: var(--color-fd-accent); color: var(--color-fd-foreground); }
 .doc-switch-path-chevron.is-more { padding-inline: 0.15rem 0.35rem; }
 .doc-switch-path-menu {
-	display: grid;
-	gap: 0.05rem;
+	display: flex;
+	flex-direction: column;
 	min-width: 12rem;
 	max-width: 24rem;
 	max-height: 18rem;
-	overflow-y: auto;
-	overscroll-behavior-y: contain;
+	overflow: hidden;
 	padding: 0.3rem;
 	border: 1px solid var(--color-fd-border);
 	border-radius: 0.4rem;
@@ -68,7 +71,10 @@
 	font-family: ui-sans-serif, system-ui, sans-serif;
 	line-height: 1.35;
 }
-.doc-switch-path-menu > button {
+/* its places: what scrolls, under the search when it has one */
+.doc-switch-path-menu-list { flex: 0 1 auto; min-height: 0; display: grid; align-content: start; gap: 0.05rem; overflow-y: auto; overscroll-behavior-y: contain; }
+.doc-switch-path-menu.is-searchable { width: 18rem; max-height: 22rem; }
+.doc-switch-path-menu-list > button {
 	display: grid;
 	gap: 0.05rem;
 	padding: 0.3rem 0.55rem;
@@ -81,12 +87,21 @@
 	text-align: left;
 	cursor: pointer;
 }
-.doc-switch-path-menu > button:hover { background: var(--color-fd-accent); }
-.doc-switch-path-menu > button[data-current] { font-weight: 650; }
-.doc-switch-path-menu > button > em { color: var(--color-fd-muted-foreground); font-size: 0.68rem; font-style: normal; }
+.doc-switch-path-menu-list > button:hover, .doc-switch-path-menu-list > button:focus-visible { background: var(--color-fd-accent); outline: none; }
+.doc-switch-path-menu-list > button[data-current] { font-weight: 650; }
+.doc-switch-path-menu-list > button > em { color: var(--color-fd-muted-foreground); font-size: 0.68rem; font-style: normal; }
 .doc-switch-bar-trailing { flex: none; display: inline-flex; align-items: center; gap: 0.25rem; }
 /* an unsaved edit elsewhere holds the bar: it goes nowhere until Save or Cancel (isHeld) */
 .doc-switch-bar.is-editing .doc-switch-path { pointer-events: none; opacity: 0.6; }
 /* an item of a menu with more than words in it (labelItemList of a scene) */
 .doc-switch-path-menu-label { display: inline-flex; align-items: center; gap: 0.4rem; }
 .doc-switch-path-menu-label svg { flex: none; color: var(--color-fd-muted-foreground); }
+/* the search of a menu of many places (PathNavMenu): a field at its top, how many it found, none said */
+.doc-switch-path-menu-search { flex: none; height: 1.6rem; margin-bottom: 0.3rem; font-size: 0.75rem; }
+.doc-switch-path-menu-search input::-webkit-search-cancel-button { display: none; }
+.doc-switch-path-menu-count { flex: none; padding-inline: 0.35rem; color: var(--color-fd-muted-foreground); font-size: 0.68rem; font-variant-numeric: tabular-nums; }
+.doc-switch-path-menu-none { padding: 0.3rem 0.55rem; color: var(--color-fd-muted-foreground); font-size: 0.74rem; }
+/* the words found, lit as the framework's search lights them (DiagramER.css has the same two rules: a bar
+   drawn where no diagram is, a view of documents, lights them too) */
+::highlight(doc-diagram-search) { background-color: rgb(250 204 21 / 55%); color: inherit; }
+::highlight(doc-diagram-search-current) { background-color: rgb(249 115 22 / 75%); color: inherit; }

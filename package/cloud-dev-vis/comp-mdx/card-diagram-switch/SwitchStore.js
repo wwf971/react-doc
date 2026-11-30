@@ -9,7 +9,7 @@ import { diagramSceneSearch } from '../card-diagram/DiagramSearch.js';
 import { DiagramSearchStore } from '../card-diagram/DiagramSearchStore.js';
 import {
 	SWITCH_EMBED_CHROME_HEIGHT, switchCameraBetween, switchCameraChildOf, switchCameraFit, switchCameraParentOf, switchEase, switchEmbedCardRectOf, switchEmbedMapBuild, switchMaskClipBuild, switchMorphBuild,
-	SWITCH_DEPTH_MAX_DEFAULT, switchMorphFrameAt, switchMorphStyleBuild, switchPathChain, switchPathHashRead, switchPathNormalize, switchPathParent, switchPathViewBuild, switchPathViewRead, switchPortalItemStyleBuild, switchPortalStyleBuild, switchRectUnion,
+	SWITCH_DEPTH_MAX_DEFAULT, switchMorphFrameAt, switchMorphStyleBuild, switchPathChain, switchPathChainFrom, switchPathHashRead, switchPathNormalize, switchPathParent, switchPathViewBuild, switchPathViewRead, switchPortalItemStyleBuild, switchPortalStyleBuild, switchRectUnion,
 	switchRouteFind, switchStackItemLayout, switchStepSecondGet, switchPresentationBuild, switchStackHeightIsFull, switchStackPresentationBuild, switchViewDescGet, switchViewFrameIsHidden, switchViewHoverResolve, switchViewListCheck, switchViewListOf, switchViewResolve, switchViewSwitcherIsShown, SWITCH_TITLE_EDIT_ID, SWITCH_TITLE_HEIGHT } from './SwitchData.js';
 
 const SCENE_BOX_TYPE = 'scene-box';
@@ -384,8 +384,9 @@ export class SwitchStore {
 		return switchPathViewRead(this.pathCurrent).path;
 	}
 
+	// the places of the scene shown, from the root of the provider: nothing above it (switchPathChainFrom)
 	get pathChain() {
-		return switchPathChain(this.sceneCurrent);
+		return switchPathChainFrom(this.sceneCurrent, this.provider?.root);
 	}
 
 	get descCurrent() {

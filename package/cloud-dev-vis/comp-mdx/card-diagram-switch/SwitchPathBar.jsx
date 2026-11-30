@@ -70,6 +70,8 @@ export const SwitchPathBar = observer(function SwitchPathBar({ store, trailing, 
 			noun={SWITCH_NOUN}
 			label="Path of the scene"
 			isHeld={isHeld}
+			// a menu of many scenes has a search at its top; a provider may say from how many (menuSearchMin)
+			menuSearchMin={store.provider?.menuSearchMin}
 			itemRender={(item) => <SwitchMenuItemContent item={item} />}
 			pathEnd={<SwitchViewSwitcher store={store} presentation={switchPresentationBuild(scene)} />}
 			trailing={(

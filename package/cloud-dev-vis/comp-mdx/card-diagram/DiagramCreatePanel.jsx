@@ -507,7 +507,8 @@ const DiagramCreateState = observer(function DiagramCreateState({ stateStack, ap
 		<div className="doc-vis-create-state" onKeyDown={keyDownHandle}>
 			<div className="doc-vis-create-state-line" role="status">
 				<Zap size={11} aria-hidden="true" />
-				<span className="doc-vis-create-state-path">{stateStack.map((item, index) => <span key={index} className={index === stateStack.length - 1 ? 'is-current' : undefined}>{item.label}</span>)}</span>
+				{/* each over a hidden copy of it in the weight of the state shown: a state going under another keeps its width */}
+				<span className="doc-vis-create-state-path">{stateStack.map((item, index) => <span key={index} className={index === stateStack.length - 1 ? 'is-current' : undefined}><span>{item.label}</span><span aria-hidden="true">{item.label}</span></span>)}</span>
 				<button type="button" className="doc-button-icon" title="Leave (Escape)" aria-label="Leave" onPointerDown={event => event.preventDefault()} onClick={onLeave}><X size={12} /></button>
 			</div>
 			<div className="doc-vis-create-search">

@@ -80,11 +80,14 @@
 /* the point a command panel is opened at; the panel stands in the top layer with a corner on it */
 .doc-switch-command { position: absolute; z-index: 30; width: 1px; height: 1px; }
 
-/* a card with a link: a scene opens from it */
+/* a card with a link: a scene opens from it. Hovered, a ring on its edge, drawn inside it (an outline
+   with a negative offset, painted over what the card holds): the box of a node clips what it holds,
+   so a ring or a shadow outside the card is cut to whatever part of it lies in the box, a stripe at
+   its bottom where the card is shorter than its node. The kinds drawing their own ring (an icon node,
+   a mark) are left to it */
 .doc-switch-flow .react-flow__node.is-linked { cursor: pointer; }
-.doc-switch-flow .react-flow__node.is-linked:hover > .doc-vis-node > .doc-vis-node-content > * { box-shadow: 0 0 0 2px color-mix(in srgb, #2563eb 55%, transparent), 0 6px 18px rgb(15 23 42 / 14%); }
-/* the ring lies outside the card: what holds a card of a fixed height must not clip it, or only
-   the corners of the ring show. these cards clip what is inside them themselves */
+.doc-switch-flow .react-flow__node.is-linked:hover > .doc-vis-node > .doc-vis-node-content > :not(.doc-card-mark) { outline: 2px solid color-mix(in srgb, #2563eb 55%, transparent); outline-offset: -2px; }
+/* these cards clip what is inside them themselves: what holds them never clips them */
 .doc-vis-node-content:has(> .doc-switch-embed, > .doc-switch-stack, > .doc-switch-link) { overflow: visible; }
 .doc-switch.is-box-adjust .react-flow__node:not([data-id*='scene-box']) { opacity: 0.55; }
 
@@ -203,6 +206,10 @@ button.doc-switch-edge-label:hover, button.doc-switch-edge-label.is-line-hovered
 	color: var(--doc-switch-tone);
 	font-weight: 700;
 }
+/* the words of a tab over a hidden copy of them in the weight of the tab chosen: as wide chosen or not */
+.doc-switch-tab-words { display: inline-grid; max-width: 100%; }
+.doc-switch-tab-words > span { grid-area: 1 / 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.doc-switch-tab-words > span[aria-hidden] { font-weight: 700; visibility: hidden; user-select: none; }
 
 /* the actions of the block stand on it, over no button of the bar */
 .doc-switch-shell { margin-top: calc(var(--doc-edit-toolbar-height, 1.75rem) + 0.25rem); }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	SWITCH_STACK_ITEM_SCALE_MAX, SWITCH_TAB_HEADER_HEIGHT, switchBoxClipBuild, switchCameraBetween, switchCameraChildOf, switchCameraFit, switchCameraParentOf, switchDocNormalize, switchEmbedMapBuild, switchMaskClipBuild, switchMorphBuild, switchMorphFrameAt,
-	switchPathChain, switchPathHashRead, switchPathNormalize, switchPathParent, switchProviderFromDoc, switchRouteFind, switchStackItemLayout, switchStepSecondGet, switchTabsApply, switchViewSearch } from './SwitchData.js';
+	switchPathChain, switchPathChainFrom, switchPathHashRead, switchPathNormalize, switchPathParent, switchProviderFromDoc, switchRouteFind, switchStackItemLayout, switchStepSecondGet, switchTabsApply, switchViewSearch } from './SwitchData.js';
 import { SWITCH_EMBED_CHROME_HEIGHT, switchEdgeHoverStyleBuild, switchEmbedCardRectOf, switchViewFrameIsHidden } from './SwitchData.js';
 import { diagramNormalize, handleAnchorDrawnOf } from '../card-diagram/DiagramERData.js';
 import { switchPathViewBuild, switchPathViewRead, switchViewHoverResolve, switchViewListCheck, switchViewListOf, switchViewResolve, switchViewSwitcherIsShown } from './SwitchData.js';
@@ -183,6 +183,12 @@ test('a path is read from the root, its folders listed', () => {
 	assert.equal(switchPathParent('/a/b'), '/a');
 	assert.equal(switchPathParent('/a'), '');
 	assert.deepEqual(switchPathChain('/a/b/c'), ['/a', '/a/b', '/a/b/c']);
+	// from the root of a provider: nothing above it (a scene shown alone), a root at the top changing nothing
+	assert.deepEqual(switchPathChainFrom('/a/b/c', '/a/b'), ['/a/b', '/a/b/c']);
+	assert.deepEqual(switchPathChainFrom('/a/b/c', '/a/b/c'), ['/a/b/c']);
+	assert.deepEqual(switchPathChainFrom('/a/b/c', '/'), ['/a', '/a/b', '/a/b/c']);
+	assert.deepEqual(switchPathChainFrom('/a/b/c', '/a'), ['/a', '/a/b', '/a/b/c']);
+	assert.deepEqual(switchPathChainFrom('/x/y', '/a'), ['/x', '/x/y'], 'a path outside the root keeps its chain');
 });
 
 test('a document refuses what cannot be drawn, naming it', () => {

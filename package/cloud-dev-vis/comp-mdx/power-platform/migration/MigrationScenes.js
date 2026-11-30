@@ -323,7 +323,7 @@ const lineStyleOfColumn = (column) => LINE_STYLE[lineKindOfColumn(column)];
 
 // what the looks of a scene stand for: the kinds of cards and of lines it draws, in that order,
 // pinned to the top right of the viewport (node.pin): it stays there while the reader moves around
-const LEGEND_WIDTH = 250;
+const LEGEND_WIDTH = 210;
 function legendNodeBuild(model, { id = 'legend', tableKindList = [], choiceScopeList = [], lineKindList = [], lineUndirectedSet = new Set(), isHubLineShown = false }) {
 	const groupList = [
 		{ id: 'table', title: labelOf(model, 'legendTable'), itemList: tableKindList.map((kind) => ({ id: kind || 'table', label: labelOf(model, TABLE_KIND_LABEL[kind]), swatch: TABLE_LOOK_BY_KIND[kind] })) },
@@ -393,7 +393,8 @@ function indexBoxOf(diagram) {
 // apart, the use of an option set apart. Placed by the scatter arranger's layout
 // (diagramScatterLayout, placed free: no grid, each where its lines put it, with room around): what
 // a line joins stands near, a table joined to many among them, what is joined to nothing apart.
-// How each thing is drawn follows how many there are:
+// How each thing is drawn is the reader's choice (relationShape of the provider: card, label, square),
+// else (auto) follows how many there are:
 //
 //   up to RELATION_CARD_MAX       a card of its two names (a node each), straight lines between
 //                                 the sides facing each other
@@ -402,16 +403,36 @@ function indexBoxOf(diagram) {
 //   more                          a small square, in one graph card: its names when a pointer
 //                                 rests on it, or a search finds it
 //
+// A shape chosen past the most it draws well (MIGRATION_RELATION_SHAPE_MAX: cards past 150) is drawn
+// all the same, slow to draw and to move: a host warns before asking for it (migrationRelationIsHeavy)
+//
 // In any of them a search finds a table by either of its names, and a click opens its scene.
 // Past RELATION_ITEM_MAX a note says the drawing would be too large to be read at all
 const RELATION_CARD_WIDTH = 230;
-const RELATION_CARD_HEIGHT = 46;
+const RELATION_CARD_HEIGHT = 40;
 const RELATION_CARD_MAX = 150;
 const RELATION_LABEL_MAX = 10000;
 // free placement (diagramScatterLayout): each thing where the forces leave it, at its own size, with
 // this much room around (times the room it takes) and this gap at least to the next
 const RELATION_PLACE = { card: { gap: 40, spread: 2.5 }, label: { gap: 26, spread: 3.2 }, square: { gap: 12, spread: 3 } };
 const RELATION_ITEM_MAX = 20000;
+
+// the shapes a reader may choose for the things of the relationships, auto first (by how many there are)
+export const MIGRATION_RELATION_SHAPE_LIST = ['auto', 'card', 'label', 'square'];
+// the most things a shape draws well
+export const MIGRATION_RELATION_SHAPE_MAX = { card: RELATION_CARD_MAX, label: RELATION_LABEL_MAX };
+// the shape drawn for count things: the one chosen, else by how many there are
+export function migrationRelationShapeOf(count, chosen = 'auto') {
+	if (chosen === 'card' || chosen === 'label' || chosen === 'square') return chosen;
+	return count <= RELATION_CARD_MAX ? 'card' : count <= RELATION_LABEL_MAX ? 'label' : 'square';
+}
+// whether count things are more than the shape draws well
+export const migrationRelationIsHeavy = (count, shape) => count > (MIGRATION_RELATION_SHAPE_MAX[shape] ?? Infinity);
+// how many things the relationships of a database draw without option sets: its tables and the tables they look up outside it
+export function migrationRelationCountOf(modelInput, dbId) {
+	const model = { ...modelInput, isLookupExternalShown: modelInput.isLookupExternalShown ?? true, listCache: new Map() };
+	return migrationTableListOf(model, dbId).length + migrationExternalListOf(model, dbId).length;
+}
 
 function relationGraphOf(model, dbId, choiceScope) {
 	const tableList = migrationTableListOf(model, dbId);
@@ -483,12 +504,12 @@ function sceneRelationBuild(model, dbId, choiceScope = 'none') {
 		return { nodes: [noteNodeBuild({ id: 'relation:too-many', x: 0, y: 0, width: 420, title: `${numberText(cardById.size)} ${labelOf(model, 'relationCardUnit')}`, text: labelOf(model, 'relationTooMany'), tone: 'amber' })], connections: [] };
 	}
 	const idList = [...cardById.keys()].sort((a, b) => String(cardById.get(a).item.logical).localeCompare(String(cardById.get(b).item.logical)));
-	if (cardById.size <= RELATION_CARD_MAX) {
+	const shape = migrationRelationShapeOf(cardById.size, model.relationShape);
+	if (shape === 'card') {
 		const { nodes, rectById } = relationCardNodesBuild(model, dbId, idList, cardById, linkList);
 		return { nodes: [...(legend ? [legend] : []), ...nodes], connections: relationCardLinesBuild(cardById, lineList, rectById) };
 	}
 	// a label of its display name, or a square: one card holds them all, with their lines
-	const shape = cardById.size <= RELATION_LABEL_MAX ? 'label' : 'square';
 	const sizeOf = (id) => (shape === 'label' ? { width: cardGraphLabelWidthEstimate(cardById.get(id).item.name), height: CARD_GRAPH_LABEL_HEIGHT } : { width: CARD_GRAPH_SQUARE_SIZE, height: CARD_GRAPH_SQUARE_SIZE });
 	const placed = diagramScatterLayout(idList.map((id) => ({ id, ...sizeOf(id) })), linkList, { placement: 'free', ...RELATION_PLACE[shape] });
 	const itemList = idList.map((id) => {
@@ -628,7 +649,8 @@ function sceneLookupMatrixBuild(model, dbId) {
 		}
 		return [...nameListByKey].map(([key, nameList]) => {
 			const refer = model.tableByKey.get(key);
-			return { row: table.logical, column: refer.logical, link: `${linkOf(table)}/${refer.logical}`, title: `${table.name} → ${refer.name}: ${nameList.join(', ')}`, ...(nameList.length > 1 ? { mark: String(nameList.length) } : {}) };
+			// a table looking itself up: the loop of the matrix, on its diagonal
+			return { row: table.logical, column: refer.logical, link: `${linkOf(table)}/${refer.logical}`, title: `${table.name} → ${refer.name}: ${nameList.join(', ')}`, ...(nameList.length > 1 ? { mark: String(nameList.length) } : {}), ...(refer.logical === table.logical ? { isLoop: true } : {}) };
 		});
 	});
 	const data = {
@@ -765,8 +787,10 @@ function sceneExternalBuild(model, dbId, logical) {
 	return diagramArrangeApply({ nodes, connections }, erArrangerLanes).diagram;
 }
 
-// what a break says for columns left out of a table: how many
-const rowDisplayKeepOf = (model, table, idList, { isFoldable = false } = {}) => cardRowDisplayKeepBuild(table.columnList.map((column) => column.id), idList, { isFoldable, textOf: (count) => `${count} ${labelOf(model, 'columnUnit')}` });
+// what a break says for columns left out of a table: how many; behind it the columns it stands for, which a
+// reader opens with a click (rows behind a row break, comp-diagram-er.md): a table cut down to what a scene is
+// about (a lookup, an option set, a table outside) still shows the rest when asked
+const rowDisplayKeepOf = (model, table, idList, { isFoldable = true } = {}) => cardRowDisplayKeepBuild(table.columnList.map((column) => column.id), idList, { isFoldable, textOf: (count) => `${count} ${labelOf(model, 'columnUnit')}` });
 
 // the option sets of one column (isGlobal: false) a table's column mappings go through: a card
 // under each table, a line from the column at the outer side of the table, and, when isPair,
@@ -2012,8 +2036,8 @@ export function migrationProviderBuild(model, { onBoxSave, signature } = {}) {
 // first shown. Every scene says what its looks stand for (a legend). The model is taken not to
 // change while the provider lives: what is found in it (a table by its name, the children of a
 // scene) is found once
-export function migrationDbProviderBuild(modelInput, dbId, { root = '/database', label, title, isLookupExternalShown = true, erColumnCountMax, erTableCountMax, isChoiceLocalShown = false, onBoxSave, signature } = {}) {
-	const model = { ...modelInput, dbPathById: { ...modelInput.dbPathById, [dbId]: root }, isLookupExternalShown, erColumnCountMax, isChoiceLocalShown, isLegendShown: true, listCache: new Map() };
+export function migrationDbProviderBuild(modelInput, dbId, { root = '/database', label, title, isLookupExternalShown = true, erColumnCountMax, erTableCountMax, isChoiceLocalShown = false, relationShape = 'auto', onBoxSave, signature } = {}) {
+	const model = { ...modelInput, dbPathById: { ...modelInput.dbPathById, [dbId]: root }, isLookupExternalShown, erColumnCountMax, isChoiceLocalShown, relationShape, isLegendShown: true, listCache: new Map() };
 	const tableList = migrationTableListOf(model, dbId);
 	const choiceList = migrationChoiceListOf(model, dbId);
 	const externalList = migrationExternalListOf(model, dbId);

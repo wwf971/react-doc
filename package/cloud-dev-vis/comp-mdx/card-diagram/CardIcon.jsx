@@ -39,7 +39,7 @@ export const CardIcon = observer(function CardIcon({ node, nodeId, anchorRef }) 
 			{isLabelHidden ? null : (
 				<span className="doc-card-icon-text">
 					<span ref={anchorRef?.('text')} className="doc-card-icon-text-anchor" aria-hidden="true" />
-					<span className="doc-card-icon-head"><span className="doc-card-icon-title">{title}</span>{badge && !isBadgeUnder ? <span className="doc-card-icon-badge">{badge}</span> : null}</span>
+					<span className="doc-card-icon-head"><span className="doc-card-icon-title"><span>{title}</span><span aria-hidden="true">{title}</span></span>{badge && !isBadgeUnder ? <span className="doc-card-icon-badge">{badge}</span> : null}</span>
 					{text || (badge && isBadgeUnder) ? <span className="doc-card-icon-under">{badge && isBadgeUnder ? <span className="doc-card-icon-badge">{badge}</span> : null}{text ? <span className="doc-card-icon-note">{text}</span> : null}</span> : null}
 				</span>
 			)}

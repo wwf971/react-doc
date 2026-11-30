@@ -71,7 +71,12 @@
 .doc-vis-node[data-search='current'] > .doc-vis-node-content > .doc-card-icon,
 .doc-switch-static-node[data-search='current'] > .doc-vis-node-content > .doc-card-icon { outline: 3px solid rgb(234 88 12); }
 .doc-card-icon.is-label-bottom .doc-card-icon-text { width: 100%; }
-.doc-card-icon-title { min-width: 0; overflow: hidden; font-size: 0.8rem; font-weight: 550; line-height: 1.25; white-space: nowrap; text-overflow: ellipsis; }
+/* the title over a hidden copy of it in the weight of the one shown, in one cell: as wide shown or not, so
+   marking another moves nothing after a title (its badge, its words, the line leaving them); narrower, it
+   ends in an ellipsis */
+.doc-card-icon-title { display: inline-grid; grid-template-columns: minmax(0, auto); min-width: 0; font-size: 0.8rem; font-weight: 550; line-height: 1.25; }
+.doc-card-icon-title > span { grid-area: 1 / 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.doc-card-icon-title > span[aria-hidden] { font-weight: 650; visibility: hidden; user-select: none; }
 .doc-card-icon.is-focus .doc-card-icon-title { font-weight: 650; }
 .doc-card-icon-under { display: flex; min-width: 0; align-items: center; gap: 0.3rem; }
 .doc-card-icon-head { display: flex; min-width: 0; align-items: center; gap: 0.35rem; }
@@ -89,11 +94,15 @@
 /* a row of a list (isCompact): the words on one line, the text dimmed after the title */
 .doc-card-icon.is-compact { gap: 0.4rem; }
 .doc-card-icon.is-compact .doc-card-icon-mark { border-width: 1px; }
-.doc-card-icon.is-compact .doc-card-icon-text { display: flex; align-items: baseline; gap: 0.45rem; }
+.doc-card-icon.is-compact .doc-card-icon-text { display: flex; align-items: baseline; gap: 0.45rem; overflow: hidden; }
 .doc-card-icon.is-compact .doc-card-icon-title { font-size: 0.76rem; font-weight: 500; }
-/* the title and its badge keep their room; the dimmed words after them give way first */
-.doc-card-icon.is-compact .doc-card-icon-head { flex: 0 1 auto; min-width: 0; }
-.doc-card-icon.is-compact .doc-card-icon-under { flex: 0 1000 auto; min-width: 0; }
+/* the title and its badge keep their room; the dimmed words after them give way first, and only then
+   the title (an ellipsis). The head never shrinks (a title shrunk by a fraction of a pixel, which a large
+   ratio of shrinking still gives it, shows an ellipsis though its words fit): it is at most as wide as
+   the words may be, and its title gives way inside it. What is left past the words (the gap before the
+   dimmed words, gone) is clipped */
+.doc-card-icon.is-compact .doc-card-icon-head { flex: 0 0 auto; max-width: 100%; min-width: 0; }
+.doc-card-icon.is-compact .doc-card-icon-under { flex: 0 1 auto; min-width: 0; }
 .doc-card-icon.is-compact .doc-card-icon-note { font-size: 0.66rem; }
 .doc-card-icon.is-compact .doc-card-icon-status { width: 6px; height: 6px; right: -2px; bottom: -2px; border-width: 1px; }
 .doc-card-caption {

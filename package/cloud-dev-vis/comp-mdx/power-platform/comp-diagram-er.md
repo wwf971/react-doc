@@ -683,6 +683,7 @@ connections: []
 - **Every row is named once**, as a row of the list or behind one row break. A row behind a row break counts as shown, not left out.
 - **Which to use.** A plain mark says something is cut and there is nothing more to see here, as when the rows do not matter in this diagram. Rows behind it say the reader may want them. In a generator, `cardRowDisplayKeepBuild(rowIdList, keepIdList, { isFoldable: true })` makes them.
 - **A line stays attached.** A line to a row behind a closed row break ends on the row break, and on its row when opened, so nothing is left dangling either way.
+- **Open, the card stands over the others.** The cards of a diagram are placed once, by what they show at first; a card opened grows over what stands under it, so while a row break of it is open it is drawn above the other cards (on a canvas and in a drawing without one), and closed it goes back under.
 - **A card embedded in another scene** takes no pointer and shows its row breaks as they are at first.
 
 ### Rows left out

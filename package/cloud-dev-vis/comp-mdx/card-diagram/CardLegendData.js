@@ -31,10 +31,12 @@ export function cardLegendTranslucentWrite(isTranslucent) {
 		// a page without storage forgets the choice when it closes
 	}
 }
-const ROW_HEIGHT = 22;
-const HEAD_HEIGHT = 18;
-const PAD = 10;
-const TITLE_HEIGHT = 22;
+// the measures of its CSS (DiagramER.css .doc-card-legend): tight, so it takes little of the canvas
+const ROW_HEIGHT = 16;
+const HEAD_HEIGHT = 14;
+const PAD = 6;
+const TITLE_HEIGHT = 18;
+const GROUP_GAP = 2;
 
 export function cardLegendNormalize(data) {
 	if (!Array.isArray(data.groupList)) throw new Error('A legend needs groupList.');
@@ -56,6 +58,6 @@ export function cardLegendNormalize(data) {
 
 // one row per entry under the head of its group
 export function cardLegendHeightGet(data) {
-	const groupHeight = data.groupList.reduce((sum, group) => sum + (group.title ? HEAD_HEIGHT : 0) + group.itemList.length * ROW_HEIGHT + 6, 0);
+	const groupHeight = data.groupList.reduce((sum, group) => sum + (group.title ? HEAD_HEIGHT : 0) + group.itemList.length * ROW_HEIGHT + GROUP_GAP, 0);
 	return PAD * 2 + TITLE_HEIGHT + groupHeight;
 }

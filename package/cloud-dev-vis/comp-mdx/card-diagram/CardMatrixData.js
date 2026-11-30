@@ -8,7 +8,8 @@
 //                         band: { id, tone }, its row (or column) shaded across the matrix in the tone; where a
 //                         row and a column of the same band cross, shaded lighter (cardMatrixBandOf): a band of
 //                         rows and of columns reads as a cross
-//   cellList              [{ row, column, mark?, title?, link?, tone? }]; mark: small words beside the dot,
+//   cellList              [{ row, column, mark?, title?, link?, tone?, isLoop? }]; isLoop: a row meeting itself (a
+//                         table looking itself up), a small arrow going round the dot, inside the cell; mark: small words beside the dot,
 //                         which stays in the middle of the cell, a count say; title: what a pointer resting on it reads; link:
 //                         a path a click on the cell opens; tone: the cell filled in a tone and its dot in it, so cells read
 //                         as a heatmap (a state per cell, say)

@@ -1327,6 +1327,9 @@ body:has(.text-panel.is-popup[aria-modal='true']:not(.doc-block-popup)) .doc-vis
 }
 .doc-vis-create-state-path { display: flex; flex: 1; min-width: 0; align-items: center; gap: 0.3rem; overflow: hidden; white-space: nowrap; }
 .doc-vis-create-state-path > span:not(.is-current) { color: var(--color-fd-muted-foreground); font-weight: 500; }
+.doc-vis-create-state-path > span { display: inline-grid; }
+.doc-vis-create-state-path > span > span { grid-area: 1 / 1; }
+.doc-vis-create-state-path > span > span[aria-hidden] { font-weight: 600; visibility: hidden; user-select: none; }
 .doc-vis-create-state-path > span + span::before { content: '›'; margin-right: 0.3rem; color: var(--color-fd-muted-foreground); font-weight: 400; }
 .doc-vis-create-tick {
 	display: inline-flex;
