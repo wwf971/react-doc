@@ -1,0 +1,25 @@
+itemId: w6ws8jlnad0
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w6ws8jlmwm9
+  role: entry
+versionIdHead: w6ws8jlnjls
+isDeleted: false
+isLocked: false
+timeCreated: 20261129_18024471+09
+versionList:
+  - versionId: w6ws8jlnjls
+    versionIdPrevList: []
+    time: 20261129_18024471+09
+    note: the entry of the frontend object Deployment service of this machine
+    size: 270
+    hash: 10e09416353a0c9fdd393c1f214fa00ae03f6d96
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261129_18024471+09
+    versionId: w6ws8jlnjls

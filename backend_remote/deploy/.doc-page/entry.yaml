@@ -1,0 +1,20 @@
+# The doc page of the package "remote-deploy": it lets the package be read and launched
+# (react-doc dev <its folder>), or listed in a workspace, beside being imported. Served alone it
+# is edited like any doc page; listed in a workspace or mounted it is read-only. Its components
+# are read from comp-mdx/ at its top.
+# design: main/doc_page_impl_package.md#a-package-as-a-doc-page
+docEntry:
+  title: "remote-deploy: the deployment service of the remote backend"
+  titleShort: remote-deploy
+  homeDoc: ~remote-deploy/doc/README.md
+source:
+  file: ./source.yaml
+sidePanelById:
+  main:
+    file: ./side-panel.yaml
+# The object of this page provides two portals (../type.yaml): Deploy, the console in the whole
+# window, and Way in, the page a visitor of a target lands on. This page is a console: the way in
+# is left out of its switcher (main/doc_page_impl_portal.md#config).
+config:
+  PortalHiddenList:
+    - frontend:w6ws8jlmwm9/gate

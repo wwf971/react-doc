@@ -1,0 +1,10 @@
+# The side panel of the package's doc page.
+sidePanelById:
+  main:
+    tree:
+      - doc: ~remote-deploy/doc/README.md
+        text: remote-deploy
+      - doc: ~remote-deploy/doc/remote-deploy-contract.md
+        text: Contract
+      - doc: ~remote-deploy/doc/console.md
+        text: Console (this machine)

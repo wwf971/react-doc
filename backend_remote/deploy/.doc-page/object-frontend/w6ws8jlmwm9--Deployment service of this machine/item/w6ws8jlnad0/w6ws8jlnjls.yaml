@@ -1,0 +1,7 @@
+name: Deployment service of this machine
+type: remote-deploy.service
+description: "the deployment service run on this machine by local_serve.py of
+  aws_oa/_doc_page_deploy: in memory, for a look at the console"
+metadata:
+  remoteDeploy:
+    url: http://127.0.0.1:45203

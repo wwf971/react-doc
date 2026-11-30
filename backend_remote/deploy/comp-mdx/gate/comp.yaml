@@ -1,0 +1,9 @@
+# The way in of a target of a deployment service (../../type.yaml: the mode gate and the portal
+# gate of remote-deploy.service): the page a visitor of a target that not everybody sees is sent to.
+compList:
+  - tagName: RemoteDeployGate
+    entry: ./remote-deploy-gate-comp.js
+    export: RemoteDeployGateDefine
+  - tagName: RemoteDeployGatePortal
+    entry: ./remote-deploy-gate-comp.js
+    export: RemoteDeployGatePortalDefine

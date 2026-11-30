@@ -119,7 +119,7 @@ aws_utils/client_instance_util.py    CLIENT_INSTANCE_HEADER, client_instance_id_
                                      like id_util.py
 ```
 
-A service taking part reads the header with that function in the door of its lambda, allows `x-client-instance-id` in the CORS of its http api, and answers `clientInstanceHeader` in its status route. The storage service (`_5_doc_storage`) is the first.
+A service taking part reads the header with that function in the door of its lambda, allows `x-client-instance-id` in the CORS of its http api, and answers `clientInstanceHeader` in its status route. The storage service (`_doc_page_storage`) is the first.
 
 ## What is left for later
 

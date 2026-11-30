@@ -1,0 +1,48 @@
+# The types of the package "remote-deploy" (main/doc_page_impl_type.md).
+#
+# remote-deploy.service: a deployment service a doc page manages. The object keeps nothing of the
+# service itself: where it is reached and with which session, in the metadata of its entry
+# (doc/README.md):
+#
+#   metadata:
+#     remoteDeploy:
+#       url: https://…                    the service (GET {url}/status answers what it is)
+#       authProvider: frontend:{id}       the auth provider whose session it is used with;
+#                                         absent for a service that asks for none (one run on
+#                                         a person's own machine)
+#
+# The mode gate and the portal gate are the way in of a target that not everybody sees: the page a
+# visitor lands on at {target}/__gate/?key=…&to=… (doc/remote-deploy-contract.md#what-a-target-answers).
+# A page that is a console only hides the portal with the config key PortalHiddenList.
+typeList:
+  - id: remote-deploy.service
+    label: Deployment service
+    description: environments, deployments, builds, targets and addresses kept at a deployment service, managed from the page
+    icon: rocket
+    partitionList:
+      - { id: main, label: Main, isDefault: true }
+    modeList:
+      - id: console
+        label: Console
+        description: the resources of the service by their places, and the actions on them
+        comp: RemoteDeployConsole
+        category: edit
+        isDefault: true
+      - id: gate
+        label: Way in
+        description: the way in of a target that not everybody sees, as a block of a document
+        comp: RemoteDeployGate
+        category: view
+    portalList:
+      - id: manage
+        label: Deploy
+        description: the deployment service as an app of its own, environments, deployments, builds, targets and addresses
+        color: "#7a4b8f"
+        comp: RemoteDeployPortal
+        deviceList: [browser, desktop]
+      - id: gate
+        label: Way in
+        description: the way in of a target that not everybody sees
+        color: "#5f6b7a"
+        comp: RemoteDeployGatePortal
+        deviceList: [browser, desktop]

@@ -1,0 +1,681 @@
+/* What the console of a deployment service (DeployConsole.jsx) draws that no other console does:
+   the lanes of its top place (a deployment from its workspace to its targets, a product from who
+   is let in through its parts to its targets), the two boxes of who sees and who edits, the panel
+   of addresses, and the way in of a target. Everything else of
+   its look is the shared css of the page (main/frontend/src/css/): the layout of a console and
+   its dialogs (console.css), the table of a place (console-override.css), labels with their
+   values (fact.css), the state of a thing (text.css: .doc-status), a form (DocAuth.css). The
+   colors are the page's tokens, so it follows the theme. */
+
+/* ---------- small pieces several places share ---------- */
+
+/* things of one line standing side by side: a badge and a word, a name and its mark */
+.remote-deploy-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* what is done about a section or a lane, at the right end of its head */
+.remote-deploy-act {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.remote-deploy-grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* a fact that is a way into a place: the whole row is the button */
+.remote-deploy-fact-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.remote-deploy-fact-link > .doc-fact-value {
+  color: var(--color-fd-primary);
+}
+
+.remote-deploy-fact-link:hover > .doc-fact-label {
+  color: var(--color-fd-foreground);
+}
+
+/* an address: a link that opens in a new tab, cut with a mark when it does not fit, and the small
+   button that copies it (or takes a name off) */
+.remote-deploy-address {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+.remote-deploy-address-link {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-console-row-menu.remote-deploy-copy {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+
+/* ---------- a box of one height whose inside scrolls: the view of a deployment, the panel of addresses ---------- */
+
+.remote-deploy-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+/* the lists of the console: rows of one line are lower; a list that fills its place; a list as
+   high as its rows */
+.remote-deploy-tight > .doc-console-list-row,
+.remote-deploy-tight > .doc-console-list-empty {
+  min-height: 32px;
+}
+
+.doc-console-list.remote-deploy-fill {
+  flex: 1 1 0;
+  min-height: 72px;
+  max-height: none;
+}
+
+.remote-deploy-pane > .doc-console-list,
+.remote-deploy-pane .remote-deploy-group > .doc-console-list,
+.doc-console-list.remote-deploy-natural {
+  max-height: none;
+  overflow: visible;
+}
+
+.doc-console-list-row[data-muted] .doc-console-cell-main,
+.remote-deploy-pair[data-muted] .doc-console-cell-main {
+  color: var(--color-fd-muted-foreground);
+}
+
+.remote-deploy-empty {
+  padding: 18px 0;
+  color: var(--color-fd-muted-foreground);
+  text-align: center;
+}
+
+/* ---------- the top: one lane per deployment ---------- */
+
+.remote-deploy-top {
+  container: remote-deploy-top / inline-size;
+}
+
+/* the lanes scroll in their own box: the head and the facts above stay where they are */
+.remote-deploy-lane-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  gap: 10px;
+  min-height: 120px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.remote-deploy-lane {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 10px;
+  padding: 8px 14px 14px;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 10px;
+  background: var(--color-fd-card, var(--color-fd-background));
+}
+
+.remote-deploy-lane-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+}
+
+.remote-deploy-lane-name {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  max-width: 45%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.remote-deploy-lane-name > svg {
+  flex: none;
+  color: var(--doc-tone-busy);
+}
+
+.remote-deploy-lane-name > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remote-deploy-lane-name:hover > span {
+  color: var(--color-fd-primary);
+}
+
+/* source (the workspace over the environment), the build, the targets: three columns with a line
+   between them. every node is one height, so the lines meet the first row at its middle */
+.remote-deploy-lane-flow {
+  --remote-deploy-node-height: 44px;
+  --remote-deploy-node-gap: 6px;
+  --remote-deploy-stub: 16px;
+  --remote-deploy-line: color-mix(in srgb, var(--color-fd-muted-foreground) 70%, transparent);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 124px minmax(0, 0.85fr) 124px minmax(0, 1.45fr);
+  align-items: start;
+}
+
+.remote-deploy-lane-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--remote-deploy-node-gap);
+  min-width: 0;
+}
+
+.remote-deploy-node {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "icon name" "icon sub";
+  align-content: center;
+  gap: 0 8px;
+  height: var(--remote-deploy-node-height);
+  padding: 0 10px;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 8px;
+  background: var(--color-fd-background);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.remote-deploy-node:hover {
+  border-color: var(--color-fd-primary);
+}
+
+/* nothing is there yet: the node says what would be */
+.remote-deploy-node.is-empty {
+  border-style: dashed;
+  color: var(--color-fd-muted-foreground);
+}
+
+.remote-deploy-node-icon {
+  display: inline-flex;
+  grid-area: icon;
+  align-self: center;
+  color: var(--color-fd-muted-foreground);
+}
+
+.remote-deploy-node[data-tone="ok"] .remote-deploy-node-icon { color: var(--doc-tone-ok); }
+.remote-deploy-node[data-tone="busy"] .remote-deploy-node-icon { color: var(--doc-tone-busy); }
+.remote-deploy-node[data-tone="error"] .remote-deploy-node-icon { color: var(--doc-tone-error); }
+
+.remote-deploy-node-name,
+.remote-deploy-node-sub {
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remote-deploy-node-name {
+  grid-area: name;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.remote-deploy-node-sub {
+  grid-area: sub;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the line from one column to the next: straight, at the middle of the first row, its word above it */
+.remote-deploy-lane-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: var(--remote-deploy-node-height);
+  color: var(--color-fd-muted-foreground);
+}
+
+.remote-deploy-lane-line {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  left: 0;
+  height: 1px;
+  background: var(--remote-deploy-line);
+}
+
+.remote-deploy-lane-word {
+  position: absolute;
+  right: var(--remote-deploy-stub);
+  bottom: calc(50% + 3px);
+  left: var(--remote-deploy-stub);
+  font-size: 0.68rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* a node below the first of its column joins the line of the first row by a right angle: the
+   environment from its right (it goes into the build with the workspace), a further target from
+   its left (the build goes to each) */
+.remote-deploy-lane-col[data-col="source"] > .remote-deploy-node + .remote-deploy-node::after,
+.remote-deploy-lane-col[data-col="target"] > .remote-deploy-node + .remote-deploy-node::before {
+  content: "";
+  position: absolute;
+  bottom: 50%;
+  width: var(--remote-deploy-stub);
+  height: calc(100% + var(--remote-deploy-node-gap) + 1px);
+  border-bottom: 1px solid var(--remote-deploy-line);
+  pointer-events: none;
+}
+
+.remote-deploy-lane-col[data-col="source"] > .remote-deploy-node + .remote-deploy-node::after {
+  left: 100%;
+  border-right: 1px solid var(--remote-deploy-line);
+}
+
+.remote-deploy-lane-col[data-col="target"] > .remote-deploy-node + .remote-deploy-node::before {
+  right: 100%;
+  border-left: 1px solid var(--remote-deploy-line);
+}
+
+/* the lane of a product: its parts stand in the middle column, between who is let in and where
+   it is placed. a part below the first joins both lines of the first row by a right angle */
+.remote-deploy-lane-col[data-col="part"] > .remote-deploy-node + .remote-deploy-node::before,
+.remote-deploy-lane-col[data-col="part"] > .remote-deploy-node + .remote-deploy-node::after {
+  content: "";
+  position: absolute;
+  bottom: 50%;
+  width: var(--remote-deploy-stub);
+  height: calc(100% + var(--remote-deploy-node-gap) + 1px);
+  border-bottom: 1px solid var(--remote-deploy-line);
+  pointer-events: none;
+}
+
+.remote-deploy-lane-col[data-col="part"] > .remote-deploy-node + .remote-deploy-node::before {
+  right: 100%;
+  border-left: 1px solid var(--remote-deploy-line);
+}
+
+.remote-deploy-lane-col[data-col="part"] > .remote-deploy-node + .remote-deploy-node::after {
+  left: 100%;
+  border-right: 1px solid var(--remote-deploy-line);
+}
+
+/* the drawing of one product at the top of its place: the lane without its head */
+.remote-deploy-lane.remote-deploy-product-flow {
+  /* its lines follow its own width, as the lanes of the top follow the width of the console */
+  container: remote-deploy-top / inline-size;
+  padding-top: 14px;
+}
+
+/* the lanes follow the width of the console, not of the window (a block of a document is narrower
+   than a portal): the lines get shorter and lose their words */
+@container remote-deploy-top (max-width: 760px) {
+  .remote-deploy-lane-flow {
+    grid-template-columns: minmax(0, 1fr) 40px minmax(0, 0.85fr) 40px minmax(0, 1.3fr);
+  }
+
+  .remote-deploy-lane-word {
+    display: none;
+  }
+}
+
+/* ---------- a deployment: who sees it and who edits it, two questions drawn as two ---------- */
+
+.remote-deploy-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.remote-deploy-pair.is-even {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.remote-deploy-pane.remote-deploy-pair {
+  container: remote-deploy-pair / inline-size;
+  align-content: start;
+}
+
+.remote-deploy-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 14px 12px;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 10px;
+}
+
+@container remote-deploy-pair (max-width: 860px) {
+  .remote-deploy-box {
+    grid-column: 1 / -1;
+  }
+}
+
+/* a choice wider than its box is moved sideways, never cut */
+.remote-deploy-scroll-x {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+/* what a choice means: two lines kept, so another choice moves nothing */
+.remote-deploy-says {
+  min-height: 2.8em;
+}
+
+/* the one word that answers who edits */
+.remote-deploy-big {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+/* a box to tick or a choice among the rows of a list, with its words */
+.remote-deploy-check {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.remote-deploy-check-slot {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 18px;
+}
+
+.remote-deploy input[type="checkbox"],
+.remote-deploy input[type="radio"],
+.remote-deploy-pick > input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--color-fd-primary);
+}
+
+.remote-deploy-check:has(input:checked) {
+  color: var(--color-fd-foreground);
+}
+
+.remote-deploy-check:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* what the check says is wrong, above what it needs: a few rows, the rest scrolled */
+.doc-console-list.remote-deploy-problem {
+  max-height: 72px;
+}
+
+.remote-deploy-warn {
+  flex: none;
+  color: var(--doc-tone-error);
+}
+
+.remote-deploy-info {
+  flex: none;
+  color: var(--doc-tone-busy);
+}
+
+/* ---------- an environment: one slot per library type; a target: the names given to it ---------- */
+
+.remote-deploy-slot-type {
+  flex: none;
+  width: 132px;
+  font-weight: 600;
+}
+
+.doc-console-list.remote-deploy-name-list {
+  max-height: 104px;
+}
+
+/* ---------- the panel of addresses: what it is of, its generated address, the names given, one more ---------- */
+
+.remote-deploy-address-row {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) minmax(0, 1.5fr) minmax(0, 1.5fr) auto;
+}
+
+.remote-deploy-address-cell {
+  min-width: 0;
+}
+
+.remote-deploy-name-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  min-width: 0;
+}
+
+.remote-deploy-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.remote-deploy-group {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 4px;
+}
+
+.remote-deploy-group-title {
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+/* ---------- the dialogs: a thing chosen among the rows of a list ---------- */
+
+.remote-deploy-pick {
+  cursor: pointer;
+}
+
+.remote-deploy-pick[data-muted] {
+  cursor: default;
+}
+
+/* the workspaces of every vault: a box of at most a few rows, scrolled */
+.remote-deploy-pick-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 176px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.doc-console-list.remote-deploy-pick-list {
+  max-height: 100px;
+}
+
+/* a list picked from that has more to choose among (the roles of the sign-up policies, the portals of a part) */
+.doc-console-list.remote-deploy-pick-list.is-long {
+  max-height: 176px;
+}
+
+/* a value of a fact that opens what changes it, greyed while this session may not change it */
+.remote-deploy .doc-console-link:disabled {
+  color: var(--color-fd-muted-foreground);
+  cursor: default;
+}
+
+/* a field of a dialog that does not apply to what is chosen above it */
+.doc-auth-field[data-muted] > .doc-auth-field-label {
+  opacity: 0.5;
+}
+
+/* ---------- the way in of a target: one card at the middle of its place ---------- */
+
+.doc-console.remote-deploy-gate {
+  justify-content: center;
+  min-height: 220px;
+  padding: 16px;
+}
+
+.remote-deploy-gate .doc-console-access {
+  width: min(100%, 440px);
+}
+
+/* the way in of a product: the sign-in form of the provider stands in the card, over its whole
+   width, and the other ways in of the product are links below it (doc-auth-link, DocAuth.css) */
+.remote-deploy-gate[data-product] .doc-console-access-title {
+  font-size: 1.1rem;
+}
+
+.remote-deploy-gate[data-product] .doc-console-access-act {
+  display: block;
+  padding-top: 8px;
+}
+
+.remote-deploy-gate-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-fd-border);
+}
+
+/* the way in as a portal: the card at the middle of the whole window */
+.remote-deploy-gate-portal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  background: var(--doc-surface-page, transparent);
+}
+
+.remote-deploy-gate-portal .doc-console.remote-deploy-gate {
+  width: min(100%, 520px);
+  border: none;
+  background: transparent;
+}
+
+/* the address of a target, whole, under its name */
+.remote-deploy-address-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* ---------- versions: the doc pages of a deployment with what a build reads of each, the choice of
+   them, a product's upgrade ---------- */
+
+.doc-console-list.remote-deploy-mount {
+  max-height: 120px;
+}
+
+/* a mount: a row that opens the choice of versions */
+.remote-deploy-mount-row {
+  width: 100%;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.remote-deploy-mount-row:first-child {
+  border-top: 0;
+}
+
+.remote-deploy-mount-row > .doc-console-cell-two {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* what is said of a mount: a word above, the value below */
+.remote-deploy-mount-col {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 170px;
+  font-variant-numeric: tabular-nums;
+}
+
+.remote-deploy-mount-col[data-tone="error"] > span:last-child {
+  color: var(--doc-tone-error);
+}
+
+.remote-deploy-mount-col[data-tone="warn"] > span:last-child {
+  color: var(--doc-tone-busy);
+}
+
+/* the choice of a version of one doc page, in the dialog */
+.remote-deploy-version-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.remote-deploy-version-row > .doc-console-cell-two {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.remote-deploy-version-row > .remote-deploy-version-pick {
+  flex: none;
+}
+
+/* a product: the newer versions its doc pages have, said in the tone of what waits */
+.remote-deploy-newer {
+  color: var(--doc-tone-busy);
+}
+
+/* its upgrade, below its facts: its state, what it says on one line, its builds */
+.remote-deploy-upgrade-says {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

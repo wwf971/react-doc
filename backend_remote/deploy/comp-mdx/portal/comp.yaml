@@ -1,0 +1,5 @@
+# The portal of a deployment service: the console in the whole window (main/doc_page_impl_portal.md).
+compList:
+  - tagName: RemoteDeployPortal
+    entry: ./remote-deploy-portal-comp.js
+    export: RemoteDeployPortalDefine
