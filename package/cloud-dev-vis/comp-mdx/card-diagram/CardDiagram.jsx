@@ -209,6 +209,14 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 		const point = event?.changedTouches?.[0] ?? event;
 		return point && point.clientX !== undefined ? screenToFlowPosition({ x: point.clientX, y: point.clientY }) : null;
 	};
+	// whether a pointer was let go over this canvas (a line let go beyond its edge is given up, not offered
+	// what could take it: DiagramVisualEdit connectEnd)
+	const pointerIsOverCanvasOf = event => {
+		const point = event?.changedTouches?.[0] ?? event;
+		const rect = wrapper.current?.getBoundingClientRect();
+		if (!point || point.clientX === undefined || !rect) return true;
+		return point.clientX >= rect.left && point.clientX <= rect.right && point.clientY >= rect.top && point.clientY <= rect.bottom;
+	};
 	const isInitialized = useNodesInitialized();
 	// the zoom, as a custom property of the canvas: the controls drawn over a
 	// card (the toolbars of a focused row or field) undo it, so they keep
@@ -507,7 +515,7 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 			onDoubleClick={isEditing ? event => { if (event.target.classList?.contains('react-flow__pane')) editor.createOpen(screenToFlowPosition({ x: event.clientX, y: event.clientY })); } : undefined}
 			onConnectStart={isEditing ? (_event, params) => editor.connectStart(params.nodeId, params.handleId) : undefined}
 			onConnect={isEditing ? connection => editor.connect(connection) : undefined}
-			onConnectEnd={isEditing ? (event, state) => editor.connectEnd(state, pointerFlowOf(event)) : undefined}
+			onConnectEnd={isEditing ? (event, state) => editor.connectEnd(state, pointerFlowOf(event), { isOutside: !pointerIsOverCanvasOf(event) }) : undefined}
 			isValidConnection={isEditing ? connection => editor.connectionIsValid(connection) : undefined}
 			onReconnectStart={isEditing ? (_event, edge, handleType) => editor.reconnectStart(edge, handleType) : undefined}
 			onReconnect={isEditing ? (edge, connection) => editor.reconnect(edge, connection) : undefined}

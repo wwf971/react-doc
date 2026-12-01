@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { Check, LoaderCircle, Plus, Search, Type, X, Zap } from '../../../../main/frontend/UICommon.js';
+import { Check, LoaderCircle, Plus, Search, Type, Waypoints, X, Zap } from '../../../../main/frontend/UICommon.js';
 import { ObjectIcon } from '../../../../main/comp-doc/object/object-icon.jsx';
 import { textHighlight } from '../../../../main/comp-doc/object/ObjectSearchPanel.jsx';
 import { EditSourceSurface } from '../../../../main/comp-doc/edit/EditSourceSurface.jsx';
@@ -9,9 +9,11 @@ import { slashActionDefine } from '../../../../main/comp-doc/slash/slash-define.
 import { SLASH_EFFECT_BLOCK, slashEffect } from '../../../../main/frontend/src/lib/doc-slash.js';
 import { useDocStores } from '../../../../main/frontend/src/store/context.js';
 import { nodeRegistrySearch } from './node-registry.js';
+import { connectEntryListOf, connectNodeTakes } from './DiagramConnectCreate.js';
+import { nodeWordsOf } from './DiagramRemove.js';
 import { cardCompBlockReaderListBuild, cardCompEntryListBuild } from './CardCompEntry.js';
 import { compFamilyGroupList } from '../../../../main/comp-doc/registry/comp-family.js';
-import { CARD_COMP_TYPE, cardCompDataOfBlockSource, cardCompViewIsTile } from './CardCompData.js';
+import { CARD_COMP_TYPE, cardCompDataOfBlockSource, cardCompNodeCreate, cardCompViewIsTile } from './CardCompData.js';
 import { cardCompAssetEntryCreate } from './CardCompAsset.js';
 import { objectSlashActionBuild } from '../../../../main/comp-doc/object/object-slash.js';
 import { ASSET_REF_LANG, assetRefTextBuild } from '../../../../main/frontend/src/lib/doc-asset-ref.js';
@@ -48,8 +50,21 @@ import { compDefinitionGet } from '../../../../main/comp-doc/registry/comp-defin
 //                                  or a promise of it. note: a line under its entries (why there are
 //                                  none, how old they are); actionList: buttons beside the note (read
 //                                  the names again), after which the search runs again
-//     choose(entry, position, editor)   adds it, with the commands of editor.store through
-//                                  editor.change, at once or when a promise ends }
+//     choose(entry, position, editor, { connect }?)   adds it (entry as the panel lists it: the id the
+//                                  source answered is its entryId), with the commands of editor.store
+//                                  through editor.change, at once or when a promise ends; for a line
+//                                  (connect, below) it may answer the node made, { nodeId, handleId?,
+//                                  label? } (the handle taking the line, the words of the line's label)
+//     connectSearch?(text, connect) → as search: what it offers for a line let go on the canvas (below);
+//                                  a source without it is not listed then }
+//
+// **A line let go on the empty canvas** (connect: DiagramConnectCreate.js, card-diagram-impl.md#a-line-let-go-where-nothing-takes-it):
+// the panel opens where the line was let go, a line over the field naming the card it comes from, and
+// lists only what can take the line: the kinds whose new node has a handle taking it, the cards of the
+// components and the objects of the page (a handle in and one out), and what each source answers in its
+// connectSearch. No action, no words made a text, nothing asking for something first (an object of a
+// component). What is chosen is made there and the line joined to it, in the same step (the editor's
+// createChoose); Escape, or a click outside, drops the line.
 //
 // A host may also offer **actions** (config.createActionList): entries of the list that do
 // something rather than add one thing, under the heading Actions:
@@ -126,7 +141,7 @@ function compDefinitionFind(stores, compName) {
 	return compDefinitionGet(stores?.compById ?? {}, compIdResolve(stores?.sourceStore?.configDoc, compName));
 }
 
-export const DiagramCreatePanel = observer(function DiagramCreatePanel({ position, editor, objectService, sessionKey, sourceList = SOURCE_LIST_NONE, actionList = ACTION_LIST_NONE, actionIdInitial, actionParam, heading = 'Actions', placeholder: placeholderGiven, ariaLabel = 'Add to the diagram', isActionOnly = false, textTake }) {
+export const DiagramCreatePanel = observer(function DiagramCreatePanel({ position, editor, objectService, sessionKey, sourceList: sourceListGiven = SOURCE_LIST_NONE, actionList = ACTION_LIST_NONE, actionIdInitial, actionParam, heading = 'Actions', placeholder: placeholderGiven, ariaLabel = 'Add to the diagram', isActionOnly = false, textTake, connect = null }) {
 	const [query, querySet] = useState('');
 	const stores = useDocStores();
 	const slashStore = stores?.slashStore;
@@ -145,7 +160,15 @@ export const DiagramCreatePanel = observer(function DiagramCreatePanel({ positio
 	const stateCurrent = stateStack[stateStack.length - 1];
 	const [indexActive, indexActiveSet] = useState(0);
 	const root = useRef(null);
+	// for a line let go here (connect): the sources answering for a line, each searched by its connectSearch
+	const sourceList = useMemo(() => (connect
+		? sourceListGiven.filter(item => typeof item.connectSearch === 'function').map(item => ({ ...item, search: text => item.connectSearch(text, connect) }))
+		: sourceListGiven), [sourceListGiven, connect]);
 	const source = useCreateSourceSearch(sourceList, query);
+	// the kinds whose new node takes the line (all of them, for no line)
+	const connectKindIdSet = useMemo(() => (connect && editor.store ? new Set(connectEntryListOf(editor.store.registry, connect).map(entry => entry.id)) : null), [connect, editor.store]);
+	const kindIsShown = entry => !connectKindIdSet || connectKindIdSet.has(entry.id);
+	const connectFromWords = connect && editor.store ? nodeWordsOf(editor.store.nodeGet(connect.from.nodeId)) : '';
 	// a draft whose structure is given takes no node of the registry: what the host offers alone
 	// isActionOnly: the panel of a thing (a right-click on a node or a line), which offers what
 	// can be done with it and nothing to add
@@ -153,13 +176,14 @@ export const DiagramCreatePanel = observer(function DiagramCreatePanel({ positio
 	const isSlashQuery = query.startsWith('/');
 	const isSlashMenu = isSlashQuery && Boolean(slashStore?.isOn);
 	const queryWords = (isSlashQuery ? query.slice(1) : query).replace(/\s+/g, ' ');
-	const kindAllList = editor.store && !editor.store.isStructureFixed && !isActionOnly ? nodeRegistrySearch(editor.store.registry, '').map(({ entry }) => entry) : [];
-	const kindEntryList = editor.store && !editor.store.isStructureFixed && !isActionOnly ? nodeRegistrySearch(editor.store.registry, queryWords).map(({ entry }) => entry) : [];
+	const kindAllList = editor.store && !editor.store.isStructureFixed && !isActionOnly ? nodeRegistrySearch(editor.store.registry, '').map(({ entry }) => entry).filter(kindIsShown) : [];
+	const kindEntryList = editor.store && !editor.store.isStructureFixed && !isActionOnly ? nodeRegistrySearch(editor.store.registry, queryWords).map(({ entry }) => entry).filter(kindIsShown) : [];
 	const sourceEntryListOf = isBefore => source.groupList.filter(group => Boolean(group.source.isBeforeKinds) === isBefore).flatMap(group => group.entryList);
 	// the components of the page a card may hold (a registry with the card-comp kind:
 	// card-diagram-impl.md#a-component-in-a-card), each one an entry adding a card holding it, listed
 	// once something is typed, as the objects are (as the insert menu of a document finds them)
-	const isCompOffered = Boolean(editor.store && !editor.store.isStructureFixed && !isActionOnly && editor.store.registry?.kindByType[CARD_COMP_TYPE]);
+	const isCompOffered = Boolean(editor.store && !editor.store.isStructureFixed && !isActionOnly && editor.store.registry?.kindByType[CARD_COMP_TYPE])
+		&& (!connect || connectNodeTakes(cardCompNodeCreate(prefix => prefix), connect));
 	// one naming an object (objectPick: the entry of a frontend object) asks for the object first: a
 	// state of the panel (objectPickStateOf below), as the insert menu of a document asks for it
 	const compEntryAllList = useMemo(() => (isCompOffered ? cardCompEntryListBuild({ compById: stores?.compById, configDoc: stores?.sourceStore?.configDoc }) : []).map(compEntry => ({
@@ -246,7 +270,7 @@ export const DiagramCreatePanel = observer(function DiagramCreatePanel({ positio
 	// those found, the members of a family gathered under its path (Meeting › Instance), each named by its
 	// place in it (Zoom): main/comp-doc/registry/comp-family.js
 	const compEntryList = queryWords.trim()
-		? compFamilyGroupList([...compEntryAllList, ...blockEntryAllList].filter(entry => entryWordsMatch(entry.wordList, queryWords)), entry => (entry.compEntry?.familyLeaf ? entry.compEntry : null))
+		? compFamilyGroupList([...compEntryAllList, ...blockEntryAllList].filter(entry => entryWordsMatch(entry.wordList, queryWords) && !(connect && entry.action)), entry => (entry.compEntry?.familyLeaf ? entry.compEntry : null))
 			.flatMap(group => group.entryList.map((entry, index) => (group.familyKey ? { ...entry, label: entry.compEntry.familyLeaf.label, familyHeading: index === 0 ? group.familyText : '' } : entry)))
 		: [];
 	const entryList = [...kindEntryList, ...compEntryList];
@@ -279,15 +303,17 @@ export const DiagramCreatePanel = observer(function DiagramCreatePanel({ positio
 	// inside it. Chosen, a card showing it at the place of the panel: an asset item made for a component
 	// is a card of that component reading the item, a link (card-diagram-impl.md#cards-in-asset-items);
 	// any other object a card drawn by ObjectView, as the search of the panel adds it
+	// (through the editor's createChoose, as every entry: for a line let go here, the line is joined to it)
 	const objectRefTake = (ref) => {
 		const match = /^asset:([^/]+)\/(.+)$/.exec(String(ref));
 		const item = match ? stores?.assetStore?.itemGet?.(match[1], match[2]) : null;
-		if (item?.component?.name) {
-			editor.change(() => editor.store.nodeCompAdd({ compName: item.component.name, source: { lang: ASSET_REF_LANG, raw: `${assetRefTextBuild({ store: match[1], itemId: match[2] })}\n` } }, position));
-		} else {
-			editor.change(() => editor.store.nodeComponentAdd('ObjectView', { object: ref }, position, 'object'));
-		}
-		editor.createClose();
+		editor.createChoose({ id: `object-ref:${ref}`, source: { choose: (entry, positionGiven, editorGiven) => {
+			if (item?.component?.name) {
+				editorGiven.change(() => editorGiven.store.nodeCompAdd({ compName: item.component.name, source: { lang: ASSET_REF_LANG, raw: `${assetRefTextBuild({ store: match[1], itemId: match[2] })}\n` } }, positionGiven));
+			} else {
+				editorGiven.change(() => editorGiven.store.nodeComponentAdd('ObjectView', { object: ref }, positionGiven, 'object'));
+			}
+		} } }, position);
 	};
 	const objectRefTakeRef = useRef(objectRefTake);
 	objectRefTakeRef.current = objectRefTake;
@@ -310,7 +336,9 @@ export const DiagramCreatePanel = observer(function DiagramCreatePanel({ positio
 	const slash = useEditSlashConfig({ actionList: slashActionList, context: slashContext });
 	const highlightList = (session?.result?.tokenList ?? []).map(token => token.valueLower).filter(Boolean);
 	const wordList = queryWords.toLowerCase().split(/\s+/).filter(Boolean);
-	const placeholder = placeholderGiven ?? sourceList.find(item => item.placeholder)?.placeholder ?? (session ? 'Add a node, a connection, or an object' : 'Add a node or a connection');
+	const placeholder = connect ? 'What takes this line' : placeholderGiven ?? sourceList.find(item => item.placeholder)?.placeholder ?? (session ? 'Add a node, a connection, or an object' : 'Add a node or a connection');
+	// the line over the field, for a line let go here: where it comes from, or goes to
+	const connectHeading = connect ? (connect.roleList[0] === 'target' ? `From ${connectFromWords}: what the line goes to` : `Into ${connectFromWords}: what the line comes from`) : '';
 	// the entries of a source, under its heading, with what it says of them and what can be done
 	const sourceRender = (group, indexStart) => (
 		<div key={group.source.id} className="doc-vis-create-source">
@@ -401,6 +429,11 @@ export const DiagramCreatePanel = observer(function DiagramCreatePanel({ positio
 	return (
 		<div ref={root} className="doc-vis-create-panel not-prose" role="dialog" aria-label={ariaLabel} onDoubleClick={event => event.stopPropagation()} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}>
 			{stateCurrent ? <DiagramCreateState key={`${stateStack.length}:${stateCurrent.id}`} stateStack={stateStack} api={{ position, editor }} onLeave={stateLeave} onResult={stateResult} /> : null}
+			{connect && !stateCurrent ? <div className="doc-vis-create-state-line doc-vis-create-connect-line" role="status">
+				<Waypoints size={11} aria-hidden="true" />
+				<span className="doc-vis-create-connect-words" title={connectHeading}>{connectHeading}</span>
+				<button type="button" className="doc-button-icon" title="Drop the line (Escape)" aria-label="Drop the line" onPointerDown={event => event.preventDefault()} onClick={() => editor.createClose()}><X size={12} /></button>
+			</div> : null}
 			{stateCurrent ? null : <div className="doc-vis-create-search">
 				<Search size={12} aria-hidden="true" />
 				<span className="doc-vis-create-field-box">
@@ -423,7 +456,7 @@ export const DiagramCreatePanel = observer(function DiagramCreatePanel({ positio
 					<span className="doc-vis-create-label">{entry.label}</span>
 					<span className="doc-vis-create-description">{entry.isDisabled ? entry.reason ?? entry.description : entry.description}</span>
 				</>))}
-				{resultList.length === 0 && session?.status !== 'searching' && source.groupList.length === 0 ? <span className="doc-note">nothing matches “{queryWords.trim()}”</span> : null}
+				{resultList.length === 0 && session?.status !== 'searching' && source.groupList.every(group => group.status !== 'searching' && group.entryList.length === 0 && !group.note) ? <span className="doc-note">{queryWords.trim() ? `nothing matches “${queryWords.trim()}”` : connect ? `Nothing here takes a line ${connect.roleList[0] === 'target' ? 'from' : 'into'} ${connectFromWords}` : 'nothing to add here'}</span> : null}
 				{sourceGroupListOf(true).reduce((out, group) => ({ list: [...out.list, sourceRender(group, out.index)], index: out.index + group.entryList.length }), { list: [], index: indexBase + actionEntryList.length }).list}
 				{(sourceBeforeList.length > 0 || textEntryList.length > 0) && entryList.length > 0 ? <span className="doc-vis-create-group">Nodes</span> : null}
 				{entryList.map((entry, indexKind) => [

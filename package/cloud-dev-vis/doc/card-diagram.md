@@ -6,6 +6,33 @@ The base series of the package ([README](README.md)) is a framework: a React Flo
 
 What the page asks of every block-like component (the popup surface, the no-jitter rule, the editor contract) is not repeated here: [Block-like MDX components](../../../main/doc_page_impl_mdx_comp_block.md) and [Component edit mode](../../../main/doc_page_impl_edit.md#component-edit-mode) are read together with this document, and their checklists apply.
 
+## Read this first: no application's meaning in the framework
+
+> **The card diagram framework draws and edits diagrams. It never knows what a diagram means to the application that uses it.** An app may read a diagram as a program, a plan, a workflow, a schema; that reading, and every word of it, stays in the app. Nothing of one application's model goes into the engine (`comp-mdx/card-diagram/`, `comp-mdx/card-diagram-switch/`), its data format, its registry, its renderers or these documents, and no application is named here as the reason for a piece.
+
+An app that draws its own things in diagrams already has every place it needs, outside the framework:
+
+| the app needs | where it goes | not |
+| --- | --- | --- |
+| cards of its own things (a step of its workflow, a record of its domain) | kinds of its own, in a react-doc package of its project or in the app, built of the generic cards (`TableCard`, `ResourceNodeCard`, `CardIcon`) and put in its own registry (`nodeRegistryBuild`) | a series of the framework named after its concepts |
+| its things offered in the create panel | a source of the host (`config.createSourceList`, `isBeforeKinds`) | a new option of `nodeRegistryBuild` |
+| what may take a line let go on the empty canvas in its own terms (what follows what, the label of the line) | its source's `connectSearch`, its `choose` answering the node and the label (`config.connectEmpty` to take the gesture whole) | a rule of its model in the engine, which reads handles only |
+| what a run, a check or a state of its own looks like on a diagram | the diagram it draws: it writes plain nodes of the base series (a `card-label`, a tone, the data of its own kinds) into the copy it shows | a new field of every node, drawn by the engine |
+| what its diagram means (what a line carries, what runs first, what is missing) | its own reader of the YAML, in the app or its backend | anything in `DiagramERData`, a contract or a schema |
+| an icon of its own words | its own map of icons, in its own cards | words of its domain in `CARD_ICON_BY_NAME` |
+
+**What may come into the framework** is a capability every diagram may use, whatever it means: a way to draw, select, edit, arrange, route, search, hold, scroll. Such a change states in its own words, without naming an app, why the framework needs it, and shows **more than one independent use** (two series, a doc page and an app) or a gap of the framework itself (a rule of its standards broken, a bug). *One app needs it* is never the reason: that app builds it on the extension points above. A change that cannot say why without the name of an app is the app's.
+
+**The counter-example, from this framework's own history** (2026-11-30, an agent of the user's, Claude: me). To give a desktop tool that runs workflows drawn as diagrams its cards, I put the tool's model into the framework, for that tool alone, under the folder guide's words *a card a diagram needs is added to the framework*:
+
+- a series `flow` of the package, its kinds named after the tool's concepts (a step of the tool's catalog of steps, a value passed between steps, an input and an output of a function), its registry built from the tool's catalog;
+- a new field of **every** node, `node.status`, checked by `diagramNormalize` and drawn by both renderers, only so that the tool's run page could mark its steps done or failed;
+- a new option of `nodeRegistryBuild`, `createEntryExtraList`, although the create panel already took the host's sources (`config.createSourceList`);
+- a hook of the table card (`schema.fieldOfRowGet`) and a placeholder of its cells, used by the tool's cards alone;
+- seventeen icon words of the tool's steps in `CARD_ICON_BY_NAME`, and a paragraph of these documents naming the tool.
+
+All of it was taken out: most of it before it was committed, and the paragraph, which a commit had taken, out of that commit too (the history rewritten, its dates kept). The tool now keeps its kinds in a react-doc package of its own project, offers its steps through `createSourceList`, and marks a run with plain nodes it writes into the diagram it shows. **Before a change of the framework, read this section and ask: would the framework need this if that app did not exist?** If not, it is the app's.
+
 ## Know what kind of change you are making
 
 ```text
@@ -34,7 +61,7 @@ Each kind of change has a checklist below. Most mistakes come from making one ki
 
 ## The standards
 
-**1. The engine knows no series, and no feature.** Nothing in `comp-mdx/card-diagram/` imports from a series folder (the one file naming a feature is the registry of the base series, which lists it), and nothing in it knows what a feature does: a layer over the diagrams is reached through the hooks of a feature ([Features](card-diagram-impl.md#features)). Everything specific to a node type (how its data is checked, which anchors it offers, what its card draws, how a new one starts) is in its kind, read from the registry the component is given. A series adds a folder; it changes nothing in the base. If a change to the base is needed for a series, it is a generic capability (a new field kind of the schema, a new render hook of the table card), named generically.
+**1. The engine knows no series, and no feature.** Nothing in `comp-mdx/card-diagram/` imports from a series folder (the one file naming a feature is the registry of the base series, which lists it), and nothing in it knows what a feature does: a layer over the diagrams is reached through the hooks of a feature ([Features](card-diagram-impl.md#features)). Everything specific to a node type (how its data is checked, which anchors it offers, what its card draws, how a new one starts) is in its kind, read from the registry the component is given. A series adds a folder; it changes nothing in the base. If a change to the base is needed for a series, it is a generic capability (a new field kind of the schema, a new render hook of the table card), named generically, and it passes [the test of the first section](#read-this-first-no-applications-meaning-in-the-framework): more than one independent use, never the needs of one application.
 
 **2. One registry per component type, and a kind is complete.** A kind declares its `type`, `contract`, `schema`, `Card` and `create` together, in the registry of its series ([Node Registries](card-diagram-impl.md#node-registries)). A diagram offers and reads only the kinds of its registry; a node of another series is an error naming the known types, never a guess. Combining registries is written in code today ([TODO](../../../main/doc_page_impl_TODO.md#package-registry-import)).
 
@@ -187,6 +214,7 @@ Documents to keep in step, by what changed: a rule of the engine goes into [card
 | | Check |
 | --- | --- |
 | ☐ | The checklist of the kind of change above is gone through |
+| ☐ | **No application's meaning came in** ([Read this first](#read-this-first-no-applications-meaning-in-the-framework)): no kind, field, option, hook, icon word or sentence exists for one app; the framework would need the change if that app did not exist |
 | ☐ | The checklist of [Block-like MDX components](../../../main/doc_page_impl_mdx_comp_block.md#checklist) still holds for every diagram component |
 | ☐ | Every change of the draft is undone and redone correctly, in the tests and in the browser; the selection is not a step; the history is empty when the block enters edit mode and gone after a save |
 | ☐ | The engine imports no series; the series imports only the base |

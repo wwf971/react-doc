@@ -1326,6 +1326,8 @@ body:has(.text-panel.is-popup[aria-modal='true']:not(.doc-block-popup)) .doc-vis
 	font-weight: 600;
 }
 .doc-vis-create-state-path { display: flex; flex: 1; min-width: 0; align-items: center; gap: 0.3rem; overflow: hidden; white-space: nowrap; }
+/* the panel of a line let go on the canvas: the card it comes from, in one line */
+.doc-vis-create-connect-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-vis-create-state-path > span:not(.is-current) { color: var(--color-fd-muted-foreground); font-weight: 500; }
 .doc-vis-create-state-path > span { display: inline-grid; }
 .doc-vis-create-state-path > span > span { grid-area: 1 / 1; }

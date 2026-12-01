@@ -106,6 +106,12 @@ handles:
 
 **In the editor, select the card first, then open its handles** (a thing first, then what to change of it: [Object first, then its mode](card-diagram-impl.md#object-first-then-its-mode)): the tab **Handles** of its edit card, **Handles…** of its right-click menu, or a double-click on one of its handles. Its handles are then named on the canvas; a **+** on each edge adds one there; a handle is dragged along the edge, or round a corner onto another side, and its lines follow; a click opens it in the card, where its side, its place, which way lines go (in, out, both) and how many it takes are set, and Delete takes it away (its lines move to another handle of the card that takes them, else keep a free end). Every kind has this, a note or a shape as well as a table. The details: [The handles of a node](card-diagram-impl.md#the-handles-of-a-node).
 
+## A line to something new
+
+While editing, drag a line out of a handle and let it go on the empty canvas: **a panel opens there with only what can take the line**: the kinds whose new card has a handle for it (a note, an operator; not a table, which starts with no handle), the components and the objects of the page, and what the host of the diagram offers for it. Choose one: it is made there, its handle where the line was let go, and joined to it; Ctrl/⌘ + Z takes both back, Escape drops the line. A line drawn back out of a handle taking arrivals offers what can lead into it.
+
+A kind of a series is offered when the node its create entry makes has handles; an app with rules of its own (what may follow what, what the line is named) answers through a source of the create panel (`connectSearch`), and a host may take the gesture whole (`connectEmpty`). How it works: [A line let go where nothing takes it](card-diagram-impl.md#a-line-let-go-where-nothing-takes-it).
+
 ## A stack
 
 ```yaml

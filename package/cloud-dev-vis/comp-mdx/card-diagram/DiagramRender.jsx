@@ -341,10 +341,12 @@ export const DiagramCreateNode = observer(function DiagramCreateNode({ data }) {
 	// done with it, the actions of the host and of the features, and nothing to add
 	const target = editor.store.create?.target;
 	const isOfThing = Boolean(target) && target.kind !== 'canvas';
+	// the panel of a line let go there (create.connect): what can take the line, and nothing else to do
+	const connect = editor.store.create?.connect ?? null;
 	return <div ref={rootRef} className="doc-vis-create nodrag nopan nowheel" style={{ width: 1, height: 1 }}>
 		<AnchoredPopover key={`${data.position.x}:${data.position.y}`} anchorRef={rootRef} placement="corner" isTracked isShownFirst className="doc-vis-create-popover">
-		<DiagramCreatePanel position={data.position} editor={editor} objectService={config?.object} sessionKey={`diagram-create:${config?.instanceId ?? 'diagram'}`} sourceList={isOfThing ? undefined : config?.createSourceList} actionList={editor.createActionListGet?.(target) ?? config?.createActionList} actionIdInitial={editor.store.create?.actionId} actionParam={editor.store.create?.param}
-			textTake={isOfThing ? undefined : editor.createTextGet?.(target)}
+		<DiagramCreatePanel position={data.position} editor={editor} objectService={config?.object} sessionKey={`diagram-create:${config?.instanceId ?? 'diagram'}`} sourceList={isOfThing ? undefined : config?.createSourceList} actionList={connect ? undefined : editor.createActionListGet?.(target) ?? config?.createActionList} actionIdInitial={editor.store.create?.actionId} actionParam={editor.store.create?.param}
+			textTake={isOfThing || connect ? undefined : editor.createTextGet?.(target)} connect={connect}
 			isActionOnly={isOfThing} {...(isOfThing ? { heading: target.label ?? 'Actions', placeholder: 'What to do with it', ariaLabel: 'Actions' } : {})} />
 		</AnchoredPopover>
 	</div>;

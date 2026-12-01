@@ -23,6 +23,7 @@ import { ALIGN_LABEL, ALIGN_LIST, DISTRIBUTE_LABEL, DISTRIBUTE_LIST, alignPlanOf
 import { nodeTakeDataGet, nodeTakeTargetGet } from './DiagramNodeTake.js';
 import { DiagramRemoveConfirm } from './DiagramRemoveConfirm.jsx';
 import { DEPTH_MOVE_DESCRIPTION, DEPTH_MOVE_KEY, DEPTH_MOVE_LABEL, DEPTH_MOVE_LIST, depthTargetOfKey } from './DiagramDepth.js';
+import { connectAnswerOf, connectEntryListOf, connectOf } from './DiagramConnectCreate.js';
 import './DiagramVisualEdit.css';
 
 const saveTargetLabels = { asset: 'Asset item', inline: 'Inline YAML' };
@@ -64,7 +65,9 @@ const dropOf = (connection, from) => connection.source === from.nodeId && (conne
 //                 width?, render() } or null (a draft whose structure is given: card-diagram-impl.md#the-card-of-a-line-drawn-by-the-host)
 //   connectEmpty({ from, position, connectionId?, role? }, editor)   a line let go where no handle
 //                 takes it: true when the host took it (opened a search of what to join it to); else
-//                 a new line is dropped, a line moved keeps a free end (card-diagram-impl.md#a-line-let-go-where-nothing-takes-it)
+//                 a new line opens the create panel there, offering what can take it (the sources'
+//                 connectSearch beside the kinds: DiagramConnectCreate.js), and a line moved keeps a
+//                 free end (card-diagram-impl.md#a-line-let-go-where-nothing-takes-it)
 //   featureList   ids of features of the registry offered here, beside those the viewport of the
 //                 draft names (viewport.featureList)
 //   selectPolicy  what may be selected, how many at once, by which gesture, over what the diagram
@@ -330,6 +333,10 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 	};
 	// what the host offers in the panel of a double-click: an action isHidden is opened by the host alone
 	const hasCreateOffer = Boolean(config.createActionList?.some(action => !action.isHidden) || config.createSourceList?.length);
+	// what may take a line let go on the empty canvas: a kind whose new node has a handle taking it
+	// (not where the structure is given), a source of the host answering for a line (connectSearch)
+	const connectIsOffered = connect => Boolean(connect) && !isLocked
+		&& ((!isFixed && connectEntryListOf(store.registry, connect).length > 0) || Boolean(config.createSourceList?.some(source => typeof source.connectSearch === 'function')));
 	// where the nodes and the lines are drawn, for a step in depth: it passes the nearest thing lying
 	// on what is moved (DiagramEditStore.depthMove). A line: the box of its path as drawn, else of its ends
 	const depthGeometry = {
@@ -790,8 +797,9 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 				store.interactionSet({ ...interaction, isDone: true });
 			}
 		},
-		// pointer: where it was let go, in units of the canvas (state.to is in pixels of the pane)
-		connectEnd: (state, pointer) => {
+		// pointer: where it was let go, in units of the canvas (state.to is in pixels of the pane);
+		// isOutside: let go beyond the edge of the canvas
+		connectEnd: (state, pointer, { isOutside = false } = {}) => {
 			const interaction = store.interaction;
 			if (!interaction || interaction.type === 'reconnect') return;
 			const at = pointer ?? state?.to;
@@ -802,6 +810,16 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 				const from = { nodeId: interaction.fromNodeId, handleId: interaction.fromHandleId };
 				const isTaken = config.connectEmpty({ from, position: at, ...(interaction.type === 'detach' ? { connectionId: interaction.connectionId, role: interaction.role } : {}) }, editor);
 				if (isTaken) { store.interactionSet(null); return; }
+			}
+			// a new line: the create panel there, offering what can take it; what is chosen is made there
+			// and the line joined to it (DiagramConnectCreate.js). Nothing taking it, or let go beyond the
+			// edge of the canvas, the line is dropped
+			if (isLetGo && interaction.type === 'connect' && at) {
+				const from = { nodeId: interaction.fromNodeId, handleId: interaction.fromHandleId };
+				const connect = connectOf({ handle: store.handleGet(from.nodeId, from.handleId), from, position: at, fromPoint: canvas.current?.handlePositionGet(from.nodeId, from.handleId), fromNode: store.nodeGet(from.nodeId) });
+				store.interactionSet(null);
+				if (!isOutside && connectIsOffered(connect)) { store.selectionClear(); store.createOpen(at, { connect }); }
+				return;
 			}
 			if (interaction.type === 'detach' && !interaction.isDone && state?.to) endFreeSet(interaction.connectionId, interaction.role, at);
 			store.interactionSet(null);
@@ -893,19 +911,37 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 		// (an action asked for by name is opened whatever is listed: a host opening it for something, below)
 		createOpen: (position, option) => { if (position && (!isFixed || option?.actionId || hasCreateOffer)) { store.selectionClear(); store.createOpen(position, option); } },
 		createClose: () => { store.createClose(); focusRoot(); },
+		// what the create panel took, made at its place. The panel open for a line let go there
+		// (create.connect): the line is joined to what was made, in the step that made it (one undo
+		// takes both); a source adding it later (a promise) has the line drawn as a step of its own
 		createChoose: (entry, position) => {
+			const connect = store.create?.connect ?? null;
 			store.createClose();
+			const idBeforeSet = connect ? new Set(store.nodes.map(node => node.id)) : null;
+			const join = (answer) => {
+				const target = connectAnswerOf(answer, store.nodes, idBeforeSet, connect);
+				if (target) store.connectJoin(connect, target);
+			};
 			// an entry of a source of the host (DiagramCreatePanel.jsx): the source adds it, with the
 			// commands of the store, when it has what it needs
 			if (entry.source) {
-				void Promise.resolve(entry.source.choose(entry, position, editor)).catch(error => { store.message = String(error?.message ?? error); });
+				let answer;
+				const fail = error => { store.message = String(error?.message ?? error); };
+				try {
+					change(() => store.stepJoin(() => {
+						answer = entry.source.choose(entry, position, editor, connect ? { connect } : undefined);
+						if (connect && !(answer && typeof answer.then === 'function')) join(answer);
+					}));
+				} catch (error) { fail(error); return; }
+				if (answer && typeof answer.then === 'function') void answer.then(value => { if (connect) change(() => join(value)); }, fail);
 				return;
 			}
-			change(() => {
+			change(() => store.stepJoin(() => {
 				if (entry.isConnection) store.connectionCreateDangling(position);
 				else if (entry.nodeComponent) store.nodeComponentAdd(entry.nodeComponent.compName, entry.nodeComponent.data, position, entry.nodeComponent.idPrefix);
 				else store.nodeAdd(entry.id, position);
-			});
+				if (connect) join();
+			}));
 		},
 	} : undefined;
 	// a host asks for the create panel to be opened, in the state of one of its actions

@@ -14,6 +14,8 @@ import { CARD_COMP_TYPE, CARD_COMP_WIDTH, cardCompDataOf, cardCompNodeCreate } f
 import { CARD_ASSET_CACHE_KEY, CARD_ASSET_PENDING_CREATE, CARD_ASSET_PENDING_KEY, DIAGRAM_CARD_DATA_KEY, cardCompPendingOf, cardCompReferenceOf, diagramCardDataModeOf } from './CardCompAssetHome.js';
 import { cardIconTextStrip } from './CardIconTokenData.js';
 import { containFooterWrite } from './DiagramContainFooter.js';
+import { connectHandlePick, connectPlaceOf } from './DiagramConnectCreate.js';
+import { nodeWordsOf } from './DiagramRemove.js';
 import { DEPTH_MOVE_LIST, DEPTH_MOVE_NOTHING_REASON, depthKeyOfTarget, depthRectIsOverlapping, depthTargetOfKey, diagramDepthMove, diagramDepthOrderListGet } from './DiagramDepth.js';
 
 export { cardTabList };
@@ -744,7 +746,8 @@ export class DiagramEditStore {
 	interactionSet(interaction) { this.interaction = interaction; }
 	// option.actionId: the panel opens in the state of that action of the host (DiagramCreatePanel.jsx)
 	// target: what the panel is of, when it is of a thing ({ kind: node | line | canvas, ... }: a right-click)
-	createOpen(position, { actionId, target, param } = {}) { this.create = { position, actionId, ...(target ? { target } : {}), ...(param !== undefined ? { param } : {}) }; this.cell = null; }
+	// connect: a line let go on the empty canvas, which what is made there takes (DiagramConnectCreate.js)
+	createOpen(position, { actionId, target, param, connect } = {}) { this.create = { position, actionId, ...(target ? { target } : {}), ...(param !== undefined ? { param } : {}), ...(connect ? { connect } : {}) }; this.cell = null; }
 	createClose() { this.create = null; }
 
 	// ---------- cells ----------
@@ -1879,10 +1882,11 @@ export class DiagramEditStore {
 
 	// ---------- connections ----------
 
-	connectionCreate(source, target) {
+	// option.label: the words of its label (a label with no words: '')
+	connectionCreate(source, target, { label } = {}) {
 		if (this.kind !== 'diagram') return null;
 		const id = idNext('connection', this.connections);
-		const connection = { id, source, target };
+		const connection = { id, source, target, ...(typeof label === 'string' ? { label: { text: label } } : {}) };
 		const isChanged = this.changeApply(documentNext => {
 			for (const role of ['source', 'target']) {
 				const reason = this.endpointAttachReasonGet(id, role, connection[role]);
@@ -1901,6 +1905,31 @@ export class DiagramEditStore {
 		const id = this.connectionCreate({ position: { x, y } }, { position: { x: x + 160, y } });
 		if (id) this.selectConnection(id);
 		return id;
+	}
+
+	// a line let go on the empty canvas joined to a node made there for it (DiagramConnectCreate.js,
+	// card-diagram-impl.md#a-line-let-go-where-nothing-takes-it): the node moved so that its handle taking
+	// the line stands where the line was let go (a node whose place is written and free), then the line
+	// drawn from the handle it left. answer: { nodeId, handleId?, label? } (a handle named, else the one
+	// connectHandlePick finds). Called in the step that made the node (stepJoin), an undo takes both.
+	// -> the id of the line, or null (said in message: the node takes no such line, the line is refused)
+	connectJoin(connect, { nodeId, handleId, label } = {}) {
+		const node = this.nodeGet(nodeId);
+		if (!connect || !node) return null;
+		const pick = handleId ? (() => {
+			const handle = handleListOf(node).find(item => String(item.id) === String(handleId));
+			const role = handle ? (connect.roleList ?? []).find(one => handleRoleAccepts(handle, one)) : null;
+			return role ? { handleId: String(handleId), role } : null;
+		})() : connectHandlePick(node, connect);
+		if (!pick) { this.message = `${nodeWordsOf(node)} has no handle that takes this line.`; return null; }
+		if (this.nodeIsMovable(nodeId) && !this.containerOfGet(nodeId)) {
+			const contract = this.registry?.kindByType[node.renderer?.type]?.contract ?? null;
+			const place = connectPlaceOf(node, pick.handleId, connect.position, contract);
+			if (place.x !== node.position.x || place.y !== node.position.y) this.nodeMove(nodeId, place);
+		}
+		const end = { nodeId, handleId: pick.handleId };
+		const [source, target] = pick.role === 'target' ? [connect.from, end] : [end, connect.from];
+		return this.connectionCreate(source, target, { label });
 	}
 
 	// one end of a connection: attached to a handle { nodeId, handleId }, or
