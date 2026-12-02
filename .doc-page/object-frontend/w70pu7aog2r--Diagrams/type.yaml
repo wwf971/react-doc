@@ -1,0 +1,112 @@
+# The type of this object, beside it so that it travels with the folder (react-doc:
+# main/doc_page_impl_type.md#declaring-a-type): Diagrams, the figures that explain db-migration-tool,
+# animations, canvases and canvases of scenes, filed in folders, with an overview canvas and a tutorial
+# in each partition. Its components are this doc page's own (.doc-page/comp-mdx/diagrams/, the design in
+# its README.md); the figures are drawn by the card diagram framework of the package cloud-dev-vis.
+typeList:
+  - id: db-migration-doc.diagrams
+    label: Diagrams
+    description: the figures explaining db-migration-tool (animations, canvases, canvases of scenes), filed in folders
+    icon: layout-grid
+    # where the figures come from (react-doc main/doc_page_impl_obj_frontend.md#partitions): main is what this
+    # doc page publishes (the tutorial the tool shows reads it); playground is for trying, kept out of git
+    partitionList:
+      - { id: main, label: Main, description: "the figures this doc page publishes, its tutorial among them", isDefault: true }
+      - { id: playground, label: Playground, description: "figures being tried out, kept out of git", isGitIgnored: true }
+    # the kinds of its data items (react-doc main/doc_page_impl_type.md#kinds-of-data-items). A figure is the
+    # text a block of its component reads (the card diagram framework's documents), kept whole; its path is
+    # /{partition}/diagram/{name}, the overview canvas of a partition /{partition}/overview
+    kindList:
+      - id: animation
+        label: Animation
+        description: a card diagram moving between named states (CardDiagramAnimation of cloud-dev-vis)
+        content: { form: data, langList: [yaml], schema: { type: object, required: [diagram, stateList] } }
+        groupPath: diagram
+      - id: canvas
+        label: Canvas
+        description: one card diagram (CardDiagram of cloud-dev-vis)
+        content: { form: data, langList: [yaml], schema: { type: object } }
+        groupPath: diagram
+      - id: scenes
+        label: Canvas of scenes
+        description: card diagrams by path in one viewport, scenes of other items mounted under paths (CardDiagramSwitch of cloud-dev-vis); the overview of a partition is one
+        content: { form: data, langList: [yaml], schema: { type: object, required: [sceneList] } }
+        groupPath: diagram
+      - id: mermaid
+        label: Mermaid diagram
+        description: a flowchart, a sequence or another diagram written in Mermaid's language (DiagramMermaid of react-doc)
+        content: { form: text, langList: [mermaid] }
+        groupPath: diagram
+      # what the portal Tutorial shows (one item a partition, at /{partition}/tutorial): chapters in order, each
+      # its words and a figure of the partition named by its path
+      - id: tutorial
+        label: Tutorial
+        description: chapters in order, each with its words and the figure it shows
+        content:
+          form: data
+          langList: [yaml]
+          schema:
+            type: object
+            properties:
+              title: { type: string }
+              lead: { type: string }
+              chapterList:
+                type: array
+                items:
+                  type: object
+                  required: [id, title]
+                  properties:
+                    id: { type: string, pattern: "^[a-z0-9][a-z0-9-]*$" }
+                    title: { type: string }
+                    text: { type: string }
+                    show: { type: string }
+                    height: { type: number, minimum: 200 }
+        groupPath: tutorial
+      # the folders of a partition, as the console files its figures (one item a partition, at
+      # /{partition}/arrange/console): folders, each in a folder or at the top; where each figure lies, by the key
+      # of its item; the order of everything in a place by rank (LexoRank: react-doc main/doc_page_impl_config.md#ranks).
+      # The shape of cv's arrange (@cv-dev/cv/doc/cv-portal.md#folders) without its drawers
+      - id: arrange
+        label: Folders
+        description: the folders of the figures of a partition and the order of what each holds
+        content:
+          form: data
+          langList: [yaml]
+          schema:
+            type: object
+            properties:
+              folderList:
+                type: array
+                items:
+                  type: object
+                  required: [id]
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+                    parent: { type: string }
+                    rank: &rank { type: string, pattern: "^[0-9a-z]*[1-9a-z]$" }
+              placeByKey:
+                type: object
+                additionalProperties:
+                  type: object
+                  properties:
+                    folder: { type: string }
+                    rank: *rank
+        groupPath: arrange
+    modeList:
+      # one figure drawn by its component, edited in place while editable; pathParam: what draws a
+      # reference such as frontend:{id}#/main/diagram/migration-check-run as a block
+      - { id: figure, label: Figure, comp: MigDocFigure, isDefault: true, pathParam: item, description: "one figure of the object, drawn and edited by its component" }
+    portalList:
+      - id: console
+        label: Console
+        description: the figures as an app for whoever makes them, filed in folders, as a list or as icons
+        color: "#2f4858"
+        comp: MigDocPortalConsole
+        deviceList: [browser, desktop]
+      - id: tutorial
+        label: Tutorial
+        description: the tutorial of db-migration-tool, chapter by chapter, as the tool shows it
+        color: "#1f6f5c"
+        comp: MigDocPortalTutorial
+        deviceList: [browser, desktop]

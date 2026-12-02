@@ -1,0 +1,6 @@
+name: Diagrams
+type: db-migration-doc.diagrams
+description: "the figures explaining db-migration-tool: animations, canvases,
+  canvases of scenes, filed in folders; an overview and a tutorial per
+  partition"
+metadata: {}

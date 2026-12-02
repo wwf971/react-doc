@@ -1,0 +1,24 @@
+itemId: w70pxgkdkz4
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w70pu7aog2r
+versionIdHead: w70pxgkdo59
+isDeleted: false
+isLocked: false
+timeCreated: 20261201_17063194+09
+versionList:
+  - versionId: w70pxgkdo59
+    versionIdPrevList: []
+    time: 20261201_17063194+09
+    note: the animation of a migration check run
+    size: 11134
+    hash: b89afa05f48a10b8b8e72317c230095aa1f212fd
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261201_17063194+09
+    versionId: w70pxgkdo59

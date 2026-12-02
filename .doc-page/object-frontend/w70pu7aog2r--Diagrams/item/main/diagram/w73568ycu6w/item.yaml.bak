@@ -1,0 +1,120 @@
+itemId: w73568ycu6w
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w70pu7aog2r
+versionIdHead: w73568ye6me
+isDeleted: false
+isLocked: false
+timeCreated: 20261202_22051343+09
+versionList:
+  - versionId: w73568ye6me
+    versionIdPrevList: []
+    time: 20261202_22051343+09
+    note: written by script-figure/migration_check_figures.py
+    size: 21181
+    hash: c68f47c0f2cff09e3ae61c5187ecf07cfc62bdd1
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261202_22051343+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261202_22054810+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261202_22060775+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261202_22454689+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261202_22482337+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_01160967+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_01164614+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_01171857+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_01181075+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_01192205+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_01194126+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_01212511+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_01242292+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_01485649+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_02003573+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_02193956+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_02201236+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_02204092+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_02211420+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_02412641+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_02415774+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_02424517+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_02432087+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_02444931+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_03171916+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_03180594+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_03301902+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_03341833+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_03351272+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_03492994+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_03573758+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_04041116+09
+    versionId: w73568ye6me
+  - eventType: updateInPlace
+    time: 20261203_04050432+09
+    versionId: w73568ye6me

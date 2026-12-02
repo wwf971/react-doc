@@ -1,0 +1,10 @@
+# The portals of the object Diagrams (README.md#the-portals; react-doc main/doc_page_impl_portal.md): each a
+# component rendered by the host of a portal in the whole window, never written as a block. The console
+# for whoever makes the figures, the tutorial for whoever uses db-migration-tool (the tool shows it).
+compList:
+  - tagName: MigDocPortalConsole
+    entry: ./migdoc-portal-comp.js
+    export: MigDocPortalConsoleDefine
+  - tagName: MigDocPortalTutorial
+    entry: ./migdoc-portal-comp.js
+    export: MigDocPortalTutorialDefine

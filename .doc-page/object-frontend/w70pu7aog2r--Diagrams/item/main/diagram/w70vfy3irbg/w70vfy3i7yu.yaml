@@ -1,0 +1,154 @@
+# 移行検証の実行: 移行検証ツール（角の丸い枠、中に置き場所）に、検証計画と 2 つの DB接続が入る（何もない置き場所は破線）。
+# 計画から検証実行が作られ（未実行）、実行すると、検証実行から API リクエストの線が DB接続を通って移行元と移行先へ出る（実行中）。
+# 終わると状態が変わり（実行済み・一部が不合格）、実行から検証レポート（Excel）を書き出す。部品は migration-check-run-parts と
+# 同じ定義から生成（script-figure/migration_check_figures.py）。白・黒・灰色だけ。
+# 形式: cloud-dev-vis doc/card-diagram-usage-animation.md
+version: 1
+title: 移行検証の実行
+diagram:
+  defaults:
+    connection:
+      renderer: { type: smoothstep }
+      style: { stroke: "#737373", strokeWidth: 1.5 }
+      markerEnd: arrowClosed
+  nodes:
+    - { id: tool-frame, renderer: { type: shape }, position: { x: 300, y: 120 }, size: { width: 320, height: 306 }, depth: 10, style: { fill: none, stroke: "#737373" }, data: { shape: rect, radius: 10, strokeWidth: 2 }, handles: [] }
+    - { id: tool-name, renderer: { type: text }, position: { x: 312, y: 126 }, depth: 11, data: { text: "移行検証ツール", textSize: s, weight: bold }, handles: [] }
+    - { id: tool-slot-plan, renderer: { type: shape }, position: { x: 318, y: 150 }, size: { width: 100, height: 128 }, depth: 11, style: { fill: none, stroke: "#8a8a8a" }, data: { shape: rect, radius: 0, strokeWidth: 2, isDashed: true, dashLength: 7 }, handles: [] }
+    - { id: tool-slot-exec, renderer: { type: shape }, position: { x: 318, y: 296 }, size: { width: 100, height: 112 }, depth: 11, style: { fill: none, stroke: "#8a8a8a" }, data: { shape: rect, radius: 0, strokeWidth: 2, isDashed: true, dashLength: 7 }, handles: [] }
+    - { id: tool-slot-conn1, renderer: { type: shape }, position: { x: 538, y: 166 }, size: { width: 64, height: 40 }, depth: 11, style: { fill: none, stroke: "#8a8a8a" }, data: { shape: rect, radius: 0, strokeWidth: 2, isDashed: true, dashLength: 7 }, handles: [] }
+    - { id: tool-slot-conn2, renderer: { type: shape }, position: { x: 538, y: 234 }, size: { width: 64, height: 40 }, depth: 11, style: { fill: none, stroke: "#8a8a8a" }, data: { shape: rect, radius: 0, strokeWidth: 2, isDashed: true, dashLength: 7 }, handles: [] }
+    - { id: plan-body, renderer: { type: shape }, position: { x: 140, y: 150 }, size: { width: 100, height: 128 }, depth: 20, style: { fill: "#ffffff", stroke: "#262626" }, data: { shape: rect, radius: 0, strokeWidth: 2 }, handles: [] }
+    - { id: plan-title, renderer: { type: text }, position: { x: 148, y: 158 }, depth: 22, data: { text: "検証計画", textSize: s, weight: bold }, handles: [] }
+    - { id: plan-line1, renderer: { type: shape }, position: { x: 154, y: 186 }, size: { width: 72, height: 12 }, depth: 22, style: { fill: "#dcdcdc", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+    - { id: plan-line2, renderer: { type: shape }, position: { x: 154, y: 204 }, size: { width: 56, height: 12 }, depth: 22, style: { fill: "#dcdcdc", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+    - { id: plan-line3, renderer: { type: shape }, position: { x: 154, y: 222 }, size: { width: 66, height: 12 }, depth: 22, style: { fill: "#dcdcdc", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+    - { id: plan-line4, renderer: { type: shape }, position: { x: 154, y: 240 }, size: { width: 44, height: 12 }, depth: 22, style: { fill: "#dcdcdc", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+    - { id: conn1, renderer: { type: shape }, position: { x: 660, y: 166 }, size: { width: 64, height: 40 }, depth: 24, style: { fill: "#ffffff", stroke: "#525252" }, data: { shape: rect, radius: 0, strokeWidth: 2 }, handles: [] }
+    - { id: conn1-words, renderer: { type: shape }, position: { x: 668, y: 178 }, size: { width: 48, height: 16 }, depth: 54, style: { fill: "#ffffff", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0, text: "DB接続", textSize: s }, handles: [] }
+    - { id: conn2, renderer: { type: shape }, position: { x: 660, y: 234 }, size: { width: 64, height: 40 }, depth: 24, style: { fill: "#ffffff", stroke: "#525252" }, data: { shape: rect, radius: 0, strokeWidth: 2 }, handles: [] }
+    - { id: conn2-words, renderer: { type: shape }, position: { x: 668, y: 246 }, size: { width: 48, height: 16 }, depth: 54, style: { fill: "#ffffff", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0, text: "DB接続", textSize: s }, handles: [] }
+    - { id: ex-new-body, renderer: { type: shape }, position: { x: 318, y: 296 }, size: { width: 100, height: 112 }, depth: 26, style: { fill: "#ffffff", stroke: "#262626" }, data: { shape: rect, radius: 0, strokeWidth: 2 }, handles: [] }
+    - { id: ex-new-title, renderer: { type: text }, position: { x: 326, y: 304 }, depth: 27, data: { text: "検証実行", textSize: s, weight: bold }, handles: [] }
+    - { id: ex-new-line1, renderer: { type: shape }, position: { x: 332, y: 330 }, size: { width: 66, height: 12 }, depth: 27, style: { fill: "#dcdcdc", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+    - { id: ex-new-line2, renderer: { type: shape }, position: { x: 332, y: 348 }, size: { width: 48, height: 12 }, depth: 27, style: { fill: "#dcdcdc", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+    - { id: ex-new-state1, renderer: { type: text }, position: { x: 326, y: 366 }, depth: 27, data: { text: "未実行", textSize: s }, handles: [] }
+    - { id: ex-run-body, renderer: { type: shape }, position: { x: 318, y: 296 }, size: { width: 100, height: 112 }, depth: 27, style: { fill: "#ffffff", stroke: "#262626" }, data: { shape: rect, radius: 0, strokeWidth: 2 }, handles: [] }
+    - { id: ex-run-title, renderer: { type: text }, position: { x: 326, y: 304 }, depth: 28, data: { text: "検証実行", textSize: s, weight: bold }, handles: [] }
+    - { id: ex-run-line1, renderer: { type: shape }, position: { x: 332, y: 330 }, size: { width: 66, height: 12 }, depth: 28, style: { fill: "#dcdcdc", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+    - { id: ex-run-line2, renderer: { type: shape }, position: { x: 332, y: 348 }, size: { width: 48, height: 12 }, depth: 28, style: { fill: "#dcdcdc", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+    - { id: ex-run-state1, renderer: { type: text }, position: { x: 326, y: 366 }, depth: 28, data: { text: "実行中", textSize: s }, handles: [] }
+    - { id: ex-run-start, renderer: { type: shape }, position: { x: 370, y: 307 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+    - { id: ex-run-fork-in, renderer: { type: shape }, position: { x: 440, y: 307 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+    - { id: ex-run-fork, renderer: { type: shape }, position: { x: 428, y: 307 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+    - { id: ex-run-arrive1, renderer: { type: shape }, position: { x: 538, y: 180 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+    - { id: ex-run-enter1, renderer: { type: shape }, position: { x: 526, y: 180 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+    - { id: ex-run-exit1, renderer: { type: shape }, position: { x: 602, y: 180 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+    - { id: ex-run-arrive2, renderer: { type: shape }, position: { x: 538, y: 248 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+    - { id: ex-run-enter2, renderer: { type: shape }, position: { x: 526, y: 248 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+    - { id: ex-run-exit2, renderer: { type: shape }, position: { x: 602, y: 248 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+    - { id: leave1, renderer: { type: shape }, position: { x: 590, y: 180 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+    - { id: leave2, renderer: { type: shape }, position: { x: 590, y: 248 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+    - { id: ex-fail-body, renderer: { type: shape }, position: { x: 318, y: 296 }, size: { width: 100, height: 112 }, depth: 28, style: { fill: "#ffffff", stroke: "#262626" }, data: { shape: rect, radius: 0, strokeWidth: 2 }, handles: [{ id: out, direction: out, anchor: { side: bottom }, isMarkerHidden: true }] }
+    - { id: ex-fail-title, renderer: { type: text }, position: { x: 326, y: 304 }, depth: 29, data: { text: "検証実行", textSize: s, weight: bold }, handles: [] }
+    - { id: ex-fail-line1, renderer: { type: shape }, position: { x: 332, y: 330 }, size: { width: 66, height: 12 }, depth: 29, style: { fill: "#dcdcdc", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+    - { id: ex-fail-line2, renderer: { type: shape }, position: { x: 332, y: 348 }, size: { width: 48, height: 12 }, depth: 29, style: { fill: "#dcdcdc", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+    - { id: ex-fail-state1, renderer: { type: text }, position: { x: 326, y: 366 }, depth: 29, data: { text: "実行済み", textSize: s }, handles: [] }
+    - { id: ex-fail-state2, renderer: { type: text }, position: { x: 326, y: 385 }, depth: 29, data: { text: "一部が不合格", textSize: s }, handles: [] }
+    - { id: src, renderer: { type: card-database }, position: { x: 820, y: 122 }, size: { width: 120, height: 76 }, depth: 10, style: { fill: "#e5e5e5", stroke: "#525252" }, data: { title: "移行元", isBandHidden: true }, handles: [{ id: in, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+    - { id: dst, renderer: { type: card-database }, position: { x: 820, y: 242 }, size: { width: 120, height: 76 }, depth: 10, style: { fill: "#e5e5e5", stroke: "#525252" }, data: { title: "移行先", isBandHidden: true }, handles: [{ id: in, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+    - { id: report-body, renderer: { type: shape }, position: { x: 318, y: 486 }, size: { width: 140, height: 116 }, depth: 4, style: { fill: "#ffffff", stroke: "#262626" }, data: { shape: rect, radius: 4, strokeWidth: 2 }, handles: [{ id: in, direction: in, anchor: { side: top, offset: 0.357 }, isMarkerHidden: true }] }
+    - { id: report-title, renderer: { type: text }, position: { x: 326, y: 494 }, depth: 5, data: { text: "検証レポート", textSize: s, weight: bold }, handles: [] }
+    - { id: report-kind, renderer: { type: shape }, position: { x: 418, y: 495 }, size: { width: 32, height: 16 }, depth: 5, style: { fill: "#e5e5e5", stroke: none }, data: { shape: rect, radius: 2, strokeWidth: 0, text: xlsx, textSize: s }, handles: [] }
+    - { id: report-sheet, renderer: { type: shape }, position: { x: 328, y: 520 }, size: { width: 120, height: 70 }, depth: 5, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+    - { id: report-numbers, renderer: { type: shape }, position: { x: 329, y: 521 }, size: { width: 14, height: 68 }, depth: 6, style: { fill: "#f0f0f0", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [right] }, handles: [] }
+    - { id: report-letters, renderer: { type: shape }, position: { x: 329, y: 521 }, size: { width: 118, height: 13 }, depth: 7, style: { fill: "#f0f0f0", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [bottom] }, handles: [] }
+    - { id: report-col1, renderer: { type: shape }, position: { x: 377, y: 521 }, size: { width: 12, height: 68 }, depth: 6, style: { fill: none, stroke: "#d4d4d4" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [left] }, handles: [] }
+    - { id: report-col2, renderer: { type: shape }, position: { x: 411, y: 521 }, size: { width: 12, height: 68 }, depth: 6, style: { fill: none, stroke: "#d4d4d4" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [left] }, handles: [] }
+    - { id: report-row1, renderer: { type: shape }, position: { x: 343, y: 548 }, size: { width: 104, height: 12 }, depth: 6, style: { fill: none, stroke: "#d4d4d4" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top] }, handles: [] }
+    - { id: report-row2, renderer: { type: shape }, position: { x: 343, y: 562 }, size: { width: 104, height: 12 }, depth: 6, style: { fill: none, stroke: "#d4d4d4" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top] }, handles: [] }
+    - { id: report-row3, renderer: { type: shape }, position: { x: 343, y: 576 }, size: { width: 104, height: 12 }, depth: 6, style: { fill: none, stroke: "#d4d4d4" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top] }, handles: [] }
+    - { id: report-letter0, renderer: { type: text }, position: { x: 350.5, y: 518 }, depth: 8, data: { text: A, textSize: s }, handles: [] }
+    - { id: report-letter1, renderer: { type: text }, position: { x: 384.5, y: 518 }, depth: 8, data: { text: B, textSize: s }, handles: [] }
+    - { id: report-letter2, renderer: { type: text }, position: { x: 418.5, y: 518 }, depth: 8, data: { text: C, textSize: s }, handles: [] }
+    - { id: report-number0, renderer: { type: text }, position: { x: 326.5, y: 532 }, depth: 8, data: { text: "1", textSize: s }, handles: [] }
+    - { id: report-result0, renderer: { type: shape }, position: { x: 412, y: 535 }, size: { width: 34, height: 12 }, depth: 7, style: { fill: "#e5e5e5", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+    - { id: report-number1, renderer: { type: text }, position: { x: 326.5, y: 546 }, depth: 8, data: { text: "2", textSize: s }, handles: [] }
+    - { id: report-result1, renderer: { type: shape }, position: { x: 412, y: 549 }, size: { width: 34, height: 12 }, depth: 7, style: { fill: "#e5e5e5", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+    - { id: report-number2, renderer: { type: text }, position: { x: 326.5, y: 560 }, depth: 8, data: { text: "3", textSize: s }, handles: [] }
+    - { id: report-result2, renderer: { type: shape }, position: { x: 412, y: 563 }, size: { width: 34, height: 12 }, depth: 7, style: { fill: "#a3a3a3", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+    - { id: report-number3, renderer: { type: text }, position: { x: 326.5, y: 574 }, depth: 8, data: { text: "4", textSize: s }, handles: [] }
+    - { id: report-result3, renderer: { type: shape }, position: { x: 412, y: 577 }, size: { width: 34, height: 12 }, depth: 7, style: { fill: "#404040", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+  connections:
+    - { id: ex-run-trunk, source: { nodeId: ex-run-start, handleId: right }, target: { nodeId: ex-run-fork-in, handleId: left }, markerEnd: none, renderer: { type: straight }, depth: 40 }
+    - { id: ex-run-api1, source: { nodeId: ex-run-fork, handleId: right }, target: { nodeId: ex-run-arrive1, handleId: left }, markerEnd: none, renderer: { type: bezier }, depth: 40 }
+    - { id: ex-run-through1, source: { nodeId: ex-run-enter1, handleId: right }, target: { nodeId: ex-run-exit1, handleId: left }, markerEnd: none, renderer: { type: straight }, depth: 40 }
+    - { id: ex-run-api2, source: { nodeId: ex-run-fork, handleId: right }, target: { nodeId: ex-run-arrive2, handleId: left }, markerEnd: none, renderer: { type: bezier }, depth: 40 }
+    - { id: ex-run-through2, source: { nodeId: ex-run-enter2, handleId: right }, target: { nodeId: ex-run-exit2, handleId: left }, markerEnd: none, renderer: { type: straight }, depth: 40 }
+    - { id: request1, source: { nodeId: leave1, handleId: right }, target: { nodeId: src, handleId: in } }
+    - { id: request2, source: { nodeId: leave2, handleId: right }, target: { nodeId: dst, handleId: in } }
+    - { id: export, source: { nodeId: ex-fail-body, handleId: out }, target: { nodeId: report-body, handleId: in }, label: { text: "書き出す" }, style: { stroke: "#262626", strokeWidth: 1.5 } }
+stateList:
+  - id: ready
+    name: 準備
+    description: 空のツールと、検証計画、2 つの DB接続
+    hide: [ex-new-body, ex-new-title, ex-new-line1, ex-new-line2, ex-new-state1, ex-run-body, ex-run-title, ex-run-line1, ex-run-line2, ex-run-state1, ex-fail-body, ex-fail-title, ex-fail-line1, ex-fail-line2, ex-fail-state1, ex-fail-state2, report-body, report-title, report-kind, report-sheet, report-numbers, report-letters, report-col1, report-col2, report-row1, report-row2, report-row3, report-letter0, report-letter1, report-letter2, report-number0, report-number1, report-number2, report-number3, report-result0, report-result1, report-result2, report-result3, connection/ex-run-trunk, connection/ex-run-api1, connection/ex-run-api2, connection/ex-run-through1, connection/ex-run-through2, connection/request1, connection/request2, connection/export]
+    view: all
+    caption: 移行検証ツールの置き場所は空（破線）。検証計画と 2 つの DB接続が、それぞれの場所に入る
+  - id: insert
+    name: 計画と DB接続を入れる
+    description: 計画と DB接続がツールに入る
+    target: { plan-body: { x: 178 }, plan-title: { x: 178 }, plan-line1: { x: 178 }, plan-line2: { x: 178 }, plan-line3: { x: 178 }, plan-line4: { x: 178 }, conn1: { x: -122 }, conn1-words: { x: -122 }, conn2: { x: -122 }, conn2-words: { x: -122 } }
+    caption: 計画と DB接続がツールに入る。実行の場所はまだ空
+  - id: make
+    name: 検証実行を作る
+    description: 計画から検証実行が作られる（未実行）
+    show: [ex-new-body, ex-new-title, ex-new-line1, ex-new-line2, ex-new-state1]
+    caption: 計画から検証実行が作られる。実行は計画を凍結し、その手順に従う
+  - id: run
+    name: 実行する
+    description: 検証実行から API リクエストが DB接続を通って出る
+    hide: [ex-new-body, ex-new-title, ex-new-line1, ex-new-line2, ex-new-state1]
+    show: [ex-run-body, ex-run-title, ex-run-line1, ex-run-line2, ex-run-state1, connection/ex-run-trunk, connection/ex-run-api1, connection/ex-run-api2, connection/ex-run-through1, connection/ex-run-through2, connection/request1, connection/request2]
+    caption: 実行中。検証実行から API リクエストが DB接続を通って移行元と移行先へ出る。どちらも変えない
+  - id: result
+    name: 結果が出る
+    description: 実行が終わり、状態が変わる
+    hide: [ex-run-body, ex-run-title, ex-run-line1, ex-run-line2, ex-run-state1, connection/ex-run-trunk, connection/ex-run-api1, connection/ex-run-api2, connection/ex-run-through1, connection/ex-run-through2, connection/request1, connection/request2]
+    show: [ex-fail-body, ex-fail-title, ex-fail-line1, ex-fail-line2, ex-fail-state1, ex-fail-state2]
+    caption: 実行済み。一部の行が不合格（差異・欠落）
+  - id: report
+    name: レポート
+    description: 実行から検証レポート（Excel）を書き出す
+    show: [report-body, report-title, report-kind, report-sheet, report-numbers, report-letters, report-col1, report-col2, report-row1, report-row2, report-row3, report-letter0, report-letter1, report-letter2, report-number0, report-number1, report-number2, report-number3, report-result0, report-result1, report-result2, report-result3, connection/export]
+    caption: 実行から、検証レポート（Excel）を書き出す。差異と欠落の行（失敗した行）が載る
+transitionList:
+  - from: ready
+    to: insert
+    trackList:
+      - { target: [plan-body, plan-title, plan-line1, plan-line2, plan-line3, plan-line4, conn1, conn1-words, conn2, conn2-words], at: 0, second: 1.1, ease: easeInOut }
+  - from: insert
+    to: make
+    trackList:
+      - { target: [ex-new-body, ex-new-title, ex-new-line1, ex-new-line2, ex-new-state1], at: 0, second: 0.5, ease: easeOut }
+  - from: make
+    to: run
+    trackList:
+      - { target: [ex-new-body, ex-new-title, ex-new-line1, ex-new-line2, ex-new-state1, ex-run-body, ex-run-title, ex-run-line1, ex-run-line2, ex-run-state1], at: 0, second: 0.3 }
+      - { target: [connection/ex-run-trunk, connection/ex-run-api1, connection/ex-run-api2, connection/ex-run-through1, connection/ex-run-through2, connection/request1, connection/request2], at: 0.2, second: 0.4 }
+      - { token: ex-run-trunk, at: 0.4, second: 0.25, color: "#171717" }
+      - { token: ex-run-api1, at: 0.65, second: 0.35, color: "#171717" }
+      - { token: ex-run-api2, at: 0.65, second: 0.35, color: "#525252" }
+      - { token: request1, at: 0.9, second: 0.6, color: "#171717", count: 3, gap: 0.3 }
+      - { token: request2, at: 0.9, second: 0.6, color: "#525252", count: 3, gap: 0.3 }
+  - from: run
+    to: result
+    trackList:
+      - { target: [connection/ex-run-trunk, connection/ex-run-api1, connection/ex-run-api2, connection/ex-run-through1, connection/ex-run-through2, connection/request1, connection/request2], at: 0, second: 0.3 }
+      - { target: [ex-run-body, ex-run-title, ex-run-line1, ex-run-line2, ex-run-state1, ex-fail-body, ex-fail-title, ex-fail-line1, ex-fail-line2, ex-fail-state1, ex-fail-state2], at: 0.2, second: 0.4 }
+  - from: result
+    to: report
+    trackList:
+      - { target: connection/export, at: 0, second: 0.4 }
+      - { token: export, at: 0.2, second: 0.6, color: "#171717" }
+      - { target: [report-body, report-title, report-kind, report-sheet, report-numbers, report-letters, report-col1, report-col2, report-row1, report-row2, report-row3, report-letter0, report-letter1, report-letter2, report-number0, report-number1, report-number2, report-number3, report-result0, report-result1, report-result2, report-result3], at: 0.6, second: 0.5, ease: spring }

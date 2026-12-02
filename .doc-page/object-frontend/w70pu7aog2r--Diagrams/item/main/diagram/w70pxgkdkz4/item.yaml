@@ -1,0 +1,27 @@
+itemId: w70pxgkdkz4
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w70pu7aog2r
+versionIdHead: w70pxgkdo59
+isDeleted: false
+isLocked: false
+timeCreated: 20261201_17063194+09
+versionList:
+  - versionId: w70pxgkdo59
+    versionIdPrevList: []
+    time: 20261201_17063194+09
+    note: the export line without its label
+    size: 11103
+    hash: c0c145ceb943ebea069d26cbea41291756f1938a
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261201_17063194+09
+    versionId: w70pxgkdo59
+  - eventType: updateInPlace
+    time: 20261201_17080942+09
+    versionId: w70pxgkdo59

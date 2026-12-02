@@ -1,0 +1,59 @@
+version: 1
+title: 全体像
+# the figures of this partition shown together (README.md#the-overview): an animation is held by a card
+# (card-comp, its item linked: drawn as a tile, played in a dialog); a canvas of scenes is mounted under a
+# path of its own (mountList) and embedded in a scene (scene-embed)
+mountList:
+  - path: /action
+    label: テーブル比較アクション
+    from: { asset: { store: local, itemId: w70vfy80dui } }
+  - path: /flow
+    label: 移行検証の流れ
+    from: { asset: { store: local, itemId: w73er1ua64r } }
+sceneList:
+  - path: /overview
+    label: 全体像
+    diagram:
+      nodes:
+        - id: about
+          renderer: { type: card-note }
+          position: { x: 0, y: 0 }
+          size: { width: 320, height: auto }
+          data:
+            title: DB Migration Tool の図
+            tone: slate
+            text: このパーティションの図を集めたもの。カードを開くと、その図だけを大きく表示する
+        - id: check-toaster
+          renderer: { type: card-comp }
+          position: { x: 0, y: 130 }
+          size: { width: 320, height: auto }
+          data:
+            comp: CardDiagramAnimation
+            props: { title: 移行検証の実行 }
+            lang: asset
+            raw: |
+              store: local
+              itemId: w70vfy3irbg
+        - id: check-run
+          renderer: { type: card-comp }
+          position: { x: 0, y: 210 }
+          size: { width: 320, height: auto }
+          data:
+            comp: CardDiagramAnimation
+            props: { title: 移行検証の実行（詳細版） }
+            lang: asset
+            raw: |
+              store: local
+              itemId: w70pxgkdkz4
+        - id: compare-action
+          renderer: { type: scene-embed }
+          position: { x: 380, y: 0 }
+          size: { width: 480, height: 360 }
+          link: /action/card
+          data: { scene: /action/card, box: card, title: テーブル比較アクション, subtitle: 移行検証計画のアクション, icon: table, tone: slate }
+        - id: check-flow
+          renderer: { type: scene-embed }
+          position: { x: 920, y: 0 }
+          size: { width: 360, height: 380 }
+          link: /flow/flow
+          data: { scene: /flow/flow, title: 移行検証の流れ, subtitle: 担当者・ツール・データベースのスイムレーン, icon: workflow, tone: slate }

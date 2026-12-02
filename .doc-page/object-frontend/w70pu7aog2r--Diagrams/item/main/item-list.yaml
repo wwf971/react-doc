@@ -1,0 +1,69 @@
+# the assets of the frontend object lying in this folder and below, down to a folder with an
+# item-list.yaml of its own: written by the page (doc_page_impl_obj_frontend.md#the-item-lists)
+assetList:
+  - key: animation-1
+    kind: animation
+    itemId: w70pxgkdkz4
+    name: migration-check-run-detailed
+    pathList:
+      - /main/diagram/migration-check-run-detailed
+  - key: scenes-1
+    kind: scenes
+    itemId: w70q0x4pqv8
+    name: Overview
+    pathList:
+      - /main/overview
+  - key: tutorial-1
+    kind: tutorial
+    itemId: w70q0xax709
+    name: Tutorial
+    pathList:
+      - /main/tutorial
+  - key: animation-3
+    kind: animation
+    itemId: w70vfy3irbg
+    name: migration-check-run
+    pathList:
+      - /main/diagram/migration-check-run
+  - key: scenes-3
+    kind: scenes
+    itemId: w70vfy80dui
+    name: migration-check-action-table-comparison
+    pathList:
+      - /main/diagram/migration-check-action-table-comparison
+  - key: mermaid-1
+    kind: mermaid
+    itemId: w70zccz7sik
+    name: migration-check-action-creation
+    pathList:
+      - /main/diagram/migration-check-action-creation
+  - key: arrange-1
+    kind: arrange
+    itemId: w733mlz6wji
+    name: Folders of the console
+    pathList:
+      - /main/arrange/console
+  - key: scenes-2
+    kind: scenes
+    itemId: w73568ycu6w
+    name: migration-check-plan-document
+    pathList:
+      - /main/diagram/migration-check-plan-document
+  - key: scenes-4
+    kind: scenes
+    itemId: w737567my1i
+    name: migration-check-run-parts
+    pathList:
+      - /main/diagram/migration-check-run-parts
+  - key: scenes-5
+    kind: scenes
+    itemId: w73er1ua64r
+    name: migration-check-flow-diagram
+    pathList:
+      - /main/diagram/migration-check-flow
+  - key: mermaid-2
+    kind: mermaid
+    itemId: w73n6kvh971
+    name: migration-check-action-column-judgment
+    pathList:
+      - /main/diagram/migration-check-action-column-judgment

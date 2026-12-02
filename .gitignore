@@ -1,5 +1,8 @@
 node_modules/
 temp*
 # the partitions of the frontend objects kept out of git, each with its items and their item list
-# (react-doc: main/doc_page_impl_dir.md#local-content-kept-out-of-git): the real data of a migration
+# (react-doc: main/doc_page_impl_dir.md#local-content-kept-out-of-git): the real data of a migration,
+# the figures being tried out
 **/.doc-page/object-frontend/*/item/real/
+**/.doc-page/object-frontend/*/item/playground/
+__pycache__/

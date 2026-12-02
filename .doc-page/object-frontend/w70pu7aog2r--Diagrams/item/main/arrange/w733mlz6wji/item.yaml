@@ -1,0 +1,24 @@
+itemId: w733mlz6wji
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w70pu7aog2r
+versionIdHead: w733mlz6c8p
+isDeleted: false
+isLocked: false
+timeCreated: 20261202_21342540+09
+versionList:
+  - versionId: w733mlz6c8p
+    versionIdPrevList: []
+    time: 20261202_21342540+09
+    note: arrange of the frontend object Diagrams
+    size: 89
+    hash: 8fca14ef5a09c629b02d00bd71ef5298732372e8
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261202_21342540+09
+    versionId: w733mlz6c8p

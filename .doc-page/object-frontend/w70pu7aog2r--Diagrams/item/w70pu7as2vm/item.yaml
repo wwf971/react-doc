@@ -1,0 +1,25 @@
+itemId: w70pu7as2vm
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w70pu7aog2r
+  role: entry
+versionIdHead: w70pu7ar4k8
+isDeleted: false
+isLocked: false
+timeCreated: 20261201_17044374+09
+versionList:
+  - versionId: w70pu7ar4k8
+    versionIdPrevList: []
+    time: 20261201_17044374+09
+    note: the entry of the frontend object Diagrams
+    size: 222
+    hash: b21fa0911f1ac56addd7aeb8040083453249cc5b
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261201_17044374+09
+    versionId: w70pu7ar4k8

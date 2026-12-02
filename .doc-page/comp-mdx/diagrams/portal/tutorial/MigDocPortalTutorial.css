@@ -1,0 +1,76 @@
+/* The portal Tutorial (MigDocPortalTutorial.jsx): what is its own. Its frame, bar and the list of its
+   chapters are the desk's (react-comp-misc mui/desk, @react-comp-misc/mui/README.md). A chapter is read: a column of words of a
+   readable width, the figure as wide as the pane. */
+.migdoc-tutorial-mark {
+	flex: none;
+	color: #1f6f5c;
+}
+
+/* the number of a chapter in the list, where a place has its icon */
+.migdoc-tutorial-number {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	font-size: 11.5px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-fd-muted-foreground);
+	border: 1px solid var(--color-fd-border);
+	border-radius: 50%;
+}
+
+.Mui-selected .migdoc-tutorial-number {
+	color: #fff;
+	background: #1f6f5c;
+	border-color: #1f6f5c;
+}
+
+.migdoc-tutorial-chapter {
+	max-width: 1180px;
+	margin: 0 auto;
+	padding: 8px 8px 24px;
+}
+
+.migdoc-tutorial-lead.MuiTypography-root {
+	margin-bottom: 18px;
+	color: var(--color-fd-muted-foreground);
+}
+
+.migdoc-tutorial-title.MuiTypography-root {
+	margin-bottom: 10px;
+}
+
+.migdoc-tutorial-text.MuiTypography-root {
+	max-width: 760px;
+	margin-bottom: 10px;
+	line-height: 1.75;
+}
+
+.migdoc-tutorial-figure {
+	margin-top: 18px;
+	padding: 10px 12px 12px;
+	background: var(--color-fd-card, var(--color-fd-background));
+	border: 1px solid var(--color-fd-border);
+	border-radius: 8px;
+}
+
+.migdoc-tutorial-problem.MuiTypography-root {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 10px;
+}
+
+.migdoc-tutorial-step {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	margin-top: 22px;
+}
+
+/* the mode drawn where no document is: no margins of a block of a document */
+.migdoc-tutorial-figure > .doc-object-frontend {
+	margin: 0;
+}

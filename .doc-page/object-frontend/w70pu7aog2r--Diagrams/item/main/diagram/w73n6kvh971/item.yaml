@@ -1,0 +1,33 @@
+itemId: w73n6kvh971
+name: ""
+lang: mermaid
+contentType: text/plain
+fileExt: mmd
+owner:
+  ref: frontend:w70pu7aog2r
+versionIdHead: w73n6kvgmmw
+isDeleted: false
+isLocked: false
+timeCreated: 20261203_04040778+09
+versionList:
+  - versionId: w73n6kvgmmw
+    versionIdPrevList: []
+    time: 20261203_04040778+09
+    note: written by script-figure/migration_check_figures.py
+    size: 2615
+    hash: 62a706731992e58a5d6fe23eaf31dba31e29ab98
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261203_04040778+09
+    versionId: w73n6kvgmmw
+  - eventType: updateInPlace
+    time: 20261203_04041078+09
+    versionId: w73n6kvgmmw
+  - eventType: updateInPlace
+    time: 20261203_04050398+09
+    versionId: w73n6kvgmmw
+  - eventType: updateInPlace
+    time: 20261203_04061105+09
+    versionId: w73n6kvgmmw

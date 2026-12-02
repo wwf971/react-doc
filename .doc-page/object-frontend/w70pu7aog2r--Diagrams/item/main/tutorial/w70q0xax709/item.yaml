@@ -1,0 +1,48 @@
+itemId: w70q0xax709
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w70pu7aog2r
+versionIdHead: w70q0xaxt9d
+isDeleted: false
+isLocked: false
+timeCreated: 20261201_17082703+09
+versionList:
+  - versionId: w70q0xaxt9d
+    versionIdPrevList: []
+    time: 20261201_17082703+09
+    note: written by script-figure/migration_check_figures.py
+    size: 3445
+    hash: 14d157a59aaeee626414708f045116ba6ee5be0e
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261201_17082703+09
+    versionId: w70q0xaxt9d
+  - eventType: updateInPlace
+    time: 20261201_18564464+09
+    versionId: w70q0xaxt9d
+  - eventType: updateInPlace
+    time: 20261202_22063361+09
+    versionId: w70q0xaxt9d
+  - eventType: updateInPlace
+    time: 20261202_22455891+09
+    versionId: w70q0xaxt9d
+  - eventType: updateInPlace
+    time: 20261203_01241557+09
+    versionId: w70q0xaxt9d
+  - eventType: updateInPlace
+    time: 20261203_01502574+09
+    versionId: w70q0xaxt9d
+  - eventType: updateInPlace
+    time: 20261203_02053155+09
+    versionId: w70q0xaxt9d
+  - eventType: updateInPlace
+    time: 20261203_02221539+09
+    versionId: w70q0xaxt9d
+  - eventType: updateInPlace
+    time: 20261203_03192016+09
+    versionId: w70q0xaxt9d

@@ -1,0 +1,244 @@
+# 移行検証の実行: 検証器（移行検証）に移行検証計画を入れ（プログラムを入れたチューリングマシンのように）、移行元と
+# 移行先を 1 行ずつ読み比べ、結果を移行検証実行に書き込み、最後にレポートを書き出す。
+# 形式: cloud-dev-vis doc/card-diagram-usage-animation.md
+version: 1
+title: 移行検証の実行
+diagram:
+  defaults:
+    connection:
+      renderer: { type: smoothstep }
+      style: { stroke: "#64748b", strokeWidth: 1.25 }
+      markerEnd: arrowClosed
+  nodes:
+    - id: plan
+      renderer: { type: table }
+      position: { x: 420, y: -130 }
+      size: { width: 280, height: auto }
+      depth: 2
+      data:
+        name: 移行検証計画
+        nameLogical: 会員の検証 v3
+        isCompact: true
+        tone: violet
+        columnTemplate: 72px 1fr
+        fields: [{ id: name, label: 手順 }, { id: value, label: 内容 }]
+        rows:
+          - { id: a1, name: 対応付け, value: 会員番号 = 会員番号 }
+          - { id: a2, name: 比較, value: 氏名 }
+          - { id: a3, name: 比較, value: 生年月日 }
+          - { id: a4, name: 判定, value: 一致 / 差異 / 欠落 }
+    - id: machine
+      renderer: { type: card-note }
+      position: { x: 400, y: 60 }
+      size: { width: 320, height: 300 }
+      data:
+        title: 移行検証
+        tag: 読むだけ
+        tone: amber
+        text: 計画の手順どおりに、移行元と移行先を 1 行ずつ読み比べる
+      handles:
+        - { id: in-left, direction: in, anchor: { side: left } }
+        - { id: in-right, direction: in, anchor: { side: right } }
+        - { id: out-right, direction: out, anchor: { side: right, along: 0.75 } }
+        - { id: out-bottom, direction: out, anchor: { side: bottom } }
+    - id: src
+      renderer: { type: table }
+      position: { x: 0, y: 110 }
+      size: { width: 250, height: auto }
+      data:
+        name: 移行元
+        nameLogical: 会員基本情報
+        isCompact: true
+        tone: blue
+        fields: [{ id: name, label: 会員番号 }, { id: value, label: 氏名 }]
+        rows:
+          - { id: s1, name: M-001, value: 山田 太郎 }
+          - { id: s2, name: M-002, value: 佐藤 花子 }
+          - { id: s3, name: M-003, value: 鈴木 一郎 }
+          - { id: s4, name: M-004, value: 田中 美咲 }
+      handles:
+        - { id: s1, direction: out, anchor: { target: row/s1, side: right } }
+        - { id: s2, direction: out, anchor: { target: row/s2, side: right } }
+        - { id: s3, direction: out, anchor: { target: row/s3, side: right } }
+        - { id: s4, direction: out, anchor: { target: row/s4, side: right } }
+    - id: dst
+      renderer: { type: table }
+      position: { x: 880, y: 110 }
+      size: { width: 250, height: auto }
+      data:
+        name: 移行先
+        nameLogical: 会員情報
+        isCompact: true
+        tone: teal
+        fields: [{ id: name, label: 会員番号 }, { id: value, label: 氏名 }]
+        rows:
+          - { id: t1, name: M-001, value: 山田 太郎 }
+          - { id: t2, name: M-002, value: 佐藤 華子 }
+          - { id: t4, name: M-004, value: 田中 美咲 }
+          - { id: gap, isEllipsis: true }
+      handles:
+        - { id: t1, direction: out, anchor: { target: row/t1, side: left } }
+        - { id: t2, direction: out, anchor: { target: row/t2, side: left } }
+        - { id: t4, direction: out, anchor: { target: row/t4, side: left } }
+        - { id: seek, direction: in, anchor: { target: row/gap, side: left } }
+    - id: execution
+      renderer: { type: table }
+      position: { x: 400, y: 420 }
+      size: { width: 320, height: auto }
+      data:
+        name: 移行検証実行
+        nameLogical: 計画 v3 を凍結
+        isCompact: true
+        tone: slate
+        columnTemplate: 72px 1fr
+        fields: [{ id: name, label: 会員番号 }, { id: value, label: 結果 }]
+        rows:
+          - { id: e1, name: M-001, value: 一致 }
+          - { id: e2, name: M-002, value: "差異：氏名" }
+          - { id: e3, name: M-003, value: 欠落 }
+          - { id: e4, name: M-004, value: 一致 }
+      handles:
+        - { id: in, direction: in, anchor: { side: top } }
+        - { id: out, direction: out, anchor: { side: right } }
+    - id: report
+      renderer: { type: card-note }
+      position: { x: 880, y: 430 }
+      size: { width: 250, height: auto }
+      data:
+        title: 検証レポート
+        tag: ファイル
+        tone: green
+        text: いつでも書き出せる。実行が完了していなくても
+        metaList: [{ value: "4", label: 行 }, { value: "2", label: 一致 }, { value: "1", label: 差異 }, { value: "1", label: 欠落 }]
+      handles:
+        - { id: in, direction: in, anchor: { side: left } }
+  connections:
+    - { id: read-s1, source: { nodeId: src, handleId: s1 }, target: { nodeId: machine, handleId: in-left } }
+    - { id: read-s2, source: { nodeId: src, handleId: s2 }, target: { nodeId: machine, handleId: in-left } }
+    - { id: read-s3, source: { nodeId: src, handleId: s3 }, target: { nodeId: machine, handleId: in-left } }
+    - { id: read-s4, source: { nodeId: src, handleId: s4 }, target: { nodeId: machine, handleId: in-left } }
+    - { id: read-t1, source: { nodeId: dst, handleId: t1 }, target: { nodeId: machine, handleId: in-right } }
+    - { id: read-t2, source: { nodeId: dst, handleId: t2 }, target: { nodeId: machine, handleId: in-right } }
+    - { id: read-t4, source: { nodeId: dst, handleId: t4 }, target: { nodeId: machine, handleId: in-right } }
+    - { id: seek-3, source: { nodeId: machine, handleId: out-right }, target: { nodeId: dst, handleId: seek }, style: { stroke: "#dc2626", strokeDasharray: "4 3" } }
+    - { id: write, source: { nodeId: machine, handleId: out-bottom }, target: { nodeId: execution, handleId: in } }
+    - { id: export, source: { nodeId: execution, handleId: out }, target: { nodeId: report, handleId: in } }
+stateList:
+  - id: ready
+    name: 準備
+    description: 計画は検証のプログラム。まだ検証器に入っていない
+    hide: [report, "row/execution/*", "connection/*"]
+    view: all
+    caption: 移行検証計画は、検証のプログラム（状態遷移表）。検証器は、まだ何も知らない
+  - id: insert
+    name: 計画を入れる
+    description: 実行が計画を凍結し、検証器がその手順に従う
+    target:
+      plan: { y: 290 }
+      machine: { ring: "#d97706" }
+    caption: 実行は計画を凍結して持つ。計画の手順が、検証器の状態遷移表になる
+  - id: row-1
+    name: M-001
+    description: 両側を読み、比べる：一致
+    show: [connection/read-s1, connection/read-t1, connection/write, row/execution/e1]
+    target:
+      row/src/s1: { ring: "#2563eb" }
+      row/dst/t1: { ring: "#0d9488" }
+      row/plan/a2: { ring: "#d97706" }
+      row/execution/e1: { fill: "#dcfce7" }
+    caption: M-001：会員番号で移行先の行を見つけ、氏名と生年月日を比べる → 一致
+  - id: row-2
+    name: M-002
+    description: 氏名が違う：差異
+    hide: [connection/read-s1, connection/read-t1]
+    show: [connection/read-s2, connection/read-t2, row/execution/e2]
+    target:
+      row/src/s1: { ring: null }
+      row/dst/t1: { ring: null }
+      row/src/s2: { ring: "#2563eb" }
+      row/dst/t2: { ring: "#d97706" }
+      row/execution/e2: { fill: "#fef3c7" }
+    caption: M-002：氏名が「花子」と「華子」で違う → 差異として、どの列かも書く
+  - id: row-3
+    name: M-003
+    description: 移行先にない：欠落
+    hide: [connection/read-s2, connection/read-t2]
+    show: [connection/read-s3, connection/seek-3, row/execution/e3]
+    target:
+      row/src/s2: { ring: null }
+      row/dst/t2: { ring: null }
+      row/src/s3: { ring: "#2563eb" }
+      dst: { ring: "#dc2626" }
+      row/execution/e3: { fill: "#fee2e2" }
+    caption: M-003：同じ会員番号の行が移行先にない → 欠落
+  - id: row-4
+    name: M-004
+    description: 一致
+    hide: [connection/read-s3, connection/seek-3]
+    show: [connection/read-s4, connection/read-t4, row/execution/e4]
+    target:
+      row/src/s3: { ring: null }
+      dst: { ring: null }
+      row/src/s4: { ring: "#2563eb" }
+      row/dst/t4: { ring: "#0d9488" }
+      row/execution/e4: { fill: "#dcfce7" }
+    caption: M-004：一致。すべての行を読み終えると、実行は完了する
+  - id: report
+    name: レポート
+    description: 実行の結果をレポートとして書き出す
+    hide: [connection/read-s4, connection/read-t4, connection/write]
+    show: [report, connection/export]
+    target:
+      row/src/s4: { ring: null }
+      row/dst/t4: { ring: null }
+      row/plan/a2: { ring: null }
+      machine: { ring: null }
+      execution: { ring: "#16a34a" }
+    caption: 実行の結果は、検証レポートとしてファイルに書き出せる
+transitionList:
+  - from: ready
+    to: insert
+    trackList:
+      - { target: plan, at: 0, second: 1.1, ease: easeInOut }
+      - { target: machine, at: 0.8, second: 0.4 }
+  - from: insert
+    to: row-1
+    trackList:
+      - { target: [connection/read-s1, connection/read-t1], at: 0, second: 0.4 }
+      - { token: read-s1, at: 0.3, second: 0.7, color: "#2563eb" }
+      - { token: read-t1, at: 0.3, second: 0.7, color: "#0d9488" }
+      - { target: connection/write, at: 1.0, second: 0.3 }
+      - { token: write, at: 1.1, second: 0.5, color: "#16a34a" }
+      - { target: row/execution/e1, at: 1.5, second: 0.4 }
+  - from: row-1
+    to: row-2
+    trackList:
+      - { target: [connection/read-s2, connection/read-t2], at: 0, second: 0.4 }
+      - { token: read-s2, at: 0.3, second: 0.7, color: "#2563eb" }
+      - { token: read-t2, at: 0.3, second: 0.7, color: "#d97706" }
+      - { token: write, at: 1.1, second: 0.5, color: "#d97706" }
+      - { target: row/execution/e2, at: 1.5, second: 0.4 }
+  - from: row-2
+    to: row-3
+    trackList:
+      - { target: [connection/read-s3, connection/seek-3], at: 0, second: 0.4 }
+      - { token: read-s3, at: 0.3, second: 0.7, color: "#2563eb" }
+      - { token: seek-3, at: 0.8, second: 0.6, color: "#dc2626" }
+      - { target: dst, at: 1.2, second: 0.3 }
+      - { token: write, at: 1.4, second: 0.5, color: "#dc2626" }
+      - { target: row/execution/e3, at: 1.8, second: 0.4 }
+  - from: row-3
+    to: row-4
+    trackList:
+      - { target: [connection/read-s4, connection/read-t4], at: 0, second: 0.4 }
+      - { token: read-s4, at: 0.3, second: 0.7, color: "#2563eb" }
+      - { token: read-t4, at: 0.3, second: 0.7, color: "#0d9488" }
+      - { token: write, at: 1.1, second: 0.5, color: "#16a34a" }
+      - { target: row/execution/e4, at: 1.5, second: 0.4 }
+  - from: row-4
+    to: report
+    trackList:
+      - { target: execution, at: 0, second: 0.4 }
+      - { target: connection/export, at: 0.2, second: 0.4 }
+      - { token: export, at: 0.4, second: 0.6, color: "#16a34a" }
+      - { target: report, at: 0.8, second: 0.5, ease: spring }

@@ -1,0 +1,34 @@
+/* The portal Console (MigDocPortalConsole.jsx): what is its own. Its frame, bar, places, path, table and
+   icons are the desk's (react-comp-misc mui/desk, @react-comp-misc/mui/README.md). */
+
+/* the icon of a figure before its name: the color of its kind */
+.migdoc-console-cell-icon,
+.migdoc-console-title-icon {
+	display: inline-flex;
+	color: var(--migdoc-tone, var(--color-fd-muted-foreground));
+}
+
+.migdoc-console-cell-icon[data-tone='blue'], .migdoc-console-title-icon[data-tone='blue'] { --migdoc-tone: #2563eb; }
+.migdoc-console-cell-icon[data-tone='teal'], .migdoc-console-title-icon[data-tone='teal'] { --migdoc-tone: #0d9488; }
+.migdoc-console-cell-icon[data-tone='violet'], .migdoc-console-title-icon[data-tone='violet'] { --migdoc-tone: #7c3aed; }
+.migdoc-console-cell-icon[data-tone='amber'], .migdoc-console-title-icon[data-tone='amber'] { --migdoc-tone: #d97706; }
+.migdoc-console-cell-icon[data-tone='slate'], .migdoc-console-title-icon[data-tone='slate'] { --migdoc-tone: #475569; }
+
+.migdoc-console-path {
+	margin-inline-start: auto;
+}
+
+/* a figure: the rest of the window under its title, the drawing told that height */
+.migdoc-console-figure {
+	height: calc(100vh - 190px);
+	min-height: 380px;
+	padding: 10px 12px 12px;
+	background: var(--color-fd-card, var(--color-fd-background));
+	border: 1px solid var(--color-fd-border);
+	border-radius: 6px;
+}
+
+/* the mode drawn where no document is: no margins of a block of a document */
+.migdoc-console-figure > .doc-object-frontend {
+	margin: 0;
+}

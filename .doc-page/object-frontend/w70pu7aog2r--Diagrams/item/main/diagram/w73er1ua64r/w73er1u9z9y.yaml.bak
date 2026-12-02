@@ -1,0 +1,331 @@
+# 移行検証の流れ: スイムレーン図。レーンは縦（担当者、移行検証ツール、データベース）、手順（STEP 1〜7）が上から下へ縦を区切る。
+# レーンは color-block、レーンに立つものは migration-check-run-parts の部品を scene-embed（box）で 0.7 倍に埋め込む。
+# 担当者がツールに渡すのは別々の 3 つ（検証計画、DB接続 2 つ）: 担当者のレーンに置き、「作成」と書いた破線の枠で囲む。1 本の線（渡す）でツールへ。
+# ツールは手順ごとにその時の状態で描き（置き場所が空なら破線、入ったものはそこに）、縦の線で次の状態と結ぶ。実行中は API リクエストの線が
+# DB接続からデータベースへ出る。データベースはレーンの上に 1 度だけ描き、破線の生存線（2px）を下へ伸ばす: 届く線はその生存線で終わる。
+# 手順の説明は右の 1 つの箱にまとめる。線の端に物がないところは、何も描かない 12×12 の点（point）で受ける。
+# 白・黒・灰色だけ。生成: script-figure/migration_check_figures.py
+version: 1
+title: 移行検証の流れ
+mountList:
+  - path: /parts
+    label: 移行検証の部品
+    from: { asset: { store: local, itemId: w737567my1i } }
+  - path: /action
+    label: テーブル比較アクション
+    from: { asset: { store: local, itemId: w70vfy80dui } }
+sceneList:
+  - path: /flow
+    label: 移行検証の流れ
+    title: 移行検証の流れ
+    diagram:
+      defaults:
+        connection:
+          renderer: { type: smoothstep }
+          style: { stroke: "#737373", strokeWidth: 1.5 }
+          markerEnd: arrowClosed
+      nodes:
+        - { id: whole, renderer: { type: scene-box }, position: { x: -40, y: -150 }, size: { width: 1680, height: 2137.4 }, data: { name: "すべて" } }
+        - { id: lanes, renderer: { type: scene-box }, position: { x: 0, y: 0 }, size: { width: 1140, height: 1947.4 }, data: { name: "スイムレーン" } }
+        - { id: lane-step, renderer: { type: color-block }, position: { x: 0, y: 0 }, size: { width: 110, height: 1947.4 }, style: { fill: "#fafafa", stroke: "#d4d4d4" }, data: { tone: slate, labelSide: top, itemList: [{ id: name, text: STEP, level: 2 }] }, handles: [] }
+        - { id: lane-operator, renderer: { type: color-block }, position: { x: 120, y: 0 }, size: { width: 240, height: 1947.4 }, style: { fill: "#fafafa", stroke: "#d4d4d4" }, data: { tone: slate, labelSide: top, itemList: [{ id: name, text: "{{icon:user}} 担当者", level: 2 }] }, handles: [] }
+        - { id: lane-tool, renderer: { type: color-block }, position: { x: 370, y: 0 }, size: { width: 480, height: 1947.4 }, style: { fill: "#fafafa", stroke: "#d4d4d4" }, data: { tone: slate, labelSide: top, itemList: [{ id: name, text: "{{icon:server}} 移行検証ツール", level: 2 }] }, handles: [] }
+        - { id: lane-database, renderer: { type: color-block }, position: { x: 860, y: 0 }, size: { width: 280, height: 1947.4 }, style: { fill: "#fafafa", stroke: "#d4d4d4" }, data: { tone: slate, labelSide: top, itemList: [{ id: name, text: "{{icon:database}} データベース", level: 2 }] }, handles: [] }
+        - { id: lifeline1, renderer: { type: shape }, position: { x: 931, y: 149.2 }, size: { width: 12, height: 1782.2 }, depth: 0, style: { fill: none, stroke: "#8a8a8a" }, data: { shape: rect, radius: 0, strokeWidth: 2, sideList: [left], isDashed: true }, handles: [] }
+        - { id: lifeline2, renderer: { type: shape }, position: { x: 1061, y: 149.2 }, size: { width: 12, height: 1782.2 }, depth: 0, style: { fill: none, stroke: "#8a8a8a" }, data: { shape: rect, radius: 0, strokeWidth: 2, sideList: [left], isDashed: true }, handles: [] }
+        - { id: step1-line, renderer: { type: shape }, position: { x: 0, y: 56 }, size: { width: 1140, height: 12 }, depth: 0, style: { fill: none, stroke: "#d4d4d4" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top], isDashed: true }, handles: [] }
+        - { id: step1, renderer: { type: text }, position: { x: 10, y: 68 }, depth: 2, data: { text: "STEP 1", textSize: m, weight: bold }, handles: [] }
+        - { id: step1-title, renderer: { type: text }, position: { x: 10, y: 92 }, depth: 2, data: { text: "検証計画と DB接続を作成", textSize: s }, handles: [], size: { width: 94 } }
+        - { id: step2-line, renderer: { type: shape }, position: { x: 0, y: 324.2 }, size: { width: 1140, height: 12 }, depth: 0, style: { fill: none, stroke: "#d4d4d4" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top], isDashed: true }, handles: [] }
+        - { id: step2, renderer: { type: text }, position: { x: 10, y: 336.2 }, depth: 2, data: { text: "STEP 2", textSize: m, weight: bold }, handles: [] }
+        - { id: step2-title, renderer: { type: text }, position: { x: 10, y: 360.2 }, depth: 2, data: { text: "ツールに渡す", textSize: s }, handles: [], size: { width: 94 } }
+        - { id: step3-line, renderer: { type: shape }, position: { x: 0, y: 618.4 }, size: { width: 1140, height: 12 }, depth: 0, style: { fill: none, stroke: "#d4d4d4" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top], isDashed: true }, handles: [] }
+        - { id: step3, renderer: { type: text }, position: { x: 10, y: 630.4 }, depth: 2, data: { text: "STEP 3", textSize: m, weight: bold }, handles: [] }
+        - { id: step3-title, renderer: { type: text }, position: { x: 10, y: 654.4 }, depth: 2, data: { text: "実行を作る", textSize: s }, handles: [], size: { width: 94 } }
+        - { id: step4-line, renderer: { type: shape }, position: { x: 0, y: 912.5999999999999 }, size: { width: 1140, height: 12 }, depth: 0, style: { fill: none, stroke: "#d4d4d4" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top], isDashed: true }, handles: [] }
+        - { id: step4, renderer: { type: text }, position: { x: 10, y: 924.5999999999999 }, depth: 2, data: { text: "STEP 4", textSize: m, weight: bold }, handles: [] }
+        - { id: step4-title, renderer: { type: text }, position: { x: 10, y: 948.5999999999999 }, depth: 2, data: { text: "実行する", textSize: s }, handles: [], size: { width: 94 } }
+        - { id: step5-line, renderer: { type: shape }, position: { x: 0, y: 1206.8 }, size: { width: 1140, height: 12 }, depth: 0, style: { fill: none, stroke: "#d4d4d4" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top], isDashed: true }, handles: [] }
+        - { id: step5, renderer: { type: text }, position: { x: 10, y: 1218.8 }, depth: 2, data: { text: "STEP 5", textSize: m, weight: bold }, handles: [] }
+        - { id: step5-title, renderer: { type: text }, position: { x: 10, y: 1242.8 }, depth: 2, data: { text: "レポートを返す", textSize: s }, handles: [], size: { width: 94 } }
+        - { id: step6-line, renderer: { type: shape }, position: { x: 0, y: 1358 }, size: { width: 1140, height: 12 }, depth: 0, style: { fill: none, stroke: "#d4d4d4" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top], isDashed: true }, handles: [] }
+        - { id: step6, renderer: { type: text }, position: { x: 10, y: 1370 }, depth: 2, data: { text: "STEP 6", textSize: m, weight: bold }, handles: [] }
+        - { id: step6-title, renderer: { type: text }, position: { x: 10, y: 1394 }, depth: 2, data: { text: "対応・修正", textSize: s }, handles: [], size: { width: 94 } }
+        - { id: step7-line, renderer: { type: shape }, position: { x: 0, y: 1468 }, size: { width: 1140, height: 12 }, depth: 0, style: { fill: none, stroke: "#d4d4d4" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top], isDashed: true }, handles: [] }
+        - { id: step7, renderer: { type: text }, position: { x: 10, y: 1480 }, depth: 2, data: { text: "STEP 7", textSize: m, weight: bold }, handles: [] }
+        - { id: step7-title, renderer: { type: text }, position: { x: 10, y: 1504 }, depth: 2, data: { text: "派生して実行、完了", textSize: s }, handles: [], size: { width: 94 } }
+        - { id: made, renderer: { type: shape }, position: { x: 154.6, y: 86 }, size: { width: 170.8, height: 125.6 }, depth: 0, style: { fill: none, stroke: "#737373" }, data: { shape: rect, radius: 8, strokeWidth: 1, isDashed: true }, handles: [{ id: give, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: made-label, renderer: { type: text }, position: { x: 164.6, y: 76.5 }, depth: 2, data: { text: "作成", textSize: s, weight: bold }, handles: [], style: { fill: "#fafafa" } }
+        - { id: made-plan, renderer: { type: scene-embed }, position: { x: 170.6, y: 106 }, size: { width: 70, height: 89.6 }, depth: 1, data: { scene: /parts/parts, box: plan, isFrameHidden: true, isChromeHidden: true, title: "検証計画" }, handles: [{ id: detail, direction: out, anchor: { side: top, offset: 0.35 }, isMarkerHidden: true }] }
+        - { id: made-conn1, renderer: { type: scene-embed }, position: { x: 264.6, y: 106 }, size: { width: 44.8, height: 28 }, depth: 1, data: { scene: /parts/parts, box: conn, isFrameHidden: true, isChromeHidden: true, title: "DB接続" }, handles: [] }
+        - { id: made-conn2, renderer: { type: scene-embed }, position: { x: 264.6, y: 167.6 }, size: { width: 44.8, height: 28 }, depth: 1, data: { scene: /parts/parts, box: conn, isFrameHidden: true, isChromeHidden: true, title: "DB接続" }, handles: [] }
+        - { id: tool-empty, renderer: { type: scene-embed }, position: { x: 460, y: 80 }, size: { width: 224, height: 214.2 }, depth: 1, data: { scene: /parts/parts, box: tool, isFrameHidden: true, isChromeHidden: true, title: "移行検証ツール（空）" }, handles: [{ id: top, direction: in, anchor: { side: top }, isMarkerHidden: true }, { id: bottom, direction: out, anchor: { side: bottom }, isMarkerHidden: true }] }
+        - { id: tool-empty-take, renderer: { type: shape }, position: { x: 460, y: 139.8 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: plan-detail-link, renderer: { type: scene-link }, position: { x: 252, y: -110 }, link: /flow/plan, data: { title: "※ 詳しくは：検証計画の中身", icon: file, tone: slate }, handles: [{ id: in, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: db-source, renderer: { type: scene-embed }, position: { x: 890, y: 96 }, size: { width: 84, height: 53.199999999999996 }, depth: 1, data: { scene: /parts/parts, box: db-source, isFrameHidden: true, isChromeHidden: true, title: "移行元データベース" }, handles: [] }
+        - { id: db-target, renderer: { type: scene-embed }, position: { x: 1020, y: 96 }, size: { width: 84, height: 53.199999999999996 }, depth: 1, data: { scene: /parts/parts, box: db-target, isFrameHidden: true, isChromeHidden: true, title: "移行先データベース" }, handles: [] }
+        - { id: tool-given, renderer: { type: scene-embed }, position: { x: 460, y: 374.2 }, size: { width: 224, height: 214.2 }, depth: 1, data: { scene: /parts/parts, box: tool-given, isFrameHidden: true, isChromeHidden: true, title: "計画と DB接続が入ったツール" }, handles: [{ id: top, direction: in, anchor: { side: top }, isMarkerHidden: true }, { id: bottom, direction: out, anchor: { side: bottom }, isMarkerHidden: true }] }
+        - { id: tool-made, renderer: { type: scene-embed }, position: { x: 460, y: 668.4 }, size: { width: 224, height: 214.2 }, depth: 1, data: { scene: /parts/parts, box: tool-exec-new, isFrameHidden: true, isChromeHidden: true, title: "実行が作られたツール" }, handles: [{ id: top, direction: in, anchor: { side: top }, isMarkerHidden: true }, { id: bottom, direction: out, anchor: { side: bottom }, isMarkerHidden: true }] }
+        - { id: exec-detail-from, renderer: { type: shape }, position: { x: 530.6, y: 819.5999999999999 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: exec-detail-edge-in, renderer: { type: shape }, position: { x: 684, y: 819.5999999999999 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: exec-detail-edge, renderer: { type: shape }, position: { x: 672, y: 819.5999999999999 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: exec-detail-link, renderer: { type: scene-link }, position: { x: 1200, y: 859.5999999999999 }, link: /flow/exec, data: { title: "※ 詳しくは：検証実行の中身", icon: file, tone: slate }, handles: [{ id: in, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: tool-run, renderer: { type: scene-embed }, position: { x: 460, y: 962.5999999999999 }, size: { width: 224, height: 214.2 }, depth: 1, data: { scene: /parts/parts, box: tool-exec, isFrameHidden: true, isChromeHidden: true, title: "実行したツール（一部が不合格）" }, handles: [{ id: top, direction: in, anchor: { side: top }, isMarkerHidden: true }, { id: bottom, direction: out, anchor: { side: bottom }, isMarkerHidden: true }] }
+        - { id: r1-out1, renderer: { type: shape }, position: { x: 659.4, y: 1002.8 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: r1-db1, renderer: { type: shape }, position: { x: 932, y: 1002.8 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: r1-out2, renderer: { type: shape }, position: { x: 659.4, y: 1050.3999999999999 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: r1-db2, renderer: { type: shape }, position: { x: 1062, y: 1050.3999999999999 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: r1-report, renderer: { type: shape }, position: { x: 472.6, y: 1119 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: out, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: report1, renderer: { type: scene-embed }, position: { x: 191, y: 1246.8 }, size: { width: 98, height: 81.19999999999999 }, depth: 1, data: { scene: /parts/parts, box: report, isFrameHidden: true, isChromeHidden: true, title: "検証レポート（Excel）" }, handles: [{ id: in, direction: in, anchor: { side: top }, isMarkerHidden: true }, { id: out, direction: out, anchor: { side: bottom }, isMarkerHidden: true }] }
+        - { id: fix, renderer: { type: shape }, position: { x: 180, y: 1394 }, size: { width: 120, height: 34 }, depth: 4, style: { fill: "#ffffff", stroke: "#525252" }, data: { shape: rect, radius: 17, strokeWidth: 2, text: "修正", textSize: s }, handles: [{ id: in, direction: in, anchor: { side: top }, isMarkerHidden: true }, { id: out, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: fix-db, renderer: { type: shape }, position: { x: 1062, y: 1405 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: tool-again, renderer: { type: scene-embed }, position: { x: 460, y: 1508 }, size: { width: 224, height: 214.2 }, depth: 1, data: { scene: /parts/parts, box: tool-exec-pass, isFrameHidden: true, isChromeHidden: true, title: "実行したツール（すべて合格）" }, handles: [{ id: top, direction: in, anchor: { side: top }, isMarkerHidden: true }, { id: bottom, direction: out, anchor: { side: bottom }, isMarkerHidden: true }] }
+        - { id: r2-out1, renderer: { type: shape }, position: { x: 659.4, y: 1548.2 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: r2-db1, renderer: { type: shape }, position: { x: 932, y: 1548.2 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: r2-out2, renderer: { type: shape }, position: { x: 659.4, y: 1595.8 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: r2-db2, renderer: { type: shape }, position: { x: 1062, y: 1595.8 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: r2-report, renderer: { type: shape }, position: { x: 472.6, y: 1664.4 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: out, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: derive-from, renderer: { type: shape }, position: { x: 472.6, y: 1146.44 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: out, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: derive-to, renderer: { type: shape }, position: { x: 472.6, y: 1640.88 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: report2, renderer: { type: scene-embed }, position: { x: 191, y: 1752.2 }, size: { width: 98, height: 81.19999999999999 }, depth: 1, data: { scene: /parts/parts, box: report-pass, isFrameHidden: true, isChromeHidden: true, title: "検証レポート（Excel、すべて合格）" }, handles: [{ id: in, direction: in, anchor: { side: top }, isMarkerHidden: true }, { id: out, direction: out, anchor: { side: bottom }, isMarkerHidden: true }] }
+        - { id: done, renderer: { type: shape }, position: { x: 180, y: 1883.4 }, size: { width: 120, height: 34 }, depth: 4, style: { fill: "#262626", stroke: "#262626" }, data: { shape: rect, radius: 17, strokeWidth: 2, text: "移行完了", textSize: s }, handles: [{ id: in, direction: in, anchor: { side: top }, isMarkerHidden: true }] }
+        - { id: steps, renderer: { type: card-stack }, position: { x: 1180, y: 0 }, size: { width: 420, height: auto }, data: { title: "移行検証の流れ", tone: slate, isCountHidden: true, gap: 2 }, contain: { nodeIdList: [steps-1-head, steps-1-text, steps-2-head, steps-2-text, steps-3-head, steps-3-text, steps-4-head, steps-4-text, steps-5-head, steps-5-text, steps-6-head, steps-6-text, steps-7-head, steps-7-text] }, handles: [] }
+        - { id: steps-1-head, renderer: { type: text }, depth: 3, data: { text: "STEP 1　検証計画と DB接続を作成", textSize: m, weight: bold }, handles: [], size: { width: 396 } }
+        - { id: steps-1-text, renderer: { type: text }, depth: 3, data: { text: "担当者が移行検証計画と、移行元・移行先への 2 つの DB接続（接続プールでもよい）を作成する。3 つは別々のもの。計画は何をどう比べるかを書いた文書で、この 2 つの DB接続を使う。", textSize: m }, handles: [], size: { width: 396 } }
+        - { id: steps-2-head, renderer: { type: text }, depth: 3, data: { text: "\nSTEP 2　ツールに渡す", textSize: m, weight: bold }, handles: [], size: { width: 396 } }
+        - { id: steps-2-text, renderer: { type: text }, depth: 3, data: { text: "担当者が 3 つを移行検証ツールに渡す。それぞれがツールの中の置き場所（空のときは破線）に入り、ツールは計画と結び付く。縦の線は、同じツールの状態の移り変わりを結ぶ。", textSize: m }, handles: [], size: { width: 396 } }
+        - { id: steps-3-head, renderer: { type: text }, depth: 3, data: { text: "\nSTEP 3　実行を作る", textSize: m, weight: bold }, handles: [], size: { width: 396 } }
+        - { id: steps-3-text, renderer: { type: text }, depth: 3, data: { text: "ツールの中に、計画から移行検証実行（インスタンス）が作られる（未実行）。実行は計画をその時点の内容で凍結して持つ。", textSize: m }, handles: [], size: { width: 396 } }
+        - { id: steps-4-head, renderer: { type: text }, depth: 3, data: { text: "\nSTEP 4　実行する", textSize: m, weight: bold }, handles: [], size: { width: 396 } }
+        - { id: steps-4-text, renderer: { type: text }, depth: 3, data: { text: "実行すると、検証実行から API リクエストが DB接続を通って移行元と移行先へ出る。1 行ずつ読み比べ、結果が実行に書かれる（実行済み・一部が不合格）。どちらのデータも変えない。", textSize: m }, handles: [], size: { width: 396 } }
+        - { id: steps-5-head, renderer: { type: text }, depth: 3, data: { text: "\nSTEP 5　レポートを返す", textSize: m, weight: bold }, handles: [], size: { width: 396 } }
+        - { id: steps-5-text, renderer: { type: text }, depth: 3, data: { text: "実行から検証レポート（Excel）を書き出し、担当者に返す。差異と欠落の行（失敗した行）が載っている。", textSize: m }, handles: [], size: { width: 396 } }
+        - { id: steps-6-head, renderer: { type: text }, depth: 3, data: { text: "\nSTEP 6　対応・修正", textSize: m, weight: bold }, handles: [], size: { width: 396 } }
+        - { id: steps-6-text, renderer: { type: text }, depth: 3, data: { text: "担当者がレポートをもとに対応し、移行先のデータを修正する。", textSize: m }, handles: [], size: { width: 396 } }
+        - { id: steps-7-head, renderer: { type: text }, depth: 3, data: { text: "\nSTEP 7　派生して実行、完了", textSize: m, weight: bold }, handles: [], size: { width: 396 } }
+        - { id: steps-7-text, renderer: { type: text }, depth: 3, data: { text: "前の実行から新しい実行を派生する（不合格だった行だけを、もう一度確かめる）。走らせて、すべて合格なら、移行は完了とする。", textSize: m }, handles: [], size: { width: 396 } }
+      connections:
+        - { id: give, source: { nodeId: made, handleId: give }, target: { nodeId: tool-empty-take, handleId: left }, label: { text: "渡す" } }
+        - { id: plan-detail, source: { nodeId: made-plan, handleId: detail }, target: { nodeId: plan-detail-link, handleId: in }, renderer: { type: bezier } }
+        - { id: bind, source: { nodeId: tool-empty, handleId: bottom }, target: { nodeId: tool-given, handleId: top }, label: { text: "計画と DB接続を設定" } }
+        - { id: exec-detail-level, source: { nodeId: exec-detail-from, handleId: right }, target: { nodeId: exec-detail-edge-in, handleId: left }, renderer: { type: straight }, depth: 40, markerEnd: none }
+        - { id: exec-detail, source: { nodeId: exec-detail-edge, handleId: right }, target: { nodeId: exec-detail-link, handleId: in }, renderer: { type: bezier }, depth: 40 }
+        - { id: make1, source: { nodeId: tool-given, handleId: bottom }, target: { nodeId: tool-made, handleId: top }, label: { text: "実行を作る" } }
+        - { id: run1, source: { nodeId: tool-made, handleId: bottom }, target: { nodeId: tool-run, handleId: top }, label: { text: "実行する" } }
+        - { id: r1-request1, source: { nodeId: r1-out1, handleId: right }, target: { nodeId: r1-db1, handleId: left }, style: { stroke: "#737373", strokeWidth: 1.05 } }
+        - { id: r1-request2, source: { nodeId: r1-out2, handleId: right }, target: { nodeId: r1-db2, handleId: left }, style: { stroke: "#737373", strokeWidth: 1.05 } }
+        - { id: give1, source: { nodeId: r1-report, handleId: left }, target: { nodeId: report1, handleId: in }, label: { text: "書き出して返す" } }
+        - { id: look, source: { nodeId: report1, handleId: out }, target: { nodeId: fix, handleId: in }, label: { text: "対応" } }
+        - { id: fix-line, source: { nodeId: fix, handleId: out }, target: { nodeId: fix-db, handleId: left } }
+        - { id: r2-request1, source: { nodeId: r2-out1, handleId: right }, target: { nodeId: r2-db1, handleId: left }, style: { stroke: "#737373", strokeWidth: 1.05 } }
+        - { id: r2-request2, source: { nodeId: r2-out2, handleId: right }, target: { nodeId: r2-db2, handleId: left }, style: { stroke: "#737373", strokeWidth: 1.05 } }
+        - { id: derive, source: { nodeId: derive-from, handleId: left }, target: { nodeId: derive-to, handleId: left }, label: { text: "派生", isPositionSet: true, position: 0.36 } }
+        - { id: give2, source: { nodeId: r2-report, handleId: left }, target: { nodeId: report2, handleId: in }, label: { text: "書き出して返す" } }
+        - { id: done-line, source: { nodeId: report2, handleId: out }, target: { nodeId: done, handleId: in }, label: { text: "すべて合格" } }
+  # an execution as it is inside: opened by the label beside the execution in the flow (scene-link)
+  - path: /flow/exec
+    label: 検証実行の中身
+    title: 検証実行の中身
+    diagram:
+      defaults:
+        connection:
+          renderer: { type: smoothstep }
+          style: { stroke: "#737373", strokeWidth: 1.5 }
+          markerEnd: arrowClosed
+      nodes:
+        - { id: exec-whole, renderer: { type: scene-box }, position: { x: -40, y: -160 }, size: { width: 1790, height: 602 }, data: { name: "すべて" } }
+        - { id: exec-sheet, renderer: { type: shape }, position: { x: 0, y: 0 }, size: { width: 520, height: 308 }, depth: 0, style: { fill: "#ffffff", stroke: "#262626" }, data: { shape: rect, radius: 0, strokeWidth: 2 }, handles: [] }
+        - { id: exec-title, renderer: { type: text }, position: { x: 14, y: 12 }, depth: 2, data: { text: "検証実行", textSize: l, weight: bold }, handles: [] }
+        - { id: exec-state, renderer: { type: text }, position: { x: 22, y: 50 }, depth: 2, data: { text: "状態：実行済み・一部が不合格", textSize: s }, handles: [] }
+        - { id: exec-plan, renderer: { type: text }, position: { x: 22, y: 70 }, depth: 2, data: { text: "計画：移行元と移行先の比較（バージョン 2 を凍結）", textSize: s }, handles: [] }
+        - { id: exec-actions, renderer: { type: text }, position: { x: 14, y: 98 }, depth: 2, data: { text: "アクションとバッチ", textSize: s, weight: bold }, handles: [] }
+        - { id: exec-action0, renderer: { type: text }, position: { x: 22, y: 124 }, depth: 2, data: { text: "テーブル A → テーブル A′", textSize: s }, handles: [] }
+        - { id: exec-batch0-0, renderer: { type: shape }, position: { x: 250, y: 125 }, size: { width: 18, height: 18 }, depth: 3, style: { fill: "#22a35a", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+        - { id: exec-batch0-1, renderer: { type: shape }, position: { x: 274, y: 125 }, size: { width: 18, height: 18 }, depth: 3, style: { fill: "#22a35a", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+        - { id: exec-batch0-2, renderer: { type: shape }, position: { x: 298, y: 125 }, size: { width: 18, height: 18 }, depth: 3, style: { fill: "#f0a43a", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+        - { id: exec-action1, renderer: { type: text }, position: { x: 22, y: 154 }, depth: 2, data: { text: "テーブル B → テーブル B′", textSize: s }, handles: [] }
+        - { id: exec-batch1-0, renderer: { type: shape }, position: { x: 250, y: 155 }, size: { width: 18, height: 18 }, depth: 3, style: { fill: "#22a35a", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+        - { id: exec-batch1-1, renderer: { type: shape }, position: { x: 274, y: 155 }, size: { width: 18, height: 18 }, depth: 3, style: { fill: "#f0a43a", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+        - { id: exec-action2, renderer: { type: text }, position: { x: 22, y: 184 }, depth: 2, data: { text: "テーブル C → テーブル C′", textSize: s }, handles: [] }
+        - { id: exec-batch2-0, renderer: { type: shape }, position: { x: 250, y: 185 }, size: { width: 18, height: 18 }, depth: 3, style: { fill: "#22a35a", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+        - { id: exec-batch2-1, renderer: { type: shape }, position: { x: 274, y: 185 }, size: { width: 18, height: 18 }, depth: 3, style: { fill: "#22a35a", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+        - { id: exec-batch2-2, renderer: { type: shape }, position: { x: 298, y: 185 }, size: { width: 18, height: 18 }, depth: 3, style: { fill: "#22a35a", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+        - { id: exec-batch2-3, renderer: { type: shape }, position: { x: 322, y: 185 }, size: { width: 18, height: 18 }, depth: 3, style: { fill: "#22a35a", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+        - { id: exec-action3, renderer: { type: text }, position: { x: 22, y: 214 }, depth: 2, data: { text: "行数比較：テーブル A", textSize: s }, handles: [] }
+        - { id: exec-batch3-0, renderer: { type: shape }, position: { x: 250, y: 215 }, size: { width: 18, height: 18 }, depth: 3, style: { fill: "#22a35a", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+        - { id: exec-legend0, renderer: { type: shape }, position: { x: 22, y: 261 }, size: { width: 12, height: 12 }, depth: 3, style: { fill: "#22a35a", stroke: none }, data: { shape: rect, radius: 2, strokeWidth: 0 }, handles: [] }
+        - { id: exec-legend0-words, renderer: { type: text }, position: { x: 36, y: 258 }, depth: 3, data: { text: "すべて一致", textSize: s }, handles: [] }
+        - { id: exec-legend1, renderer: { type: shape }, position: { x: 144, y: 261 }, size: { width: 12, height: 12 }, depth: 3, style: { fill: "#f0a43a", stroke: none }, data: { shape: rect, radius: 2, strokeWidth: 0 }, handles: [] }
+        - { id: exec-legend1-words, renderer: { type: text }, position: { x: 158, y: 258 }, depth: 3, data: { text: "一致しない行あり", textSize: s }, handles: [] }
+        - { id: exec-legend2, renderer: { type: shape }, position: { x: 266, y: 261 }, size: { width: 12, height: 12 }, depth: 3, style: { fill: "#dc4c4c", stroke: none }, data: { shape: rect, radius: 2, strokeWidth: 0 }, handles: [] }
+        - { id: exec-legend2-words, renderer: { type: text }, position: { x: 280, y: 258 }, depth: 3, data: { text: "失敗", textSize: s }, handles: [] }
+        - { id: exec-legend3, renderer: { type: shape }, position: { x: 388, y: 261 }, size: { width: 12, height: 12 }, depth: 3, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 2, strokeWidth: 1 }, handles: [] }
+        - { id: exec-legend3-words, renderer: { type: text }, position: { x: 402, y: 258 }, depth: 3, data: { text: "待機", textSize: s }, handles: [] }
+        - { id: b-frame, renderer: { type: shape }, position: { x: 650, y: -20 }, size: { width: 560, height: 264 }, depth: 0, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: b-bar, renderer: { type: shape }, position: { x: 650, y: -20 }, size: { width: 560, height: 32 }, depth: 1, style: { fill: "#f5f5f5", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: b-dot0, renderer: { type: shape }, position: { x: 662, y: -10 }, size: { width: 12, height: 12 }, depth: 2, style: { fill: "#d4d4d4", stroke: "#d4d4d4" }, data: { shape: ellipse }, handles: [] }
+        - { id: b-dot1, renderer: { type: shape }, position: { x: 680, y: -10 }, size: { width: 12, height: 12 }, depth: 2, style: { fill: "#a3a3a3", stroke: "#a3a3a3" }, data: { shape: ellipse }, handles: [] }
+        - { id: b-dot2, renderer: { type: shape }, position: { x: 698, y: -10 }, size: { width: 12, height: 12 }, depth: 2, style: { fill: "#737373", stroke: "#737373" }, data: { shape: ellipse }, handles: [] }
+        - { id: b-name, renderer: { type: text }, position: { x: 722, y: -13 }, depth: 3, data: { text: "バッチ 2／2：テーブル B → テーブル B′", textSize: s, weight: bold }, handles: [] }
+        - { id: b-range, renderer: { type: text }, position: { x: 664, y: 20 }, depth: 3, data: { text: "ID 8a2f…41c0 〜 最後　完了", textSize: s }, handles: [] }
+        - { id: b-chip0, renderer: { type: shape }, position: { x: 664, y: 50 }, size: { width: 74, height: 24 }, depth: 3, style: { fill: "#f0f0f0", stroke: "#d4d4d4" }, data: { shape: rect, radius: 12, strokeWidth: 1, text: "検証 200", textSize: s }, handles: [] }
+        - { id: b-chip1, renderer: { type: shape }, position: { x: 746, y: 50 }, size: { width: 74, height: 24 }, depth: 3, style: { fill: "#ffffff", stroke: "#d4d4d4" }, data: { shape: rect, radius: 12, strokeWidth: 1, text: "一致 195", textSize: s }, handles: [] }
+        - { id: b-chip2, renderer: { type: shape }, position: { x: 828, y: 50 }, size: { width: 70, height: 24 }, depth: 3, style: { fill: "#ffffff", stroke: "#d4d4d4" }, data: { shape: rect, radius: 12, strokeWidth: 1, text: "不一致 1", textSize: s }, handles: [] }
+        - { id: b-chip3, renderer: { type: shape }, position: { x: 906, y: 50 }, size: { width: 58, height: 24 }, depth: 3, style: { fill: "#ffffff", stroke: "#d4d4d4" }, data: { shape: rect, radius: 12, strokeWidth: 1, text: "欠落 2", textSize: s }, handles: [] }
+        - { id: b-chip4, renderer: { type: shape }, position: { x: 972, y: 50 }, size: { width: 82, height: 24 }, depth: 3, style: { fill: "#ffffff", stroke: "#d4d4d4" }, data: { shape: rect, radius: 12, strokeWidth: 1, text: "複数該当 1", textSize: s }, handles: [] }
+        - { id: b-chip5, renderer: { type: shape }, position: { x: 1062, y: 50 }, size: { width: 82, height: 24 }, depth: 3, style: { fill: "#ffffff", stroke: "#d4d4d4" }, data: { shape: rect, radius: 12, strokeWidth: 1, text: "判定不可 1", textSize: s }, handles: [] }
+        - { id: b-table-head, renderer: { type: shape }, position: { x: 651, y: 88 }, size: { width: 558, height: 24 }, depth: 2, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: b-col0, renderer: { type: text }, position: { x: 664, y: 91 }, depth: 3, data: { text: "移行元の行", textSize: s, weight: bold }, handles: [] }
+        - { id: b-col1, renderer: { type: text }, position: { x: 790, y: 91 }, depth: 3, data: { text: "結果", textSize: s, weight: bold }, handles: [] }
+        - { id: b-col2, renderer: { type: text }, position: { x: 886, y: 91 }, depth: 3, data: { text: "差異（移行元／移行先）、または理由", textSize: s, weight: bold }, handles: [] }
+        - { id: b-row0-id, renderer: { type: text }, position: { x: 664, y: 118 }, depth: 3, data: { text: "7cda…c12d", textSize: s }, handles: [] }
+        - { id: b-row0-outcome, renderer: { type: text }, position: { x: 790, y: 118 }, depth: 3, data: { text: "一致", textSize: s }, handles: [] }
+        - { id: b-row1-id, renderer: { type: text }, position: { x: 664, y: 142 }, depth: 3, data: { text: "f40d…e037", textSize: s }, handles: [] }
+        - { id: b-row1-outcome, renderer: { type: text }, position: { x: 790, y: 142 }, depth: 3, data: { text: "不一致", textSize: s, weight: bold }, handles: [] }
+        - { id: b-row1-detail, renderer: { type: text }, position: { x: 886, y: 142 }, depth: 3, data: { text: "列 B：2024-01-01 ／ 2024-01-02", textSize: s }, handles: [] }
+        - { id: b-row2-id, renderer: { type: text }, position: { x: 664, y: 166 }, depth: 3, data: { text: "53b0…6411", textSize: s }, handles: [] }
+        - { id: b-row2-outcome, renderer: { type: text }, position: { x: 790, y: 166 }, depth: 3, data: { text: "欠落", textSize: s, weight: bold }, handles: [] }
+        - { id: b-row2-detail, renderer: { type: text }, position: { x: 886, y: 166 }, depth: 3, data: { text: "キー「A-102」の行がない", textSize: s }, handles: [] }
+        - { id: b-row3-id, renderer: { type: text }, position: { x: 664, y: 190 }, depth: 3, data: { text: "a8ff…a174", textSize: s }, handles: [] }
+        - { id: b-row3-outcome, renderer: { type: text }, position: { x: 790, y: 190 }, depth: 3, data: { text: "複数該当", textSize: s, weight: bold }, handles: [] }
+        - { id: b-row3-detail, renderer: { type: text }, position: { x: 886, y: 190 }, depth: 3, data: { text: "キー「A-210」の行が 2 つ", textSize: s }, handles: [] }
+        - { id: b-row4-id, renderer: { type: text }, position: { x: 664, y: 214 }, depth: 3, data: { text: "671d…b2f9", textSize: s }, handles: [] }
+        - { id: b-row4-outcome, renderer: { type: text }, position: { x: 790, y: 214 }, depth: 3, data: { text: "判定不可", textSize: s, weight: bold }, handles: [] }
+        - { id: b-row4-detail, renderer: { type: text }, position: { x: 886, y: 214 }, depth: 3, data: { text: "キーが空", textSize: s }, handles: [] }
+        - { id: exec-batch-from, renderer: { type: shape }, position: { x: 280, y: 158 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: b-in, renderer: { type: shape }, position: { x: 650, y: -10 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: o-same, renderer: { type: shape }, position: { x: 1330, y: -120 }, size: { width: 380, height: 80 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 6, strokeWidth: 1 }, handles: [{ id: in, direction: in, anchor: { side: left, offset: 0.275 }, isMarkerHidden: true }] }
+        - { id: o-same-title, renderer: { type: text }, position: { x: 1340, y: -112 }, depth: 3, data: { text: "一致：同じ", textSize: s, weight: bold }, handles: [] }
+        - { id: o-same-0, renderer: { type: text }, position: { x: 1340, y: -88 }, depth: 3, data: { text: "移行先の行が見つかり、比べた列がすべて同じ", textSize: s }, handles: [] }
+        - { id: o-same-1, renderer: { type: text }, position: { x: 1340, y: -69 }, depth: 3, data: { text: "記録：移行元の行の ID、結果、移行先の行の ID", textSize: s }, handles: [] }
+        - { id: o-same-from, renderer: { type: shape }, position: { x: 814.703, y: 121 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: o-same-edge-in, renderer: { type: shape }, position: { x: 1210, y: 121 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: o-same-edge, renderer: { type: shape }, position: { x: 1198, y: 121 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: o-different, renderer: { type: shape }, position: { x: 1330, y: -24 }, size: { width: 380, height: 99 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 6, strokeWidth: 1 }, handles: [{ id: in, direction: in, anchor: { side: left, offset: 0.222 }, isMarkerHidden: true }] }
+        - { id: o-different-title, renderer: { type: text }, position: { x: 1340, y: -16 }, depth: 3, data: { text: "不一致：違う列がある", textSize: s, weight: bold }, handles: [] }
+        - { id: o-different-0, renderer: { type: text }, position: { x: 1340, y: 8 }, depth: 3, data: { text: "移行先の行が見つかり、比べた列のどれかが違う", textSize: s }, handles: [] }
+        - { id: o-different-1, renderer: { type: text }, position: { x: 1340, y: 27 }, depth: 3, data: { text: "記録：違う列ごとに、移行元の値と移行先の値", textSize: s }, handles: [] }
+        - { id: o-different-2, renderer: { type: text }, position: { x: 1340, y: 46 }, depth: 3, data: { text: "　（ステップを通したあとの値も）", textSize: s }, handles: [] }
+        - { id: o-different-from, renderer: { type: shape }, position: { x: 1066.542, y: 145 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: o-different-edge-in, renderer: { type: shape }, position: { x: 1210, y: 145 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: o-different-edge, renderer: { type: shape }, position: { x: 1198, y: 145 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: o-missing, renderer: { type: shape }, position: { x: 1330, y: 91 }, size: { width: 380, height: 80 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 6, strokeWidth: 1 }, handles: [{ id: in, direction: in, anchor: { side: left, offset: 0.275 }, isMarkerHidden: true }] }
+        - { id: o-missing-title, renderer: { type: text }, position: { x: 1340, y: 99 }, depth: 3, data: { text: "欠落：移行先にない", textSize: s, weight: bold }, handles: [] }
+        - { id: o-missing-0, renderer: { type: text }, position: { x: 1340, y: 123 }, depth: 3, data: { text: "特定方法で探しても、移行先にその行がない", textSize: s }, handles: [] }
+        - { id: o-missing-1, renderer: { type: text }, position: { x: 1340, y: 142 }, depth: 3, data: { text: "記録：移行元の行の ID と、探したキー", textSize: s }, handles: [] }
+        - { id: o-missing-from, renderer: { type: shape }, position: { x: 1015.145, y: 169 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: o-missing-edge-in, renderer: { type: shape }, position: { x: 1210, y: 169 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: o-missing-edge, renderer: { type: shape }, position: { x: 1198, y: 169 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: o-ambiguous, renderer: { type: shape }, position: { x: 1330, y: 187 }, size: { width: 380, height: 80 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 6, strokeWidth: 1 }, handles: [{ id: in, direction: in, anchor: { side: left, offset: 0.275 }, isMarkerHidden: true }] }
+        - { id: o-ambiguous-title, renderer: { type: text }, position: { x: 1340, y: 195 }, depth: 3, data: { text: "複数該当：移行先に複数ある", textSize: s, weight: bold }, handles: [] }
+        - { id: o-ambiguous-0, renderer: { type: text }, position: { x: 1340, y: 219 }, depth: 3, data: { text: "同じキーの行が移行先に複数ある（移行先の異常）", textSize: s }, handles: [] }
+        - { id: o-ambiguous-1, renderer: { type: text }, position: { x: 1340, y: 238 }, depth: 3, data: { text: "記録：当たった移行先の行の ID と、その数", textSize: s }, handles: [] }
+        - { id: o-ambiguous-from, renderer: { type: shape }, position: { x: 1018.1320000000001, y: 193 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: o-ambiguous-edge-in, renderer: { type: shape }, position: { x: 1210, y: 193 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: o-ambiguous-edge, renderer: { type: shape }, position: { x: 1198, y: 193 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: o-failed, renderer: { type: shape }, position: { x: 1330, y: 283 }, size: { width: 380, height: 99 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 6, strokeWidth: 1 }, handles: [{ id: in, direction: in, anchor: { side: left, offset: 0.222 }, isMarkerHidden: true }] }
+        - { id: o-failed-title, renderer: { type: text }, position: { x: 1340, y: 291 }, depth: 3, data: { text: "判定不可：判定できない", textSize: s, weight: bold }, handles: [] }
+        - { id: o-failed-0, renderer: { type: text }, position: { x: 1340, y: 315 }, depth: 3, data: { text: "行を探せない、または列を比べられない", textSize: s }, handles: [] }
+        - { id: o-failed-1, renderer: { type: text }, position: { x: 1340, y: 334 }, depth: 3, data: { text: "　（キーが空、ステップが値を受け付けない など）", textSize: s }, handles: [] }
+        - { id: o-failed-2, renderer: { type: text }, position: { x: 1340, y: 353 }, depth: 3, data: { text: "記録：理由と原因（列、どちら側、値、ステップ）", textSize: s }, handles: [] }
+        - { id: o-failed-from, renderer: { type: shape }, position: { x: 931.406, y: 217 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: o-failed-edge-in, renderer: { type: shape }, position: { x: 1210, y: 217 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: o-failed-edge, renderer: { type: shape }, position: { x: 1198, y: 217 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: exec-sheet-caption, renderer: { type: shape }, position: { x: 0, y: 320 }, size: { width: 520, height: 20 }, depth: 9, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0, text: "検証実行：アクションごとのバッチ（ブロック 1 つが 1 バッチ）", textSize: s }, handles: [] }
+        - { id: b-caption, renderer: { type: shape }, position: { x: 650, y: 256 }, size: { width: 560, height: 20 }, depth: 9, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0, text: "バッチ：結果ごとの数と、移行元の行ごとの結果", textSize: s }, handles: [] }
+      connections:
+        - { id: to-batch, source: { nodeId: exec-batch-from, handleId: right }, target: { nodeId: b-in, handleId: left }, renderer: { type: bezier }, depth: 40 }
+        - { id: o-same-level, source: { nodeId: o-same-from, handleId: right }, target: { nodeId: o-same-edge-in, handleId: left }, renderer: { type: straight }, depth: 40, markerEnd: none }
+        - { id: o-same-line, source: { nodeId: o-same-edge, handleId: right }, target: { nodeId: o-same, handleId: in }, renderer: { type: bezier }, depth: 40 }
+        - { id: o-different-level, source: { nodeId: o-different-from, handleId: right }, target: { nodeId: o-different-edge-in, handleId: left }, renderer: { type: straight }, depth: 40, markerEnd: none }
+        - { id: o-different-line, source: { nodeId: o-different-edge, handleId: right }, target: { nodeId: o-different, handleId: in }, renderer: { type: bezier }, depth: 40 }
+        - { id: o-missing-level, source: { nodeId: o-missing-from, handleId: right }, target: { nodeId: o-missing-edge-in, handleId: left }, renderer: { type: straight }, depth: 40, markerEnd: none }
+        - { id: o-missing-line, source: { nodeId: o-missing-edge, handleId: right }, target: { nodeId: o-missing, handleId: in }, renderer: { type: bezier }, depth: 40 }
+        - { id: o-ambiguous-level, source: { nodeId: o-ambiguous-from, handleId: right }, target: { nodeId: o-ambiguous-edge-in, handleId: left }, renderer: { type: straight }, depth: 40, markerEnd: none }
+        - { id: o-ambiguous-line, source: { nodeId: o-ambiguous-edge, handleId: right }, target: { nodeId: o-ambiguous, handleId: in }, renderer: { type: bezier }, depth: 40 }
+        - { id: o-failed-level, source: { nodeId: o-failed-from, handleId: right }, target: { nodeId: o-failed-edge-in, handleId: left }, renderer: { type: straight }, depth: 40, markerEnd: none }
+        - { id: o-failed-line, source: { nodeId: o-failed-edge, handleId: right }, target: { nodeId: o-failed, handleId: in }, renderer: { type: bezier }, depth: 40 }
+  # how an action is made (opened by the label beside the heading of the actions in the plan's details)
+  - path: /flow/plan/create
+    label: アクションの作り方
+    title: アクションの作り方
+    diagram:
+      nodes:
+        - { id: create-graph, renderer: { type: card-comp }, position: { x: 0, y: 0 }, size: { width: 1000, height: auto }, data: { comp: DiagramMermaid, props: { title: "アクションができるまで" }, lang: asset, raw: "store: local\nitemId: w70zccz7sik\n" }, handles: [] }
+  # the plan as it is inside: opened by the label under the plan in the flow (scene-link)
+  - path: /flow/plan
+    label: 検証計画の中身
+    title: 検証計画の中身
+    diagram:
+      defaults:
+        connection:
+          renderer: { type: smoothstep }
+          style: { stroke: "#737373", strokeWidth: 1.5 }
+          markerEnd: arrowClosed
+      nodes:
+        - { id: plan-whole, renderer: { type: scene-box }, position: { x: -40, y: -340 }, size: { width: 1874, height: 975 }, data: { name: "すべて" } }
+        - { id: sheet, renderer: { type: shape }, position: { x: 0, y: 0 }, size: { width: 394, height: 392 }, depth: 0, style: { fill: "#ffffff", stroke: "#262626" }, data: { shape: rect, radius: 0, strokeWidth: 2 }, handles: [] }
+        - { id: sheet-title, renderer: { type: text }, position: { x: 14, y: 12 }, depth: 2, data: { text: "検証計画", textSize: l, weight: bold }, handles: [] }
+        - { id: sheet-info, renderer: { type: text }, position: { x: 14, y: 48 }, depth: 2, data: { text: "基本情報", textSize: s, weight: bold }, handles: [] }
+        - { id: sheet-info-0-k, renderer: { type: text }, position: { x: 22, y: 70 }, depth: 2, data: { text: "名前", textSize: s }, handles: [] }
+        - { id: sheet-info-0-v, renderer: { type: text }, position: { x: 120, y: 70 }, depth: 2, data: { text: "移行元と移行先の比較", textSize: s }, handles: [] }
+        - { id: sheet-info-1-k, renderer: { type: text }, position: { x: 22, y: 89 }, depth: 2, data: { text: "バージョン", textSize: s }, handles: [] }
+        - { id: sheet-info-1-v, renderer: { type: text }, position: { x: 120, y: 89 }, depth: 2, data: { text: "2", textSize: s }, handles: [] }
+        - { id: sheet-info-2-k, renderer: { type: text }, position: { x: 22, y: 108 }, depth: 2, data: { text: "パラメーター", textSize: s }, handles: [] }
+        - { id: sheet-info-2-v, renderer: { type: text }, position: { x: 120, y: 108 }, depth: 2, data: { text: "移行元、移行先（DB接続）", textSize: s }, handles: [] }
+        - { id: sheet-info-3-k, renderer: { type: text }, position: { x: 22, y: 127 }, depth: 2, data: { text: "アクション", textSize: s }, handles: [] }
+        - { id: sheet-info-3-v, renderer: { type: text }, position: { x: 120, y: 127 }, depth: 2, data: { text: "4（テーブル比較 3、行数比較 1）", textSize: s }, handles: [] }
+        - { id: sheet-actions, renderer: { type: text }, position: { x: 14, y: 156 }, depth: 2, data: { text: "アクション（順に実行）", textSize: s, weight: bold }, handles: [] }
+        - { id: a3-frame, renderer: { type: shape }, position: { x: 54, y: 188 }, size: { width: 260, height: 150 }, depth: 8, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: a3-bar, renderer: { type: shape }, position: { x: 54, y: 188 }, size: { width: 260, height: 28 }, depth: 9, style: { fill: "#f5f5f5", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: a2-frame, renderer: { type: shape }, position: { x: 44, y: 198 }, size: { width: 260, height: 150 }, depth: 12, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: a2-bar, renderer: { type: shape }, position: { x: 44, y: 198 }, size: { width: 260, height: 28 }, depth: 13, style: { fill: "#f5f5f5", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: a1-frame, renderer: { type: shape }, position: { x: 34, y: 208 }, size: { width: 260, height: 150 }, depth: 16, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: a1-bar, renderer: { type: shape }, position: { x: 34, y: 208 }, size: { width: 260, height: 28 }, depth: 17, style: { fill: "#f5f5f5", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: a0-frame, renderer: { type: shape }, position: { x: 24, y: 218 }, size: { width: 260, height: 150 }, depth: 20, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [{ id: detail, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: a0-bar, renderer: { type: shape }, position: { x: 24, y: 218 }, size: { width: 260, height: 28 }, depth: 21, style: { fill: "#f5f5f5", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: a0-dot0, renderer: { type: shape }, position: { x: 34, y: 226 }, size: { width: 12, height: 12 }, depth: 22, style: { fill: "#d4d4d4", stroke: "#d4d4d4" }, data: { shape: ellipse }, handles: [] }
+        - { id: a0-dot1, renderer: { type: shape }, position: { x: 50, y: 226 }, size: { width: 12, height: 12 }, depth: 22, style: { fill: "#a3a3a3", stroke: "#a3a3a3" }, data: { shape: ellipse }, handles: [] }
+        - { id: a0-dot2, renderer: { type: shape }, position: { x: 66, y: 226 }, size: { width: 12, height: 12 }, depth: 22, style: { fill: "#737373", stroke: "#737373" }, data: { shape: ellipse }, handles: [] }
+        - { id: a0-name, renderer: { type: text }, position: { x: 86, y: 222 }, depth: 22, data: { text: "テーブル比較", textSize: s, weight: bold }, handles: [] }
+        - { id: a0-line1, renderer: { type: shape }, position: { x: 40, y: 262 }, size: { width: 180, height: 12 }, depth: 22, style: { fill: "#e5e5e5", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+        - { id: a0-line2, renderer: { type: shape }, position: { x: 40, y: 286 }, size: { width: 130, height: 12 }, depth: 22, style: { fill: "#e5e5e5", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+        - { id: a0-line3, renderer: { type: shape }, position: { x: 40, y: 310 }, size: { width: 160, height: 12 }, depth: 22, style: { fill: "#e5e5e5", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+        - { id: a0-line4, renderer: { type: shape }, position: { x: 40, y: 334 }, size: { width: 110, height: 12 }, depth: 22, style: { fill: "#e5e5e5", stroke: none }, data: { shape: rect, radius: 3, strokeWidth: 0 }, handles: [] }
+        - { id: create-from, renderer: { type: shape }, position: { x: 136.42116, y: 159 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: create-edge-in, renderer: { type: shape }, position: { x: 394, y: 159 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: create-edge, renderer: { type: shape }, position: { x: 382, y: 159 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: create-link, renderer: { type: scene-link }, position: { x: 434, y: 95 }, link: /flow/plan/create, data: { title: "※ アクションの作り方", icon: workflow, tone: slate }, handles: [{ id: in, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: a1-detail, renderer: { type: shape }, position: { x: 282, y: 226 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: action-detail, renderer: { type: scene-embed }, position: { x: 534, y: -40 }, size: { width: 1260, height: 555 }, depth: 1, data: { scene: /action/card, box: explained, isFrameHidden: true, isChromeHidden: true, title: "テーブル比較アクション" }, handles: [{ id: in, direction: in, anchor: { side: left, offset: 0.559 }, isMarkerHidden: true }] }
+        - { id: sheet-caption, renderer: { type: shape }, position: { x: 0, y: 404 }, size: { width: 394, height: 20 }, depth: 9, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0, text: "検証計画：アクションのカードが重なる", textSize: s }, handles: [] }
+        - { id: rc-frame, renderer: { type: shape }, position: { x: 534, y: -340 }, size: { width: 360, height: 260 }, depth: 0, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [{ id: in, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: rc-bar, renderer: { type: shape }, position: { x: 534, y: -340 }, size: { width: 360, height: 32 }, depth: 1, style: { fill: "#f5f5f5", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: rc-dot0, renderer: { type: shape }, position: { x: 546, y: -330 }, size: { width: 12, height: 12 }, depth: 2, style: { fill: "#d4d4d4", stroke: "#d4d4d4" }, data: { shape: ellipse }, handles: [] }
+        - { id: rc-dot1, renderer: { type: shape }, position: { x: 564, y: -330 }, size: { width: 12, height: 12 }, depth: 2, style: { fill: "#a3a3a3", stroke: "#a3a3a3" }, data: { shape: ellipse }, handles: [] }
+        - { id: rc-dot2, renderer: { type: shape }, position: { x: 582, y: -330 }, size: { width: 12, height: 12 }, depth: 2, style: { fill: "#737373", stroke: "#737373" }, data: { shape: ellipse }, handles: [] }
+        - { id: rc-name, renderer: { type: text }, position: { x: 606, y: -333 }, depth: 3, data: { text: "行数比較", textSize: s, weight: bold }, handles: [] }
+        - { id: rc-c-table-band, renderer: { type: shape }, position: { x: 535, y: -308 }, size: { width: 358, height: 24 }, depth: 2, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: rc-c-table-title, renderer: { type: text }, position: { x: 548, y: -304 }, depth: 3, data: { text: "テーブル", textSize: s, weight: bold }, handles: [] }
+        - { id: rc-c-table-0-k, renderer: { type: text }, position: { x: 548, y: -278 }, depth: 3, data: { text: "移行元", textSize: s }, handles: [] }
+        - { id: rc-c-table-0-v, renderer: { type: text }, position: { x: 638, y: -278 }, depth: 3, data: { text: "移行元テーブル", textSize: s }, handles: [] }
+        - { id: rc-c-table-1-k, renderer: { type: text }, position: { x: 548, y: -258 }, depth: 3, data: { text: "移行先", textSize: s }, handles: [] }
+        - { id: rc-c-table-1-v, renderer: { type: text }, position: { x: 638, y: -258 }, depth: 3, data: { text: "移行先テーブル", textSize: s }, handles: [] }
+        - { id: rc-c-row-band, renderer: { type: shape }, position: { x: 535, y: -232 }, size: { width: 358, height: 24 }, depth: 2, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: rc-c-row-title, renderer: { type: text }, position: { x: 548, y: -228 }, depth: 3, data: { text: "数える行", textSize: s, weight: bold }, handles: [] }
+        - { id: rc-c-row-0-k, renderer: { type: text }, position: { x: 548, y: -202 }, depth: 3, data: { text: "移行元", textSize: s }, handles: [] }
+        - { id: rc-c-row-0-v, renderer: { type: text }, position: { x: 638, y: -202 }, depth: 3, data: { text: "全件（条件を足せる）", textSize: s }, handles: [] }
+        - { id: rc-c-row-1-k, renderer: { type: text }, position: { x: 548, y: -182 }, depth: 3, data: { text: "移行先", textSize: s }, handles: [] }
+        - { id: rc-c-row-1-v, renderer: { type: text }, position: { x: 638, y: -182 }, depth: 3, data: { text: "全件（条件を足せる）", textSize: s }, handles: [] }
+        - { id: rc-c-result-band, renderer: { type: shape }, position: { x: 535, y: -156 }, size: { width: 358, height: 24 }, depth: 2, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: rc-c-result-title, renderer: { type: text }, position: { x: 548, y: -152 }, depth: 3, data: { text: "結果", textSize: s, weight: bold }, handles: [] }
+        - { id: rc-c-result-0-k, renderer: { type: text }, position: { x: 548, y: -126 }, depth: 3, data: { text: "一致", textSize: s }, handles: [] }
+        - { id: rc-c-result-0-v, renderer: { type: text }, position: { x: 638, y: -126 }, depth: 3, data: { text: "両側の行の数が同じ", textSize: s }, handles: [] }
+        - { id: rc-c-result-1-k, renderer: { type: text }, position: { x: 548, y: -106 }, depth: 3, data: { text: "不一致", textSize: s }, handles: [] }
+        - { id: rc-c-result-1-v, renderer: { type: text }, position: { x: 638, y: -106 }, depth: 3, data: { text: "数が違う（両側の数を記録）", textSize: s }, handles: [] }
+        - { id: rc-caption, renderer: { type: shape }, position: { x: 910, y: -220 }, size: { width: 160, height: 20 }, depth: 9, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0, text: "行数比較アクション", textSize: s }, handles: [] }
+      connections:
+        - { id: to-detail, source: { nodeId: a0-frame, handleId: detail }, target: { nodeId: action-detail, handleId: in }, renderer: { type: bezier }, depth: 40 }
+        - { id: to-row-count, source: { nodeId: a1-detail, handleId: right }, target: { nodeId: rc-frame, handleId: in }, renderer: { type: bezier }, depth: 40 }
+        - { id: create-level, source: { nodeId: create-from, handleId: right }, target: { nodeId: create-edge-in, handleId: left }, renderer: { type: straight }, depth: 40, markerEnd: none }
+        - { id: create-line, source: { nodeId: create-edge, handleId: right }, target: { nodeId: create-link, handleId: in }, renderer: { type: bezier }, depth: 40 }

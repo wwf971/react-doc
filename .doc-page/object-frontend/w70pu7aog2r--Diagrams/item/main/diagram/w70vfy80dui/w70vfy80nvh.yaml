@@ -1,0 +1,386 @@
+# テーブル比較アクション: 移行検証計画の 1 つのアクション（カード）。文書のように読むカード: 窓の帯（3 つの点、名前）と、
+# まとまりごとの帯（テーブル、行、列: 区切りを兼ねる）、その下に詰めた「キー 値」の行。列のまとまりは 移行元の列 ｜ 移行先の列 ｜ 比べ方。
+# 選んだ値はそのまま書く（選択の見た目にしない）。各部から曲線で説明の箱へ: その意味と、選べるものと、その下で決めること。
+# 1 つのキャンバスに: カード、その右に各部の意味、さらに右に重ねたカード（計画のアクション: 4 枚、奥のものほど
+# 8 右・8 上。奥のカードは見える縁だけ: 枠、帯）。
+# 部品として使う: ほかの図は mountList でこの項目を取り込み、/card を scene-embed で埋め込み、box で領域を選ぶ
+# （card: カードだけ、explained: カードと説明、stack: 重ねたカード。isFrameHidden: 枠なし）。
+# 見た目: 白・黒・灰色だけ、明るい地、ページの書体、詰めた行（20）、例のテーブル名・列名は使わない（列 A、列 B …）。
+# 枠の線は 1px: 帯は x 1 から幅 338 で、枠の内側にちょうど接する。生成: script-figure/migration_check_figures.py
+version: 1
+title: テーブル比較アクション
+sceneList:
+  - path: /card
+    label: テーブル比較アクション
+    title: テーブル比較アクション
+    diagram:
+      defaults:
+        connection:
+          renderer: { type: smoothstep }
+          style: { stroke: "#737373", strokeWidth: 1.5 }
+          markerEnd: arrowClosed
+      nodes:
+        - { id: whole, renderer: { type: scene-box }, position: { x: -40, y: -190 }, size: { width: 1864, height: 619 }, data: { name: "すべて" } }
+        - { id: card, renderer: { type: scene-box }, position: { x: 0, y: 0 }, size: { width: 440, height: 320 }, data: { name: "アクションカード" } }
+        - { id: explained, renderer: { type: scene-box }, position: { x: 0, y: -150 }, size: { width: 1260, height: 555 }, data: { name: "カードと各部の意味" } }
+        - { id: stack, renderer: { type: scene-box }, position: { x: 1320, y: -24 }, size: { width: 464, height: 344 }, data: { name: "重ねたカード" } }
+        - { id: frame, renderer: { type: shape }, position: { x: 0, y: 0 }, size: { width: 440, height: 320 }, depth: 0, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: bar, renderer: { type: shape }, position: { x: 0, y: 0 }, size: { width: 440, height: 32 }, depth: 1, style: { fill: "#f5f5f5", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: dot0, renderer: { type: shape }, position: { x: 12, y: 10 }, size: { width: 12, height: 12 }, depth: 2, style: { fill: "#d4d4d4", stroke: "#d4d4d4" }, data: { shape: ellipse }, handles: [] }
+        - { id: dot1, renderer: { type: shape }, position: { x: 30, y: 10 }, size: { width: 12, height: 12 }, depth: 2, style: { fill: "#a3a3a3", stroke: "#a3a3a3" }, data: { shape: ellipse }, handles: [] }
+        - { id: dot2, renderer: { type: shape }, position: { x: 48, y: 10 }, size: { width: 12, height: 12 }, depth: 2, style: { fill: "#737373", stroke: "#737373" }, data: { shape: ellipse }, handles: [] }
+        - { id: name, renderer: { type: text }, position: { x: 72, y: 7 }, depth: 3, data: { text: "テーブル比較", textSize: s, weight: bold }, handles: [] }
+        - { id: g-table-band, renderer: { type: shape }, position: { x: 1, y: 32 }, size: { width: 438, height: 24 }, depth: 2, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: g-table-title, renderer: { type: text }, position: { x: 14, y: 36 }, depth: 3, data: { text: "テーブル", textSize: s, weight: bold }, handles: [] }
+        - { id: g-table-0-k, renderer: { type: text }, position: { x: 14, y: 62 }, depth: 3, data: { text: "移行元", textSize: s }, handles: [] }
+        - { id: g-table-0-v, renderer: { type: text }, position: { x: 104, y: 62 }, depth: 3, data: { text: "移行元テーブル", textSize: s }, handles: [] }
+        - { id: g-table-1-k, renderer: { type: text }, position: { x: 14, y: 82 }, depth: 3, data: { text: "移行先", textSize: s }, handles: [] }
+        - { id: g-table-1-v, renderer: { type: text }, position: { x: 104, y: 82 }, depth: 3, data: { text: "移行先テーブル", textSize: s }, handles: [] }
+        - { id: g-row-band, renderer: { type: shape }, position: { x: 1, y: 108 }, size: { width: 438, height: 24 }, depth: 2, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: g-row-title, renderer: { type: text }, position: { x: 14, y: 112 }, depth: 3, data: { text: "行", textSize: s, weight: bold }, handles: [] }
+        - { id: g-row-0-k, renderer: { type: text }, position: { x: 14, y: 138 }, depth: 3, data: { text: "行数", textSize: s }, handles: [] }
+        - { id: g-row-0-v, renderer: { type: text }, position: { x: 104, y: 138 }, depth: 3, data: { text: "両側の行数を比べる", textSize: s }, handles: [] }
+        - { id: g-row-1-k, renderer: { type: text }, position: { x: 14, y: 158 }, depth: 3, data: { text: "比べる行", textSize: s }, handles: [] }
+        - { id: g-row-1-v, renderer: { type: text }, position: { x: 104, y: 158 }, depth: 3, data: { text: "全件", textSize: s }, handles: [] }
+        - { id: g-row-2-k, renderer: { type: text }, position: { x: 14, y: 178 }, depth: 3, data: { text: "特定方法", textSize: s }, handles: [] }
+        - { id: g-row-2-v, renderer: { type: text }, position: { x: 104, y: 178 }, depth: 3, data: { text: "キー：列 A → 列 A′", textSize: s }, handles: [] }
+        - { id: g-col-band, renderer: { type: shape }, position: { x: 1, y: 204 }, size: { width: 438, height: 24 }, depth: 2, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: g-col-title, renderer: { type: text }, position: { x: 14, y: 208 }, depth: 3, data: { text: "移行元の列", textSize: s, weight: bold }, handles: [] }
+        - { id: g-col-head-1, renderer: { type: text }, position: { x: 170, y: 208 }, depth: 3, data: { text: "移行先の列", textSize: s, weight: bold }, handles: [] }
+        - { id: g-col-head-2, renderer: { type: text }, position: { x: 296, y: 208 }, depth: 3, data: { text: "比べ方", textSize: s, weight: bold }, handles: [] }
+        - { id: g-col-0-k, renderer: { type: text }, position: { x: 14, y: 234 }, depth: 3, data: { text: "列 A", textSize: s }, handles: [] }
+        - { id: g-col-0-c1, renderer: { type: text }, position: { x: 170, y: 234 }, depth: 3, data: { text: "列 A′", textSize: s }, handles: [] }
+        - { id: g-col-0-c2, renderer: { type: text }, position: { x: 296, y: 234 }, depth: 3, data: { text: "同じ値", textSize: s }, handles: [] }
+        - { id: g-col-1-k, renderer: { type: text }, position: { x: 14, y: 254 }, depth: 3, data: { text: "列 B", textSize: s }, handles: [] }
+        - { id: g-col-1-c1, renderer: { type: text }, position: { x: 170, y: 254 }, depth: 3, data: { text: "列 B′", textSize: s }, handles: [] }
+        - { id: g-col-1-c2, renderer: { type: text }, position: { x: 296, y: 254 }, depth: 3, data: { text: "日付として", textSize: s }, handles: [] }
+        - { id: g-col-2-k, renderer: { type: text }, position: { x: 14, y: 274 }, depth: 3, data: { text: "列 C（ルックアップ）", textSize: s }, handles: [] }
+        - { id: g-col-2-c1, renderer: { type: text }, position: { x: 170, y: 274 }, depth: 3, data: { text: "列 C′", textSize: s }, handles: [] }
+        - { id: g-col-2-c2, renderer: { type: text }, position: { x: 296, y: 274 }, depth: 3, data: { text: "同じレコード", textSize: s }, handles: [] }
+        - { id: g-col-3-k, renderer: { type: text }, position: { x: 14, y: 294 }, depth: 3, data: { text: "列 D（選択肢セット）", textSize: s }, handles: [] }
+        - { id: g-col-3-c1, renderer: { type: text }, position: { x: 170, y: 294 }, depth: 3, data: { text: "列 D′", textSize: s }, handles: [] }
+        - { id: g-col-3-c2, renderer: { type: text }, position: { x: 296, y: 294 }, depth: 3, data: { text: "対応表で変換", textSize: s }, handles: [] }
+        - { id: x-table-bracket, renderer: { type: shape }, position: { x: 192.409, y: 64 }, size: { width: 12, height: 34 }, depth: 6, style: { fill: none, stroke: "#737373" }, data: { shape: rect, radius: 0, strokeWidth: 2, sideList: [top, right, bottom] }, handles: [] }
+        - { id: x-column-bracket, renderer: { type: shape }, position: { x: 374.109, y: 210 }, size: { width: 12, height: 100 }, depth: 6, style: { fill: none, stroke: "#737373" }, data: { shape: rect, radius: 0, strokeWidth: 2, sideList: [top, right, bottom] }, handles: [] }
+        - { id: x-table, renderer: { type: shape }, position: { x: 560, y: -150 }, size: { width: 400, height: 80 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 6, strokeWidth: 1 }, handles: [{ id: in, direction: in, anchor: { side: left, offset: 0.275 }, isMarkerHidden: true }] }
+        - { id: x-table-title, renderer: { type: text }, position: { x: 570, y: -142 }, depth: 3, data: { text: "テーブル：比べる 2 つのテーブル", textSize: s, weight: bold }, handles: [] }
+        - { id: x-table-0, renderer: { type: text }, position: { x: 570, y: -118 }, depth: 3, data: { text: "移行元のテーブルと移行先のテーブル", textSize: s }, handles: [] }
+        - { id: x-table-1, renderer: { type: text }, position: { x: 570, y: -99 }, depth: 3, data: { text: "計画のテーブル（コピー）を名前で指す", textSize: s }, handles: [] }
+        - { id: x-table-from, renderer: { type: shape }, position: { x: 192.409, y: 75 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: x-table-edge-in, renderer: { type: shape }, position: { x: 440, y: 75 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: x-table-edge, renderer: { type: shape }, position: { x: 428, y: 75 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: x-compare-row, renderer: { type: shape }, position: { x: 560, y: -54 }, size: { width: 400, height: 118 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 6, strokeWidth: 1 }, handles: [{ id: in, direction: in, anchor: { side: left, offset: 0.186 }, isMarkerHidden: true }] }
+        - { id: x-compare-row-title, renderer: { type: text }, position: { x: 570, y: -46 }, depth: 3, data: { text: "比べる行：どの行を確かめるか", textSize: s, weight: bold }, handles: [] }
+        - { id: x-compare-row-0, renderer: { type: text }, position: { x: 570, y: -22 }, depth: 3, data: { text: "全件：移行元のすべての行（既定）", textSize: s }, handles: [] }
+        - { id: x-compare-row-1, renderer: { type: text }, position: { x: 570, y: -3 }, depth: 3, data: { text: "指定した行：行の ID を並べる（派生した実行もこれ）", textSize: s }, handles: [] }
+        - { id: x-compare-row-2, renderer: { type: text }, position: { x: 570, y: 16 }, depth: 3, data: { text: "それぞれに条件を足せる：両側に「列 演算子 値」", textSize: s }, handles: [] }
+        - { id: x-compare-row-3, renderer: { type: text }, position: { x: 570, y: 35 }, depth: 3, data: { text: "　and / or / not でつなぎ、入れ子にできる", textSize: s }, handles: [] }
+        - { id: x-compare-row-from, renderer: { type: shape }, position: { x: 128.703, y: 161 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: x-compare-row-edge-in, renderer: { type: shape }, position: { x: 440, y: 161 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: x-compare-row-edge, renderer: { type: shape }, position: { x: 428, y: 161 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: x-identify, renderer: { type: shape }, position: { x: 560, y: 80 }, size: { width: 400, height: 156 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 6, strokeWidth: 1 }, handles: [{ id: in, direction: in, anchor: { side: left, offset: 0.141 }, isMarkerHidden: true }] }
+        - { id: x-identify-title, renderer: { type: text }, position: { x: 570, y: 88 }, depth: 3, data: { text: "特定方法：移行先の行の見つけ方", textSize: s, weight: bold }, handles: [] }
+        - { id: x-identify-0, renderer: { type: text }, position: { x: 570, y: 112 }, depth: 3, data: { text: "同じ ID（既定）：移行元と同じ ID の行。なければ 欠落", textSize: s }, handles: [] }
+        - { id: x-identify-1, renderer: { type: text }, position: { x: 570, y: 131 }, depth: 3, data: { text: "キー：キー列の値が同じ行", textSize: s }, handles: [] }
+        - { id: x-identify-2, renderer: { type: text }, position: { x: 570, y: 150 }, depth: 3, data: { text: "　設定：キー列の組（移行元の列 → 移行先の列）", textSize: s }, handles: [] }
+        - { id: x-identify-3, renderer: { type: text }, position: { x: 570, y: 169 }, depth: 3, data: { text: "　　　　移行元の値に通すステップ（任意）", textSize: s }, handles: [] }
+        - { id: x-identify-4, renderer: { type: text }, position: { x: 570, y: 188 }, depth: 3, data: { text: "　なければ 欠落、複数あれば あいまい、キーが空なら 判定不可", textSize: s }, handles: [] }
+        - { id: x-identify-5, renderer: { type: text }, position: { x: 570, y: 207 }, depth: 3, data: { text: "移行計画のテーブルマップから：移行と同じ見つけ方", textSize: s }, handles: [] }
+        - { id: x-identify-from, renderer: { type: shape }, position: { x: 200.39100000000002, y: 181 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: x-identify-edge-in, renderer: { type: shape }, position: { x: 440, y: 181 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: x-identify-edge, renderer: { type: shape }, position: { x: 428, y: 181 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: x-column, renderer: { type: shape }, position: { x: 560, y: 252 }, size: { width: 400, height: 137 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 6, strokeWidth: 1 }, handles: [{ id: in, direction: in, anchor: { side: left, offset: 0.161 }, isMarkerHidden: true }] }
+        - { id: x-column-title, renderer: { type: text }, position: { x: 570, y: 260 }, depth: 3, data: { text: "列 → 列：移行元の列と移行先の列を組にして比べる", textSize: s, weight: bold }, handles: [] }
+        - { id: x-column-0, renderer: { type: text }, position: { x: 570, y: 284 }, depth: 3, data: { text: "同じ値（既定）：列の型どおりに比べる", textSize: s }, handles: [] }
+        - { id: x-column-1, renderer: { type: text }, position: { x: 570, y: 303 }, depth: 3, data: { text: "ステップ：移行元の値を変えてから比べる（全角→半角 など）", textSize: s }, handles: [] }
+        - { id: x-column-2, renderer: { type: text }, position: { x: 570, y: 322 }, depth: 3, data: { text: "ルックアップ：ID が同じ／名前が同じ／参照先の別のキーが同じ", textSize: s }, handles: [] }
+        - { id: x-column-3, renderer: { type: text }, position: { x: 570, y: 341 }, depth: 3, data: { text: "選択肢：同じ選択肢（値、ラベル、対応表で変換）", textSize: s }, handles: [] }
+        - { id: x-column-4, renderer: { type: text }, position: { x: 570, y: 360 }, depth: 3, data: { text: "廃棄：比べない（理由を残す）", textSize: s }, handles: [] }
+        - { id: x-column-from, renderer: { type: shape }, position: { x: 374.109, y: 254 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: x-column-edge-in, renderer: { type: shape }, position: { x: 440, y: 254 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: x-column-edge, renderer: { type: shape }, position: { x: 428, y: 254 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: lookup-from, renderer: { type: shape }, position: { x: 878.262, y: 325 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: lookup-edge-in, renderer: { type: shape }, position: { x: 960, y: 325 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: lookup-edge, renderer: { type: shape }, position: { x: 948, y: 325 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: lookup-link, renderer: { type: scene-link }, position: { x: 1030, y: 361 }, link: /card/lookup, data: { title: "※ ルックアップの比べ方", icon: file, tone: slate }, handles: [{ id: in, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: judge-from, renderer: { type: shape }, position: { x: 832.1056400000001, y: 263 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: judge-edge-in, renderer: { type: shape }, position: { x: 960, y: 263 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: judge-edge, renderer: { type: shape }, position: { x: 948, y: 263 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: judge-link, renderer: { type: scene-link }, position: { x: 1030, y: 205 }, link: /card/judge, data: { title: "※ 列ごとの判定と記録", icon: workflow, tone: slate }, handles: [{ id: in, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: s-back3-frame, renderer: { type: shape }, position: { x: 1344, y: -24 }, size: { width: 440, height: 320 }, depth: 0, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: s-back3-bar, renderer: { type: shape }, position: { x: 1344, y: -24 }, size: { width: 440, height: 32 }, depth: 0, style: { fill: "#f5f5f5", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: s-back3-band0, renderer: { type: shape }, position: { x: 1345, y: 8 }, size: { width: 438, height: 24 }, depth: 0, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: s-back3-band1, renderer: { type: shape }, position: { x: 1345, y: 84 }, size: { width: 438, height: 24 }, depth: 0, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: s-back3-band2, renderer: { type: shape }, position: { x: 1345, y: 180 }, size: { width: 438, height: 24 }, depth: 0, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: s-back2-frame, renderer: { type: shape }, position: { x: 1336, y: -16 }, size: { width: 440, height: 320 }, depth: 4, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: s-back2-bar, renderer: { type: shape }, position: { x: 1336, y: -16 }, size: { width: 440, height: 32 }, depth: 4, style: { fill: "#f5f5f5", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: s-back2-band0, renderer: { type: shape }, position: { x: 1337, y: 16 }, size: { width: 438, height: 24 }, depth: 4, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: s-back2-band1, renderer: { type: shape }, position: { x: 1337, y: 92 }, size: { width: 438, height: 24 }, depth: 4, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: s-back2-band2, renderer: { type: shape }, position: { x: 1337, y: 188 }, size: { width: 438, height: 24 }, depth: 4, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: s-back1-frame, renderer: { type: shape }, position: { x: 1328, y: -8 }, size: { width: 440, height: 320 }, depth: 8, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: s-back1-bar, renderer: { type: shape }, position: { x: 1328, y: -8 }, size: { width: 440, height: 32 }, depth: 8, style: { fill: "#f5f5f5", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: s-back1-band0, renderer: { type: shape }, position: { x: 1329, y: 24 }, size: { width: 438, height: 24 }, depth: 8, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: s-back1-band1, renderer: { type: shape }, position: { x: 1329, y: 100 }, size: { width: 438, height: 24 }, depth: 8, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: s-back1-band2, renderer: { type: shape }, position: { x: 1329, y: 196 }, size: { width: 438, height: 24 }, depth: 8, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: s-frame, renderer: { type: shape }, position: { x: 1320, y: 0 }, size: { width: 440, height: 320 }, depth: 12, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: s-bar, renderer: { type: shape }, position: { x: 1320, y: 0 }, size: { width: 440, height: 32 }, depth: 13, style: { fill: "#f5f5f5", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: s-dot0, renderer: { type: shape }, position: { x: 1332, y: 10 }, size: { width: 12, height: 12 }, depth: 14, style: { fill: "#d4d4d4", stroke: "#d4d4d4" }, data: { shape: ellipse }, handles: [] }
+        - { id: s-dot1, renderer: { type: shape }, position: { x: 1350, y: 10 }, size: { width: 12, height: 12 }, depth: 14, style: { fill: "#a3a3a3", stroke: "#a3a3a3" }, data: { shape: ellipse }, handles: [] }
+        - { id: s-dot2, renderer: { type: shape }, position: { x: 1368, y: 10 }, size: { width: 12, height: 12 }, depth: 14, style: { fill: "#737373", stroke: "#737373" }, data: { shape: ellipse }, handles: [] }
+        - { id: s-name, renderer: { type: text }, position: { x: 1392, y: 7 }, depth: 15, data: { text: "テーブル比較", textSize: s, weight: bold }, handles: [] }
+        - { id: s-g-table-band, renderer: { type: shape }, position: { x: 1321, y: 32 }, size: { width: 438, height: 24 }, depth: 14, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: s-g-table-title, renderer: { type: text }, position: { x: 1334, y: 36 }, depth: 15, data: { text: "テーブル", textSize: s, weight: bold }, handles: [] }
+        - { id: s-g-table-0-k, renderer: { type: text }, position: { x: 1334, y: 62 }, depth: 15, data: { text: "移行元", textSize: s }, handles: [] }
+        - { id: s-g-table-0-v, renderer: { type: text }, position: { x: 1424, y: 62 }, depth: 15, data: { text: "移行元テーブル", textSize: s }, handles: [] }
+        - { id: s-g-table-1-k, renderer: { type: text }, position: { x: 1334, y: 82 }, depth: 15, data: { text: "移行先", textSize: s }, handles: [] }
+        - { id: s-g-table-1-v, renderer: { type: text }, position: { x: 1424, y: 82 }, depth: 15, data: { text: "移行先テーブル", textSize: s }, handles: [] }
+        - { id: s-g-row-band, renderer: { type: shape }, position: { x: 1321, y: 108 }, size: { width: 438, height: 24 }, depth: 14, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: s-g-row-title, renderer: { type: text }, position: { x: 1334, y: 112 }, depth: 15, data: { text: "行", textSize: s, weight: bold }, handles: [] }
+        - { id: s-g-row-0-k, renderer: { type: text }, position: { x: 1334, y: 138 }, depth: 15, data: { text: "行数", textSize: s }, handles: [] }
+        - { id: s-g-row-0-v, renderer: { type: text }, position: { x: 1424, y: 138 }, depth: 15, data: { text: "両側の行数を比べる", textSize: s }, handles: [] }
+        - { id: s-g-row-1-k, renderer: { type: text }, position: { x: 1334, y: 158 }, depth: 15, data: { text: "比べる行", textSize: s }, handles: [] }
+        - { id: s-g-row-1-v, renderer: { type: text }, position: { x: 1424, y: 158 }, depth: 15, data: { text: "全件", textSize: s }, handles: [] }
+        - { id: s-g-row-2-k, renderer: { type: text }, position: { x: 1334, y: 178 }, depth: 15, data: { text: "特定方法", textSize: s }, handles: [] }
+        - { id: s-g-row-2-v, renderer: { type: text }, position: { x: 1424, y: 178 }, depth: 15, data: { text: "キー：列 A → 列 A′", textSize: s }, handles: [] }
+        - { id: s-g-col-band, renderer: { type: shape }, position: { x: 1321, y: 204 }, size: { width: 438, height: 24 }, depth: 14, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [top, bottom] }, handles: [] }
+        - { id: s-g-col-title, renderer: { type: text }, position: { x: 1334, y: 208 }, depth: 15, data: { text: "移行元の列", textSize: s, weight: bold }, handles: [] }
+        - { id: s-g-col-head-1, renderer: { type: text }, position: { x: 1490, y: 208 }, depth: 15, data: { text: "移行先の列", textSize: s, weight: bold }, handles: [] }
+        - { id: s-g-col-head-2, renderer: { type: text }, position: { x: 1616, y: 208 }, depth: 15, data: { text: "比べ方", textSize: s, weight: bold }, handles: [] }
+        - { id: s-g-col-0-k, renderer: { type: text }, position: { x: 1334, y: 234 }, depth: 15, data: { text: "列 A", textSize: s }, handles: [] }
+        - { id: s-g-col-0-c1, renderer: { type: text }, position: { x: 1490, y: 234 }, depth: 15, data: { text: "列 A′", textSize: s }, handles: [] }
+        - { id: s-g-col-0-c2, renderer: { type: text }, position: { x: 1616, y: 234 }, depth: 15, data: { text: "同じ値", textSize: s }, handles: [] }
+        - { id: s-g-col-1-k, renderer: { type: text }, position: { x: 1334, y: 254 }, depth: 15, data: { text: "列 B", textSize: s }, handles: [] }
+        - { id: s-g-col-1-c1, renderer: { type: text }, position: { x: 1490, y: 254 }, depth: 15, data: { text: "列 B′", textSize: s }, handles: [] }
+        - { id: s-g-col-1-c2, renderer: { type: text }, position: { x: 1616, y: 254 }, depth: 15, data: { text: "日付として", textSize: s }, handles: [] }
+        - { id: s-g-col-2-k, renderer: { type: text }, position: { x: 1334, y: 274 }, depth: 15, data: { text: "列 C（ルックアップ）", textSize: s }, handles: [] }
+        - { id: s-g-col-2-c1, renderer: { type: text }, position: { x: 1490, y: 274 }, depth: 15, data: { text: "列 C′", textSize: s }, handles: [] }
+        - { id: s-g-col-2-c2, renderer: { type: text }, position: { x: 1616, y: 274 }, depth: 15, data: { text: "同じレコード", textSize: s }, handles: [] }
+        - { id: s-g-col-3-k, renderer: { type: text }, position: { x: 1334, y: 294 }, depth: 15, data: { text: "列 D（選択肢セット）", textSize: s }, handles: [] }
+        - { id: s-g-col-3-c1, renderer: { type: text }, position: { x: 1490, y: 294 }, depth: 15, data: { text: "列 D′", textSize: s }, handles: [] }
+        - { id: s-g-col-3-c2, renderer: { type: text }, position: { x: 1616, y: 294 }, depth: 15, data: { text: "対応表で変換", textSize: s }, handles: [] }
+        - { id: card-caption, renderer: { type: shape }, position: { x: 0, y: 336 }, size: { width: 440, height: 20 }, depth: 9, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0, text: "アクションカード", textSize: s }, handles: [] }
+        - { id: stack-caption, renderer: { type: shape }, position: { x: 1320, y: 336 }, size: { width: 464, height: 20 }, depth: 9, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0, text: "重ねたカード（計画のアクション）", textSize: s }, handles: [] }
+      connections:
+        - { id: x-table-level, source: { nodeId: x-table-from, handleId: right }, target: { nodeId: x-table-edge-in, handleId: left }, renderer: { type: straight }, depth: 40, markerEnd: none }
+        - { id: x-table-line, source: { nodeId: x-table-edge, handleId: right }, target: { nodeId: x-table, handleId: in }, renderer: { type: bezier }, depth: 40 }
+        - { id: x-compare-row-level, source: { nodeId: x-compare-row-from, handleId: right }, target: { nodeId: x-compare-row-edge-in, handleId: left }, renderer: { type: straight }, depth: 40, markerEnd: none }
+        - { id: x-compare-row-line, source: { nodeId: x-compare-row-edge, handleId: right }, target: { nodeId: x-compare-row, handleId: in }, renderer: { type: bezier }, depth: 40 }
+        - { id: x-identify-level, source: { nodeId: x-identify-from, handleId: right }, target: { nodeId: x-identify-edge-in, handleId: left }, renderer: { type: straight }, depth: 40, markerEnd: none }
+        - { id: x-identify-line, source: { nodeId: x-identify-edge, handleId: right }, target: { nodeId: x-identify, handleId: in }, renderer: { type: bezier }, depth: 40 }
+        - { id: x-column-level, source: { nodeId: x-column-from, handleId: right }, target: { nodeId: x-column-edge-in, handleId: left }, renderer: { type: straight }, depth: 40, markerEnd: none }
+        - { id: x-column-line, source: { nodeId: x-column-edge, handleId: right }, target: { nodeId: x-column, handleId: in }, renderer: { type: bezier }, depth: 40 }
+        - { id: lookup-level, source: { nodeId: lookup-from, handleId: right }, target: { nodeId: lookup-edge-in, handleId: left }, renderer: { type: straight }, depth: 40, markerEnd: none }
+        - { id: lookup-line, source: { nodeId: lookup-edge, handleId: right }, target: { nodeId: lookup-link, handleId: in }, renderer: { type: bezier }, depth: 40 }
+        - { id: judge-level, source: { nodeId: judge-from, handleId: right }, target: { nodeId: judge-edge-in, handleId: left }, renderer: { type: straight }, depth: 40, markerEnd: none }
+        - { id: judge-line, source: { nodeId: judge-edge, handleId: right }, target: { nodeId: judge-link, handleId: in }, renderer: { type: bezier }, depth: 40 }
+  # how a row is judged, column by column (opened by the label beside the title of the box of the columns)
+  - path: /card/judge
+    label: 列ごとの判定と記録
+    title: 列ごとの判定と記録
+    diagram:
+      nodes:
+        - { id: judge-graph, renderer: { type: card-comp }, position: { x: 0, y: 0 }, size: { width: 1100, height: auto }, data: { comp: DiagramMermaid, props: { title: "テーブル比較：1 行の判定と記録" }, lang: asset, raw: "store: local\nitemId: w73n6kvh971\n" }, handles: [] }
+  # the three ways a lookup is compared (opened by the label beside the explanation of the columns)
+  - path: /card/lookup
+    label: ルックアップの比べ方
+    title: ルックアップの比べ方
+    diagram:
+      defaults:
+        connection:
+          renderer: { type: smoothstep }
+          style: { stroke: "#737373", strokeWidth: 1.5 }
+          markerEnd: arrowClosed
+      nodes:
+        - { id: lookup-whole, renderer: { type: scene-box }, position: { x: -40, y: -80 }, size: { width: 880, height: 1162 }, data: { name: "すべて" } }
+        - { id: side-source, renderer: { type: text }, position: { x: 0, y: -36 }, depth: 2, data: { text: "移行元", textSize: m, weight: bold }, handles: [] }
+        - { id: side-target, renderer: { type: text }, position: { x: 530, y: -36 }, depth: 2, data: { text: "移行先", textSize: m, weight: bold }, handles: [] }
+        - { id: id-title, renderer: { type: text }, position: { x: 0, y: 0 }, depth: 2, data: { text: "1. ID が同じ", textSize: m, weight: bold }, handles: [] }
+        - { id: id-words, renderer: { type: text }, position: { x: 0, y: 24 }, depth: 2, data: { text: "参照している ID が同じなら一致（ID が移行で変わらないとき）", textSize: s }, handles: [] }
+        - { id: id-su-frame, renderer: { type: shape }, position: { x: 0, y: 60 }, size: { width: 270, height: 100 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: id-su-head, renderer: { type: shape }, position: { x: 1, y: 61 }, size: { width: 268, height: 24 }, depth: 3, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [bottom] }, handles: [] }
+        - { id: id-su-name, renderer: { type: text }, position: { x: 8, y: 63 }, depth: 4, data: { text: "社員", textSize: s, weight: bold }, handles: [] }
+        - { id: id-su-focus, renderer: { type: shape }, position: { x: 1, y: 108 }, size: { width: 268, height: 22 }, depth: 3, style: { fill: "#ececec", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+        - { id: id-su-h0, renderer: { type: text }, position: { x: 10, y: 87 }, depth: 4, data: { text: ID, textSize: s, weight: bold }, handles: [] }
+        - { id: id-su-h1, renderer: { type: text }, position: { x: 80, y: 87 }, depth: 4, data: { text: "名前", textSize: s, weight: bold }, handles: [] }
+        - { id: id-su-h2, renderer: { type: text }, position: { x: 172, y: 87 }, depth: 4, data: { text: "部署", textSize: s, weight: bold }, handles: [] }
+        - { id: id-su-r0c0, renderer: { type: text }, position: { x: 10, y: 110 }, depth: 4, data: { text: e-1, textSize: s }, handles: [] }
+        - { id: id-su-r0c1, renderer: { type: text }, position: { x: 80, y: 110 }, depth: 4, data: { text: "佐藤", textSize: s }, handles: [] }
+        - { id: id-su-r0c2, renderer: { type: text }, position: { x: 172, y: 110 }, depth: 4, data: { text: d-01, textSize: s, weight: bold }, handles: [] }
+        - { id: id-su-r1c0, renderer: { type: text }, position: { x: 10, y: 132 }, depth: 4, data: { text: e-2, textSize: s }, handles: [] }
+        - { id: id-su-r1c1, renderer: { type: text }, position: { x: 80, y: 132 }, depth: 4, data: { text: "鈴木", textSize: s }, handles: [] }
+        - { id: id-su-r1c2, renderer: { type: text }, position: { x: 172, y: 132 }, depth: 4, data: { text: d-02, textSize: s }, handles: [] }
+        - { id: id-sd-frame, renderer: { type: shape }, position: { x: 0, y: 204 }, size: { width: 270, height: 100 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: id-sd-head, renderer: { type: shape }, position: { x: 1, y: 205 }, size: { width: 268, height: 24 }, depth: 3, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [bottom] }, handles: [] }
+        - { id: id-sd-name, renderer: { type: text }, position: { x: 8, y: 207 }, depth: 4, data: { text: "部署", textSize: s, weight: bold }, handles: [] }
+        - { id: id-sd-focus, renderer: { type: shape }, position: { x: 1, y: 252 }, size: { width: 268, height: 22 }, depth: 3, style: { fill: "#ececec", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+        - { id: id-sd-h0, renderer: { type: text }, position: { x: 10, y: 231 }, depth: 4, data: { text: ID, textSize: s, weight: bold }, handles: [] }
+        - { id: id-sd-h1, renderer: { type: text }, position: { x: 80, y: 231 }, depth: 4, data: { text: "名前", textSize: s, weight: bold }, handles: [] }
+        - { id: id-sd-h2, renderer: { type: text }, position: { x: 172, y: 231 }, depth: 4, data: { text: "コード", textSize: s, weight: bold }, handles: [] }
+        - { id: id-sd-r0c0, renderer: { type: text }, position: { x: 10, y: 254 }, depth: 4, data: { text: d-01, textSize: s }, handles: [] }
+        - { id: id-sd-r0c1, renderer: { type: text }, position: { x: 80, y: 254 }, depth: 4, data: { text: "営業部", textSize: s }, handles: [] }
+        - { id: id-sd-r0c2, renderer: { type: text }, position: { x: 172, y: 254 }, depth: 4, data: { text: S10, textSize: s }, handles: [] }
+        - { id: id-sd-r1c0, renderer: { type: text }, position: { x: 10, y: 276 }, depth: 4, data: { text: d-02, textSize: s }, handles: [] }
+        - { id: id-sd-r1c1, renderer: { type: text }, position: { x: 80, y: 276 }, depth: 4, data: { text: "総務部", textSize: s }, handles: [] }
+        - { id: id-sd-r1c2, renderer: { type: text }, position: { x: 172, y: 276 }, depth: 4, data: { text: S20, textSize: s }, handles: [] }
+        - { id: id-s-ref-from, renderer: { type: shape }, position: { x: 197.56, y: 113 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: id-s-ref-to, renderer: { type: shape }, position: { x: 258, y: 257 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: in, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: id-tu-frame, renderer: { type: shape }, position: { x: 530, y: 60 }, size: { width: 270, height: 100 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: id-tu-head, renderer: { type: shape }, position: { x: 531, y: 61 }, size: { width: 268, height: 24 }, depth: 3, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [bottom] }, handles: [] }
+        - { id: id-tu-name, renderer: { type: text }, position: { x: 538, y: 63 }, depth: 4, data: { text: "社員′", textSize: s, weight: bold }, handles: [] }
+        - { id: id-tu-focus, renderer: { type: shape }, position: { x: 531, y: 108 }, size: { width: 268, height: 22 }, depth: 3, style: { fill: "#ececec", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+        - { id: id-tu-h0, renderer: { type: text }, position: { x: 540, y: 87 }, depth: 4, data: { text: ID, textSize: s, weight: bold }, handles: [] }
+        - { id: id-tu-h1, renderer: { type: text }, position: { x: 610, y: 87 }, depth: 4, data: { text: "名前", textSize: s, weight: bold }, handles: [] }
+        - { id: id-tu-h2, renderer: { type: text }, position: { x: 702, y: 87 }, depth: 4, data: { text: "部署", textSize: s, weight: bold }, handles: [] }
+        - { id: id-tu-r0c0, renderer: { type: text }, position: { x: 540, y: 110 }, depth: 4, data: { text: e-1, textSize: s }, handles: [] }
+        - { id: id-tu-r0c1, renderer: { type: text }, position: { x: 610, y: 110 }, depth: 4, data: { text: "佐藤", textSize: s }, handles: [] }
+        - { id: id-tu-r0c2, renderer: { type: text }, position: { x: 702, y: 110 }, depth: 4, data: { text: d-01, textSize: s, weight: bold }, handles: [] }
+        - { id: id-tu-r1c0, renderer: { type: text }, position: { x: 540, y: 132 }, depth: 4, data: { text: e-2, textSize: s }, handles: [] }
+        - { id: id-tu-r1c1, renderer: { type: text }, position: { x: 610, y: 132 }, depth: 4, data: { text: "鈴木", textSize: s }, handles: [] }
+        - { id: id-tu-r1c2, renderer: { type: text }, position: { x: 702, y: 132 }, depth: 4, data: { text: d-02, textSize: s }, handles: [] }
+        - { id: id-td-frame, renderer: { type: shape }, position: { x: 530, y: 204 }, size: { width: 270, height: 100 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: id-td-head, renderer: { type: shape }, position: { x: 531, y: 205 }, size: { width: 268, height: 24 }, depth: 3, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [bottom] }, handles: [] }
+        - { id: id-td-name, renderer: { type: text }, position: { x: 538, y: 207 }, depth: 4, data: { text: "部署′", textSize: s, weight: bold }, handles: [] }
+        - { id: id-td-focus, renderer: { type: shape }, position: { x: 531, y: 252 }, size: { width: 268, height: 22 }, depth: 3, style: { fill: "#ececec", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+        - { id: id-td-h0, renderer: { type: text }, position: { x: 540, y: 231 }, depth: 4, data: { text: ID, textSize: s, weight: bold }, handles: [] }
+        - { id: id-td-h1, renderer: { type: text }, position: { x: 610, y: 231 }, depth: 4, data: { text: "名前", textSize: s, weight: bold }, handles: [] }
+        - { id: id-td-h2, renderer: { type: text }, position: { x: 702, y: 231 }, depth: 4, data: { text: "コード", textSize: s, weight: bold }, handles: [] }
+        - { id: id-td-r0c0, renderer: { type: text }, position: { x: 540, y: 254 }, depth: 4, data: { text: d-01, textSize: s }, handles: [] }
+        - { id: id-td-r0c1, renderer: { type: text }, position: { x: 610, y: 254 }, depth: 4, data: { text: "営業部", textSize: s }, handles: [] }
+        - { id: id-td-r0c2, renderer: { type: text }, position: { x: 702, y: 254 }, depth: 4, data: { text: S10, textSize: s }, handles: [] }
+        - { id: id-td-r1c0, renderer: { type: text }, position: { x: 540, y: 276 }, depth: 4, data: { text: d-02, textSize: s }, handles: [] }
+        - { id: id-td-r1c1, renderer: { type: text }, position: { x: 610, y: 276 }, depth: 4, data: { text: "総務部", textSize: s }, handles: [] }
+        - { id: id-td-r1c2, renderer: { type: text }, position: { x: 702, y: 276 }, depth: 4, data: { text: S20, textSize: s }, handles: [] }
+        - { id: id-t-ref-from, renderer: { type: shape }, position: { x: 727.56, y: 113 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: id-t-ref-to, renderer: { type: shape }, position: { x: 788, y: 257 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: in, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: id-cmp-from, renderer: { type: shape }, position: { x: 258, y: 113 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: id-cmp-to, renderer: { type: shape }, position: { x: 530, y: 113 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: name-title, renderer: { type: text }, position: { x: 0, y: 374 }, depth: 2, data: { text: "2. 名前が同じ", textSize: m, weight: bold }, handles: [] }
+        - { id: name-words, renderer: { type: text }, position: { x: 0, y: 398 }, depth: 2, data: { text: "ID は違っても、参照先のレコードの名前が同じなら一致", textSize: s }, handles: [] }
+        - { id: name-su-frame, renderer: { type: shape }, position: { x: 0, y: 434 }, size: { width: 270, height: 100 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: name-su-head, renderer: { type: shape }, position: { x: 1, y: 435 }, size: { width: 268, height: 24 }, depth: 3, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [bottom] }, handles: [] }
+        - { id: name-su-name, renderer: { type: text }, position: { x: 8, y: 437 }, depth: 4, data: { text: "社員", textSize: s, weight: bold }, handles: [] }
+        - { id: name-su-focus, renderer: { type: shape }, position: { x: 1, y: 482 }, size: { width: 268, height: 22 }, depth: 3, style: { fill: "#ececec", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+        - { id: name-su-h0, renderer: { type: text }, position: { x: 10, y: 461 }, depth: 4, data: { text: ID, textSize: s, weight: bold }, handles: [] }
+        - { id: name-su-h1, renderer: { type: text }, position: { x: 80, y: 461 }, depth: 4, data: { text: "名前", textSize: s, weight: bold }, handles: [] }
+        - { id: name-su-h2, renderer: { type: text }, position: { x: 172, y: 461 }, depth: 4, data: { text: "部署", textSize: s, weight: bold }, handles: [] }
+        - { id: name-su-r0c0, renderer: { type: text }, position: { x: 10, y: 484 }, depth: 4, data: { text: e-1, textSize: s }, handles: [] }
+        - { id: name-su-r0c1, renderer: { type: text }, position: { x: 80, y: 484 }, depth: 4, data: { text: "佐藤", textSize: s }, handles: [] }
+        - { id: name-su-r0c2, renderer: { type: text }, position: { x: 172, y: 484 }, depth: 4, data: { text: d-01, textSize: s }, handles: [] }
+        - { id: name-su-r1c0, renderer: { type: text }, position: { x: 10, y: 506 }, depth: 4, data: { text: e-2, textSize: s }, handles: [] }
+        - { id: name-su-r1c1, renderer: { type: text }, position: { x: 80, y: 506 }, depth: 4, data: { text: "鈴木", textSize: s }, handles: [] }
+        - { id: name-su-r1c2, renderer: { type: text }, position: { x: 172, y: 506 }, depth: 4, data: { text: d-02, textSize: s }, handles: [] }
+        - { id: name-sd-frame, renderer: { type: shape }, position: { x: 0, y: 578 }, size: { width: 270, height: 100 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: name-sd-head, renderer: { type: shape }, position: { x: 1, y: 579 }, size: { width: 268, height: 24 }, depth: 3, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [bottom] }, handles: [] }
+        - { id: name-sd-name, renderer: { type: text }, position: { x: 8, y: 581 }, depth: 4, data: { text: "部署", textSize: s, weight: bold }, handles: [] }
+        - { id: name-sd-focus, renderer: { type: shape }, position: { x: 1, y: 626 }, size: { width: 268, height: 22 }, depth: 3, style: { fill: "#ececec", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+        - { id: name-sd-h0, renderer: { type: text }, position: { x: 10, y: 605 }, depth: 4, data: { text: ID, textSize: s, weight: bold }, handles: [] }
+        - { id: name-sd-h1, renderer: { type: text }, position: { x: 80, y: 605 }, depth: 4, data: { text: "名前", textSize: s, weight: bold }, handles: [] }
+        - { id: name-sd-h2, renderer: { type: text }, position: { x: 172, y: 605 }, depth: 4, data: { text: "コード", textSize: s, weight: bold }, handles: [] }
+        - { id: name-sd-r0c0, renderer: { type: text }, position: { x: 10, y: 628 }, depth: 4, data: { text: d-01, textSize: s }, handles: [] }
+        - { id: name-sd-r0c1, renderer: { type: text }, position: { x: 80, y: 628 }, depth: 4, data: { text: "営業部", textSize: s, weight: bold }, handles: [] }
+        - { id: name-sd-r0c2, renderer: { type: text }, position: { x: 172, y: 628 }, depth: 4, data: { text: S10, textSize: s }, handles: [] }
+        - { id: name-sd-r1c0, renderer: { type: text }, position: { x: 10, y: 650 }, depth: 4, data: { text: d-02, textSize: s }, handles: [] }
+        - { id: name-sd-r1c1, renderer: { type: text }, position: { x: 80, y: 650 }, depth: 4, data: { text: "総務部", textSize: s }, handles: [] }
+        - { id: name-sd-r1c2, renderer: { type: text }, position: { x: 172, y: 650 }, depth: 4, data: { text: S20, textSize: s }, handles: [] }
+        - { id: name-s-ref-from, renderer: { type: shape }, position: { x: 197.56, y: 487 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: name-s-ref-to, renderer: { type: shape }, position: { x: 258, y: 631 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: in, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: name-tu-frame, renderer: { type: shape }, position: { x: 530, y: 434 }, size: { width: 270, height: 100 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: name-tu-head, renderer: { type: shape }, position: { x: 531, y: 435 }, size: { width: 268, height: 24 }, depth: 3, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [bottom] }, handles: [] }
+        - { id: name-tu-name, renderer: { type: text }, position: { x: 538, y: 437 }, depth: 4, data: { text: "社員′", textSize: s, weight: bold }, handles: [] }
+        - { id: name-tu-focus, renderer: { type: shape }, position: { x: 531, y: 482 }, size: { width: 268, height: 22 }, depth: 3, style: { fill: "#ececec", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+        - { id: name-tu-h0, renderer: { type: text }, position: { x: 540, y: 461 }, depth: 4, data: { text: ID, textSize: s, weight: bold }, handles: [] }
+        - { id: name-tu-h1, renderer: { type: text }, position: { x: 610, y: 461 }, depth: 4, data: { text: "名前", textSize: s, weight: bold }, handles: [] }
+        - { id: name-tu-h2, renderer: { type: text }, position: { x: 702, y: 461 }, depth: 4, data: { text: "部署", textSize: s, weight: bold }, handles: [] }
+        - { id: name-tu-r0c0, renderer: { type: text }, position: { x: 540, y: 484 }, depth: 4, data: { text: n-31, textSize: s }, handles: [] }
+        - { id: name-tu-r0c1, renderer: { type: text }, position: { x: 610, y: 484 }, depth: 4, data: { text: "佐藤", textSize: s }, handles: [] }
+        - { id: name-tu-r0c2, renderer: { type: text }, position: { x: 702, y: 484 }, depth: 4, data: { text: x-77, textSize: s }, handles: [] }
+        - { id: name-tu-r1c0, renderer: { type: text }, position: { x: 540, y: 506 }, depth: 4, data: { text: n-32, textSize: s }, handles: [] }
+        - { id: name-tu-r1c1, renderer: { type: text }, position: { x: 610, y: 506 }, depth: 4, data: { text: "鈴木", textSize: s }, handles: [] }
+        - { id: name-tu-r1c2, renderer: { type: text }, position: { x: 702, y: 506 }, depth: 4, data: { text: x-78, textSize: s }, handles: [] }
+        - { id: name-td-frame, renderer: { type: shape }, position: { x: 530, y: 578 }, size: { width: 270, height: 100 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: name-td-head, renderer: { type: shape }, position: { x: 531, y: 579 }, size: { width: 268, height: 24 }, depth: 3, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [bottom] }, handles: [] }
+        - { id: name-td-name, renderer: { type: text }, position: { x: 538, y: 581 }, depth: 4, data: { text: "部署′", textSize: s, weight: bold }, handles: [] }
+        - { id: name-td-focus, renderer: { type: shape }, position: { x: 531, y: 626 }, size: { width: 268, height: 22 }, depth: 3, style: { fill: "#ececec", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+        - { id: name-td-h0, renderer: { type: text }, position: { x: 540, y: 605 }, depth: 4, data: { text: ID, textSize: s, weight: bold }, handles: [] }
+        - { id: name-td-h1, renderer: { type: text }, position: { x: 610, y: 605 }, depth: 4, data: { text: "名前", textSize: s, weight: bold }, handles: [] }
+        - { id: name-td-h2, renderer: { type: text }, position: { x: 702, y: 605 }, depth: 4, data: { text: "コード", textSize: s, weight: bold }, handles: [] }
+        - { id: name-td-r0c0, renderer: { type: text }, position: { x: 540, y: 628 }, depth: 4, data: { text: x-77, textSize: s }, handles: [] }
+        - { id: name-td-r0c1, renderer: { type: text }, position: { x: 610, y: 628 }, depth: 4, data: { text: "営業部", textSize: s, weight: bold }, handles: [] }
+        - { id: name-td-r0c2, renderer: { type: text }, position: { x: 702, y: 628 }, depth: 4, data: { text: T-1, textSize: s }, handles: [] }
+        - { id: name-td-r1c0, renderer: { type: text }, position: { x: 540, y: 650 }, depth: 4, data: { text: x-78, textSize: s }, handles: [] }
+        - { id: name-td-r1c1, renderer: { type: text }, position: { x: 610, y: 650 }, depth: 4, data: { text: "総務部", textSize: s }, handles: [] }
+        - { id: name-td-r1c2, renderer: { type: text }, position: { x: 702, y: 650 }, depth: 4, data: { text: T-2, textSize: s }, handles: [] }
+        - { id: name-t-ref-from, renderer: { type: shape }, position: { x: 727.56, y: 487 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: name-t-ref-to, renderer: { type: shape }, position: { x: 788, y: 631 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: in, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: name-cmp-from, renderer: { type: shape }, position: { x: 258, y: 631 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: name-cmp-to, renderer: { type: shape }, position: { x: 530, y: 631 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+        - { id: record-title, renderer: { type: text }, position: { x: 0, y: 748 }, depth: 2, data: { text: "3. 参照先の別のキーが同じ", textSize: m, weight: bold }, handles: [] }
+        - { id: record-words, renderer: { type: text }, position: { x: 0, y: 772 }, depth: 2, data: { text: "参照先のレコードの、組にした列（ここでは コード）が同じなら一致", textSize: s }, handles: [] }
+        - { id: record-su-frame, renderer: { type: shape }, position: { x: 0, y: 808 }, size: { width: 270, height: 100 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: record-su-head, renderer: { type: shape }, position: { x: 1, y: 809 }, size: { width: 268, height: 24 }, depth: 3, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [bottom] }, handles: [] }
+        - { id: record-su-name, renderer: { type: text }, position: { x: 8, y: 811 }, depth: 4, data: { text: "社員", textSize: s, weight: bold }, handles: [] }
+        - { id: record-su-focus, renderer: { type: shape }, position: { x: 1, y: 856 }, size: { width: 268, height: 22 }, depth: 3, style: { fill: "#ececec", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+        - { id: record-su-h0, renderer: { type: text }, position: { x: 10, y: 835 }, depth: 4, data: { text: ID, textSize: s, weight: bold }, handles: [] }
+        - { id: record-su-h1, renderer: { type: text }, position: { x: 80, y: 835 }, depth: 4, data: { text: "名前", textSize: s, weight: bold }, handles: [] }
+        - { id: record-su-h2, renderer: { type: text }, position: { x: 172, y: 835 }, depth: 4, data: { text: "部署", textSize: s, weight: bold }, handles: [] }
+        - { id: record-su-r0c0, renderer: { type: text }, position: { x: 10, y: 858 }, depth: 4, data: { text: e-1, textSize: s }, handles: [] }
+        - { id: record-su-r0c1, renderer: { type: text }, position: { x: 80, y: 858 }, depth: 4, data: { text: "佐藤", textSize: s }, handles: [] }
+        - { id: record-su-r0c2, renderer: { type: text }, position: { x: 172, y: 858 }, depth: 4, data: { text: d-01, textSize: s }, handles: [] }
+        - { id: record-su-r1c0, renderer: { type: text }, position: { x: 10, y: 880 }, depth: 4, data: { text: e-2, textSize: s }, handles: [] }
+        - { id: record-su-r1c1, renderer: { type: text }, position: { x: 80, y: 880 }, depth: 4, data: { text: "鈴木", textSize: s }, handles: [] }
+        - { id: record-su-r1c2, renderer: { type: text }, position: { x: 172, y: 880 }, depth: 4, data: { text: d-02, textSize: s }, handles: [] }
+        - { id: record-sd-frame, renderer: { type: shape }, position: { x: 0, y: 952 }, size: { width: 270, height: 100 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: record-sd-head, renderer: { type: shape }, position: { x: 1, y: 953 }, size: { width: 268, height: 24 }, depth: 3, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [bottom] }, handles: [] }
+        - { id: record-sd-name, renderer: { type: text }, position: { x: 8, y: 955 }, depth: 4, data: { text: "部署", textSize: s, weight: bold }, handles: [] }
+        - { id: record-sd-focus, renderer: { type: shape }, position: { x: 1, y: 1000 }, size: { width: 268, height: 22 }, depth: 3, style: { fill: "#ececec", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+        - { id: record-sd-h0, renderer: { type: text }, position: { x: 10, y: 979 }, depth: 4, data: { text: ID, textSize: s, weight: bold }, handles: [] }
+        - { id: record-sd-h1, renderer: { type: text }, position: { x: 80, y: 979 }, depth: 4, data: { text: "名前", textSize: s, weight: bold }, handles: [] }
+        - { id: record-sd-h2, renderer: { type: text }, position: { x: 172, y: 979 }, depth: 4, data: { text: "コード", textSize: s, weight: bold }, handles: [] }
+        - { id: record-sd-r0c0, renderer: { type: text }, position: { x: 10, y: 1002 }, depth: 4, data: { text: d-01, textSize: s }, handles: [] }
+        - { id: record-sd-r0c1, renderer: { type: text }, position: { x: 80, y: 1002 }, depth: 4, data: { text: "営業部", textSize: s }, handles: [] }
+        - { id: record-sd-r0c2, renderer: { type: text }, position: { x: 172, y: 1002 }, depth: 4, data: { text: S10, textSize: s, weight: bold }, handles: [] }
+        - { id: record-sd-r1c0, renderer: { type: text }, position: { x: 10, y: 1024 }, depth: 4, data: { text: d-02, textSize: s }, handles: [] }
+        - { id: record-sd-r1c1, renderer: { type: text }, position: { x: 80, y: 1024 }, depth: 4, data: { text: "総務部", textSize: s }, handles: [] }
+        - { id: record-sd-r1c2, renderer: { type: text }, position: { x: 172, y: 1024 }, depth: 4, data: { text: S20, textSize: s }, handles: [] }
+        - { id: record-s-ref-from, renderer: { type: shape }, position: { x: 197.56, y: 861 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: record-s-ref-to, renderer: { type: shape }, position: { x: 258, y: 1005 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: in, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: record-tu-frame, renderer: { type: shape }, position: { x: 530, y: 808 }, size: { width: 270, height: 100 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: record-tu-head, renderer: { type: shape }, position: { x: 531, y: 809 }, size: { width: 268, height: 24 }, depth: 3, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [bottom] }, handles: [] }
+        - { id: record-tu-name, renderer: { type: text }, position: { x: 538, y: 811 }, depth: 4, data: { text: "社員′", textSize: s, weight: bold }, handles: [] }
+        - { id: record-tu-focus, renderer: { type: shape }, position: { x: 531, y: 856 }, size: { width: 268, height: 22 }, depth: 3, style: { fill: "#ececec", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+        - { id: record-tu-h0, renderer: { type: text }, position: { x: 540, y: 835 }, depth: 4, data: { text: ID, textSize: s, weight: bold }, handles: [] }
+        - { id: record-tu-h1, renderer: { type: text }, position: { x: 610, y: 835 }, depth: 4, data: { text: "名前", textSize: s, weight: bold }, handles: [] }
+        - { id: record-tu-h2, renderer: { type: text }, position: { x: 702, y: 835 }, depth: 4, data: { text: "部署", textSize: s, weight: bold }, handles: [] }
+        - { id: record-tu-r0c0, renderer: { type: text }, position: { x: 540, y: 858 }, depth: 4, data: { text: n-31, textSize: s }, handles: [] }
+        - { id: record-tu-r0c1, renderer: { type: text }, position: { x: 610, y: 858 }, depth: 4, data: { text: "佐藤", textSize: s }, handles: [] }
+        - { id: record-tu-r0c2, renderer: { type: text }, position: { x: 702, y: 858 }, depth: 4, data: { text: x-77, textSize: s }, handles: [] }
+        - { id: record-tu-r1c0, renderer: { type: text }, position: { x: 540, y: 880 }, depth: 4, data: { text: n-32, textSize: s }, handles: [] }
+        - { id: record-tu-r1c1, renderer: { type: text }, position: { x: 610, y: 880 }, depth: 4, data: { text: "鈴木", textSize: s }, handles: [] }
+        - { id: record-tu-r1c2, renderer: { type: text }, position: { x: 702, y: 880 }, depth: 4, data: { text: x-78, textSize: s }, handles: [] }
+        - { id: record-td-frame, renderer: { type: shape }, position: { x: 530, y: 952 }, size: { width: 270, height: 100 }, depth: 2, style: { fill: "#ffffff", stroke: "#a3a3a3" }, data: { shape: rect, radius: 0, strokeWidth: 1 }, handles: [] }
+        - { id: record-td-head, renderer: { type: shape }, position: { x: 531, y: 953 }, size: { width: 268, height: 24 }, depth: 3, style: { fill: "#f5f5f5", stroke: "#e5e5e5" }, data: { shape: rect, radius: 0, strokeWidth: 1, sideList: [bottom] }, handles: [] }
+        - { id: record-td-name, renderer: { type: text }, position: { x: 538, y: 955 }, depth: 4, data: { text: "部署′", textSize: s, weight: bold }, handles: [] }
+        - { id: record-td-focus, renderer: { type: shape }, position: { x: 531, y: 1000 }, size: { width: 268, height: 22 }, depth: 3, style: { fill: "#ececec", stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [] }
+        - { id: record-td-h0, renderer: { type: text }, position: { x: 540, y: 979 }, depth: 4, data: { text: ID, textSize: s, weight: bold }, handles: [] }
+        - { id: record-td-h1, renderer: { type: text }, position: { x: 610, y: 979 }, depth: 4, data: { text: "名前", textSize: s, weight: bold }, handles: [] }
+        - { id: record-td-h2, renderer: { type: text }, position: { x: 702, y: 979 }, depth: 4, data: { text: "コード", textSize: s, weight: bold }, handles: [] }
+        - { id: record-td-r0c0, renderer: { type: text }, position: { x: 540, y: 1002 }, depth: 4, data: { text: x-77, textSize: s }, handles: [] }
+        - { id: record-td-r0c1, renderer: { type: text }, position: { x: 610, y: 1002 }, depth: 4, data: { text: "営業本部", textSize: s }, handles: [] }
+        - { id: record-td-r0c2, renderer: { type: text }, position: { x: 702, y: 1002 }, depth: 4, data: { text: S10, textSize: s, weight: bold }, handles: [] }
+        - { id: record-td-r1c0, renderer: { type: text }, position: { x: 540, y: 1024 }, depth: 4, data: { text: x-78, textSize: s }, handles: [] }
+        - { id: record-td-r1c1, renderer: { type: text }, position: { x: 610, y: 1024 }, depth: 4, data: { text: "総務本部", textSize: s }, handles: [] }
+        - { id: record-td-r1c2, renderer: { type: text }, position: { x: 702, y: 1024 }, depth: 4, data: { text: S20, textSize: s }, handles: [] }
+        - { id: record-t-ref-from, renderer: { type: shape }, position: { x: 727.56, y: 861 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: record-t-ref-to, renderer: { type: shape }, position: { x: 788, y: 1005 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: in, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: record-cmp-from, renderer: { type: shape }, position: { x: 258, y: 1005 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: right, direction: out, anchor: { side: right }, isMarkerHidden: true }] }
+        - { id: record-cmp-to, renderer: { type: shape }, position: { x: 530, y: 1005 }, size: { width: 12, height: 12 }, depth: 30, style: { fill: none, stroke: none }, data: { shape: rect, radius: 0, strokeWidth: 0 }, handles: [{ id: left, direction: in, anchor: { side: left }, isMarkerHidden: true }] }
+      connections:
+        - { id: id-s-ref, source: { nodeId: id-s-ref-from, handleId: right }, target: { nodeId: id-s-ref-to, handleId: right }, label: { text: "参照" }, style: { stroke: "#a3a3a3", strokeWidth: 1.5 }, depth: 40 }
+        - { id: id-t-ref, source: { nodeId: id-t-ref-from, handleId: right }, target: { nodeId: id-t-ref-to, handleId: right }, label: { text: "参照" }, style: { stroke: "#a3a3a3", strokeWidth: 1.5 }, depth: 40 }
+        - { id: id-cmp, source: { nodeId: id-cmp-from, handleId: right }, target: { nodeId: id-cmp-to, handleId: left }, label: { text: "同じ ID（d-01） → 一致" }, renderer: { type: straight }, markerStart: arrowClosed }
+        - { id: name-s-ref, source: { nodeId: name-s-ref-from, handleId: right }, target: { nodeId: name-s-ref-to, handleId: right }, label: { text: "参照" }, style: { stroke: "#a3a3a3", strokeWidth: 1.5 }, depth: 40 }
+        - { id: name-t-ref, source: { nodeId: name-t-ref-from, handleId: right }, target: { nodeId: name-t-ref-to, handleId: right }, label: { text: "参照" }, style: { stroke: "#a3a3a3", strokeWidth: 1.5 }, depth: 40 }
+        - { id: name-cmp, source: { nodeId: name-cmp-from, handleId: right }, target: { nodeId: name-cmp-to, handleId: left }, label: { text: "同じ名前（営業部） → 一致" }, renderer: { type: straight }, markerStart: arrowClosed }
+        - { id: record-s-ref, source: { nodeId: record-s-ref-from, handleId: right }, target: { nodeId: record-s-ref-to, handleId: right }, label: { text: "参照" }, style: { stroke: "#a3a3a3", strokeWidth: 1.5 }, depth: 40 }
+        - { id: record-t-ref, source: { nodeId: record-t-ref-from, handleId: right }, target: { nodeId: record-t-ref-to, handleId: right }, label: { text: "参照" }, style: { stroke: "#a3a3a3", strokeWidth: 1.5 }, depth: 40 }
+        - { id: record-cmp, source: { nodeId: record-cmp-from, handleId: right }, target: { nodeId: record-cmp-to, handleId: left }, label: { text: "同じコード（S10） → 一致" }, renderer: { type: straight }, markerStart: arrowClosed }

@@ -1,0 +1,53 @@
+---
+config:
+  # labels as text of the svg, measured by the svg (getBBox): an html label is measured on the screen, so in
+  # a canvas zoomed out (a card holding the graph) it measured small and its words were cut off
+  htmlLabels: false
+  theme: neutral
+  themeVariables:
+    fontFamily: "'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', 'Noto Sans JP', 'Noto Sans CJK JP', sans-serif"
+    fontSize: 14px
+  flowchart:
+    curve: basis
+    nodeSpacing: 40
+    rankSpacing: 48
+    padding: 16
+    wrappingWidth: 400
+    htmlLabels: false
+---
+%% アクションができるまで（移行検証計画）。生成: script-figure/migration_check_figures.py
+%% 出典: db-migration-tool doc/chk_impl_ui.md（アクションの追加）、doc/chk_impl_action.md（2 つの種類、規則の提案）
+flowchart TD
+  start(["移行検証計画のページ<br/>アクションを追加…"])
+  maps(["テーブルマップから追加<br/>移行計画のテーブルの組から、まとめて"])
+  q1["1. 読むテーブル<br/>移行元の対象テーブルから選ぶ"]
+  q2["2. 照らすテーブル<br/>移行先から選ぶ（近いものが先頭）"]
+  q3{"3. 何を比べる？"}
+  start --> q1 --> q2 --> q3
+
+  subgraph count["行数比較"]
+    direction TB
+    c1["数える行<br/>両側それぞれに条件（任意）"]
+    c2["結果<br/>両側の数が同じなら 一致"]
+    c1 --> c2
+  end
+
+  subgraph compare["テーブル比較（行の比較）"]
+    direction TB
+    k1["列を突き合わせ、比べ方を提案<br/>論理名・表示名・型から"]
+    k2["特定方法<br/>同じ ID（既定）"]
+    k3["比べる行<br/>全件（既定）"]
+    k1 --> k2 --> k3
+  end
+
+  q3 -- "行の数" --> c1
+  q3 -- "行と列の中身" --> k1
+  maps --> k1
+
+  add["計画の末尾に追加（下書き）<br/>2 つのテーブルを計画にコピー（一度だけ）"]
+  c2 --> add
+  k3 --> add
+
+  fix["人が図の上で直す<br/>特定方法をキー列に<br/>比べる行に条件・指定した行<br/>列ごとの比べ方"]
+  save(["保存<br/>今の版に、または新しい版として"])
+  add --> fix --> save

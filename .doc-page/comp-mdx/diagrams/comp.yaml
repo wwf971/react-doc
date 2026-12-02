@@ -1,0 +1,6 @@
+# The object Diagrams (README.md): the figures explaining db-migration-tool. Its mode is here; its two
+# portals are the group portal/ (portal/comp.yaml). The type is .doc-page/type.yaml.
+compList:
+  - tagName: MigDocFigure
+    entry: ./migdoc-figure-comp.js
+    export: MigDocFigureDefine
