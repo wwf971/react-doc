@@ -1,7 +1,8 @@
 import { makeAutoObservable } from 'mobx';
 import { load as yamlLoad } from 'js-yaml';
-import { imageGridDataParse, imageGridRawBuild } from './ImageGridData.js';
+import { imageGridDataParse, imageGridRawBuild, imageListWithAdded } from './ImageGridData.js';
 import { imageDeleteFileListBuild } from '../image/image-paste.js';
+import { mediaDependencyOf } from '../../media-file.js';
 
 // the parsed data of an ImageGrid block (ImageGridData.js): the images (a
 // slot may be empty, without src: the state a new grid is created in,
@@ -49,17 +50,22 @@ class ImageGridStore {
 		images[index] = imageNext;
 		return imageGridRawBuild(fields, images);
 	}
+
+	// the yaml of the grid with images added (files dropped on it): the
+	// empty slots filled first, the rest at the end
+	rawWithImagesAdded(imageAddList) {
+		const fields = this.fields ?? { images: [] };
+		return imageGridRawBuild(fields, imageListWithAdded(fields.images ?? [], imageAddList));
+	}
 }
 
 // the files an ImageGrid's data refers to (compDefine assetDependencyListGet):
-// the source of every filled slot
+// the source of every filled slot (a file of the source, or an item of the
+// asset service layer: media-file.js)
 export function imageGridAssetDependencyListGet(data) {
 	const store = new ImageGridStore(data);
 	if (store.message) return [];
-	return store.imageList
-		.map((image) => String(image.src ?? image.source ?? '').trim())
-		.filter((source) => source !== '')
-		.map((source) => ({ type: 'source', path: source }));
+	return store.imageList.map((image) => mediaDependencyOf(image.src ?? image.source)).filter(Boolean);
 }
 
 export function imageGridDeleteFileListGet(data) {

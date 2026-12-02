@@ -43,7 +43,8 @@
 	display: flex;
 	width: min(100%, 420px);
 	height: 64px;
-	margin-bottom: 1.5rem;
+	/* the space under it in a document; none where it is held in a frame of its own (a card) */
+	margin-bottom: calc(1.5rem * var(--doc-block-margin-scale, 1));
 	padding: 7px 11px;
     padding-left: 7px;
 	align-items: center;

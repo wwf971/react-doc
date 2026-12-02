@@ -1,0 +1,46 @@
+/* What the media components share (media-file.js): the look of a component a dragged file is
+   over, which takes it when dropped. A tint and an inset frame, never a frame outside the box
+   (it would stand over what is beside it: the words of a card) */
+.doc-media-drop-over {
+	box-shadow: inset 0 0 0 2px var(--color-fd-primary);
+	background-color: color-mix(in srgb, var(--color-fd-primary) 8%, transparent);
+	border-radius: 4px;
+}
+
+/* MediaDropArea: the place itself, its status while files are kept and what failed, at its bottom
+   left over what it draws (no room taken: nothing moves while files are dropped) */
+.doc-media-drop {
+	position: relative;
+}
+
+.doc-media-drop-status {
+	position: absolute;
+	z-index: 3;
+	bottom: 0.4rem;
+	left: 0.4rem;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: calc(100% - 0.8rem);
+	padding: 2px 6px;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--color-fd-background) 94%, transparent);
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.72rem;
+}
+
+.doc-media-drop-status.is-error {
+	border-color: var(--color-fd-destructive, #dc2626);
+	color: var(--color-fd-destructive, #dc2626);
+}
+
+.doc-media-drop-dismiss {
+	display: inline-flex;
+	align-items: center;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}

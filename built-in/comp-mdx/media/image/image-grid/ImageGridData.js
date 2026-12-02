@@ -32,6 +32,18 @@ export function imageGridRawBuild(fields, imageList) {
 	return yamlStringify({ ...fields, images: imageList });
 }
 
+// the slots with images added: each fills the first empty slot left, else
+// comes at the end. imageAddList: the mappings of the images ({ src, alt? })
+export function imageListWithAdded(imageList, imageAddList) {
+	const next = imageList.map((image) => ({ ...image }));
+	for (const image of imageAddList) {
+		const emptyIndex = next.findIndex((slot) => !String(slot?.src ?? slot?.source ?? '').trim());
+		if (emptyIndex >= 0) next[emptyIndex] = { ...next[emptyIndex], ...image };
+		else next.push({ ...image });
+	}
+	return next;
+}
+
 // a slot: a path, a mapping, or empty (null / {} / a mapping without src)
 function imageNormalize(image, index) {
 	if (image === null || image === undefined) return {};

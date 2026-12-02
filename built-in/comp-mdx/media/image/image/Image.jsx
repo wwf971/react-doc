@@ -6,6 +6,9 @@ import { imageDataParse } from './ImageData.js';
 import { ImageEdit } from './ImageEdit.jsx';
 import { ImageStore } from './ImageStore.js';
 import { clipboardImageFileGet, imageRawWithSourceBuild, pastedFileNameBuild, pasteTargetIsText } from './image-paste.js';
+import { assetFileValueIs } from '../../../../../main/frontend/src/lib/doc-asset-file.js';
+import { mediaFileCreate, mediaFileNameIsOwn, mediaFileTakeOf, mediaTransferFileListGet, mediaTransferHasFiles } from '../../media-file.js';
+import '../../media-file.css';
 import './Image.css';
 
 function ImagePanZoom({ alt, sourceUrl }) {
@@ -136,11 +139,13 @@ function ImagePanZoom({ alt, sourceUrl }) {
 //
 // onSourcePaste(sourcePath): given by an editor that holds this image in
 // its draft (ImageGridEdit), so a pasted image goes to the draft instead
-// of the block being rewritten (see ImageRender).
-function Image({ data = {}, config = {}, onEvent, onSourcePaste }) {
+// of the block being rewritten (see ImageRender). isDropOwn: false where
+// what holds the image takes the files dropped on it (a slot of a grid:
+// the grid adds them all).
+function Image({ data = {}, config = {}, onEvent, onSourcePaste, isDropOwn = true }) {
 	if (config.isEdit) return <ImageEdit data={data} config={config} onEvent={onEvent} />;
 	try {
-		return <ImageRender data={imageDataParse(data)} config={config} onEvent={onEvent} onSourcePaste={onSourcePaste} />;
+		return <ImageRender data={imageDataParse(data)} config={config} onEvent={onEvent} onSourcePaste={onSourcePaste} isDropOwn={isDropOwn} />;
 	} catch (error) {
 		return (
 			<div className="doc-image-error" role="alert">
@@ -157,14 +162,18 @@ function Image({ data = {}, config = {}, onEvent, onSourcePaste }) {
 //
 // an Image without src is the empty state (the state a new block is created
 // in): a placeholder that takes a pasted image. a paste anywhere on the page
-// while the pointer is over the image (or while the placeholder has focus)
-// writes the clipboard image as a file of the source (fileCreateRequest,
-// into the component config FileStoreDir, or a folder chosen in the
-// location prompt when "choose folder" is on) and sets it as the source
-// (dataReplaceRequest). over an existing image the paste asks first when
-// PasteReplaceConfirmIsOn (image-req.md#paste). both need the document to be
-// in edit mode (config.blockIndex) and the source to be writable.
-const ImageRender = observer(function ImageRender({ data, config, onEvent, captionRender, onSourcePaste }) {
+// while the pointer is over the image (or while the placeholder has focus),
+// or an image file dropped on it, is given to whoever holds the data
+// (fileCreateRequest: a file of the source, into the component config
+// FileStoreDir, or a folder chosen in the location prompt when "choose
+// folder" is on; or kept with the card of a diagram, config.fileKeep,
+// media-file.js) and set as the source (dataReplaceRequest). over an
+// existing image the paste asks first when PasteReplaceConfirmIsOn
+// (image-req.md#paste). both need the data to be writable: the document in
+// edit mode (config.blockIndex) and its source writable, or a holder keeping
+// the files. a src naming a file of the asset service layer
+// (asset:local/{itemId}) is drawn once the page has read it.
+const ImageRender = observer(function ImageRender({ data, config, onEvent, captionRender, onSourcePaste, isDropOwn = true }) {
 	const source = String(data.src ?? data.source ?? '').trim();
 	const sourceUrl = config.assetUrlGet?.(source) ?? source;
 	const alt = String(data.alt ?? data.caption ?? '');
@@ -177,8 +186,8 @@ const ImageRender = observer(function ImageRender({ data, config, onEvent, capti
 	const elementRef = useRef(null);
 	const pointLastRef = useRef(undefined);
 	const pasteHandleRef = useRef(null);
-	const isSourceWritable = Boolean(config.source?.isWritable?.());
-	const isPasteAvailable = isSourceWritable && (config.blockIndex !== undefined || typeof onSourcePaste === 'function');
+	const fileTake = mediaFileTakeOf(config, { hasDraft: typeof onSourcePaste === 'function' });
+	const isPasteAvailable = fileTake.isAvailable;
 	const fileStoreDir = String(config.compConfig?.FileStoreDir ?? '');
 	const isReplaceConfirmOn = config.compConfig?.PasteReplaceConfirmIsOn !== false;
 
@@ -191,23 +200,24 @@ const ImageRender = observer(function ImageRender({ data, config, onEvent, capti
 		return () => window.removeEventListener('keydown', keyDownHandle);
 	}, [store.isExpanded]);
 
-	// the file is written through the doc page source service layer, then the block (or the
-	// editor's draft) takes the new source
+	// the file is given to whoever holds the data (the doc page source service layer, or the card
+	// keeping it), then the block (or the editor's draft) takes the new source. A file dropped
+	// keeps its own name; one pasted is named by the moment of the paste
 	const pasteApply = async (file) => {
 		store.pastePendingSet(undefined);
 		store.pasteStatusSet('submitting');
-		const resultFile = await onEvent?.('fileCreateRequest', {
-			name: pastedFileNameBuild(file),
-			blob: file,
+		const resultFile = await mediaFileCreate(onEvent, file, {
+			name: mediaFileNameIsOwn(file) ? file.name : pastedFileNameBuild(file),
 			dirPath: fileStoreDir,
 			isLocationCustom: store.isLocationCustom,
 			anchorElement: elementRef.current,
-		}, { point: pointLastRef.current });
-		if (resultFile?.code !== 0) {
-			store.pasteStatusSet('error', resultFile?.message || 'The pasted image was not written as a file.');
+			point: pointLastRef.current,
+		});
+		if (resultFile.code !== 0) {
+			store.pasteStatusSet('error', resultFile.message || 'The pasted image was not written as a file.');
 			return;
 		}
-		const sourcePath = String(resultFile.data?.path ?? '');
+		const sourcePath = resultFile.path;
 		if (onSourcePaste) {
 			onSourcePaste(sourcePath);
 			store.pasteStatusSet('idle');
@@ -246,11 +256,33 @@ const ImageRender = observer(function ImageRender({ data, config, onEvent, capti
 		return () => window.removeEventListener('paste', pasteWindowHandle);
 	}, [store.isHovered, isPasteAvailable]);
 
+	// an image file dropped on it: taken as a pasted one (never by what stands under it: a canvas)
+	const dropProps = isPasteAvailable && isDropOwn ? {
+		onDragOver: (event) => {
+			if (!mediaTransferHasFiles(event.dataTransfer)) return;
+			event.preventDefault();
+			event.stopPropagation();
+			event.dataTransfer.dropEffect = 'copy';
+			store.dropOverSet(true);
+		},
+		onDragLeave: (event) => { if (!event.currentTarget.contains(event.relatedTarget)) store.dropOverSet(false); },
+		onDrop: (event) => {
+			if (!mediaTransferHasFiles(event.dataTransfer)) return;
+			event.preventDefault();
+			event.stopPropagation();
+			store.dropOverSet(false);
+			pointLastRef.current = { clientX: event.clientX, clientY: event.clientY };
+			const file = mediaTransferFileListGet(event.dataTransfer, ['image/*'])[0];
+			if (file) pasteHandle(file);
+			else store.pasteStatusSet('error', 'Only an image file is taken here.');
+		},
+	} : {};
 	const pointerProps = {
 		ref: elementRef,
 		onPointerEnter: () => store.hoveredSet(true),
 		onPointerLeave: () => store.hoveredSet(false),
 		onPointerMove: (event) => { pointLastRef.current = { clientX: event.clientX, clientY: event.clientY }; },
+		...dropProps,
 	};
 
 	// what a replacement does to the data: an asset-aware component knows
@@ -320,7 +352,7 @@ const ImageRender = observer(function ImageRender({ data, config, onEvent, capti
 
 	if (!source) {
 		return (
-			<figure className="doc-image is-empty" style={styleArea} {...pointerProps}>
+			<figure className={`doc-image is-empty${store.isDropOver ? ' doc-media-drop-over' : ''}`} style={styleArea} {...pointerProps}>
 				<div className="doc-image-body">
 					<div
 						className="doc-image-empty"
@@ -333,7 +365,10 @@ const ImageRender = observer(function ImageRender({ data, config, onEvent, capti
 						}}
 					>
 						<span className="doc-image-empty-title">No image</span>
-						{isPasteAvailable ? (
+						{isPasteAvailable && fileTake.isKept ? (
+							// kept by the holder (a card of a diagram): no folder of the source to choose
+							<span className="doc-image-empty-hint">Paste an image (Ctrl/⌘+V) or drop one here</span>
+						) : isPasteAvailable ? (
 							<>
 								<span className="doc-image-empty-hint">
 									{onSourcePaste ? 'Set src in the panel, or paste an image (Ctrl/⌘+V)' : 'Paste an image (Ctrl/⌘+V) to set it'}
@@ -354,6 +389,18 @@ const ImageRender = observer(function ImageRender({ data, config, onEvent, capti
 						) : null}
 					</div>
 					{pasteControls}
+				</div>
+				{captionElement}
+			</figure>
+		);
+	}
+
+	// a file of the asset service layer the page is still reading (a host fetching its bytes)
+	if (!sourceUrl && assetFileValueIs(source)) {
+		return (
+			<figure className="doc-image is-empty" style={styleArea} {...pointerProps} aria-busy="true">
+				<div className="doc-image-body">
+					<div className="doc-image-empty"><span className="doc-image-empty-hint">Reading the image…</span></div>
 				</div>
 				{captionElement}
 			</figure>
@@ -399,7 +446,7 @@ const ImageRender = observer(function ImageRender({ data, config, onEvent, capti
 
 	return (
 		<figure
-			className={`doc-image is-${store.displayMode}`}
+			className={`doc-image is-${store.displayMode}${store.isDropOver ? ' doc-media-drop-over' : ''}`}
 			style={styleArea}
 			{...pointerProps}
 		>

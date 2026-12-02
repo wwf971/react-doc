@@ -1,0 +1,94 @@
+/* FileGrid (file-grid-req.md): the files in a wrapping row, each the grid's item width, drawn by
+   FileDownload; in its edit mode a remove button stands at the top right of every file */
+.doc-file-grid {
+	display: flex;
+	width: 100%;
+	flex-wrap: wrap;
+	gap: var(--doc-file-grid-gap);
+	/* the space around it in a document; none where it is held in a frame of its own (a card) */
+	margin: calc(0.5rem * var(--doc-block-margin-scale, 1)) 0 calc(1rem * var(--doc-block-margin-scale, 1));
+}
+
+.doc-file-grid-item {
+	position: relative;
+	width: var(--doc-file-grid-item-width);
+	max-width: 100%;
+	flex: 0 1 var(--doc-file-grid-item-width);
+	min-width: 0;
+}
+
+/* a file of the grid fills its item; the grid gives the space between files, not the file */
+.doc-file-grid-item .file-download-detailed {
+	width: 100%;
+	margin-bottom: 0;
+}
+
+.doc-file-grid-item .file-download-compact {
+	width: 100%;
+}
+
+.doc-file-grid.is-empty {
+	min-height: 4.5rem;
+	align-items: center;
+	justify-content: center;
+	border: 1px dashed var(--color-fd-border);
+	border-radius: 4px;
+}
+
+.doc-file-grid-empty {
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.8rem;
+}
+
+.doc-file-grid-error {
+	display: grid;
+	gap: 0.25rem;
+	padding: 0.75rem 1rem;
+	border: 1px solid #dc2626;
+	border-radius: 0.5rem;
+	color: #b42318;
+}
+
+/* edit mode: the remove button of a file, inside its top right corner (it covers nothing of the
+   name: the name of a detailed file starts after its icon) */
+.doc-file-grid-slot {
+	position: relative;
+}
+
+.doc-file-grid-slot-remove {
+	position: absolute;
+	top: 4px;
+	right: 4px;
+	z-index: 2;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.25rem;
+	height: 1.25rem;
+	padding: 0;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 3px;
+	background: var(--color-fd-background);
+	color: var(--color-fd-muted-foreground);
+	cursor: pointer;
+}
+
+.doc-file-grid-slot-remove:hover:not(:disabled) {
+	border-color: var(--color-fd-destructive, #dc2626);
+	color: var(--color-fd-destructive, #dc2626);
+}
+
+.doc-file-grid-slot-remove:disabled {
+	cursor: default;
+}
+
+.doc-file-grid-edit-field {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+}
+
+.doc-file-grid-edit-field-name {
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.75rem;
+}

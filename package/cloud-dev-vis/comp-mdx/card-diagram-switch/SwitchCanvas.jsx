@@ -185,8 +185,9 @@ const SwitchFlow = observer(function SwitchFlow({ store, children }) {
 			onNodeClick={(event, node) => {
 				if (isMoving || store.isBoxAdjust) return;
 				const nodeGraph = node.data?.node;
-				// a part of a card may open something of its own (data-switch-link)
-				const link = event.target.closest?.('[data-switch-link]')?.dataset.switchLink ?? nodeGraph?.link ?? (nodeGraph?.renderer.type === 'scene-embed' && !nodeGraph.data.isFrameHidden ? nodeGraph.data.scene : undefined);
+				// a part of a card may open something of its own (data-switch-link); so may a node with a link in a
+				// scene embedded in this one (its data-link)
+				const link = event.target.closest?.('[data-switch-link]')?.dataset.switchLink ?? event.target.closest?.('.doc-switch-static-node[data-link]')?.dataset.link ?? nodeGraph?.link ?? (nodeGraph?.renderer.type === 'scene-embed' && !nodeGraph.data.isFrameHidden ? nodeGraph.data.scene : undefined);
 				if (event.target.closest?.('button')) return;
 				// no link: in a scene edited in place, the click starts the edit on what was clicked
 				if (!link) { switchEditStartAt(store, switchEditTargetOf(event, node.id)); return; }

@@ -185,6 +185,26 @@ manager:
 
 An item that is a part of a larger object says so the same way, in `owner` ([Stores, items, versions](#stores-items-versions)); the assets of a frontend object do, and are gathered in a group folder of the item ([Group folders](#group-folders)). An item that is a component's data says so in its metadata: `component: { name }`, the tag name of the block it was made for (`componentNormalize`: a mapping with a non-empty `name`, or absent). The page writes it when it creates an item for a block (moving inline data into the store, an asset-only block from the insert menu); `itemCreate` and `itemMetaSet` take it like the name (`component: null` removes it, a `metaSet` event), and the panel edits it in the item section. The store keeps it and never checks a reference against it: a block of any component may read any item. Its use is recovery: an item that declares a component and that no block references is an **orphan** ([Usage](#usage)), the data of a block removed without it, while an item that declares nothing may be data of another purpose. Why the page records this and not more (an owner block, a sharing policy) is in [Components and the asset service layer](doc_page_impl_mdx_comp.md#components-and-the-asset-service-layer).
 
+### Files of a component's data
+
+A component's data may name a file: the `src` of an `Image` or of a `FileDownload`, the images of an `ImageGrid`, the files of a `FileGrid`. Besides a file of the doc page source (`~docs/image/a.png`, a path relative to the document), a value may name a file **kept as an item of this layer**: an item whose version is the file's bytes (no `lang`, its `contentType` and `fileExt` the file's, [Text and bytes](#text-and-bytes)), named by the same reference as an item of the object registry and the manager of a managed item:
+
+```yaml
+# the data of an Image (its own item, or inline in a card)
+src: asset:local/w6x02
+caption: Floor plan, second floor
+```
+
+| | |
+| --- | --- |
+| the reference | `asset:{store}/{itemId}`, the item's head (`lib/doc-asset-file.js`, `assetFileRefParse` / `assetFileRefBuild`). A file is not rewritten: a component showing another file names another item, so a version of the data keeps showing the file it named |
+| drawn | `RegisteredComp` resolves such a value before anything else: `config.assetUrlGet(value)` answers `dataUrlGet(store, itemId, 'head')` of the asset store of the page (`GET /item/data`; in a build the `data:` url of the snapshot) or of a host answering the same (an app reading the bytes over its own api answers `''` while it reads them; the component says it is reading). Every other value goes to the host's `assetUrlGet` or the doc page source service layer as before |
+| managed | the item of the data naming it manages it, in the role `file` (`manager: { ref: asset:local/{itemId of the data}, role: file }`, [Managed items](#managed-items)); data kept inline in a diagram: the diagram's item |
+| depended on | the version of the data naming it lists it, `{ type: asset, itemId }` ([Dependencies](#dependencies)): the media components' `assetDependencyListGet` answers it for such a value (`media-file.js`, `mediaDependencyOf`), and whoever writes the data with its files writes it (`assetFileDependencyListOf`) |
+| a deletion | a block deleted offers the files of the source it names, never such an item: its manager decides about it |
+
+**A file not written yet.** Whoever holds the data of a component that is being edited and keeps its files as items (a card of a card diagram, while the diagram is edited) does not write a file the moment the component is given it: the editor writes nothing before its Save. It keeps the file in the memory of the page (`assetFilePendingAdd(file, name)`) and answers the component a **pending path**, `asset-pending:{id}`, which the data names until then and which is drawn from an object url of the file (`assetFileUrlGet`). The Save writes each file the data names so as an item (`assetFilePendingPathListOf`, its bytes as `dataBase64`), then the data with the references of those items (`assetFileRefReplace`) and their dependencies; Cancel leaves nothing behind. A pending file lives as long as the page: a draft surviving a reload of the page names files the page holds no more, and its Save says so. The card diagram does it so: [Files on the canvas](../package/cloud-dev-vis/doc/card-diagram-impl.md#files-on-the-canvas).
+
 ## The local store: folders, fully reflected
 
 The local store is one store with one id, but on disk it is one or more **folders**, and the folders are the store: every item, version, and piece of metadata is a file in one of them, readable without the page, and the page holds nothing the folders do not. Copying a folder copies its items; a git checkout of a folder changes the store. The layout below is the one of the storage type `file-tree`; a partition bound to another storage point keeps its items in the same folder in the form of its type ([Where a partition lies](doc_page_impl_asset_storage.md#where-a-partition-lies)).

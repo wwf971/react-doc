@@ -1,5 +1,6 @@
 import { parseDocument, isMap, isSeq } from 'yaml';
 import { ASSET_REF_LANG, ASSET_STORE_ID_LOCAL, assetRefLangIs, assetRefParse, assetRefTextBuild } from '../../../../main/frontend/src/lib/doc-asset-ref.js';
+import { ASSET_FILE_MANAGER_ROLE, ASSET_FILE_PENDING_PREFIX, assetFileBase64Of, assetFileDependencyListOf, assetFileExtOf, assetFilePendingGet, assetFilePendingPathListOf, assetFileRefBuild, assetFileRefReplace } from '../../../../main/frontend/src/lib/doc-asset-file.js';
 import { CARD_COMP_TYPE } from './CardCompData.js';
 
 // The data of the cards of a diagram in asset items (card-diagram-impl.md#cards-in-asset-items).
@@ -28,6 +29,17 @@ import { CARD_COMP_TYPE } from './CardCompData.js';
 //   assetPending: { lang, raw }     the changed data of the item a managed card names
 // Save writes the items first (cardAssetSaveApply), then the diagram without the key.
 //
+// Files a card's component was given (an image pasted, files dropped: the card answered its
+// fileCreateRequest, CardComp.jsx; or files on the empty canvas, CardCompFileTake.js) are named in its
+// data by a path the page holds them under (asset-pending:…, main/frontend/src/lib/doc-asset-file.js).
+// Save writes each as an item of its own, its bytes, managed by the item of the card's data in the
+// role file (an inline card: by the diagram), and the data names it asset:local/{itemId} from then on:
+//
+//   card-diagram-w6abc/
+//   ├── w6abc--support case/       the diagram
+//   ├── w6x01/                     the data of an Image card (manager: the diagram, role card)
+//   └── w6x02/                     the image it shows, its bytes (manager: w6x01, role file)
+//
 // The host says where the items are (the home), the same contract for every host (a doc page:
 // diagramAssetHomeOfPage below; the zatelier drawboard its own):
 //   isAvailable, reason              whether the cards of this diagram can have items of its folder, why not
@@ -38,6 +50,11 @@ import { CARD_COMP_TYPE } from './CardCompData.js';
 //                                    the diagram moved into it, when it is not there yet)
 //   itemWrite({ itemId, lang, text }) -> Promise<{ code, message }>
 //   textGet(reference) -> { status: 'loading' | 'done' | 'error', lang, text, versionId, message }
+// and for the files of the cards (fileList: [{ path, file, name, type, size }], the pending files the
+// text names): itemCreate and itemWrite take fileList too, write each file as an item managed by the
+// item written, and write the text with their references (asset:local/{itemId}) and their dependencies;
+//   fileCreate({ file, name, type }) -> Promise<{ code, message, itemId }>
+//                                    a file of an inline card: an item the diagram manages (role file)
 
 export const CARD_ASSET_PENDING_KEY = 'assetPending';
 export const CARD_ASSET_PENDING_CREATE = 'create';
@@ -145,11 +162,23 @@ function plainOf(node) {
 	return node && typeof node.toJSON === 'function' ? node.toJSON() : node;
 }
 
-// whether a diagram's text holds anything Save has to write into items, or a link whose copy may be
-// out of date. Read once per Save, cheap
+// whether a diagram's text holds anything Save has to write into items (a card's data, a file given
+// to a card), or a link whose copy may be out of date. Read once per Save, cheap
 export function diagramCardAssetWorkIs(raw) {
 	const text = String(raw ?? '');
-	return text.includes(CARD_ASSET_PENDING_KEY) || /\blang:\s*asset\b/.test(text);
+	return text.includes(CARD_ASSET_PENDING_KEY) || text.includes(ASSET_FILE_PENDING_PREFIX) || /\blang:\s*asset\b/.test(text);
+}
+
+// the pending files a text names, as the page holds them: { fileList: [{ path, file, name, type, size }],
+// message } (message: a file the page holds no more: given before the page was opened again)
+export function cardFilePendingListOf(text) {
+	const fileList = [];
+	for (const path of assetFilePendingPathListOf(text)) {
+		const entry = assetFilePendingGet(path);
+		if (!entry) return { fileList: [], message: `A file given to a card (${path}) is not held by this page any more: give it again.` };
+		fileList.push(entry);
+	}
+	return { fileList, message: '' };
 }
 
 // Save: the items written, then the text of the diagram without what the editor alone keeps.
@@ -177,10 +206,18 @@ export async function cardAssetSaveApply({ raw, home, saveModeOf = () => undefin
 			scalar.type = 'BLOCK_LITERAL';
 			dataNode.set('raw', scalar);
 		};
+		// the files given to the card, held by the page until now: they need items, so a home keeping them
+		const textOwn = pending && pending !== CARD_ASSET_PENDING_CREATE ? pending.raw : (assetRefLangIs(data.lang) ? '' : String(data.raw ?? ''));
+		const filePending = cardFilePendingListOf(textOwn);
+		if (filePending.message) return { code: -1, message: filePending.message };
+		const fileList = filePending.fileList;
+		if (fileList.length && !home?.isAvailable) {
+			return { code: -1, message: `The files given to the ${data.comp ?? ''} card are kept as asset items of the diagram, and it keeps none here: ${home?.reason || 'it is saved into its document.'}` };
+		}
 		if (dataNode.has(CARD_ASSET_PENDING_KEY)) { dataNode.delete(CARD_ASSET_PENDING_KEY); isChanged = true; }
 		if (pending === CARD_ASSET_PENDING_CREATE) {
 			if (!home?.isAvailable || assetRefLangIs(data.lang)) continue;
-			const result = await home.itemCreate({ comp: String(data.comp ?? ''), lang: String(data.lang ?? 'yaml'), text: String(data.raw ?? ''), saveMode: saveModeOf(data.comp) });
+			const result = await home.itemCreate({ comp: String(data.comp ?? ''), lang: String(data.lang ?? 'yaml'), text: String(data.raw ?? ''), saveMode: saveModeOf(data.comp), fileList });
 			if (result.code !== 0 || !result.itemId) return { code: -1, message: result.message || `The item of the card ${data.comp ?? ''} was not made.` };
 			blockStyleSet();
 			dataNode.set('lang', ASSET_REF_LANG);
@@ -190,10 +227,23 @@ export async function cardAssetSaveApply({ raw, home, saveModeOf = () => undefin
 			continue;
 		}
 		const reference = cardCompReferenceOf(data);
-		if (!reference) continue;
+		if (!reference) {
+			// an inline card (the diagram keeps its cards inline): its files items the diagram manages, its
+			// data naming them there
+			if (!fileList.length) continue;
+			const refByPath = {};
+			for (const file of fileList) {
+				const made = await home.fileCreate({ file: file.file, name: file.name, type: file.type });
+				if (made.code !== 0 || !made.itemId) return { code: -1, message: made.message || `The file ${file.name} was not kept.` };
+				refByPath[file.path] = assetFileRefBuild({ store: ASSET_STORE_ID_LOCAL, itemId: made.itemId });
+			}
+			dataNode.set('raw', assetFileRefReplace(String(data.raw ?? ''), refByPath));
+			isChanged = true;
+			continue;
+		}
 		const isManaged = Boolean(reference.itemId) && Boolean(home?.isManaged?.(reference.itemId));
 		if (pending && isManaged) {
-			const result = await home.itemWrite({ itemId: reference.itemId, lang: pending.lang, text: pending.raw });
+			const result = await home.itemWrite({ itemId: reference.itemId, lang: pending.lang, text: pending.raw, fileList });
 			if (result.code !== 0) return { code: -1, message: result.message || `The item ${reference.itemId} was not written.` };
 			if (reference.versionId !== 'head') { blockStyleSet(); rawSet(`${assetRefTextBuild({ ...reference, versionId: 'head' })}\n`); }
 			if (dataNode.has(CARD_ASSET_CACHE_KEY)) dataNode.delete(CARD_ASSET_CACHE_KEY);
@@ -229,50 +279,107 @@ export function diagramAssetHomeOfPage({ assetStore, assetInfo, docPath = '' }) 
 	const refOwn = itemIdOwn ? assetItemRefOf(store, itemIdOwn) : '';
 	const isManaged = (itemId) => Boolean(refOwn) && Boolean(itemId) && itemId !== itemIdOwn && assetStore?.itemGet?.(store, itemId)?.manager?.ref === refOwn;
 	const textGet = (reference) => assetTextGetOf(assetStore, reference);
-	const unavailable = (reason) => ({ isAvailable: false, reason, itemIdOwn, isManaged, itemCreate: async () => ({ code: -1, message: reason }), itemWrite: async () => ({ code: -1, message: reason }), textGet });
+	const unavailable = (reason) => ({ isAvailable: false, reason, itemIdOwn, isManaged, itemCreate: async () => ({ code: -1, message: reason }), itemWrite: async () => ({ code: -1, message: reason }), fileCreate: async () => ({ code: -1, message: reason }), textGet });
 	if (!assetStore) return unavailable('This page has no asset service layer.');
 	if (!itemIdOwn) return unavailable('This diagram is written in its document: only a diagram kept in an asset item manages items for its cards. Move the diagram into an asset item first.');
 	if (!assetStore.isWritable) return unavailable(assetStore.writeUnavailableReason || 'The asset store cannot be written.');
 	const itemFirst = itemOwn();
 	if (itemFirst?.folderOwner?.ref) return unavailable(`This diagram is an asset of ${itemFirst.folderOwner.ref}, whose folder that object keeps: the items of its cards are not made there yet.`);
+	// the diagram in a folder of its own, by convention, where the items of its cards lie (made, the
+	// diagram moved into it, the first time): -> { code, message, item, groupPath }
+	const groupOwnEnsure = async () => {
+		const item = itemOwn();
+		if (!item) return { code: -1, message: `The item of this diagram (${itemIdOwn}) is not loaded.` };
+		const group = diagramGroupOwnOf(itemIdOwn, item.groupPath ?? '');
+		if (!group.isOwn) {
+			const moved = await assetStore.itemMove(store, itemIdOwn, { folder: item.folder, groupPath: group.groupPath });
+			if (moved.code !== 0) return { code: moved.code, message: `The diagram was not put in a folder of its own: ${moved.message}` };
+		}
+		return { code: 0, message: '', item, groupPath: group.groupPath };
+	};
+	// files of a card as items of the diagram's folder, managed by the item named (the diagram at first,
+	// for a card whose item is made after them): -> { code, message, refByPath, itemIdList }
+	const fileListWrite = async (fileList, managerItemId, note) => {
+		const refByPath = {};
+		const itemIdList = [];
+		if (!fileList?.length) return { code: 0, message: '', refByPath, itemIdList };
+		const group = await groupOwnEnsure();
+		if (group.code !== 0) return group;
+		for (const file of fileList) {
+			const created = await assetStore.itemCreate({
+				store,
+				lang: '',
+				contentType: file.type || 'application/octet-stream',
+				fileExt: assetFileExtOf(file.name, file.type),
+				dataBase64: await assetFileBase64Of(file.file),
+				note: `${file.name}: ${note}`,
+				folder: group.item.folder,
+				groupPath: group.groupPath,
+				manager: { ref: assetItemRefOf(store, managerItemId), role: ASSET_FILE_MANAGER_ROLE },
+				...(docPath ? { docPath } : {}),
+			});
+			const itemId = created.data?.item?.itemId ?? '';
+			if (created.code !== 0 || !itemId) return { code: created.code || -1, message: created.message || `The file ${file.name} was not kept.` };
+			refByPath[file.path] = assetFileRefBuild({ store, itemId });
+			itemIdList.push(itemId);
+		}
+		return { code: 0, message: '', refByPath, itemIdList };
+	};
 	return {
 		isAvailable: true,
 		reason: '',
 		itemIdOwn,
 		isManaged,
-		itemCreate: async ({ comp, lang, text, saveMode }) => {
-			const item = itemOwn();
-			if (!item) return { code: -1, message: `The item of this diagram (${itemIdOwn}) is not loaded.` };
-			const group = diagramGroupOwnOf(itemIdOwn, item.groupPath ?? '');
-			// by convention, the diagram into a folder of its own first, where the items of its cards lie
-			if (!group.isOwn) {
-				const moved = await assetStore.itemMove(store, itemIdOwn, { folder: item.folder, groupPath: group.groupPath });
-				if (moved.code !== 0) return { code: moved.code, message: `The diagram was not put in a folder of its own: ${moved.message}` };
-			}
+		itemCreate: async ({ comp, lang, text, saveMode, fileList = [] }) => {
+			const group = await groupOwnEnsure();
+			if (group.code !== 0) return group;
+			const diagramName = group.item.name || itemIdOwn;
+			// the files first (their item is not made yet: the diagram manages them meanwhile), then the
+			// card's data naming them, then they are the card's
+			const files = await fileListWrite(fileList, itemIdOwn, `a file of a ${comp || 'component'} card of the diagram ${diagramName}`);
+			if (files.code !== 0) return files;
+			const textWritten = assetFileRefReplace(String(text ?? ''), files.refByPath);
+			const dependencyList = assetFileDependencyListOf(textWritten, store);
 			const created = await assetStore.itemCreate({
 				store,
 				lang,
-				text,
-				note: `${comp || 'component'} card of the diagram ${item.name || itemIdOwn}`,
-				folder: item.folder,
+				text: textWritten,
+				note: `${comp || 'component'} card of the diagram ${diagramName}`,
+				folder: group.item.folder,
 				groupPath: group.groupPath,
 				manager: { ref: refOwn, role: CARD_DIAGRAM_ASSET_MANAGE.role },
+				...(dependencyList.length ? { dependencyList } : {}),
 				...(docPath ? { docPath } : {}),
 				...(saveMode ? { saveMode } : {}),
 				...(comp ? { component: { name: comp } } : {}),
 			});
 			const itemId = created.data?.item?.itemId ?? '';
-			return created.code === 0 && itemId ? { code: 0, message: '', itemId } : { code: created.code || -1, message: created.message || 'The item was not made.' };
+			if (created.code !== 0 || !itemId) return { code: created.code || -1, message: created.message || 'The item was not made.' };
+			for (const fileItemId of files.itemIdList) {
+				const managed = await assetStore.itemMetaSet(store, fileItemId, { manager: { ref: assetItemRefOf(store, itemId), role: ASSET_FILE_MANAGER_ROLE } });
+				if (managed.code !== 0) return { code: managed.code, message: `The file ${fileItemId} was kept, but not made the card's: ${managed.message}` };
+			}
+			return { code: 0, message: '', itemId };
 		},
-		itemWrite: async ({ itemId, lang, text }) => {
+		itemWrite: async ({ itemId, lang, text, fileList = [] }) => {
 			const item = assetStore.itemGet(store, itemId);
 			if (!item) return { code: -1, message: `The item ${itemId} is not loaded.` };
+			const diagramName = itemOwn()?.name || itemIdOwn;
+			const files = await fileListWrite(fileList, itemId, `a file of a card of the diagram ${diagramName}`);
+			if (files.code !== 0) return files;
 			if (lang && lang !== item.lang) {
 				const resultLang = await assetStore.itemMetaSet(store, itemId, { lang });
 				if (resultLang.code !== 0) return resultLang;
 			}
-			const result = await assetStore.itemUpdate(store, itemId, { text: String(text ?? '') }, undefined, `edited in the diagram ${itemOwn()?.name || itemIdOwn}`);
+			const textWritten = assetFileRefReplace(String(text ?? ''), files.refByPath);
+			// the files it names now are what it depends on (none named: the dependencies kept as they were)
+			const dependencyList = assetFileDependencyListOf(textWritten, store);
+			const result = await assetStore.itemUpdate(store, itemId, { text: textWritten }, undefined, `edited in the diagram ${diagramName}`, dependencyList.length ? dependencyList : undefined);
 			return { code: result.code, message: result.message ?? '' };
+		},
+		fileCreate: async ({ file, name, type }) => {
+			const files = await fileListWrite([{ path: 'file', file, name, type }], itemIdOwn, `a file of a card of the diagram ${itemOwn()?.name || itemIdOwn}`);
+			return files.code === 0 ? { code: 0, message: '', itemId: files.itemIdList[0] } : files;
 		},
 		textGet: (reference) => assetTextGetOf(assetStore, reference),
 	};

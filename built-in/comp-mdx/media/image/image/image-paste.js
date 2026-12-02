@@ -1,6 +1,7 @@
 import { yamlStringify } from '../../../../../main/frontend/src/lib/yaml.js';
 import { imageDataParse } from './ImageData.js';
 import { timeTextGet } from '../../../../../main/frontend/src/lib/time-text.js';
+import { mediaDependencyOf } from '../../media-file.js';
 
 // The paste flow of Image (image-req.md#paste), kept apart from the view:
 // the image file of a clipboard event, the name the file is written as,
@@ -59,19 +60,22 @@ export const imageConfigDefineList = [
 ];
 
 // the files an Image's data refers to (compDefine assetDependencyListGet):
-// its source, as a reference the edit layer resolves against the document
+// its source, as a reference the edit layer resolves against the document,
+// or the item of the asset service layer it names (media-file.js)
 export function imageAssetDependencyListGet(data) {
 	try {
 		const dataParsed = imageDataParse(data);
-		const source = String(dataParsed.src ?? dataParsed.source ?? '').trim();
-		return source ? [{ type: 'source', path: source }] : [];
+		const dependency = mediaDependencyOf(dataParsed.src ?? dataParsed.source);
+		return dependency ? [dependency] : [];
 	} catch {
 		return [];
 	}
 }
 
+// the files of the source a deletion of the block may take with it; an item of the asset service
+// layer is not offered (its manager decides about it)
 export function imageDeleteFileListBuild(dependencyList) {
-	return dependencyList.map(({ path }) => ({
+	return dependencyList.filter((dependency) => dependency.type === 'source').map(({ path }) => ({
 		path,
 		reason: /\.(?:png|jpe?g|gif|webp|svg|bmp|avif|ico|tiff?)$/i.test(path) ? '' : 'Not a supported image file.',
 	}));

@@ -84,7 +84,7 @@ export const DiagramStaticNode = observer(function DiagramStaticNode({ id, node,
 	const visualization = useMemo(() => ({ nodeId: id, size: node.size, isEdit: false, anchorRef }), [id, node.size, anchorRef]);
 	const width = node.isWidthFit ? 'max-content' : node.size.width === 'auto' ? node.sizeDefault.width : node.size.width;
 	return (
-		<div ref={root} className={className} data-id={id} data-link={node.link ? '' : undefined} data-search={searchMark.state ?? undefined} style={{ left: position.x, top: position.y, width, height: node.size.height === 'auto' ? undefined : node.size.height, zIndex: (zIndex ?? (node.isBackground ? -1 : 0)) || undefined, pointerEvents: node.isBackground ? 'none' : undefined, ...containClipStyleOf(clip) }}>
+		<div ref={root} className={className} data-id={id} data-link={node.link || undefined} data-search={searchMark.state ?? undefined} style={{ left: position.x, top: position.y, width, height: node.size.height === 'auto' ? undefined : node.size.height, zIndex: (zIndex ?? (node.isBackground ? -1 : 0)) || undefined, pointerEvents: node.isBackground ? 'none' : undefined, ...containClipStyleOf(clip) }}>
 			<div ref={contentRef} className="doc-vis-node-content not-prose" style={nodeStyleVarsOf(node)}>
 				<DiagramNodeContent id={id} node={node} config={config} registry={registry} anchorRef={anchorRef} visualization={visualization} />
 			</div>

@@ -24,6 +24,8 @@ import { nodeTakeDataGet, nodeTakeTargetGet } from './DiagramNodeTake.js';
 import { DiagramRemoveConfirm } from './DiagramRemoveConfirm.jsx';
 import { DEPTH_MOVE_DESCRIPTION, DEPTH_MOVE_KEY, DEPTH_MOVE_LABEL, DEPTH_MOVE_LIST, depthTargetOfKey } from './DiagramDepth.js';
 import { connectAnswerOf, connectEntryListOf, connectOf } from './DiagramConnectCreate.js';
+import { cardCompEntryListBuild } from './CardCompEntry.js';
+import { canvasPlaceIsEmpty, cardCompFileTakeApply, transferFileListGet, transferHasFiles } from './CardCompFileTake.js';
 import './DiagramVisualEdit.css';
 
 const saveTargetLabels = { asset: 'Asset item', inline: 'Inline YAML' };
@@ -316,15 +318,43 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 			if (editor.removeAsk()) { event.preventDefault(); event.stopPropagation(); }
 		}
 	};
+	// files pasted or dropped on an empty place of the canvas (card-diagram-impl.md#files-on-the-canvas):
+	// cards holding them, of the components of the page that hold files (CardCompFileTake.js), placed
+	// where the pointer is; what could not be made is said beside Save. A card whose component takes
+	// files takes those dropped or pasted on it itself
+	const fileEntryList = useMemo(() => (kind === 'diagram' ? cardCompEntryListBuild({ compById, configDoc: sourceStore?.configDoc }) : []), [kind, compById, sourceStore?.configDoc]);
+	const filesPlace = (fileList, point) => {
+		if (!fileList.length || !store || !editorRef.current) return;
+		const position = canvas.current?.screenToFlow?.({ x: point.clientX, y: point.clientY }) ?? canvas.current?.centerGet?.() ?? { x: 0, y: 0 };
+		change(() => {
+			const result = cardCompFileTakeApply({ store, entryList: fileEntryList, fileList, position });
+			store.messageSet(result.message);
+		});
+	};
+	const filesPlaceRef = useRef(filesPlace);
+	filesPlaceRef.current = filesPlace;
+	// where the pointer is over the editor: a paste goes to the empty place under it, if it is one
+	const pointerRef = useRef(null);
+	const fileDropIsHere = event => Boolean(editorRef.current) && !isLocked && kind === 'diagram' && transferHasFiles(event.dataTransfer) && canvasPlaceIsEmpty(event.target);
 	// something dragged from outside the canvas (a row of a tree of the panel): a feature taking it
 	// places what it makes where it is dropped
 	const dropSessionOf = dataTransfer => (editorRef.current && !isLocked ? featureList.find(item => item.dropAccept?.(dataTransfer)) : null);
 	const canvasDragOver = (event) => {
+		if (fileDropIsHere(event)) {
+			event.preventDefault();
+			event.dataTransfer.dropEffect = 'copy';
+			return;
+		}
 		if (!event.target.closest?.('.react-flow') || !dropSessionOf(event.dataTransfer)) return;
 		event.preventDefault();
 		event.dataTransfer.dropEffect = 'copy';
 	};
 	const canvasDrop = (event) => {
+		if (fileDropIsHere(event)) {
+			event.preventDefault();
+			filesPlace(transferFileListGet(event.dataTransfer), { clientX: event.clientX, clientY: event.clientY });
+			return;
+		}
 		const session = event.target.closest?.('.react-flow') ? dropSessionOf(event.dataTransfer) : null;
 		if (!session) return;
 		event.preventDefault();
@@ -990,6 +1020,21 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 		return () => disposeList.forEach(dispose => dispose());
 	}, [panel, featureTabKey]); // eslint-disable-line react-hooks/exhaustive-deps
 	const isEditorOpen = Boolean(editor);
+	// files pasted while the pointer is over an empty place of the canvas: cards there (filesPlace).
+	// Not a paste a field or a dialog takes, nor one over a card (its component's, if it takes files)
+	useEffect(() => {
+		if (!isEditorOpen || kind !== 'diagram') return undefined;
+		const pasteHandle = (event) => {
+			const point = pointerRef.current;
+			if (event.defaultPrevented || !point || isInTextField(event.target) || document.querySelector(PAGE_DIALOG_SELECTOR)) return;
+			const fileList = transferFileListGet(event.clipboardData);
+			if (!fileList.length || !canvasPlaceIsEmpty(document.elementFromPoint(point.clientX, point.clientY))) return;
+			event.preventDefault();
+			filesPlaceRef.current(fileList, point);
+		};
+		document.addEventListener('paste', pasteHandle);
+		return () => document.removeEventListener('paste', pasteHandle);
+	}, [isEditorOpen, kind]);
 	// the sessions given the editor, for what they are asked from outside it (a panel kept by a host)
 	useLayoutEffect(() => {
 		if (isEditorOpen) featureSessionList.forEach(item => item.editorAttach?.(() => editorRef.current));
@@ -1015,7 +1060,8 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 	const isCardDocked = Boolean(panel?.isCardDocked);
 	const cardHeadActionList = editor && !isCardDocked ? [...panelCardHeadActionListGet(panel), ...featureList.flatMap(item => item.cardHeadActionListGet?.(editor) ?? [])] : [];
 	const featureCard = editor && !isCardDocked && !store.display && !store.cell && !store.interaction && !store.create && !store.removal ? featureList.map(item => item.cardGet?.(editor)).find(Boolean) ?? null : null;
-	return <div ref={root} tabIndex={-1} className={`doc-vis-edit${editor ? ' is-active' : ''}${isInPopup ? ' is-popup' : ''}${editor && panelOwn?.hasTabs ? ' has-feature-panel' : ''}`} onKeyDown={keyDown} onDragOver={canvasDragOver} onDrop={canvasDrop} onClick={event => {
+	return <div ref={root} tabIndex={-1} className={`doc-vis-edit${editor ? ' is-active' : ''}${isInPopup ? ' is-popup' : ''}${editor && panelOwn?.hasTabs ? ' has-feature-panel' : ''}`} onKeyDown={keyDown} onDragOver={canvasDragOver} onDrop={canvasDrop}
+		onPointerMove={event => { pointerRef.current = { clientX: event.clientX, clientY: event.clientY }; }} onPointerLeave={() => { pointerRef.current = null; }} onClick={event => {
 		if (event.target === event.currentTarget || event.target.classList.contains('doc-vis-card-static')) editor?.clearSelection();
 	}}>
 		{result.message || reasonRefused ? <div role="alert" className="doc-edit-message doc-vis-edit-message">{result.message || reasonRefused}</div> : null}

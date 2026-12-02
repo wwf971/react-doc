@@ -4,7 +4,8 @@
 	flex-wrap: wrap;
 	justify-content: center;
 	gap: var(--doc-image-grid-gap);
-	margin: 1rem 0 1.5rem;
+	/* the space around it in a document; none where it is held in a frame of its own (a card) */
+	margin: calc(1rem * var(--doc-block-margin-scale, 1)) 0 calc(1.5rem * var(--doc-block-margin-scale, 1));
 }
 
 .doc-image-grid-item {

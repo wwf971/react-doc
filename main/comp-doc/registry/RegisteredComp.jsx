@@ -8,6 +8,7 @@ import { CompDataRefHost } from './CompDataRef.jsx';
 import { CompAssetHost, compInputIsAssetRef } from '../asset/CompAssetHost.jsx';
 import { DocEditBlockContext } from '../edit/DocEditDocContext.js';
 import { compStateKeyBuild } from '../../frontend/src/lib/doc-comp-state.js';
+import { assetFileUrlGet } from '../../frontend/src/lib/doc-asset-file.js';
 
 // One runtime boundary for every component resolved through compRegistry.
 // Registered render components always receive { data, config, onEvent }.
@@ -89,7 +90,7 @@ const RegisteredCompInner = observer(function RegisteredComp(props) {
     onEventRuntime,
     placement,
   } = props;
-  const { compById, compConfigHost, configStore, docStore, editStore, envStore, eventRouter, objectStore, onEvent: onEventPage, sourceStore } = useDocStores();
+  const { assetStore, compById, compConfigHost, configStore, docStore, editStore, envStore, eventRouter, objectStore, onEvent: onEventPage, sourceStore } = useDocStores();
   const idFallback = useId();
   // the block of the edit body the component is rendered in, when it is
   const editBlock = useContext(DocEditBlockContext);
@@ -193,15 +194,20 @@ const RegisteredCompInner = observer(function RegisteredComp(props) {
   const { data, config: configBuilt } = compInputNormalize(definition, input);
   // components rendered inside another compiled document (e.g. the SourceLink
   // render popup) belong to that document, not the outer page.
-  const sourcePath = configRuntime.sourcePath ?? docStore.docCurrentPath;
+  // (a host drawing no documents, an app, has no docStore: a component inside another one, which
+  // names no sourcePath, is in no document then)
+  const sourcePath = configRuntime.sourcePath ?? docStore?.docCurrentPath ?? '';
   const instanceId = configRuntime.instanceId
     ?? data.id
     ?? `${compIdResolved}:${sourcePath || 'page'}:${idFallback}`;
   // the doc page source service layer resolves file references of the component relative to
   // the document it is in (doc_page_impl_source.md); a host may still hand
-  // its own assetUrlGet in compConfigHost
-  const assetUrlGet = compConfigHost.assetUrlGet
+  // its own assetUrlGet in compConfigHost. A file kept as an item of the asset service layer
+  // (asset:local/{itemId}) or waiting to be written as one (asset-pending:…) is resolved first,
+  // by the asset store of the page or of its host (doc_page_impl_asset.md#files-of-a-components-data)
+  const assetUrlGetOwn = compConfigHost.assetUrlGet
     ?? ((reference) => sourceStore.fileUrlGet(reference, sourcePath) ?? reference);
+  const assetUrlGet = (reference) => assetFileUrlGet(assetStore, reference) ?? assetUrlGetOwn(reference);
   // host settings (e.g. mermaidLoad, assetUrlGet) have the lowest priority.
   // compConfig: the component's own keys resolved for this document
   // (doc_page_impl_config.md#component-level-config). assetInfo: where the
@@ -255,7 +261,6 @@ const RegisteredCompInner = observer(function RegisteredComp(props) {
   const docState = editStore?.docStateServiceGet(sourcePath) ?? DOC_STATE_READ;
   const packageName = definition.expose?.meta?.configPackage?.name;
   const config = {
-    assetUrlGet,
     docState,
     // the environment of the page: env.isCapable('edit'), env.reasonGet(...),
     // env.kindGet() (doc_page_impl.md#the-environment)
@@ -265,6 +270,8 @@ const RegisteredCompInner = observer(function RegisteredComp(props) {
     // update, relationQuery, typeGet, typeIsAssignable, open
     ...(objectStore ? { object: objectStore.objectService } : {}),
     ...compConfigHost,
+    // the host's own assetUrlGet answers after the files of the asset service layer (above)
+    assetUrlGet,
     ...configBuilt,
     ...configRuntime,
     compConfig: configStore.compConfigGet(compIdResolved, sourcePath),

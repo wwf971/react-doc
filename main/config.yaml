@@ -174,6 +174,7 @@ compRegistry:
   BlockQA: common/BlockQA
   FileDownload: common/FileDownload
   FileIcon: common/FileIcon              # the default icon of FileDownload (placement fileDownloadIcon)
+  FileGrid: common/FileGrid              # files to download in a wrapping row; files dropped on it are added
   TableHierarchy: common/TableHierarchy
   # a test specification table on the hierarchy view, its results recorded on its asset
   TestCaseTable: common/TestCaseTable

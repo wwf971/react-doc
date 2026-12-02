@@ -5,6 +5,12 @@ import { cardModelBuild, diagramCardModelBuild } from './DiagramEditCardModel.js
 import { cardDiagramNodeRegistry } from './card-diagram-node-registry.js';
 import { cardCompTake } from './CardCompHold.js';
 import { CARD_ASSET_PENDING_KEY, cardAssetSaveApply, cardCompDataShownOf, cardCompHoldOf, diagramAssetHomeOfPage, diagramCardDataModeOf, diagramGroupOwnOf } from './CardCompAssetHome.js';
+import { canvasPlaceIsEmpty, cardCompFilePlanOf, cardCompFileTakeApply, cardCompFileTakeReasonOf, fileTypeScoreOf } from './CardCompFileTake.js';
+import { assetFilePendingAdd, assetFilePendingGet } from '../../../../main/frontend/src/lib/doc-asset-file.js';
+import { imageExpose } from '../../../../built-in/comp-mdx/media/image/image/image-expose.js';
+import { imageGridExpose } from '../../../../built-in/comp-mdx/media/image/image-grid/image-grid-expose.js';
+import { fileDownloadExpose } from '../../../../built-in/comp-mdx/media/file-download/file-download-expose.js';
+import { fileGridExpose } from '../../../../built-in/comp-mdx/media/file-grid/file-grid-expose.js';
 
 // The data of the cards of a diagram in asset items (card-diagram-impl.md#cards-in-asset-items): the
 // setting of the diagram, the editor keeping what is to be written (assetPending), Save writing the
@@ -200,4 +206,186 @@ test('on a doc page, the item of a card names the diagram as its manager, and li
 	const homeObject = diagramAssetHomeOfPage({ assetStore, assetInfo: { isFromAsset: true, store: 'local', itemId: 'wobj' } });
 	assert.equal(homeObject.isAvailable, false);
 	assert.match(homeObject.reason, /frontend:wobject/);
+});
+
+// ---------- files given to cards (card-diagram-impl.md#files-on-the-canvas)
+
+// the media components as the entries a card may hold give them (CardCompEntry.js)
+const mediaEntryList = [
+	{ compName: 'Image', label: 'Image', source: { lang: 'yaml', raw: 'src: \n' }, fileTake: imageExpose.fileTake, sizeDefault: { width: 320 } },
+	{ compName: 'ImageGrid', label: 'Image grid', source: { lang: 'yaml', raw: 'images: []\n' }, fileTake: imageGridExpose.fileTake, sizeDefault: { width: 520 } },
+	{ compName: 'FileDownload', label: 'File download', source: { lang: 'yaml', raw: 'src: x\n' }, fileTake: fileDownloadExpose.fileTake },
+	{ compName: 'FileGrid', label: 'File grid', source: { lang: 'yaml', raw: 'files: []\n' }, fileTake: fileGridExpose.fileTake, sizeDefault: { width: 520 } },
+	meeting,
+];
+const fileOf = (name, type, text = 'x') => Object.assign(new Blob([text], { type }), { name });
+
+test('files become cards of the component taking them most closely: one image an Image, images a grid of images, anything else files', () => {
+	assert.equal(fileTypeScoreOf(['image/png'], 'image/png'), 3);
+	assert.equal(fileTypeScoreOf(['image/*'], 'image/png'), 2);
+	assert.equal(fileTypeScoreOf([], 'application/pdf'), 1);
+	assert.equal(fileTypeScoreOf(['image/*'], 'application/pdf'), 0);
+	const one = (fileList) => cardCompFilePlanOf(mediaEntryList, fileList).cardList.map((card) => [card.entry.compName, card.fileList.length]);
+	assert.deepEqual(one([fileOf('a.png', 'image/png')]), [['Image', 1]]);
+	assert.deepEqual(one([fileOf('a.pdf', 'application/pdf')]), [['FileDownload', 1]]);
+	assert.deepEqual(one([fileOf('a.png', 'image/png'), fileOf('b.jpg', 'image/jpeg')]), [['ImageGrid', 2]]);
+	assert.deepEqual(one([fileOf('a.png', 'image/png'), fileOf('b.pdf', 'application/pdf')]), [['FileGrid', 2]]);
+	// no component holding many: a card per file
+	const singleOnly = mediaEntryList.filter((entry) => !entry.fileTake?.isMany);
+	assert.deepEqual(cardCompFilePlanOf(singleOnly, [fileOf('a.png', 'image/png'), fileOf('b.pdf', 'application/pdf')]).cardList.map((card) => card.entry.compName), ['Image', 'FileDownload']);
+	// nothing takes it: left out, and said
+	const plan = cardCompFilePlanOf([mediaEntryList[0]], [fileOf('a.pdf', 'application/pdf')]);
+	assert.deepEqual(plan.cardList, []);
+	assert.equal(plan.refusedList[0].name, 'a.pdf');
+	assert.equal(canvasPlaceIsEmpty({ classList: { contains: (name) => name === 'react-flow__pane' } }), true);
+	assert.equal(canvasPlaceIsEmpty(null), false);
+});
+
+test('files on the canvas: cards waiting to be items, naming the files the page holds; refused where the diagram keeps no items', () => {
+	const store = storeMake();
+	assert.match(cardCompFileTakeReasonOf(store), /keeps none here/);
+	const refused = cardCompFileTakeApply({ store, entryList: mediaEntryList, fileList: [fileOf('a.png', 'image/png')], position: { x: 0, y: 0 } });
+	assert.equal(refused.code, -1);
+	assert.equal(store.nodes.length, 1);
+	store.assetHomeSet(homeMake());
+	const made = cardCompFileTakeApply({ store, entryList: mediaEntryList, fileList: [fileOf('shot.png', 'image/png'), fileOf('quote.pdf', 'application/pdf')], position: { x: 40, y: 60 } });
+	assert.equal(made.code, 0);
+	assert.equal(made.nodeIdList.length, 1);
+	const node = store.nodeGet(made.nodeIdList[0]);
+	assert.equal(node.data.comp, 'FileGrid');
+	assert.equal(node.data[CARD_ASSET_PENDING_KEY], 'create');
+	assert.deepEqual(node.position, { x: 40, y: 60 });
+	const pathList = node.data.raw.match(/asset-pending:[0-9a-z]+/g);
+	assert.equal(pathList.length, 2);
+	assert.equal(assetFilePendingGet(pathList[1]).name, 'quote.pdf');
+	assert.match(node.data.raw, /name: quote\.pdf/);
+	// one step of the history: undone, the card is gone
+	store.undo();
+	assert.ok(!store.nodeGet(made.nodeIdList[0]));
+	// where the structure is given, nothing is added
+	assert.match(cardCompFileTakeReasonOf({ kind: 'diagram', isStructureFixed: true, assetHome: store.assetHome }), /structure/);
+});
+
+// a home of the test keeping files too: each file an item of its own, managed by the item written
+const homeFileMake = () => {
+	const home = homeMake();
+	let fileCount = 0;
+	home.fileItemList = [];
+	const fileWrite = (fileList, manager) => {
+		const refByPath = {};
+		for (const file of fileList) {
+			fileCount += 1;
+			const itemId = `wfile${fileCount}`;
+			home.fileItemList.push({ itemId, name: file.name, type: file.type, manager });
+			refByPath[file.path] = `asset:local/${itemId}`;
+		}
+		return refByPath;
+	};
+	const itemCreate = home.itemCreate;
+	home.itemCreate = async (input) => {
+		const result = await itemCreate(input);
+		const refByPath = fileWrite(input.fileList ?? [], result.itemId);
+		home.callList[home.callList.length - 1][4] = Object.entries(refByPath).reduce((text, [path, ref]) => text.replace(path, ref), input.text);
+		return result;
+	};
+	const itemWrite = home.itemWrite;
+	home.itemWrite = async (input) => {
+		fileWrite(input.fileList ?? [], input.itemId);
+		return itemWrite(input);
+	};
+	home.fileCreate = async ({ name, type }) => {
+		const refByPath = fileWrite([{ path: 'one', name, type }], 'wdiagram');
+		return { code: 0, itemId: refByPath.one.slice('asset:local/'.length) };
+	};
+	return home;
+};
+
+test('Save writes the files a card was given as items of their own, before the item of the card naming them', async () => {
+	const image = assetFilePendingAdd(fileOf('shot.png', 'image/png'), 'shot.png');
+	const note = assetFilePendingAdd(fileOf('note.txt', 'text/plain', 'hello'), 'note.txt');
+	const quote = assetFilePendingAdd(fileOf('quote.pdf', 'application/pdf'), 'quote.pdf');
+	const raw = `version: 1
+nodes:
+  - id: image
+    renderer: { type: card-comp }
+    data: { comp: Image, lang: yaml, raw: "src: ${image.path}\\n", assetPending: create }
+  - id: inline
+    renderer: { type: card-comp }
+    data: { comp: FileDownload, lang: yaml, raw: "src: ${note.path}\\nname: note.txt\\n" }
+  - id: managed
+    renderer: { type: card-comp }
+    data:
+      comp: FileGrid
+      lang: asset
+      raw: |
+        store: local
+        itemId: wgrid
+      assetPending: { lang: yaml, raw: "files:\\n  - src: ${quote.path}\\n" }
+`;
+	const home = homeFileMake();
+	home.isManaged = (itemId) => itemId === 'wgrid' || itemId.startsWith('witem');
+	const written = await cardAssetSaveApply({ raw, home });
+	assert.equal(written.code, 0, written.message);
+	// the new card: its item made with the file, which it manages, its text naming the file's item
+	assert.equal(home.callList[0][0], 'create');
+	assert.equal(home.callList[0][4], 'src: asset:local/wfile1\n');
+	assert.deepEqual(home.fileItemList[0], { itemId: 'wfile1', name: 'shot.png', type: 'image/png', manager: 'witem1' });
+	// the inline card: its file an item the diagram manages, named in the card
+	assert.deepEqual(home.fileItemList.find((one) => one.name === 'note.txt').manager, 'wdiagram');
+	assert.match(written.raw, /src: asset:local\/wfile2/);
+	// the managed card: its change written with its file, managed by its item
+	assert.deepEqual(home.fileItemList.find((one) => one.name === 'quote.pdf').manager, 'wgrid');
+	assert.doesNotMatch(written.raw, /asset-pending:/);
+});
+
+test('a file the page holds no more, or files where the diagram keeps no items, stop Save and say why', async () => {
+	const raw = `version: 1
+nodes:
+  - id: image
+    renderer: { type: card-comp }
+    data: { comp: Image, lang: yaml, raw: "src: asset-pending:zzgone\\n", assetPending: create }
+`;
+	const gone = await cardAssetSaveApply({ raw, home: homeFileMake() });
+	assert.equal(gone.code, -1);
+	assert.match(gone.message, /not held by this page/);
+	const kept = assetFilePendingAdd(fileOf('a.png', 'image/png'), 'a.png');
+	const noHome = await cardAssetSaveApply({ raw: raw.replace('asset-pending:zzgone', kept.path), home: null });
+	assert.equal(noHome.code, -1);
+	assert.match(noHome.message, /kept as asset items/);
+});
+
+test('on a doc page, the files of a card are items of its folder, managed by the item of the card, which depends on them', async () => {
+	const itemByIdTest = { wdiag: { itemId: 'wdiag', name: 'flow', lang: 'yaml', folder: '~p:r/.doc-page/asset', groupPath: 'diagrams/card-diagram-wdiag' } };
+	const callList = [];
+	let count = 0;
+	const assetStore = {
+		isWritable: true,
+		itemGet: (store, itemId) => itemByIdTest[itemId],
+		itemMove: async () => ({ code: 0 }),
+		itemCreate: async (input) => {
+			count += 1;
+			const itemId = `wnew${count}`;
+			callList.push(['create', itemId, input.lang, input.contentType ?? '', input.fileExt ?? '', input.manager, input.dependencyList ?? [], input.text ?? '', Boolean(input.dataBase64)]);
+			itemByIdTest[itemId] = { itemId, lang: input.lang, folder: input.folder, groupPath: input.groupPath, manager: input.manager };
+			return { code: 0, data: { item: { itemId } } };
+		},
+		itemMetaSet: async (store, itemId, change) => { callList.push(['meta', itemId, change.manager]); return { code: 0 }; },
+		refQuery: () => ({ status: 'loading' }),
+	};
+	const home = diagramAssetHomeOfPage({ assetStore, assetInfo: { isFromAsset: true, store: 'local', itemId: 'wdiag' } });
+	const kept = assetFilePendingAdd(fileOf('shot.png', 'image/png', 'PNG'), 'shot.png');
+	const created = await home.itemCreate({ comp: 'Image', lang: 'yaml', text: `src: ${kept.path}\n`, fileList: [assetFilePendingGet(kept.path)] });
+	assert.equal(created.code, 0, created.message);
+	assert.deepEqual(callList, [
+		// the file first, its bytes, managed by the diagram until the card's item is made
+		['create', 'wnew1', '', 'image/png', 'png', { ref: 'asset:local/wdiag', role: 'file' }, [], '', true],
+		// the card's data naming it, depending on it
+		['create', 'wnew2', 'yaml', '', '', { ref: 'asset:local/wdiag', role: 'card' }, [{ type: 'asset', itemId: 'wnew1' }], 'src: asset:local/wnew1\n', false],
+		// then the card's own
+		['meta', 'wnew1', { ref: 'asset:local/wnew2', role: 'file' }],
+	]);
+	// a file of an inline card: the diagram's
+	const one = await home.fileCreate({ file: fileOf('a.txt', 'text/plain'), name: 'a.txt', type: 'text/plain' });
+	assert.equal(one.code, 0);
+	assert.deepEqual(callList.at(-1).slice(0, 6), ['create', 'wnew3', '', 'text/plain', 'txt', { ref: 'asset:local/wdiag', role: 'file' }]);
 });

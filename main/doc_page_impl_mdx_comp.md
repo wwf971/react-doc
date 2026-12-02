@@ -48,8 +48,10 @@ a component definition (compDefine)
     │   │                            is made for, where the standard switcher stands
     │   ├── blockLabelGet            what a block of it is called in edit mode, from what the block names
     │   │                            (ObjectFrontend: the type of its object); else its tag name
-    │   └── hold                     it holds blocks of other components in its data: what it holds, takes
-    │                                and lets go (a weekly timetable holding meetings: #a-component-holding-others)
+    │   ├── hold                     it holds blocks of other components in its data: what it holds, takes
+    │   │                            and lets go (a weekly timetable holding meetings: #a-component-holding-others)
+    │   └── fileTake                 it holds files given to it (an image, a grid of files): the types, one or
+    │                                many, the data of a new block holding them (#files-a-component-is-given)
     └── non-standard names: kept as declared, read by whoever knows them (compExposeGet)
         ├── visualizationNode        e.g. the node contract of a card diagram: anchorListGet, sizeDefault
         ├── dataFields               its data value by value, for whoever edits it without drawing it, as a
@@ -94,6 +96,7 @@ compDefine(Xxx, {
     pagination:    { pieceListGet, pieceTypeById, pageClassName?, pageSpec? }   its data on pages (doc_page_impl_pagination.md)
     portal:        true | { deviceList?, switcherPlace? }             it can draw a portal (doc_page_impl_portal.md)
     hold:          { heldListGet, takeCheck, take, letGo? }          it holds blocks of other components
+    fileTake:      { typeList, isMany, sourceOf(fileList) }          it holds files given to it
     anythingElse:  kept as written                                  for a host or a later feature
   },
 })
@@ -552,6 +555,28 @@ Meeting                              meta.family     [{ id: meeting, label: Meet
 - **The card says it too**: what a component draws of where it stands is its own (a card of oa: *Meeting › Instance* over its title, the service its mark).
 
 **A tag of before** (`meta.isListed: false`, `meta.tagNow`: the tag that took its place) is drawn wherever a block or a card is written with it, and offered by no menu (the insert menu, the slash menu, the create panel, a timetable's add menu); the edit card of a card holding one says so and gives it its new tag (**Use …**). The two Zoom cards of before (`MeetingZoomInstance`, `MeetingZoomReservation`) are such tags.
+
+## Files a component is given
+
+Some components show files: `Image` one image, `ImageGrid` many, `FileDownload` one file to download, `FileGrid` many (the media components, `built-in/comp-mdx/media/`). Such a component **is given files**, pasted while the pointer is over it or dropped on it, and **never writes one itself**: it asks whoever holds its data to keep the file, then names it in its data by what it is answered.
+
+<!--renderComp=DiagramText-->
+```text
+component                                   holder of its data
+  fileCreateRequest { name, blob, dirPath,     a block of a document: the doc page source service layer
+    isLocationCustom, anchorElement }  ──────►   writes it into a folder of the source (DocSourceFileStore)
+                                       ◄──────   { code: 0, data: { path: ~docs/image/a.png } }
+                                               a card of a card diagram being edited: keeps it with the
+                                                 diagram (config.fileKeep), written as an item on Save
+                                       ◄──────   { code: 0, data: { path: asset-pending:k3v9q2 } }
+  dataReplaceRequest { raw }  (src: path) ──►  the data, or its draft, names the file
+```
+
+- **Whether it may take files now** (`media-file.js`, `mediaFileTakeOf`): a holder keeping the files itself says so, `config.fileKeep: { isAvailable, reason }` (a card of a diagram whose host keeps no items: not available, and why); without it, where the document can be written (`config.source`) and the component has its block (`config.blockIndex`) or an editor's draft takes what it reports. A component not taking files offers no paste and no drop.
+- **What it names a file by**: what the holder answered. A file of the source by its path; a file kept as an item by `asset:local/{itemId}`, drawn through `config.assetUrlGet` like any path ([Files of a component's data](doc_page_impl_asset.md#files-of-a-components-data)); a dependency of the data either way (`assetDependencyListGet`).
+- **A grid takes them all**: files dropped on `ImageGrid` or `FileGrid` are added to it (the empty slots of a grid of images first), its own slots leaving a drop to it; a paste stays the slot's. The place of a component that takes drops is `MediaDropArea` (a tint while files are over it, what failed said at its bottom left). A dropped file keeps its own name; an image pasted from a page or a screenshot, named `image.png` by the browser, is named by the moment it came.
+- **Files where nothing takes them**: a component declares what files it holds, `expose.fileTake: { typeList, isMany, sourceOf(fileList) }` (`typeList` patterns such as `image/*`, none for any; `isMany` a grid; `sourceOf([{ path, name, type, size }])` the data of a new block holding them). Whoever is given files where no component stands chooses a component by it, naming none: the empty canvas of a card diagram makes a card of the closest one ([Files on the canvas](../package/cloud-dev-vis/doc/card-diagram-impl.md#files-on-the-canvas)).
+- **In a frame of its own** (a card), a component's margins are not the document's: the card sets `--doc-block-margin-scale: 0`, and a component whose margins only a document needs multiplies them by it (`calc(1.5rem * var(--doc-block-margin-scale, 1))`), as `Image`, `ImageGrid`, `FileDownload` and `FileGrid` do.
 
 ## A component holding others
 

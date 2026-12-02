@@ -16,6 +16,7 @@ import { cardCompIsAssetRef, cardCompPropsWithView, cardCompViewIsTile, cardComp
 import { cardCompAssetEntryCreate, cardCompAssetWrite } from './CardCompAsset.js';
 import { CARD_ASSET_PENDING_CREATE, cardCompCacheOf, cardCompHoldOf, cardCompPendingOf, cardCompReferenceOf, diagramAssetHomeOfPage } from './CardCompAssetHome.js';
 import { assetSaveModeGet } from '../../../../main/frontend/src/store/DocAssetStore.js';
+import { assetFilePendingAdd } from '../../../../main/frontend/src/lib/doc-asset-file.js';
 import { cardCompIsReleasing, cardCompLetGo, cardCompNodeOfBlock } from './CardCompHold.js';
 import { DiagramRenderContext } from './DiagramRender.jsx';
 import { nodeSizeModeOf } from './DiagramNodeResize.js';
@@ -76,6 +77,12 @@ import './CardComp.css';
 // by the diagram's Save; while the diagram is read, written into the item at once. An item anywhere
 // else is a **link**: shown, never edited in the editor of this diagram, and drawn from the copy the
 // card keeps (cache) once the item cannot be read, marked so.
+//
+// Files given to its component (an image pasted into an Image, files dropped on a grid: its
+// fileCreateRequest) are kept with the diagram while it is edited (config.fileKeep): the card answers
+// a path the page holds the file under (asset-pending:…), its Save writes the file as an item managed
+// by the item of the card's data (CardCompAssetHome.js); where the diagram keeps no items, the card
+// says why and the component takes none.
 //
 // A component holding others (expose.hold: a weekly timetable) is a holder of the diagram
 // (card-diagram-impl.md#a-node-holding-others): a card dropped on it is taken (the kind's contract,
@@ -166,6 +173,12 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 	const docState = docStatePage ?? docStateOwn;
 	// a change of its data asked by the component: into the draft while the diagram is edited, else
 	// into the block of the diagram (the page writes it), else refused
+	// where the files given to its component go: kept with the diagram, in the editor, on a card of its own
+	const fileKeep = editor && isCardWritable && dataHold !== 'link'
+		? (home?.isAvailable && store.saveTarget !== 'inline'
+			? { isAvailable: true, reason: '' }
+			: { isAvailable: false, reason: `Files are kept as asset items of the diagram, and it keeps none here: ${home?.reason || 'it is to be saved into its document.'}` })
+		: null;
 	const dataChange = async (change) => {
 		if (isCardWritable) { editor.change(() => store.nodeCompDataSet(nodeId, change, { groupKey: null })); return { code: 0 }; }
 		if (!store && readChangeWrite && docStatePage?.isEditAvailable) return readChangeWrite((draft) => draft.nodeCompDataSet(nodeId, change, { groupKey: null }));
@@ -219,6 +232,12 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 	// in the editor, a write of its data (dataReplaceRequest). Every other report of the edit domain
 	// is answered here, so it never reaches the document around the diagram
 	const onEventRuntime = async (type, payload = {}) => {
+		// a file given to the component: held by the page until the diagram's Save writes it as an item
+		if (type === 'fileCreateRequest' && fileKeep) {
+			if (!fileKeep.isAvailable) return { code: -1, message: fileKeep.reason };
+			if (!payload.blob) return { code: -1, message: 'fileCreateRequest needs the file itself (blob).' };
+			return { code: 0, data: { path: assetFilePendingAdd(payload.blob, payload.name).path } };
+		}
 		// data in an item: in the editor, a managed card's change kept in the draft (written into its item
 		// by the diagram's Save); a link is not changed here. Read, written into the item at once
 		if (isAssetRef && editor) {
@@ -355,6 +374,7 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 		docState,
 		...(assetInfo ? { assetInfo } : {}),
 		...(hold ? { hold } : {}),
+		...(fileKeep ? { fileKeep } : {}),
 		...(session || isInPlace ? {
 			isEdit: true,
 			edit: {
@@ -369,6 +389,11 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 		} : {}),
 	};
 
+	// while the diagram is edited a click on a card selects it: a link inside its component (a file to
+	// download, an address) is not followed there, which would start a download or leave the editor with
+	// its draft; it is followed while the diagram is read
+	const linkClickHold = (event) => { if (event.target.closest?.('a[href]')) event.preventDefault(); };
+
 	// the mode open in place needs no button; a link is edited where it is kept
 	const actionList = (isLinkInEditor ? [] : editModeList).filter((mode) => !(isInPlace && mode === modeInPlace)).map((mode) => ({
 		id: `edit-${mode.id}`,
@@ -379,6 +404,7 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 
 	return (
 		<div className={`doc-card-comp${session ? ' is-editing nodrag nopan nowheel' : ''}${data.comp ? '' : ' is-empty'}`} data-comp={data.comp || undefined} data-size-mode={sizeMode} data-hold={dataHold}
+			onClickCapture={editor ? linkClickHold : undefined}
 			// the target a navigation to a use of its item looks for (the asset panel, AssetPanel.jsx usageNavigate)
 			data-doc-link-target={reference?.itemId ? `asset:${reference.store}/${reference.itemId}` : undefined}>
 			{/* a link: the item is kept elsewhere; once it cannot be read, the copy the card keeps, said so */}
@@ -423,7 +449,8 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 					</div>
 				) : <div className="doc-card-comp-empty" aria-busy="true"><span>Reading the item {reference.itemId || reference.name}…</span></div>
 			) : data.comp && isCanvas ? (
-				<CardCompCanvas label={meta?.label ?? data.comp} Icon={compIconGet(definition)} isEditor={Boolean(editor)} isOpen={isCanvasOpen} onOpen={() => isCanvasOpenSet(true)} onClose={canvasClose}
+				// the tile says the title of its block (props.title, as a block of a document has it), else the component
+				<CardCompCanvas label={String(data.props?.title ?? '').trim() || (meta?.label ?? data.comp)} Icon={compIconGet(definition)} isEditor={Boolean(editor)} isOpen={isCanvasOpen} onOpen={() => isCanvasOpenSet(true)} onClose={canvasClose}
 					barRef={canvasFloatElementSet}>
 					<DocEditBlockContext.Provider value={null}>
 						<DocEditBlockFloatContext.Provider value={canvasFloatElement}>

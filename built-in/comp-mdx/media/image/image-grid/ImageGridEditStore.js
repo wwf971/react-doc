@@ -1,5 +1,5 @@
 import { makeAutoObservable, toJS } from 'mobx';
-import { imageGridDataParse, imageGridRawBuild } from './ImageGridData.js';
+import { imageGridDataParse, imageGridRawBuild, imageListWithAdded } from './ImageGridData.js';
 
 // the draft of an ImageGrid block being edited in its 'images' mode: the
 // slots and the layout fields of the block as plain data. ImageGridEdit
@@ -30,6 +30,11 @@ export class ImageGridEditStore {
 	imageSourceSet(index, sourcePath) {
 		if (!this.imageList[index]) return;
 		this.imageList[index] = { ...this.imageList[index], src: sourcePath };
+	}
+
+	// images added (files dropped on the grid): empty slots filled first
+	imageListAdd(imageAddList) {
+		this.imageList = imageListWithAdded(toJS(this.imageList), imageAddList);
 	}
 
 	// an empty slot at the end: the placeholder that takes a paste

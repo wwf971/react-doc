@@ -166,6 +166,8 @@ button.doc-switch-edge-label:hover, button.doc-switch-edge-label.is-line-hovered
 .doc-switch-embed-body { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; background: color-mix(in srgb, var(--doc-switch-tone) 3%, var(--color-fd-background)); }
 .doc-switch-embed.is-chrome-hidden { background: none; }
 .doc-switch-embed-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+/* a node with a link in an embedded scene (a scene-link) takes the pointer: a click on it opens its scene */
+.doc-switch-embed-world .doc-switch-static-node[data-link] { pointer-events: auto; cursor: pointer; }
 .doc-switch-embed-note { position: absolute; inset: 0; display: grid; place-items: center; color: var(--color-fd-muted-foreground); font-size: 0.75rem; }
 
 /* the header of scenes in tabs */

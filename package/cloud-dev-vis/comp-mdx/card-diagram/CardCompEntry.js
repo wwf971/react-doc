@@ -32,7 +32,9 @@ import { cardCompDataOfBlockSource, cardCompSlashNameOf } from './CardCompData.j
 // starting data of its asset item, not what the card writes. objectPick: { typeList, isCreateOffered }
 // of the component (meta.insertObjectPick), sourceForObjectGet(ref) its source naming that object.
 // sizeDefault: the width a card holding it starts at, when the component says one
-// (expose.nodeSizeDefault: { width }, a spreadsheet wider than a note)
+// (expose.nodeSizeDefault: { width }, a spreadsheet wider than a note). fileTake: the files it
+// holds, when it holds some (expose.fileTake: { typeList, isMany, sourceOf }), by which files pasted
+// or dropped on the empty canvas become a card of it (CardCompFileTake.js)
 export function cardCompEntryListBuild({ compById = {}, configDoc } = {}) {
 	let templateList = [];
 	try {
@@ -72,6 +74,7 @@ export function cardCompEntryListBuild({ compById = {}, configDoc } = {}) {
 			slashName,
 			wordList: [template.compName, cardCompSlashNameOf(template.compName), ...(template.slashNameList ?? [])],
 			...(Number.isFinite(width) && width > 0 ? { sizeDefault: { width } } : {}),
+			...(definition?.expose?.fileTake ? { fileTake: definition.expose.fileTake } : {}),
 		});
 	}
 	return entryList;

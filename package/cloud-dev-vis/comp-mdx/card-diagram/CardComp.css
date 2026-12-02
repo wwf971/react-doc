@@ -10,6 +10,10 @@
 	   em may take it (font-size: var(--doc-card-font-size, its size in a document)), so it is drawn
 	   at the scale of the cards around it, not at the size of the text of a document */
 	--doc-card-font-size: 0.64rem;
+	/* the space a block keeps around itself in a document (its margins), scaled: none in a card, whose
+	   box is its frame; a component whose margins are the document's multiplies them by it
+	   (calc(1.5rem * var(--doc-block-margin-scale, 1))), so it stands at the edges of the card */
+	--doc-block-margin-scale: 0;
 	position: relative;
 	box-sizing: border-box;
 	width: 100%;

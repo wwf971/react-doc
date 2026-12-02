@@ -128,6 +128,14 @@ import { PORTAL_DEVICE_LIST, PORTAL_SWITCHER_PLACE_LIST } from '../../frontend/s
 //                  (config.objectFrontend) of the object asked about.
 //                  value: what it names is a string kept as it is, which the object
 //                  writes now: a token naming it is typed as that value
+//   fileTake       { typeList, isMany, sourceOf(fileList) }: the component holds files given to
+//                  it (an image, a grid of files: doc_page_impl_mdx_comp.md#files-a-component-is-given),
+//                  so files pasted or dropped where nothing takes them (the empty canvas of a card
+//                  diagram) may become a block of it. typeList: the types it takes (image/*,
+//                  application/pdf; none: any); isMany: it holds several (a grid), not one;
+//                  sourceOf([{ path, name, type, size }]) -> { lang, raw, props? }: the data of a
+//                  new block holding these files, path being what its data names a file by
+//                  (what the holder answered to fileCreateRequest)
 //                  (doc_page_impl_edit_cell.md#a-token-typed-as-its-value), with the
 //                  styles of its words when isValueStyled; valueWrite keeps a value
 //                  typed so ({ code, message })
@@ -208,7 +216,7 @@ const ASSET_SAVE_MODE_LIST = ['inPlace', 'newVersion'];
 // isAssetOnly renders there only with data from the asset service layer
 export const COMP_PLACEMENT_DOC_LIST = ['mdx', 'commentBlock'];
 
-export const compExposeNameStandardList = ['meta', 'icon', 'viewModeList', 'editModeList', 'sourceDefaultCreate', 'blockTextRead', 'apiList', 'objectView', 'objectInner', 'pagination', 'portal', 'blockLabelGet', 'hold'];
+export const compExposeNameStandardList = ['meta', 'icon', 'viewModeList', 'editModeList', 'sourceDefaultCreate', 'blockTextRead', 'apiList', 'objectView', 'objectInner', 'pagination', 'portal', 'blockLabelGet', 'hold', 'fileTake'];
 
 const REGEX_TYPE_ID = /^[a-z][a-z0-9-]*(\.[a-zA-Z][a-zA-Z0-9-]*)+$/;
 
@@ -223,7 +231,7 @@ export function compExposeNormalize(expose = {}) {
   if (expose.editTemplate !== undefined) {
     throw new Error('compDefine: expose.editTemplate is expose.sourceDefaultCreate(env) now (comp-expose.js).');
   }
-  const { meta, icon, viewModeList, editModeList, sourceDefaultCreate, blockTextRead, apiList, objectView, objectInner, pagination, portal, blockLabelGet, hold, ...exposeOther } = expose;
+  const { meta, icon, viewModeList, editModeList, sourceDefaultCreate, blockTextRead, apiList, objectView, objectInner, pagination, portal, blockLabelGet, hold, fileTake, ...exposeOther } = expose;
   if (blockLabelGet !== undefined && typeof blockLabelGet !== 'function') throw new Error('compDefine: expose.blockLabelGet(component, context) must be a function.');
   if (blockTextRead !== undefined && typeof blockTextRead !== 'function') throw new Error('compDefine: expose.blockTextRead(text) must be a function returning { lang, raw, props } or null.');
   return {
@@ -241,7 +249,22 @@ export function compExposeNormalize(expose = {}) {
     portal: portalNormalize(portal),
     blockLabelGet,
     hold: holdNormalize(hold),
+    fileTake: fileTakeNormalize(fileTake),
   };
+}
+
+// expose.fileTake (above): the types it takes as a list of patterns, whether it holds many, and the
+// data of a new block holding files
+function fileTakeNormalize(fileTake) {
+  if (fileTake === undefined) return undefined;
+  if (!fileTake || typeof fileTake !== 'object' || Array.isArray(fileTake) || typeof fileTake.sourceOf !== 'function') {
+    throw new Error('compDefine: expose.fileTake must be { typeList?, isMany?, sourceOf(fileList) }.');
+  }
+  const typeList = fileTake.typeList ?? [];
+  if (!Array.isArray(typeList) || typeList.some((type) => typeof type !== 'string' || !/^[a-z*]+\/[a-z0-9.+*-]+$/i.test(type))) {
+    throw new Error('compDefine: expose.fileTake.typeList lists types as image/png or image/*.');
+  }
+  return { typeList: [...typeList], isMany: fileTake.isMany === true, sourceOf: fileTake.sourceOf };
 }
 
 // expose.hold: the component holds blocks of other components in its data (a timetable holding

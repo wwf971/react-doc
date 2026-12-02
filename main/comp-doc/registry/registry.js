@@ -11,16 +11,8 @@ import { DiagramMermaid } from '../../../built-in/comp-mdx/diagram/diagram-merma
 import { DiagramText } from '../../../built-in/comp-mdx/diagram/diagram-ascii/DiagramText.jsx';
 import { ExcelUniver } from '../../../built-in/comp-mdx/media/excel-univer/ExcelUniver.jsx';
 import { excelUniverExpose } from '../../../built-in/comp-mdx/media/excel-univer/excel-univer-expose.js';
-import { FileDownload } from '../../../built-in/comp-mdx/media/file-download/FileDownload.jsx';
-import { fileDownloadAssetDependencyListGet } from '../../../built-in/comp-mdx/media/file-download/FileDownloadData.js';
-import { FileIcon as FileDownloadIcon } from '../../../built-in/comp-mdx/media/file-download/FileIcon.jsx';
 import { FileTree } from '../../../built-in/comp-mdx/hierarchy/file-tree/FileTree.jsx';
-import { Image } from '../../../built-in/comp-mdx/media/image/image/Image.jsx';
-import { imageExpose } from '../../../built-in/comp-mdx/media/image/image/image-expose.js';
-import { imageAssetDependencyListGet, imageDeleteFileListGet } from '../../../built-in/comp-mdx/media/image/image/image-paste.js';
-import { ImageGrid } from '../../../built-in/comp-mdx/media/image/image-grid/ImageGrid.jsx';
-import { imageGridExpose } from '../../../built-in/comp-mdx/media/image/image-grid/image-grid-expose.js';
-import { imageGridAssetDependencyListGet, imageGridDeleteFileListGet } from '../../../built-in/comp-mdx/media/image/image-grid/ImageGridStore.js';
+import { fileDownloadDefine, fileGridDefine, fileIconDefine, imageDefine, imageGridDefine } from '../../../built-in/comp-mdx/media/media-comp.js';
 import { Index } from '../../../built-in/comp-mdx/index/Index.jsx';
 import { ListHierarchy } from '../../../built-in/comp-mdx/hierarchy/list-hierarchy/ListHierarchy.jsx';
 import { ListSupportedToolsRow } from '../../../built-in/comp-mdx/hierarchy/list-hierarchy/ListSupportedToolsRow.jsx';
@@ -67,8 +59,6 @@ import {
   mdxExpose,
   diagramMermaidExpose,
   diagramTextExpose,
-  fileDownloadExpose,
-  fileIconExpose,
   fileTreeExpose,
   filesExpose,
   indexExpose,
@@ -107,28 +97,17 @@ const compMultiLang = compDefine(MultiLang, {
 // Image and ImageGrid demonstrate component edit modes: what each exposes
 // (its edit mode beside the built-in source mode, the shape of the
 // component-level config of the paste flow, its icon, the starting text of
-// a new block) is in image-expose.js / image-grid-expose.js
+// a new block, the files it holds) is in image-expose.js / image-grid-expose.js
 // (doc_page_impl_mdx_comp.md#what-a-component-exposes). both learn whether
 // their data is an asset (isAssetAware) and name the files their data refers
 // to, recorded as the dependencies of an asset made from it
 // (doc_page_impl_asset.md#dependencies). both also offer those files when
 // the block is deleted (deleteFileListGet, doc_page_impl_block_ops.md): the
 // image family decides which files it offers (image files only); the edit
-// layer never knows a component by its id
-const compImage = compDefine(Image, {
-  placementList: ['mdx', 'commentBlock'],
-  isAssetAware: true,
-  assetDependencyListGet: imageAssetDependencyListGet,
-  deleteFileListGet: imageDeleteFileListGet,
-  expose: imageExpose,
-});
-const compImageGrid = compDefine(ImageGrid, {
-  placementList: ['mdx', 'commentBlock'],
-  isAssetAware: true,
-  assetDependencyListGet: imageGridAssetDependencyListGet,
-  deleteFileListGet: imageGridDeleteFileListGet,
-  expose: imageGridExpose,
-});
+// layer never knows a component by its id. The media components are defined
+// in their folder (media-comp.js), the same definitions an app takes
+const compImage = imageDefine;
+const compImageGrid = imageGridDefine;
 const compDiagramText = compDefine(DiagramText, { placementList: ['commentBlock'], expose: diagramTextExpose });
 // lines of code drawn from data: a code block whose lines moved into the asset
 // service layer (doc_page_impl_mdx_code.md#the-lines-in-the-asset-service-layer)
@@ -166,12 +145,8 @@ const compBlockQA = compDefine(BlockQA, {
 });
 // the file of a download card is named as the dependency of an asset made
 // from its data, like the src of an Image. its icon is a component of
-// placement fileDownloadIcon (FileIcon by default)
-const compFileDownload = compDefine(FileDownload, {
-  placementList: ['mdx', 'commentBlock'],
-  assetDependencyListGet: fileDownloadAssetDependencyListGet,
-  expose: fileDownloadExpose,
-});
+// placement fileDownloadIcon (FileIcon by default). A grid of them is FileGrid
+const compFileDownload = fileDownloadDefine;
 // the hierarchies render their parts through the registry: table cells
 // (placement tableCell), list rows (hierarchyRow) and header controls
 // (hierarchyHeader). SwitchView renders block components (placement
@@ -230,7 +205,8 @@ export const compById = {
   'common/BlockMdx': compBlockMdx,
   'common/BlockQA': compBlockQA,
   'common/FileDownload': compFileDownload,
-  'common/FileIcon': compDefine(FileDownloadIcon, { placementList: ['fileDownloadIcon'], expose: fileIconExpose }),
+  'common/FileIcon': fileIconDefine,
+  'common/FileGrid': fileGridDefine,
   'common/TableHierarchy': compTableHierarchy,
   'common/ListHierarchy': compListHierarchy,
   'common/TestCaseTable': compTestCaseTable,

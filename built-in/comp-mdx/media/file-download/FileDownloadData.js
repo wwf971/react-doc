@@ -1,4 +1,5 @@
 import { yamlParse } from '../../../../main/frontend/src/lib/yaml.js';
+import { mediaDependencyOf } from '../media-file.js';
 
 // data of a FileDownload block: a yaml mapping (the fenced block) or the
 // authored properties
@@ -26,10 +27,12 @@ export function fileDownloadDataParse(data = {}) {
 }
 
 // the file the data refers to, recorded as a dependency of an asset made
-// from it (doc_page_impl_asset.md#dependencies)
+// from it (doc_page_impl_asset.md#dependencies): a file of the source, or an
+// item of the asset service layer (media-file.js)
 export function fileDownloadAssetDependencyListGet(data) {
 	try {
-		return [{ type: 'source', path: fileDownloadDataParse(data).src }];
+		const dependency = mediaDependencyOf(fileDownloadDataParse(data).src);
+		return dependency ? [dependency] : [];
 	} catch {
 		return [];
 	}

@@ -16,8 +16,6 @@ import {
   TextQuote,
   Workflow,
   CircleHelp,
-  FileDown,
-  FileIcon,
   Info,
   ListCollapse,
   MessageCircleQuestion,
@@ -249,19 +247,9 @@ export const blockQAExpose = {
 
 // the card downloads the document it is written in until the author
 // points it at another file of the source
-export const fileDownloadExpose = {
-  meta: { label: 'File download', description: 'A file of the source as a download card, compact or detailed.', isInsertCommon: true },
-  icon: FileDown,
-  sourceDefaultCreate: ({ docPath }) => ({
-    lang: 'yaml',
-    raw: `src: ${docPath}\nview: detailed\n`,
-  }),
-};
-
-export const fileIconExpose = {
-  meta: { label: 'File icon', description: 'The default icon of a FileDownload card (placement fileDownloadIcon).' },
-  icon: FileIcon,
-};
+// FileDownload and its icon keep what they expose in their folder (the media components:
+// built-in/comp-mdx/media/media-comp.js)
+export { fileDownloadExpose, fileIconExpose } from '../../../built-in/comp-mdx/media/file-download/file-download-expose.js';
 
 export const tableHierarchyExpose = {
   meta: { label: 'Hierarchy table', description: 'A comparison table whose rows are grouped at any depth, groups expand and collapse.', isInsertCommon: true },

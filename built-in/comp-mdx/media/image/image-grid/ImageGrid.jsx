@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { Image } from '../image/Image.jsx';
+import { pastedFileNameBuild } from '../image/image-paste.js';
+import { MediaDropArea } from '../../MediaDropArea.jsx';
+import { mediaFileListCreate, mediaFileNameIsOwn, mediaFileTakeOf } from '../../media-file.js';
 import { ImageGridEdit } from './ImageGridEdit.jsx';
 import { ImageGridStore } from './ImageGridStore.js';
 import './ImageGrid.css';
@@ -12,7 +15,11 @@ import './ImageGrid.css';
 // slot reports: fileCreateRequest passes through unchanged; a slot's
 // dataReplaceRequest (the yaml of that one image) becomes the grid's own
 // dataReplaceRequest with that slot replaced; every other report is
-// prefixed "image:" with the slot index.
+// prefixed "image:" with the slot index. Image files dropped on the grid
+// are added to it (MediaDropArea): each given to whoever holds the data
+// (fileCreateRequest, media-file.js), then the grid's dataReplaceRequest
+// with the empty slots filled first and the rest at the end; a slot leaves
+// a drop to the grid (a paste stays the slot's).
 //
 // in edit mode (config.isEdit, set by the edit layer) ImageGridEdit edits
 // the slots in place: pastes go to its draft, slots are added and removed,
@@ -40,6 +47,15 @@ const ImageGridView = observer(function ImageGridView({ data = {}, config = {}, 
 		return onEvent?.(`image:${eventType}`, { ...eventData, imageIndex: index }, eventContext);
 	};
 
+	const fileTake = mediaFileTakeOf(config);
+	const imageListTake = async (fileList) => {
+		const { keptList, message } = await mediaFileListCreate(onEvent, fileList, imageFileNameOf, { dirPath: String(config.compConfig?.FileStoreDir ?? '') });
+		if (!keptList.length) return { message };
+		const result = await onEvent?.('dataReplaceRequest', { raw: store.rawWithImagesAdded(keptList.map((kept) => ({ src: kept.path }))) });
+		if (result?.code !== 0) return { message: result?.message || 'The images were not added to the grid.' };
+		return { message };
+	};
+
 	if (store.message) {
 		return (
 			<div className="doc-image-grid-error" role="alert">
@@ -50,19 +66,27 @@ const ImageGridView = observer(function ImageGridView({ data = {}, config = {}, 
 	}
 
 	return (
-		<ImageGridRender
-			imageList={store.imageList}
-			options={store.options}
-			slotRender={(image, index) => (
-				<Image
-					data={image}
-					config={imageSlotConfigBuild(config, image)}
-					onEvent={slotEventHandle(index)}
-				/>
-			)}
-		/>
+		<MediaDropArea isAvailable={fileTake.isAvailable} typeList={['image/*']} typeWord="image files" onFileListTake={imageListTake}>
+			<ImageGridRender
+				imageList={store.imageList}
+				options={store.options}
+				slotRender={(image, index) => (
+					<Image
+						data={image}
+						config={imageSlotConfigBuild(config, image)}
+						onEvent={slotEventHandle(index)}
+						isDropOwn={false}
+					/>
+				)}
+			/>
+		</MediaDropArea>
 	);
 });
+
+// the name an image file is given: its own when it has one, else the moment it came
+export function imageFileNameOf(file) {
+	return mediaFileNameIsOwn(file) ? file.name : pastedFileNameBuild(file);
+}
 
 // the grid layout of both modes: the slots in a wrapping row, each the
 // grid's item width. slotRender(image, index) renders the content of a
@@ -84,12 +108,13 @@ export function ImageGridRender({ imageList, options = {}, slotRender }) {
 }
 
 // the config of one slot's Image: what the grid received from the page
-// (doc page source service layer, component config, the asset the data is, the block), and
-// the slot's own display values; a slot fills the width of its item
+// (doc page source service layer, component config, the asset the data is, the block, the
+// holder keeping its files), and the slot's own display values; a slot fills the width of its item
 export function imageSlotConfigBuild(config, image) {
 	return {
 		assetUrlGet: config.assetUrlGet,
 		source: config.source,
+		...(config.fileKeep ? { fileKeep: config.fileKeep } : {}),
 		compConfig: config.compConfig,
 		assetInfo: config.assetInfo,
 		blockIndex: config.blockIndex,
