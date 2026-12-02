@@ -105,69 +105,17 @@
   font-size: 0.74rem;
 }
 
-/* ---------- tables: tight rows, a maximum height, the head staying ---------- */
-
-.aws-auth-table-scroll {
-  max-height: 16rem;
-  overflow: auto;
-  border: 1px solid var(--color-fd-border);
-  border-radius: 2px;
-}
-
-.aws-auth-table {
-  width: 100%;
-  margin: 0;
-  border-collapse: collapse;
-  font-size: 0.75rem;
-}
-
-.aws-auth-table th,
-.aws-auth-table td {
-  padding: 0.15rem 0.45rem;
-  border: 0;
-  border-bottom: 1px solid var(--color-fd-border);
-  text-align: left;
-  white-space: nowrap;
-  vertical-align: middle;
-}
-
-.aws-auth-table th {
-  position: sticky;
-  top: 0;
-  background: var(--color-fd-muted);
-  color: var(--color-fd-muted-foreground);
-  font-weight: 500;
-}
-
-.aws-auth-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-.aws-auth-table[data-selectable] tbody tr {
-  cursor: pointer;
-}
-
-.aws-auth-table[data-selectable] tbody tr:hover {
-  background: var(--color-fd-accent);
-}
-
-.aws-auth-table tbody tr[data-selected] {
-  background: color-mix(in srgb, var(--color-fd-primary) 12%, transparent);
-}
-
-.aws-auth-cell-wide {
-  max-width: 11rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.aws-auth-cell-time {
-  color: var(--color-fd-muted-foreground);
-  font-variant-numeric: tabular-nums;
-}
+/* ---------- what the cells of the tables hold (the tables are DocTable of the page) ---------- */
 
 .aws-auth-cell-action {
   display: flex;
+  gap: 0.3rem;
+}
+
+/* the state of the authenticator app, "required" beside it */
+.aws-auth-cell-mfa {
+  display: inline-flex;
+  align-items: center;
   gap: 0.3rem;
 }
 
@@ -199,7 +147,7 @@
 /* the sizes the dialogs open in (over the default size of a dialog of the page, hence the classes together) */
 .doc-panel-popup.doc-auth-popup.aws-auth-form-popup {
   width: min(31rem, 94vw);
-  height: min(21rem, 88vh);
+  height: min(27rem, 88vh);
 }
 
 .doc-panel-popup.doc-auth-popup.aws-auth-mfa-popup {
@@ -219,11 +167,6 @@
   gap: 0.3rem;
   font-size: 0.75rem;
   cursor: pointer;
-}
-
-/* "required" beside the state of the authenticator app of an account */
-.aws-auth-table td .doc-badge-outline {
-  margin-left: 0.3rem;
 }
 
 /* a notice inside a mode keeps the line height of the mode, not of the prose around the block */

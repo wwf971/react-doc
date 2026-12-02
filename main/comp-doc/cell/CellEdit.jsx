@@ -132,6 +132,9 @@ export const CellEdit = observer(function CellEdit({
       onTextChange: (textNext) => textReportRef.current(textNext),
       onValueChange: (valueList) => onValueChangeRef.current?.(valueList),
     });
+    // opened by a click: the caret it places at the edge of a value (or a styled segment) is on
+    // the side the click landed on, as a click inside the surface is (cell-style-surface.js)
+    if (selectionInitial?.type === 'point') styleSurfaceRef.current.pointerPoint = { clientX: selectionInitial.clientX, clientY: selectionInitial.clientY };
   }
   const styleSurface = isStyled || isValueOn ? styleSurfaceRef.current : null;
   if (styleSurface) styleSurface.cell = cell;
@@ -320,7 +323,8 @@ export const CellEdit = observer(function CellEdit({
       cellSurfaceRangeReplace(element, token.start, token.end, rawNext);
       textReport(cellSurfaceTextRead(element));
     }
-    if (change === null) {
+    // taken out, or replaced by a text (written out where it stood): no token is left to mark
+    if (change === null || typeof change.text === 'string') {
       markSet(null);
       return;
     }

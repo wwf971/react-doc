@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { observer } from 'mobx-react-lite';
 import { useDocStores } from '../../../../main/frontend/src/store/context.js';
 import { colorHexNormalize, colorIsHex } from './DiagramNodeStyle.js';
-import { usePopupCornerOffset, windowRectGet } from './DiagramPopupPlace.js';
+import { usePointFollow, usePopupCornerOffset, windowRectGet } from './DiagramPopupPlace.js';
 
 // A color of the edit card (DiagramEditCardModel.js, property kind color): what a node is filled
 // with, the color of a line. One click on a swatch sets it:
@@ -53,7 +53,12 @@ const DiagramColorPicker = observer(function DiagramColorPicker({ triggerRef, la
 	const storeCreate = componentConfig?.colorPickerStoreCreate;
 	const [pickerStore] = useState(() => (ColorPicker && storeCreate ? storeCreate({ colorInitialValue: value }) : null));
 	const popupRef = useRef(null);
-	const rect = triggerRef.current?.getBoundingClientRect();
+	// below the swatch it was opened from, following it while what holds it scrolls (closed once it is scrolled away)
+	const [pointOpen] = useState(() => {
+		const rect = triggerRef.current?.getBoundingClientRect();
+		return rect ? { x: rect.left, y: rect.bottom + 4 } : null;
+	});
+	const at = usePointFollow(pointOpen, { anchorElement: triggerRef.current, onLeave: () => callbackRef.current.onClose() });
 	const offset = usePopupCornerOffset(popupRef, windowRectGet, 'color');
 	const frameRef = useRef(0);
 	const callbackRef = useRef({ onChange, onCancel, onClose });
@@ -79,9 +84,9 @@ const DiagramColorPicker = observer(function DiagramColorPicker({ triggerRef, la
 		if (event.key === 'Escape') onCancel();
 		else onClose();
 	};
-	if (!rect) return null;
+	if (!at) return null;
 	return createPortal(<div ref={popupRef} className="doc-edit-popup doc-vis-color-popup not-prose" role="dialog" aria-label={`${label}: a color of your own`}
-		style={{ left: rect.left + offset.x, top: rect.bottom + 4 + offset.y }} onKeyDown={keyDown}>
+		style={{ left: at.x + offset.x, top: at.y + offset.y }} onKeyDown={keyDown}>
 		{pickerStore ? <ColorPicker
 			data={{ modeOptions: [{ value: 'hsv', label: 'HSV' }], swatchGrid: pickerStore.swatchGrid }}
 			config={{ hue: pickerStore.hue, saturation: pickerStore.saturation, value: pickerStore.value, alpha: pickerStore.alpha, modeCurrent: 'hsv', colorCurrentValue: pickerStore.colorCurrentValue, colorCurrentCss: pickerStore.colorCurrentCss, hueColorHex: pickerStore.hueColorHex, isSwatchGapShown: true, swatchCellShape: 'square' }}

@@ -15,6 +15,10 @@ export { AnchoredPopover } from '../../comp-doc/popup/AnchoredPopover.jsx';
 // the host's panel, moved, resized, maximized and closed as every dialog of the page
 // (doc_page_impl_popup.md#a-dialog-of-a-component)
 export { PanelPopup } from '../../comp-doc/popup/PanelPopup.jsx';
+// the page's kit (comp-doc/kit/): the parts of react-comp-misc wired and drawn in the look of the
+// page, taken from here instead of restyled by each package. DocTable: a table of rows, its columns
+// resized and moved by the reader
+export { DocTable } from '../../comp-doc/kit/index.js';
 // who is signed in to an auth provider, with the button that changes it: the one line a component
 // working with a session shows (doc_page_impl_auth.md#signing-in)
 export { AuthSessionLine } from '../../comp-doc/auth/AuthSessionLine.jsx';

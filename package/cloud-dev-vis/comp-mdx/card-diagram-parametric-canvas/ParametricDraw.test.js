@@ -38,6 +38,8 @@ test('a shape and a text are read, and refused with what is wrong', () => {
 	assert.doesNotThrow(() => diagramNormalize(JSON.parse(sourceOf({ nodes: [shapeOf({ shape: 'diamond', text: 'Go?', strokeWidth: 2, isDashed: true }, { fill: 'amber', stroke: '#111827' })] })), registry));
 	assert.throws(() => diagramNormalize(JSON.parse(sourceOf({ nodes: [shapeOf({ shape: 'star' })] })), registry), /A shape is one of rect/);
 	assert.throws(() => diagramNormalize(JSON.parse(sourceOf({ nodes: [shapeOf({ shape: 'rect', strokeWidth: 40 })] })), registry), /0 to 12 wide/);
+	assert.doesNotThrow(() => diagramNormalize(JSON.parse(sourceOf({ nodes: [shapeOf({ shape: 'rect', strokeWidth: 2, isDashed: true, dashLength: 8, radius: 0 })] })), registry));
+	assert.throws(() => diagramNormalize(JSON.parse(sourceOf({ nodes: [shapeOf({ shape: 'rect', isDashed: true, dashLength: 0 })] })), registry), /dashes of a shape are 1 to 64 long/);
 	const textOf = data => ({ id: 't', renderer: { type: 'text' }, position: { x: 0, y: 0 }, data, handles: [] });
 	assert.doesNotThrow(() => diagramNormalize(JSON.parse(sourceOf({ nodes: [textOf({ text: 'Title', textSize: 'xl', weight: 'bold', tone: 'blue' })] })), registry));
 	assert.throws(() => diagramNormalize(JSON.parse(sourceOf({ nodes: [textOf({})] })), registry), /needs its words/);

@@ -6,6 +6,7 @@ import { EditValueInline } from '../edit/EditValueInline.jsx';
 import { EDIT_POPUP_CLASS } from '../edit/use-edit-outside-pointer.js';
 import { SourcePathPicker } from './SourcePathPicker.jsx';
 import './DocSource.css';
+import { usePointFollow } from '../popup/popup-place.js';
 
 // The dialog of a move or a rename with its references (design:
 // doc_page_impl_nav_backlink.md#relocation): the target is chosen, and what
@@ -68,6 +69,8 @@ export const SourceRelocateDialog = observer(function SourceRelocateDialog() {
     };
   }, [isOpen, relocateStore]);
 
+  // opened at a point (an item of the panel, a link): it stays at what it was opened on while that scrolls
+  const pointAt = usePointFollow(isOpen && dialog.point ? { x: dialog.point.clientX, y: dialog.point.clientY } : null, { isSkipped: (element) => Boolean(elementRef.current?.contains(element)) });
   if (!isOpen) return null;
   const isSubmitting = dialog.apply.status === 'submitting';
   const isRename = dialog.mode === 'rename';
@@ -76,8 +79,8 @@ export const SourceRelocateDialog = observer(function SourceRelocateDialog() {
   const nameFrom = dialog.from.split('/').at(-1);
   const style = dialog.point
     ? {
-        left: `${Math.max(8, Math.min(dialog.point.clientX, window.innerWidth - 440))}px`,
-        top: `${Math.max(8, dialog.point.clientY - shiftUp)}px`,
+        left: `${Math.max(8, Math.min(pointAt?.x ?? dialog.point.clientX, window.innerWidth - 440))}px`,
+        top: `${Math.max(8, (pointAt?.y ?? dialog.point.clientY) - shiftUp)}px`,
       }
     : { left: '50%', top: '4rem', transform: 'translateX(-50%)' };
 

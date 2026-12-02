@@ -260,9 +260,22 @@ export class AuthAccountModel {
     this.admin = { ...this.admin, userIdSelected: this.admin.userIdSelected === userId ? '' : userId, confirm: '', action: { status: 'idle', message: '', isError: false } };
   }
 
+  // an account chosen as the one the actions are for, whatever was chosen before (the portal opens
+  // an account, where a click on a row of the block chooses it or not any more)
+  adminUserChoose(userId) {
+    if (this.admin.userIdSelected === userId) return;
+    this.admin = { ...this.admin, userIdSelected: userId, confirm: '', action: { status: 'idle', message: '', isError: false } };
+  }
+
   // the question open in the row of the actions: 'delete', 'disable', 'mfaReset', '' none
   adminConfirmSet(confirm) {
     this.admin = { ...this.admin, confirm };
+  }
+
+  // what the last action answered, once read (the portal shows it as a message that goes)
+  adminMessageClear() {
+    if (this.admin.action.status === 'pending') return;
+    this.admin = { ...this.admin, action: { status: 'idle', message: '', isError: false } };
   }
 
   // one action on the user chosen: 'disable' | 'enable' | 'delete' | 'password/reset' | 'session/revoke' | 'mfa/reset'

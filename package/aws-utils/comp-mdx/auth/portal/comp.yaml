@@ -1,0 +1,7 @@
+# The portal of a Cognito auth provider (../../../doc/README.md#the-portal-accounts; react-doc
+# main/doc_page_impl_portal.md): a component rendered by the host of a portal in the whole window,
+# never written as a block. Provided by the type aws-utils.auth-cognito (portalList in ../../../type.yaml).
+compList:
+  - tagName: AwsAuthAdminPortal
+    entry: ./portal-comp.js
+    export: AwsAuthAdminPortalDefine

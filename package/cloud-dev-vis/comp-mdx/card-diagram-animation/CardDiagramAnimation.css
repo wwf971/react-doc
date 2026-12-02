@@ -108,9 +108,12 @@
 .doc-anim-chain { display: flex; align-items: center; min-width: min-content; }
 .doc-anim-chain-item { display: flex; align-items: center; flex: 1 1 0; min-width: min-content; }
 .doc-anim-chain-item[data-last] { flex: 0 0 auto; }
-.doc-anim-chain-link { flex: 1 1 16px; display: flex; align-items: center; min-width: 16px; max-width: 110px; margin-inline: 0.15rem; }
+/* the link fills the room between two states, however wide the row: its head touches the next state */
+.doc-anim-chain-link { flex: 1 1 16px; display: flex; align-items: center; min-width: 16px; margin-inline: 0.15rem 0.2rem; }
 .doc-anim-chain-line { flex: 1 1 0; width: 0; min-width: 0; height: 12px; overflow: visible; }
 .doc-anim-chain-head { flex: none; width: 7.5px; height: 7.5px; fill: var(--doc-anim-line-color); cursor: pointer; }
+/* a line played to its end: its head in the color of the part played (.doc-anim-line-progress) */
+.doc-anim-chain-head[data-played] { fill: #2563eb; }
 .doc-anim-chain-link:hover { --doc-anim-line-color: #2563eb; }
 
 /* the state machine */

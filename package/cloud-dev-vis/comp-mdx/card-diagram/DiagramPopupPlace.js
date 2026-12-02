@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { POPUP_MARGIN, popupCornerPlaceOf, windowRectGet } from '../../../../main/comp-doc/popup/popup-place.js';
+import { POPUP_MARGIN, popupCornerPlaceOf, usePointFollow, windowRectGet } from '../../../../main/comp-doc/popup/popup-place.js';
 
 // Where a popup opened at a point stands: a corner of it on the point (popupCornerPlaceOf, shared
 // with the popups of the top layer: @react-doc/main/comp-doc/popup/popup-place.js). This hook is for
@@ -10,7 +10,8 @@ import { POPUP_MARGIN, popupCornerPlaceOf, windowRectGet } from '../../../../mai
 //                     from where the popup is drawn (its top left corner on the point) to where it
 //                     stands. Measured once it is drawn, before it is painted; again only when it grows
 //                     past its bound (a corner chosen is kept while the popup shrinks: no jump)
-export { POPUP_MARGIN, popupCornerPlaceOf, windowRectGet };
+// usePointFollow(point, { isSkipped, onLeave }): where a popup opened at a point stands while what holds it scrolls
+export { POPUP_MARGIN, popupCornerPlaceOf, usePointFollow, windowRectGet };
 
 export function usePopupCornerOffset(ref, boundRectGet, key) {
 	const [offset, offsetSet] = useState({ x: 0, y: 0 });

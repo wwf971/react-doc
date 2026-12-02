@@ -29,8 +29,32 @@ function useWordsOf(node, editor, nodeId, isRemovedWhenEmpty) {
 	};
 	const render = (className, placeholder) => (isEditable
 		? <CellField as="span" className={`${className} nodrag nopan`} cell={cell} value={content.text ?? ''} isEditable onCommit={commit} fieldKey={`diagram-words:${nodeId}`} ariaLabel="The words" placeholder={placeholder} />
-		: <span className={className}><CellValue cell={cell} text={content.text ?? ''} /></span>);
+		// read: its words may be selected and copied (a drag on them selects, never pans: nopan)
+		: <span className={`${className} doc-vis-words-read nopan`}><CellValue cell={cell} text={content.text ?? ''} /></span>);
 	return { content, isEditable, render };
+}
+
+// the box of a rectangle: its edge on the sides said (every side by default), its corners rounded as
+// its kind says unless the shape gives its own radius
+function shapeBoxStyleOf(content, strokeWidth) {
+	const style = { borderWidth: strokeWidth, borderStyle: content.isDashed ? 'dashed' : 'solid' };
+	if (Array.isArray(content.sideList)) style.borderWidth = ['top', 'right', 'bottom', 'left'].map((side) => (content.sideList.includes(side) ? `${strokeWidth}px` : '0')).join(' ');
+	if (content.radius !== undefined) style.borderRadius = content.radius;
+	// dashes of a length said (dashLength): painted by the box itself, dash and gap that long, so they
+	// grow with the zoom as the edges of every box do (a dashed border has dashes of the browser's length)
+	if (content.isDashed && content.dashLength) {
+		const dash = content.dashLength;
+		const along = (deg) => `linear-gradient(${deg}deg, var(--doc-param-shape-edge) 50%, transparent 50%)`;
+		const sideOf = { top: [along(90), `${2 * dash}px ${strokeWidth}px`, 'left top', 'repeat-x'], bottom: [along(90), `${2 * dash}px ${strokeWidth}px`, 'left bottom', 'repeat-x'],
+			left: [along(180), `${strokeWidth}px ${2 * dash}px`, 'left top', 'repeat-y'], right: [along(180), `${strokeWidth}px ${2 * dash}px`, 'right top', 'repeat-y'] };
+		const sideList = ['top', 'bottom', 'left', 'right'].filter((side) => !Array.isArray(content.sideList) || content.sideList.includes(side));
+		Object.assign(style, {
+			borderStyle: 'none', backgroundColor: 'var(--doc-param-shape-fill)',
+			backgroundImage: sideList.map((side) => sideOf[side][0]).join(', '), backgroundSize: sideList.map((side) => sideOf[side][1]).join(', '),
+			backgroundPosition: sideList.map((side) => sideOf[side][2]).join(', '), backgroundRepeat: sideList.map((side) => sideOf[side][3]).join(', '),
+		});
+	}
+	return style;
 }
 
 export const ShapeCard = observer(function ShapeCard({ node, editor, nodeId }) {
@@ -46,7 +70,7 @@ export const ShapeCard = observer(function ShapeCard({ node, editor, nodeId }) {
 						: null}
 			</svg>
 			{/* a rectangle is a box of css: its corners keep their radius whatever its size */}
-			{pointList || content.shape === 'ellipse' ? null : <span className="doc-param-shape-box" style={{ borderWidth: strokeWidth, borderStyle: content.isDashed ? "dashed" : "solid" }} />}
+			{pointList || content.shape === 'ellipse' ? null : <span className="doc-param-shape-box" style={shapeBoxStyleOf(content, strokeWidth)} />}
 			<span className="doc-param-shape-words">{render('doc-param-shape-text', editor ? 'Words' : '')}</span>
 </div>
 	);

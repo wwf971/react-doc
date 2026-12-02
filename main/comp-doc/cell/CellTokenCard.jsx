@@ -129,6 +129,7 @@ export function CellTokenCard({ anchorRectGet, observeElementGet, placeRectGet, 
   }, []);
 
   const Card = part.kind.Card;
+  const title = part.kind.cardTitleGet?.(part, cell) || part.kind.label;
   const widthSet = (mode) => widthModeSet(mode === 'wide' ? 'wide' : 'normal');
   return createPortal(
     <div
@@ -136,14 +137,14 @@ export function CellTokenCard({ anchorRectGet, observeElementGet, placeRectGet, 
       className={`doc-popover doc-cell-token-card not-prose ${EDIT_POPUP_CLASS}`}
       data-placement={placement}
       role="dialog"
-      aria-label={`${part.kind.label}: ${where === 'surface' ? 'what it is' : 'edit'}`}
+      aria-label={`${title}: ${where === 'surface' ? 'what it is' : 'edit'}`}
       style={place ? { left: place.left, top: place.top, maxHeight: place.maxHeight, width: place.width } : { left: 0, top: 0, visibility: 'hidden' }}
       // a click in the card is the card's: it reaches nothing under it, and the focus a pointer
       // takes away from the typed text is given back only by what the card does
       onClick={(event) => event.stopPropagation()}
     >
       <div className="doc-cell-token-card-head">
-        <span className="doc-cell-token-card-title">{part.kind.label}</span>
+        <span className="doc-cell-token-card-title">{title}</span>
         <button type="button" className="doc-cell-token-card-close" title="Close (Esc)" aria-label="Close" onClick={() => close('button')}>
           <X size={12} aria-hidden="true" />
         </button>

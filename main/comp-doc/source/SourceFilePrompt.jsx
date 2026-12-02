@@ -7,6 +7,7 @@ import { EditValueInline } from '../edit/EditValueInline.jsx';
 import { EDIT_POPUP_CLASS } from '../edit/use-edit-outside-pointer.js';
 import { SourcePathPicker } from './SourcePathPicker.jsx';
 import './DocSource.css';
+import { usePointFollow } from '../popup/popup-place.js';
 
 // The location prompt of file creation (doc_page_impl_source.md
 // #creating-files): where a file a component holds (a pasted image) is
@@ -52,6 +53,8 @@ export const SourceFilePrompt = observer(function SourceFilePrompt() {
     };
   }, [isOpen, sourceFileStore]);
 
+  // opened at a point (an item of the panel, a link): it stays at what it was opened on while that scrolls
+  const pointAt = usePointFollow(isOpen && prompt.point ? { x: prompt.point.clientX, y: prompt.point.clientY } : null, { isSkipped: (element) => Boolean(elementRef.current?.contains(element)) });
   if (!isOpen) return null;
   const isSubmitting = prompt.status === 'submitting';
   // anchored: absolute in the anchor (a positioned element), a little
@@ -61,7 +64,7 @@ export const SourceFilePrompt = observer(function SourceFilePrompt() {
   const style = isAnchored
     ? { position: 'absolute', left: '8px', top: '8px', maxWidth: 'calc(100% - 16px)' }
     : prompt.point
-      ? { left: `${Math.min(prompt.point.clientX, window.innerWidth - 360)}px`, top: `${Math.min(prompt.point.clientY, window.innerHeight - 160)}px` }
+      ? { left: `${Math.min(pointAt?.x ?? prompt.point.clientX, window.innerWidth - 360)}px`, top: `${Math.min(pointAt?.y ?? prompt.point.clientY, window.innerHeight - 160)}px` }
       : { left: '50%', top: '4rem', transform: 'translateX(-50%)' };
 
   const content = (

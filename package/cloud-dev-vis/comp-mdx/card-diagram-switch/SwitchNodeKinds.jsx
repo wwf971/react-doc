@@ -23,7 +23,9 @@ import { CardCell } from '../card-diagram/TableCard.jsx';
 //                pointer rests on the card; false: none), box? (a
 //                region of that scene: the id of its bounding box node, or a rect),
 //                padding? (the margin inside the card, a part of its size),
-//                title?, subtitle?, icon?, tone?, statList?, isChromeHidden?
+//                title?, subtitle?, icon?, tone?, statList?, isChromeHidden?, isFrameHidden? (the
+//                scene alone, filling the card: no frame, title line or margin, as a view saying
+//                isFrameHiddenEmbedded is, whichever view it shows)
 //   scene-stack   a scrolling area of items stacked vertically: each an embedded scene
 //                as wide as the area, or a card. data: itemList: [{ id, scene?, view?, box?,
 //                padding?, node?, link?, title?, subtitle?, icon?, tone? }], title?,
@@ -74,10 +76,12 @@ export const SceneEmbedCard = observer(function SceneEmbedCard({ node, nodeId })
 	}, [store, nodeId, scene]);
 	const Icon = CARD_ICON_BY_NAME[data.icon] ?? Boxes;
 	const isCycle = context?.pathChain?.includes(pathShown);
+	// the scene alone in the card: the card asks for it, or the view shown says it stands alone
+	const frameIsHidden = (pathLayer) => Boolean(data.isFrameHidden) || store.viewFrameIsHidden(pathLayer);
 	// one view of the scene as it stands in the card. a view alone in its card fills the card
 	// and stands outside the body; the title line keeps its room, so nothing else moves
 	const layerRender = (pathLayer) => {
-		const isFrameHidden = store.viewFrameIsHidden(pathLayer);
+		const isFrameHidden = frameIsHidden(pathLayer);
 		const box = store.sceneBoxGet(pathLayer, data.box);
 		const map = switchEmbedMapBuild(isFrameHidden ? switchEmbedCardRectOf(body) : body, box, isFrameHidden ? 0 : data.padding);
 		return (
@@ -90,7 +94,7 @@ export const SceneEmbedCard = observer(function SceneEmbedCard({ node, nodeId })
 	// presentation): past it the card says the scene opens on a click
 	const isDepthDrawn = switchPresentationChildIsDrawn(context?.presentation);
 	const isDrawable = Boolean(store && body) && !isCycle && isDepthDrawn;
-	const isFrameShownHidden = Boolean(store) && !isCycle && store.viewFrameIsHidden(pathShown);
+	const isFrameShownHidden = Boolean(store) && !isCycle && frameIsHidden(pathShown);
 	return (
 		<div className={`doc-switch-embed${data.isChromeHidden ? ' is-chrome-hidden' : ''}${pathLayerList.length > 1 ? ' has-layers' : ''}${isFrameShownHidden ? ' is-frame-hidden' : ''}`} data-tone={data.tone || 'slate'} {...pointerProps}>
 			{data.isChromeHidden ? null : (
@@ -106,9 +110,9 @@ export const SceneEmbedCard = observer(function SceneEmbedCard({ node, nodeId })
 				{!store ? <span className="doc-switch-embed-note">{scene}</span>
 					: isCycle ? <span className="doc-switch-embed-note">{scene} embeds itself</span>
 					: !isDepthDrawn ? <span className="doc-switch-embed-note">Deeper than this block draws: opens on a click</span>
-					: isDrawable ? pathLayerList.filter((pathLayer) => !store.viewFrameIsHidden(pathLayer)).map(layerRender) : null}
+					: isDrawable ? pathLayerList.filter((pathLayer) => !frameIsHidden(pathLayer)).map(layerRender) : null}
 			</div>
-			{isDrawable ? pathLayerList.filter((pathLayer) => store.viewFrameIsHidden(pathLayer)).map(layerRender) : null}
+			{isDrawable ? pathLayerList.filter((pathLayer) => frameIsHidden(pathLayer)).map(layerRender) : null}
 		</div>
 	);
 });

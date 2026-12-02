@@ -1,7 +1,7 @@
 import { makeAutoObservable, observable, reaction, runInAction } from 'mobx';
 import {
   PORTAL_SWITCHER_PLACE_LIST, portalDeviceGet, portalDeviceIsFit, portalDocAliasGet, portalDocIdBuild, portalGroupListBuild, portalIdSplit,
-  portalListBuild, portalLocationRead, portalLocationSearchBuild, portalSearch,
+  portalListBuild, portalLocationRead, portalLocationSearchBuild, portalOfNameFind, portalSearch,
 } from '../lib/doc-portal.js';
 
 // The portals of the page (design: doc_page_impl_portal.md).
@@ -307,6 +307,18 @@ export class DocPortalStore {
       window.addEventListener('popstate', this.locationRead);
       this.disposeList.push(() => window.removeEventListener('popstate', this.locationRead));
     }
+    // an address naming a portal by its name alone (?portal=tutorial): the one portal of the page with
+    // that name, once the registry knows it, written into the address as its id; none or several of
+    // the name: left as it is, and the host says that no portal is named so
+    this.disposeList.push(reaction(
+      () => (this.portalIdOpen && !this.portalIdOpen.includes('/') && !this.isLoading ? portalOfNameFind(this.portalList, this.portalIdOpen)?.id ?? '' : ''),
+      (id) => {
+        if (!id) return;
+        runInAction(() => { this.portalIdOpen = id; });
+        this.locationWrite('replace');
+      },
+      { fireImmediately: true },
+    ));
     // a navigation of the documents while a portal of its own is shown shows the documents: a
     // link to a document followed inside an app leads to that document
     let versionSeen = docStore.navigationRequestVersion;

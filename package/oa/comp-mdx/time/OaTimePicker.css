@@ -168,3 +168,15 @@
 .oa-time-picker-foot .doc-button[data-danger] {
 	color: var(--color-fd-error, #b42318);
 }
+
+/* the picker of a month (OaMonthPicker.jsx): the year stepped, twelve months, one click keeps it */
+.oa-time-picker.oa-month-picker {
+	width: min(19rem, calc(100vw - 2rem));
+}
+
+.oa-month-chip {
+	flex-direction: column;
+	align-items: center;
+	gap: 0;
+	padding: 0.3rem 0.2rem;
+}

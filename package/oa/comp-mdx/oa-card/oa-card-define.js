@@ -18,19 +18,24 @@ export const oaCardEditModeList = Object.freeze([
 	{ id: 'fields', label: 'Fields', description: 'every value typed where it stands; the ones not written yet by the + of the card', icon: TextCursorInput, isDefault: true, isInPlace: true },
 ]);
 
-export function oaCardDefine(Comp, kind, { Icon, meta }) {
+//   dataFields   what the edit card of a diagram edits, when not the kind's (a sealed card: its clear part)
+//   isPreferred  the card carries the preferences of the package though it has no time (a sealed card:
+//                SealLockMinutes)
+//   blockViewList   the views a block of it is drawn in (view= on its marker: the bank card in hand)
+export function oaCardDefine(Comp, kind, { Icon, meta, dataFields = null, isPreferred = false, blockViewList = null }) {
 	const isAtTime = kind.fieldList.some((field) => field.kind === 'time');
 	const statusItem = oaCardStatusItemOf(kind);
 	return compDefine(Comp, {
 		expose: {
-			meta: { label: kind.label, isInsertCommon: true, ...meta, ...(isAtTime ? { configPackage: oaConfigPackage } : {}) },
+			meta: { label: kind.label, isInsertCommon: true, ...meta, ...(isAtTime || isPreferred ? { configPackage: oaConfigPackage } : {}) },
 			icon: Icon,
 			editModeList: oaCardEditModeList,
-			dataFields: oaCardDataFieldsOf(kind),
+			dataFields: dataFields ?? oaCardDataFieldsOf(kind),
 			...(isAtTime ? { timeItem: oaTimeItemOf(kind) } : {}),
 			...(statusItem ? { statusItem } : {}),
 			...(kind.typeList ? { oaTypeList: kind.typeList } : {}),
 			sourceDefaultCreate: oaCardSourceDefaultCreate(kind),
+			...(blockViewList ? { blockViewList } : {}),
 		},
 	});
 }

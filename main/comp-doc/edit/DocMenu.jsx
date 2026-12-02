@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef } from 'react';
+import { useContext, useEffect, useMemo, useRef } from 'react';
 import { LoaderCircle } from '../../frontend/UICommon.js';
 import { StoreContext } from '../../frontend/src/store/context.js';
 import './DocEdit.css';
@@ -30,9 +30,14 @@ export const DOC_MENU_CONFIG = {
   minWidth: 168,
 };
 
-export function DocMenu({ itemList, point, onChoose, onClose, className = '', minWidth }) {
+// It stays where it was opened while what holds it scrolls: at the button it was opened from (anchorElement,
+// the point's offset in it kept), else at what lies under the point (the Menu finds it as it opens); it closes
+// once that is scrolled out of its container
+//   anchorElement   the element it was opened from (a button): optional
+export function DocMenu({ itemList, point, onChoose, onClose, className = '', minWidth, anchorElement }) {
   const stores = useContext(StoreContext);
   const Menu = stores?.componentConfig?.Menu;
+  const anchor = useMemo(() => docMenuAnchorBuild(anchorElement, point), [anchorElement, point?.x, point?.y]);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useEffect(() => {
@@ -54,6 +59,7 @@ export function DocMenu({ itemList, point, onChoose, onClose, className = '', mi
         ...(minWidth ? { minWidth } : {}),
         isOpen: true,
         posOpen: { x: point.x, y: point.y },
+        ...(anchor ? { anchor } : {}),
       }}
       onEvent={(eventType, eventData) => {
         if (eventType === 'itemClick') onChoose?.(eventData.itemId ?? eventData.item?.id);
@@ -61,6 +67,31 @@ export function DocMenu({ itemList, point, onChoose, onClose, className = '', mi
       }}
     />
   );
+}
+
+// the anchor of a menu opened from an element (the Menu's config.anchor): where the element is now, the point's
+// offset in it kept; the container scrolling it, which the menu closes when the element leaves
+function docMenuAnchorBuild(element, point) {
+  if (!element || !point || typeof element.getBoundingClientRect !== 'function') return null;
+  const rectFirst = element.getBoundingClientRect();
+  let rectLast = rectFirst;
+  let root = null;
+  for (let node = element.parentElement; node && node !== document.body; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (/(auto|scroll|overlay)/.test(`${style.overflowY} ${style.overflowX}`) && (node.scrollHeight > node.clientHeight || node.scrollWidth > node.clientWidth)) {
+      root = node;
+      break;
+    }
+  }
+  return {
+    getRect: () => {
+      if (element.isConnected) rectLast = element.getBoundingClientRect();
+      return rectLast;
+    },
+    getVisibilityRoot: () => (root?.isConnected ? root : null),
+    offsetX: point.x - rectFirst.left,
+    offsetY: point.y - rectFirst.top,
+  };
 }
 
 // an entry: its icon (or the place of one, so that the words of every entry start at one line),

@@ -62,6 +62,17 @@ export function portalIdSplit(id) {
   return PORTAL_NAME_REGEX.test(name) ? { providerRef: text.slice(0, index), name } : { providerRef: '', name: '' };
 }
 
+// the portal an address names by its name alone (?portal=tutorial, doc_page_impl_portal.md#the-address):
+// the one portal of the page with that name; none when no portal has it or several do (the address
+// then names no portal of the page, and the host says so). A name alone is how another app (a desktop
+// app showing a doc page in a frame of its own) names a portal without knowing the object providing it
+export function portalOfNameFind(portalList, name) {
+  const text = String(name ?? '');
+  if (!text || text.includes('/') || !PORTAL_NAME_REGEX.test(text)) return undefined;
+  const found = (portalList ?? []).filter((portal) => portalIdSplit(portal.id).name === text);
+  return found.length === 1 ? found[0] : undefined;
+}
+
 // the portal of the documents of a doc page
 export function portalDocIdBuild(docPageAlias) {
   return portalIdBuild(`${PORTAL_PROVIDER_DOC_PAGE}:${docPageAlias}`, PORTAL_DOC_NAME);
@@ -315,7 +326,8 @@ export const PORTAL_PARAM_AT = 'at';
 export function portalLocationRead(search) {
   const param = new URLSearchParams(String(search ?? ''));
   const portalId = param.get(PORTAL_PARAM_ID) ?? '';
-  return { portalId: portalIdSplit(portalId).name ? portalId : '', at: param.get(PORTAL_PARAM_AT) ?? '' };
+  // an id, or a name alone (portalOfNameFind resolves it once the registry knows the portals)
+  return { portalId: portalIdSplit(portalId).name || PORTAL_NAME_REGEX.test(portalId) ? portalId : '', at: param.get(PORTAL_PARAM_AT) ?? '' };
 }
 
 // a query string with a portal and the place inside it set, the other parameters kept; the

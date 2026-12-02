@@ -53,7 +53,7 @@ Rules:
 ## Serving: `react-doc dev`
 
 ```sh
-react-doc dev ../react-doc-db-migration           # a doc page, alone, in a virtual workspace
+react-doc dev ../react-doc-apps/db-migration-doc   # a doc page, alone, in a virtual workspace
 react-doc dev package/cloud-dev-vis               # a package, as a doc page: editable, since it is served alone
 react-doc dev ../team                             # a workspace
 react-doc dev ../notes/.doc-page/entry.yaml       # by its entry; a workspace by its workspace file

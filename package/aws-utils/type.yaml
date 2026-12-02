@@ -23,6 +23,15 @@ typeList:
         description: the console of the account admin; accounts issued, changed, disabled and deleted, and the requests for an account
         comp: AwsAuthAdmin
         category: edit
+    # the console of the account admin as an app in the whole window (doc/README.md#the-portal-accounts):
+    # every object of the type provides it. a deployment shows it only where its portal param lists it
+    portalList:
+      - id: accounts
+        label: Accounts
+        description: the accounts of the user pool and their roles, the requests for an account; for an account admin
+        icon: users
+        comp: AwsAuthAdminPortal
+        deviceList: [browser, desktop]
 
   # a notebook: notes kept in the partitions of one object. it exists to show, and to use, a
   # partition held by a storage point: the same notes read and written whether they lie in the

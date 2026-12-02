@@ -8,6 +8,7 @@ import { SourcePathPicker } from '../source/SourcePathPicker.jsx';
 import '../edit/DocEdit.css';
 import '../source/DocSource.css';
 import './SidePanelItem.css';
+import { usePointFollow } from '../popup/popup-place.js';
 
 // The dialog of a structure change of the side panel
 // (doc_page_impl_side_panel.md#changing-the-structure). Open state lives in
@@ -70,14 +71,16 @@ export const SidePanelItemDialog = observer(function SidePanelItemDialog() {
     };
   }, [isOpen, sidePanelStore]);
 
+  // opened at a point (an item of the panel, a link): it stays at what it was opened on while that scrolls
+  const pointAt = usePointFollow(isOpen && dialog.point ? { x: dialog.point.clientX, y: dialog.point.clientY } : null, { isSkipped: (element) => Boolean(elementRef.current?.contains(element)) });
   if (!isOpen) return null;
   const isSubmitting = dialog.status === 'submitting';
   const label = sidePanelStore.itemTextGet(dialog.itemId);
   const content = dialogContentGet(dialog, sidePanelStore);
   const style = dialog.point
     ? {
-        left: `${Math.max(8, Math.min(dialog.point.clientX, window.innerWidth - 360))}px`,
-        top: `${Math.max(8, dialog.point.clientY - shiftUp)}px`,
+        left: `${Math.max(8, Math.min(pointAt?.x ?? dialog.point.clientX, window.innerWidth - 360))}px`,
+        top: `${Math.max(8, (pointAt?.y ?? dialog.point.clientY) - shiftUp)}px`,
       }
     : { left: '50%', top: '4rem', transform: 'translateX(-50%)' };
 

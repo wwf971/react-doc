@@ -502,8 +502,10 @@ export function animationSceneStyleBuild(scene, scope, targetSet, lengthOfConnec
 			const endOpacity = Math.min(1, ...(targetSet.connectionEndByKey[key] ?? []).map(opacityOf));
 			const opacity = (prop.opacity === undefined ? 1 : Number(prop.opacity)) * endOpacity;
 			const selector = `${scope} .react-flow__edge[data-id=${JSON.stringify(idFirst)}]`;
+			// its label is drawn apart from its path, over the canvas (DiagramEdgeLabel.jsx): it fades with it
+			const labelSelector = `${scope} .doc-vis-edge-label[data-edge-id=${JSON.stringify(idFirst)}]`;
 			opacityRule(declarationList, opacity);
-			if (declarationList.length) ruleList.push(`${selector}{${declarationList.join(';')}}`);
+			if (declarationList.length) ruleList.push(`${selector}{${declarationList.join(';')}}`, `${labelSelector}{${declarationList.join(';')}}`);
 			const pathList = [];
 			if (prop.stroke) pathList.push(`stroke:${prop.stroke} !important`);
 			if (prop.width !== undefined && prop.width !== null) pathList.push(`stroke-width:${roundText(prop.width)} !important`);
@@ -513,7 +515,7 @@ export function animationSceneStyleBuild(scene, scope, targetSet, lengthOfConnec
 				if (length > 0) pathList.push(`stroke-dasharray:${roundText(length)} ${roundText(length)} !important`, `stroke-dashoffset:${roundText(length * (1 - progress))}`, 'marker-end:none !important', 'marker-start:none !important');
 			}
 			if (pathList.length) ruleList.push(`${selector} .react-flow__edge-path{${pathList.join(';')}}`);
-			if (progress < 1) ruleList.push(`${selector} .react-flow__edge-text,${selector} .react-flow__edge-textbg{opacity:0}`);
+			if (progress < 1) ruleList.push(`${selector} .react-flow__edge-text,${selector} .react-flow__edge-textbg{opacity:0}`, `${labelSelector}{opacity:0}`);
 		}
 	}
 	return ruleList.join('\n');

@@ -502,11 +502,17 @@
 	box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-fd-primary) 35%, transparent);
 }
 
-/* a handle whose square is not drawn (isMarkerHidden): its line still ends there. the
-   editor draws it, so it can be grabbed */
+/* a handle whose square is not drawn (isMarkerHidden): its line still ends there, at the point itself:
+   the handle takes no room (React Flow ends a line at the outer side of a handle's box, a drawing without
+   a canvas at its middle; a box of none is both). the editor draws it, so it can be grabbed */
 .doc-er-table-handle.is-marker-hidden {
 	border-color: transparent;
 	background: transparent;
+	width: 0;
+	height: 0;
+	min-width: 0;
+	min-height: 0;
+	border-width: 0;
 }
 
 /* a dangling end of a connection, and the end of a line being dragged */
@@ -1137,7 +1143,8 @@
 .doc-switch-flow .doc-card-matrix-cell.is-link:hover .doc-card-matrix-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--doc-card-matrix-accent) 28%, transparent); }
 
 /* the database card: a cylinder with its name inside */
-.doc-card-database { --doc-card-database-tone: #475569; position: relative; box-sizing: border-box; width: 100%; }
+/* its tone, or the edge the node is given (style.stroke): the cylinder's edge, its top's tint and its title */
+.doc-card-database { --doc-card-database-tone: #475569; --doc-card-database-edge: var(--doc-node-stroke, var(--doc-card-database-tone)); position: relative; box-sizing: border-box; width: 100%; }
 .doc-card-database[data-tone='blue'] { --doc-card-database-tone: #3f51b5; }
 .doc-card-database[data-tone='teal'] { --doc-card-database-tone: #0f766e; }
 .doc-card-database[data-tone='green'] { --doc-card-database-tone: #15803d; }
@@ -1145,11 +1152,11 @@
 .doc-card-database[data-tone='red'] { --doc-card-database-tone: #b91c1c; }
 .doc-card-database[data-tone='violet'] { --doc-card-database-tone: #6d28d9; }
 .doc-card-database-drawing { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.doc-card-database-body { fill: var(--doc-node-fill, color-mix(in srgb, var(--doc-card-database-tone) 12%, var(--color-fd-card))); stroke: var(--doc-card-database-tone); stroke-width: 2.5; }
-.doc-card-database-top { fill: color-mix(in srgb, var(--doc-card-database-tone) 12%, var(--doc-node-fill, color-mix(in srgb, var(--doc-card-database-tone) 12%, var(--color-fd-card)))); stroke: var(--doc-card-database-tone); stroke-width: 2.5; }
-.doc-card-database-band { fill: none; stroke: color-mix(in srgb, var(--doc-card-database-tone) 35%, transparent); stroke-width: 2; }
+.doc-card-database-body { fill: var(--doc-node-fill, color-mix(in srgb, var(--doc-card-database-tone) 12%, var(--color-fd-card))); stroke: var(--doc-card-database-edge); stroke-width: 2.5; }
+.doc-card-database-top { fill: color-mix(in srgb, var(--doc-card-database-edge) 12%, var(--doc-node-fill, color-mix(in srgb, var(--doc-card-database-tone) 12%, var(--color-fd-card)))); stroke: var(--doc-card-database-edge); stroke-width: 2.5; }
+.doc-card-database-band { fill: none; stroke: color-mix(in srgb, var(--doc-card-database-edge) 35%, transparent); stroke-width: 2; }
 .doc-card-database-text { position: absolute; left: 8%; right: 8%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.25rem; text-align: center; }
-.doc-card-database-title { color: var(--doc-card-database-tone); font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
+.doc-card-database-title { color: var(--doc-card-database-edge); font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
 .doc-card-database-note { color: var(--color-fd-muted-foreground); font-size: 0.8rem; line-height: 1.3; }
 
 /* ---------- search (DiagramSearchView.jsx, card-diagram-impl.md#search) ----------
@@ -1398,3 +1405,18 @@ div.doc-diagram-search-bar {
 	border-radius: 2px;
 	background: color-mix(in srgb, var(--doc-card-stack-tone) 45%, transparent);
 }
+
+/* a pan paints nothing (card-diagram-impl.md#a-pan-paints-nothing): the dots are a layer of their own,
+   one gap larger than the canvas on each side, moved by less than a gap (CanvasDots.jsx); while the pane
+   is dragged, what the canvas holds is a layer of its own too, so a frame of the drag only moves layers.
+   Only while dragged: a layer kept through a zoom would show its words at the scale it was drawn at */
+.doc-canvas-dots {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: calc(100% + var(--doc-canvas-dots-margin, 40px));
+	height: calc(100% + var(--doc-canvas-dots-margin, 40px));
+	will-change: transform;
+}
+.doc-canvas-dots > svg { display: block; }
+.react-flow__pane.dragging .react-flow__viewport { will-change: transform; }

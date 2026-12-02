@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { observer } from 'mobx-react-lite';
 import { useDocStores } from '../../../../main/frontend/src/store/context.js';
+import { DocTable } from '../../../../main/comp-doc/kit/DocTable.jsx';
 import { awsStoragePointModelGet } from './AwsStoragePointModel.js';
 import '../auth/AwsAuth.css';
 
@@ -61,39 +62,7 @@ export const AwsStoragePointPanel = observer(function AwsStoragePointPanel({ dat
             {model.partitionUnboundList.length === 0 ? (
               <div className="aws-auth-note">None. A partition stays here when it was moved away keeping a copy, deleted, or made by another checkout; an object claims its own in the Frontend objects tab (Create or claim).</div>
             ) : (
-              <div className="aws-auth-table-scroll">
-                <table className="aws-auth-table">
-                  <thead><tr><th>Object</th><th>Partition</th><th>State</th><th>Items</th><th>Size</th><th /></tr></thead>
-                  <tbody>
-                    {model.partitionUnboundList.map((partition) => (
-                      <tr key={partition.partitionId}>
-                        <td title={`${partition.ownerRef} · ${partition.ownerTypeId}`}>{partition.objectName || partition.ownerRef}</td>
-                        <td>{partition.partition}</td>
-                        <td>
-                          <span className="doc-badge-outline" {...(partition.isDeleted ? { 'data-error': true } : {})}>
-                            {partition.isDeleted ? 'deleted' : partition.isObjectOfPage ? 'not bound' : 'of an object not on this page'}
-                          </span>
-                        </td>
-                        <td>{partition.itemCount}</td>
-                        <td>{sizeTextGet(partition.size)}</td>
-                        <td className="aws-auth-cell-action">
-                          {model.confirm === `purge:${partition.partitionId}` ? (
-                            <>
-                              <button type="button" className="doc-button" data-danger disabled={isPending} onClick={() => void model.partitionAction(partition.partitionId, 'purge')}>Remove {partition.itemCount} item(s) for good</button>
-                              <button type="button" className="doc-button" onClick={() => model.confirmSet('')}>Cancel</button>
-                            </>
-                          ) : (
-                            <>
-                              {partition.isDeleted ? <button type="button" className="doc-button" disabled={isPending} title="take the deletion mark off: an object can claim it again" onClick={() => void model.partitionAction(partition.partitionId, 'restore')}>Restore</button> : null}
-                              <button type="button" className="doc-button" data-danger disabled={isPending} title="its rows and bytes leave the storage service" onClick={() => model.confirmSet(`purge:${partition.partitionId}`)}>Remove…</button>
-                            </>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DocTable tableId="aws-storage-partition-unbound" columnList={partitionColumnListGet(model)} rowList={model.partitionUnboundList} rowIdGet={(partition) => partition.partitionId} rowCountMax={8} />
             )}
             <div className="aws-auth-message" {...(model.action.isError ? { 'data-error': true } : {})}>{isPending ? 'Working…' : model.action.message}</div>
           </div>
@@ -119,4 +88,43 @@ function sizeTextGet(size) {
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
   if (value < 1024 * 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`;
   return `${(value / 1024 / 1024 / 1024).toFixed(1)} GB`;
+}
+
+// the partitions no object of the page reads, a row each (DocTable: widths and order dragged by the reader, kept)
+// (a cell is drawn by an observer of its own: what it reads of the model is followed there)
+function partitionColumnListGet(model) {
+  const isPendingGet = () => model.action.status === 'pending';
+  const text = (value, title) => <span className="doc-console-cell-text" title={title ?? String(value)}>{value}</span>;
+  return [
+    { id: 'object', label: 'Object', width: 170, render: (partition) => text(partition.objectName || partition.ownerRef, `${partition.ownerRef} · ${partition.ownerTypeId}`) },
+    { id: 'partition', label: 'Partition', width: 110, render: (partition) => text(partition.partition) },
+    {
+      id: 'state', label: 'State', width: 170,
+      render: (partition) => (
+        <span className="doc-badge-outline" {...(partition.isDeleted ? { 'data-error': true } : {})}>
+          {partition.isDeleted ? 'deleted' : partition.isObjectOfPage ? 'not bound' : 'of an object not on this page'}
+        </span>
+      ),
+    },
+    { id: 'items', label: 'Items', width: 70, align: 'right', render: (partition) => text(partition.itemCount) },
+    { id: 'size', label: 'Size', width: 80, align: 'right', render: (partition) => text(sizeTextGet(partition.size)) },
+    {
+      id: 'action', label: '', width: 260, isFixed: true, align: 'right',
+      render: (partition) => (
+        <span className="aws-auth-cell-action">
+          {model.confirm === `purge:${partition.partitionId}` ? (
+            <>
+              <button type="button" className="doc-button" data-danger disabled={isPendingGet()} onClick={() => void model.partitionAction(partition.partitionId, 'purge')}>Remove {partition.itemCount} item(s) for good</button>
+              <button type="button" className="doc-button" onClick={() => model.confirmSet('')}>Cancel</button>
+            </>
+          ) : (
+            <>
+              {partition.isDeleted ? <button type="button" className="doc-button" disabled={isPendingGet()} title="take the deletion mark off: an object can claim it again" onClick={() => void model.partitionAction(partition.partitionId, 'restore')}>Restore</button> : null}
+              <button type="button" className="doc-button" data-danger disabled={isPendingGet()} title="its rows and bytes leave the storage service" onClick={() => model.confirmSet(`purge:${partition.partitionId}`)}>Remove…</button>
+            </>
+          )}
+        </span>
+      ),
+    },
+  ];
 }

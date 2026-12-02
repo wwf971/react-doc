@@ -55,7 +55,9 @@
 //                  in the text being typed, the token marked (a click on its words, the
 //                  caret coming to its edge) has the card under it.
 //                  tokenSet({ body?, param? }) writes the token again (param a key at a
-//                  time, null removing one), tokenSet(null) takes it out of the text: the
+//                  time, null removing one), tokenSet({ text }) replaces it by a text
+//                  (what it reads written out where it stood: the token gone, its card
+//                  closed), tokenSet(null) takes it out of the text: the
 //                  owner's text, or the draft being typed. what the token names (a value
 //                  kept elsewhere) is the kind's own write. close() closes the card from
 //                  inside, when the kind decides its work is done (a value saved): the
@@ -67,6 +69,10 @@
 //                  edge), 'open' (the cell opened on it), 'insert' (a slash action just
 //                  wrote it and asked for it: the card may take the focus, a value
 //                  typed at once); undefined beside a token drawn (where 'value')
+//     cardTitleGet(token, cell) -> string
+//                  optional: the title of the card of this token, when one token of the
+//                  kind is not what the kind's label says (a value of the document itself
+//                  among the values of a profile); empty or absent: the kind's label
 //     cardPlaceList   where the card is offered: ['value', 'surface'] (the default).
 //                  ['surface'] keeps a click on the drawn token doing what it does
 //
@@ -128,6 +134,7 @@ export function cellTokenDefine(options = {}) {
     slashAction: options.slashAction,
     isTriggerDirect: options.isTriggerDirect !== false,
     Card: options.Card,
+    cardTitleGet: typeof options.cardTitleGet === 'function' ? options.cardTitleGet : undefined,
     cardPlaceList: Object.freeze(cardPlaceListRead(name, options.cardPlaceList)),
     valueInline,
   });

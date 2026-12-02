@@ -1,0 +1,7 @@
+# The bank card (doc/sealed.md#a-bank-card): its number, expiry and security code sealed with a passphrase
+# the reader gives; kept as a card in a document, or held by a card of a card diagram (card-comp of
+# cloud-dev-vis).
+compList:
+  - tagName: SealedBankCard
+    entry: ./bank-card-comp.js
+    export: sealedBankCardDefine

@@ -57,7 +57,7 @@ Open **Library** from the switcher. What you get is the smallest useful portal (
 
 ## From a document, from the palette, by an agent
 
-A portal is opened by its address, which is a link like any other: `?portal=frontend:w5j7ozoijzl/library&at=#/book/sci-fi/dune` after the address of this page opens the library at Dune. The command palette (⇧⌘P) lists **Open a portal** and **Open the documents**, and an agent asks the same apis:
+A portal is opened by its address, which is a link like any other: `?portal=frontend:w5j7ozoijzl/library&at=#/book/sci-fi/dune` after the address of this page opens the library at Dune. A portal is also named by its name alone, `?portal=library`, when one portal of the page has it: here two reading lists each provide a library, so that address names none and the page says so, while an app showing a doc page that has one `tutorial` names it so without knowing which object provides it. The command palette (⇧⌘P) lists **Open a portal** and **Open the documents**, and an agent asks the same apis:
 
 ```text
 portal/list                          every portal, which one is shown, what does not fit

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { observer } from 'mobx-react-lite';
 import { Group, Layers, ListTree, Rows3, Square, Waypoints } from '../../../../main/frontend/UICommon.js';
 import { DiagramCreatePanel } from '../card-diagram/DiagramCreatePanel.jsx';
-import { usePopupCornerOffset, windowRectGet } from '../card-diagram/DiagramPopupPlace.js';
+import { usePointFollow, usePopupCornerOffset, windowRectGet } from '../card-diagram/DiagramPopupPlace.js';
 import { DiagramPanelTree, DiagramPanelTreeSearch } from '../card-diagram/DiagramPanelTree.jsx';
 import { DiagramPanelGraph } from '../card-diagram/DiagramPanelGraph.jsx';
 import { actionListBuild } from './ParametricEditModel.js';
@@ -101,8 +101,10 @@ const PanelMenu = observer(function PanelMenu({ session, editor }) {
 	// a corner of it where the pointer was, the one that keeps it in the window
 	const rootRef = useRef(null);
 	const offset = usePopupCornerOffset(rootRef, windowRectGet, `${menu.x}:${menu.y}`);
+	// it stays at its row while the tree scrolls, and closes once the row is scrolled away
+	const at = usePointFollow({ x: menu.x, y: menu.y }, { isSkipped: (element) => Boolean(rootRef.current?.contains(element)), onLeave: () => session.menuClose() });
 	return createPortal(
-		<div ref={rootRef} className="doc-edit-popup doc-vis-create doc-vis-panel-menu" style={{ left: menu.x, top: menu.y, transform: `translate(${offset.x}px, ${offset.y}px)` }}>
+		<div ref={rootRef} className="doc-edit-popup doc-vis-create doc-vis-panel-menu" style={{ left: at.x, top: at.y, transform: `translate(${offset.x}px, ${offset.y}px)` }}>
 			<DiagramCreatePanel key={`${menu.x}:${menu.y}`} position={position} editor={menuEditor} actionList={editor.createActionListGet ? editor.createActionListGet(menu.target) : actionListBuild(session, menu.target, menuEditor, session.toolIconGet)} isActionOnly heading={menu.label} placeholder="What to do with it" ariaLabel="Actions" />
 		</div>,
 		document.body,

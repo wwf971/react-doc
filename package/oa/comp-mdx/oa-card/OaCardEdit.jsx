@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { computed, observable, toJS } from 'mobx';
-import { ArrowDown, ArrowLeftToLine, ArrowRightToLine, ArrowUp, Check, GripVertical, ListPlus, Pencil, Plus, Trash2 } from '../../../../main/frontend/UICommon.js';
+import { ArrowDown, ArrowLeftToLine, ArrowRightToLine, ArrowUp, Check, GripVertical, ListPlus, Pencil, Plus, RefreshCw, Trash2 } from '../../../../main/frontend/UICommon.js';
 import { StoreContext } from '../../../../main/frontend/src/store/context.js';
 import { EditActions } from '../../../../main/comp-doc/edit/EditActions.jsx';
 import { EditButtonGroup } from '../../../../main/comp-doc/edit/EditButtonGroup.jsx';
@@ -13,6 +13,8 @@ import { useCell } from '../../../../main/comp-doc/cell/use-cell.js';
 import { oaTimeFormat, oaTimeTextOf } from '../time/oa-time.js';
 import { oaPreferenceGet, oaTimePeriodsOf } from '../time/oa-config.js';
 import { OaTimePicker } from '../time/OaTimePicker.jsx';
+import { OaMonthPicker } from '../time/OaMonthPicker.jsx';
+import { OaCardLayerContext } from './oa-card-layer.js';
 import { oaCardEntryAdd, oaCardEntryKeyReason, oaCardEntryListOf, oaCardEntryMove, oaCardEntryRemove, oaCardEntryRename, oaCardEntryValueSet, oaCardFieldIsHead, oaCardFieldNormalize, oaCardFormatOf, oaCardListOf, oaCardRawBuild, oaCardRead, oaCardSpanOf, oaCardTimeShownOf, oaCardValueFieldList, oaCardValueIsSet } from './oa-card-data.js';
 import { OaStatus, oaStatusMenuEntryList } from '../status/OaStatus.jsx';
 import { oaStatusChangeAdd } from '../status/oa-status.js';
@@ -45,6 +47,14 @@ import { oaStatusChangeAdd } from '../status/oa-status.js';
 //              right-click menu moves it up or down, renames it, takes it away. The + adds the standard
 //              entries not there yet, and an entry of its own, a name given it, its name typed at once
 //   the link   an entry (Link); Join, a click on it, types it in its row
+//   a month    (kind month: the expiry of a bank card) a click opens the picker of a month (OaMonthPicker)
+//   a secret   (field.isSecret) masked where it stands (a button: •••• 4242); a click opens it, typed in the
+//              clear while it is open (the field reads what it shows: a mask would be read back); a field's
+//              own tools stand in its group beside Delete (field.toolList: Generate a password)
+//   the mark   (kind.markChoiceId) a button: its menu chooses what it stands for (the type of a bank card),
+//              and the other properties of the kind (its choices) under it, then the views of the block a
+//              layer around the card offers (viewChoice: { valueList: [{ id, label }], value, set(id) }: the
+//              view written on the marker of the block, the bank card drawn as a card in hand)
 //
 // Nothing moves as the mode opens: what exists only for editing floats (the +, the groups of a value,
 // the picker, the menus); a value added takes its room as it is set. Every change is reported as the
@@ -59,7 +69,7 @@ import { oaStatusChangeAdd } from '../status/oa-status.js';
 // edited, the card of a card diagram, a timetable holding it): no draft, no bar; it reads its data at
 // every drawing (the owner writes each value reported at once, and an undo of the owner changes the
 // data under it).
-export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}, config = {}, onEvent }) {
+export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}, config = {}, onEvent, viewChoice = null }) {
 	const isInPlace = config.edit?.isInPlace === true;
 	const preference = oaPreferenceGet(config);
 	const periods = oaTimePeriodsOf(preference);
@@ -77,6 +87,7 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 	// a row dragged by its grip: { key, indexFrom, dropIndex } (dropIndex: before which row it would go)
 	const [entryDrag, entryDragSet] = useState(null);
 	const cellStore = useContext(StoreContext)?.cellStore;
+	const layer = useContext(OaCardLayerContext);
 	const session = config.edit?.session ?? {};
 	const isLocked = session.status === 'submitting';
 	const cellPlain = useCell({ config, tokenIdList: [], isStyled: false });
@@ -125,7 +136,7 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 	const valueAdd = (id) => {
 		if (isLocked) return;
 		const fieldKind = fieldById[id]?.kind;
-		if (fieldKind === 'time') pickerIdSet(id);
+		if (fieldKind === 'time' || fieldKind === 'month') pickerIdSet(id);
 		else if (fieldKind === 'list') entryNewAt(id, 0);
 		else cellStore?.fieldOpen(keyOf(id), '');
 	};
@@ -147,15 +158,44 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 	const textRender = (id) => {
 		const field = fieldById[id];
 		const isOpenNow = isOpen(id);
+		const isRevealed = field.isSecret && layer?.secret?.isRevealed(id) === true;
+		// a secret written, not open nor revealed: masked, a click opens it for typing
+		if (field.isSecret && !isOpenNow && !isRevealed && oaCardValueIsSet(card[id])) {
+			return (
+				<span className={`oa-card-value is-${id}`}>
+					<button type="button" className="oa-card-secret-edit nodrag nopan" disabled={isLocked} title={`The ${labelOf(id)}: a click types it (shown while it is typed)`}
+						onClick={(event) => { event.stopPropagation(); cellStore?.fieldOpen(keyOf(id), String(card[id] ?? '')); }} onContextMenu={contextMenuOf(id)}>
+						{field.maskOf ? field.maskOf(card[id], card) : '••••••'}
+					</button>
+				</span>
+			);
+		}
+		// a field's own tools (a password drawn), then Delete
+		const toolList = [
+			...(field.toolList ?? []).map((tool) => ({ id: tool.id, Icon: OA_CARD_TOOL_ICON_BY_NAME[tool.iconName] ?? RefreshCw, title: tool.title, act: () => { cellStore?.fieldClose(keyOf(id)); fieldSet(id, tool.valueOf(card)); } })),
+			...(id !== 'title' ? [{ id: 'delete', Icon: Trash2, title: `Delete ${labelOf(id)}`, isDanger: true, act: () => { cellStore?.fieldClose(keyOf(id)); valueRemove(id); } }] : []),
+		];
 		return (
 			<span className={`oa-card-value is-${id}`}>
 				<CellField cell={field.kind === 'cellText' ? cellText : cellPlain} value={card[id]} isEditable={!isLocked} isMultiline={field.kind === 'cellText'}
 					placeholder={field.placeholder || field.label} className={`oa-card-field is-${id}${isOpenNow ? ' nodrag nopan' : ''}`}
 					fieldKey={keyOf(id)} ariaLabel={field.label} onCommit={(text) => fieldSet(id, text)} onContextMenu={contextMenuOf(id)} />
-				{isOpenNow && id !== 'title' && !isLocked ? (
-					<OaCardValueTools actionList={[{ id: 'delete', Icon: Trash2, title: `Delete ${labelOf(id)}`, isDanger: true, act: () => { cellStore?.fieldClose(keyOf(id)); valueRemove(id); } }]} />
-				) : null}
+				{isOpenNow && toolList.length && !isLocked ? <OaCardValueTools actionList={toolList} /> : null}
 			</span>
+		);
+	};
+
+	// a month (kind month): a button showing it as read, a click opening the picker of a month
+	const monthRender = (id) => {
+		const field = fieldById[id];
+		return (
+			<OaCardTimeValue text={card[id] ? (field.shownOf ? field.shownOf(card[id], card) : card[id]) : ''} placeholder={field.placeholder || `Choose the ${labelOf(id)}`}
+				title={`Choose the ${labelOf(id)}: its year, its month`} isLocked={isLocked} isPickerOpen={pickerId === id}
+				onOpen={() => pickerIdSet(id)} onContextMenu={contextMenuOf(id)}
+				picker={(anchorRef) => (
+					<OaMonthPicker anchorRef={anchorRef} value={card[id]} label={field.label}
+						onSave={(value) => (value ? fieldSet(id, value) : valueRemove(id))} onClose={() => pickerIdSet('')} />
+				)} />
 		);
 	};
 
@@ -334,6 +374,7 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 				onHistoryChange={(history) => fieldSet(id, history)} onContextMenu={contextMenuOf(id)} />;
 		}
 		if (field.kind === 'time') return timeRender(id);
+		if (field.kind === 'month') return monthRender(id);
 		if (field.kind === 'list') return listRender(id);
 		return textRender(id);
 	};
@@ -351,7 +392,19 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 	const menuEntryIndex = menu?.entryKey !== undefined ? entryListShown.findIndex((entry) => entry.key === menu.entryKey) : -1;
 	const menuEntry = menuEntryIndex >= 0 ? entryListShown[menuEntryIndex] : null;
 	const menuEntryRow = menuEntry ? (menuEntry.fieldId ? fieldById[menuEntry.fieldId].row ?? 'pair' : 'pair') : null;
-	const menuItemList = menuEntry ? [
+	// the mark right-clicked or clicked (kind.markChoiceId): what it stands for, then the other properties
+	const markChoiceField = kind.markChoiceId ? fieldById[kind.markChoiceId] : null;
+	// the entries of a choice; one of another property than the mark's says which (Last four digits: …)
+	const choiceEntryListOf = (field, isNamed) => [
+		docMenuEntryBuild(`set:${field.id}:`, card[field.id] ? null : Check, isNamed ? `${field.label}: ${field.defaultLabel}` : field.defaultLabel),
+		...field.valueList.map((value) => docMenuEntryBuild(`set:${field.id}:${value}`, card[field.id] === value ? Check : null, `${isNamed ? `${field.label}: ` : ''}${field.valueLabelById?.[value] ?? value}`)),
+	];
+	const menuItemList = menu?.isMark && markChoiceField ? [
+		...choiceEntryListOf(markChoiceField, false),
+		// a property of one view alone (field.viewIdList: the color of a card in hand) where the block is in it
+		...kind.fieldList.filter((field) => field.kind === 'choice' && field !== markChoiceField && (!field.viewIdList || field.viewIdList.includes(viewChoice?.value))).flatMap((field) => [docMenuSeparatorBuild(`rule-${field.id}`), ...choiceEntryListOf(field, true)]),
+		...(viewChoice ? [docMenuSeparatorBuild('rule-view'), ...viewChoice.valueList.map((view) => docMenuEntryBuild(`view:${view.id}`, viewChoice.value === view.id ? Check : null, `View: ${view.label}`))] : []),
+	] : menuEntry ? [
 		// a row right-clicked: its place among the entries, its name, it
 		docMenuEntryBuild('entryUp', ArrowUp, 'Move up', { reason: menuEntryIndex === 0 ? 'It is the first entry.' : '' }),
 		docMenuEntryBuild('entryDown', ArrowDown, 'Move down', { reason: menuEntryIndex === entryListShown.length - 1 ? 'It is the last entry.' : '' }),
@@ -405,6 +458,7 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 		else if (action === 'entryOwnAfter') entryOwnAdd(menuEntryIndex + 1);
 		else if (action === 'entryRemove' && menuEntry) cardSet(oaCardEntryRemove(kind, card, menuEntry.key));
 		else if (action === 'set') fieldSet(id, value);
+		else if (action === 'view') viewChoice?.set(id);
 	};
 	// the +: the values not written yet, in a menu at the button
 	const add = !isLocked ? {
@@ -420,7 +474,23 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 	} : null;
 	const edit = {
 		isShown,
+		// what is open now: the field typed or picked ('' none), and whether an entry of its own is (a face
+		// showing two sides turns to the one holding it)
+		openOf: () => ({
+			fieldId: kind.fieldList.find((field) => isOpen(field.id) || pickerId === field.id)?.id ?? '',
+			isEntry: Boolean(keyOpen && keyOpen.startsWith(keyOf('entry-'))),
+		}),
 		add: isInPlace ? add : null,
+		...(markChoiceField && !isLocked ? {
+			tile: {
+				title: `${markChoiceField.label}: ${markChoiceField.valueLabelById?.[card[markChoiceField.id]] ?? markChoiceField.defaultLabel}. A click chooses it`,
+				isOpen: menu?.isMark === true,
+				open: (event) => {
+					const rect = event.currentTarget.getBoundingClientRect();
+					menuSet({ point: { x: rect.left, y: rect.bottom + 4 }, isMark: true });
+				},
+			},
+		} : {}),
 		// the link: an entry; Join, clicked, types it in its row
 		...(fieldById.url ? { link: { isOpen: false, open: () => valueAdd('url'), field: null } } : {}),
 		entry: entryEdit,
@@ -440,6 +510,9 @@ export const OaCardEdit = observer(function OaCardEdit({ kind, Render, data = {}
 		</>
 	);
 });
+
+// the icons of a field's own tools (field.toolList: iconName)
+const OA_CARD_TOOL_ICON_BY_NAME = { generate: RefreshCw };
 
 // the group of a value open: what is done to the value (remove it; insert an entry beside it). It
 // floats outside the card, at its left edge, level with the value, as the toolbar of a row of a card
@@ -472,14 +545,14 @@ function OaCardValueTools({ actionList }) {
 
 // the time of a card while it is edited: a button showing it as read (its box as read: nothing moves),
 // a click opening the picker under it
-function OaCardTimeValue({ text, isLocked, isPickerOpen, onOpen, onContextMenu, picker }) {
+function OaCardTimeValue({ text, placeholder = 'Choose a time', title = 'Choose the time: a day, a time of day, a part of a day, a month, a year', isLocked, isPickerOpen, onOpen, onContextMenu, picker }) {
 	const ref = useRef(null);
 	return (
 		<span ref={ref} className="oa-card-time-value">
 			<button type="button" className="oa-card-time-button nodrag nopan" disabled={isLocked} aria-haspopup="dialog" aria-expanded={isPickerOpen}
-				title="Choose the time: a day, a time of day, a part of a day, a month, a year"
+				title={title}
 				onClick={(event) => { event.stopPropagation(); onOpen(); }} onContextMenu={onContextMenu}>
-				{text || <span className="oa-card-placeholder">Choose a time</span>}
+				{text || <span className="oa-card-placeholder">{placeholder}</span>}
 			</button>
 			{isPickerOpen ? picker(ref) : null}
 		</span>

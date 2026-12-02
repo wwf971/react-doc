@@ -1,12 +1,13 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Copy, ExternalLink, MapPin, Plus, TriangleAlert, UserRound, Users } from '../../../../main/frontend/UICommon.js';
+import { Check, Copy, ExternalLink, Eye, EyeOff, MapPin, Plus, TriangleAlert, UserRound, Users } from '../../../../main/frontend/UICommon.js';
 import { CellValue } from '../../../../main/comp-doc/cell/CellValue.jsx';
 import { EditButtonGroup } from '../../../../main/comp-doc/edit/EditButtonGroup.jsx';
 import { AnchoredPopover } from '../../../../main/comp-doc/popup/AnchoredPopover.jsx';
 import { DocEditBlockFloatContext } from '../../../../main/comp-doc/edit/DocEditDocContext.js';
 import { OaStatus } from '../status/OaStatus.jsx';
 import { oaCardEntryListOf, oaCardListOf, oaCardTimeShownOf, oaCardValueIsSet } from './oa-card-data.js';
+import { OaCardLayerContext } from './oa-card-layer.js';
 import './OaCard.css';
 
 // The look every card of the package shares (doc/README.md#how-a-card-is-made): a tile with the mark
@@ -39,19 +40,26 @@ import './OaCard.css';
 //                         block: OaCardEdit.jsx)
 //                  link   { isOpen, open(), field }: Join a button typing the link, in a field floating
 //                         under it (under the title when there is no Join yet)
-export function OaCard({ kind, tone = 'zoom', Icon, isMarkLogo = false, familyLabelList = null, title, joinUrl = '', isEditing = false, status = null, description = null, children, edit = null }) {
+//                  tile   { title, open(event), isOpen }: the mark a button choosing what it stands for
+//                         (the type of a bank card: kind.markChoiceId), its menu at the mark
+//   joinLabel    what Join says (Open: the site of an account)
+//   onClick      a click on the card that hit nothing of its own (a card locked opens at a click)
+export function OaCard({ kind, tone = 'zoom', Icon, isMarkLogo = false, familyLabelList = null, title, joinUrl = '', joinLabel = 'Join', isEditing = false, status = null, description = null, children, edit = null, onClick = null }) {
 	const cardRef = useRef(null);
 	const joinRef = useRef(null);
 	const titleRowRef = useRef(null);
 	const link = edit?.link;
-	const worked = useCardWorked(Boolean(edit?.add));
-	const floatElement = useContext(DocEditBlockFloatContext);
-	const addGroup = edit?.add ? <EditButtonGroup actionList={[{ id: 'add', Icon: Plus, title: edit.add.title, act: edit.add.open }]} ariaLabel="Add a value" /> : null;
-	const isAddShown = Boolean(edit?.add) && (edit.add.isAlways || worked.isWorked || edit.add.isMenuOpen);
+	const worked = useOaCardWorked(Boolean(edit?.add));
 	return (
-		<div ref={cardRef} className="oa-card not-prose" data-kind={kind} data-tone={tone} data-editing={isEditing ? '' : undefined} {...worked.handlers}>
+		<div ref={cardRef} className="oa-card not-prose" data-kind={kind} data-tone={tone} data-editing={isEditing ? '' : undefined} {...worked.handlers}
+			{...(onClick ? { onClick: (event) => { if (!event.target.closest?.('button, a, input, [contenteditable="true"], .oa-card-value')) onClick(event); } } : {})}>
 			<div className="oa-card-head">
-				<span className={`oa-card-tile${isMarkLogo ? ' is-logo' : ''}`} aria-hidden="true"><Icon /></span>
+				{edit?.tile ? (
+					<button type="button" className={`oa-card-tile is-button nodrag nopan${isMarkLogo ? ' is-logo' : ''}`} title={edit.tile.title} aria-label={edit.tile.title}
+						aria-haspopup="menu" aria-expanded={edit.tile.isOpen === true} onClick={(event) => { event.stopPropagation(); edit.tile.open(event); }}>
+						<Icon />
+					</button>
+				) : <span className={`oa-card-tile${isMarkLogo ? ' is-logo' : ''}`} aria-hidden="true"><Icon /></span>}
 				<div className="oa-card-main">
 					{familyLabelList?.length ? (
 						<span className="oa-card-family">
@@ -64,12 +72,12 @@ export function OaCard({ kind, tone = 'zoom', Icon, isMarkLogo = false, familyLa
 						{joinUrl && link ? (
 							<button ref={joinRef} type="button" className="oa-card-join nodrag" title={`The link: ${joinUrl}. A click types it`}
 								onClick={(event) => { event.stopPropagation(); link.open(); }}>
-								Join<ExternalLink aria-hidden="true" />
+								{joinLabel}<ExternalLink aria-hidden="true" />
 							</button>
 						) : joinUrl ? (
 							<a className="oa-card-join" href={joinUrl} target="_blank" rel="noopener noreferrer" title={joinUrl}
 								tabIndex={isEditing ? -1 : undefined} aria-disabled={isEditing || undefined}>
-								Join<ExternalLink aria-hidden="true" />
+								{joinLabel}<ExternalLink aria-hidden="true" />
 							</a>
 						) : null}
 					</div>
@@ -83,19 +91,32 @@ export function OaCard({ kind, tone = 'zoom', Icon, isMarkLogo = false, familyLa
 					{link.field}
 				</AnchoredPopover>
 			) : null}
-			{isAddShown && floatElement ? createPortal(<span className="oa-card-add doc-edit-popup">{addGroup}</span>, floatElement) : null}
-			{isAddShown && !floatElement ? (
-				<AnchoredPopover anchorRef={cardRef} placement="over-end" isTracked className="oa-card-add doc-edit-popup nodrag nopan">
-					{addGroup}
-				</AnchoredPopover>
-			) : null}
+			<OaCardAddFloat cardRef={cardRef} edit={edit} worked={worked} />
 		</div>
+	);
+}
+
+// the + of a card edited in place (edit.add: OaCardEdit.jsx), floating outside the card: in the row over
+// the top edge of a card of a diagram (DocEditBlockFloatContext), else over its top edge at its right end;
+// shown the whole time (isAlways), or while the card is worked with (worked: useOaCardWorked), or while its
+// menu is open. Drawn by OaCard, and by a card drawn by a face of its own (bank-card/BankCardFace.jsx)
+export function OaCardAddFloat({ cardRef, edit, worked }) {
+	const floatElement = useContext(DocEditBlockFloatContext);
+	if (!edit?.add) return null;
+	const addGroup = <EditButtonGroup actionList={[{ id: 'add', Icon: Plus, title: edit.add.title, act: edit.add.open }]} ariaLabel="Add a value" />;
+	const isAddShown = edit.add.isAlways || worked.isWorked || edit.add.isMenuOpen;
+	if (!isAddShown) return null;
+	if (floatElement) return createPortal(<span className="oa-card-add doc-edit-popup">{addGroup}</span>, floatElement);
+	return (
+		<AnchoredPopover anchorRef={cardRef} placement="over-end" isTracked className="oa-card-add doc-edit-popup nodrag nopan">
+			{addGroup}
+		</AnchoredPopover>
 	);
 }
 
 // whether a card is worked with: the pointer on it (kept a moment after it leaves, so it can reach
 // what floats outside the card), or something in it focused
-function useCardWorked(isWatched) {
+export function useOaCardWorked(isWatched) {
 	const [isHovered, isHoveredSet] = useState(false);
 	const [isFocused, isFocusedSet] = useState(false);
 	const timerRef = useRef(0);
@@ -187,8 +208,9 @@ const OA_CARD_LINE_ICON_BY_NAME = { people: Users, place: MapPin, teacher: UserR
 // a link as a card shows it: its address without the scheme, the end cut by the card (css)
 const oaCardLinkTextOf = (url) => String(url ?? '').trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
 
-// what a button copies of a value: a number its digits (812 3456 7890 typed as 81234567890), else as written
-const oaCardCopyTextOf = (field, value) => (field?.id === 'meetingId' ? String(value).replace(/\D/g, '') || String(value) : String(value));
+// what a button copies of a value: what its field says (a card number its digits), a meeting number its
+// digits (812 3456 7890 typed as 81234567890), else as written
+const oaCardCopyTextOf = (field, value) => (field?.copyTextOf ? field.copyTextOf(String(value)) : field?.id === 'meetingId' ? String(value).replace(/\D/g, '') || String(value) : String(value));
 
 // The entries of a card, in their order: the time (its line), a mark and a value across the card (who,
 // where), a label and its value at the right of its row (a number, a passcode, a link, an entry of its
@@ -199,7 +221,16 @@ const oaCardCopyTextOf = (field, value) => (field?.id === 'meetingId' ? String(v
 //   entry      { keyRender(entry, label), valueRender(entry), rowPropsOf(entry, index), dropIndex, rowEndOf(entry) }
 //              rowPropsOf: what the row element takes (its handlers, its data-entry-key); dropIndex: where
 //              a row dragged would go (a line drawn before that row, after the last at its length)
+//
+// What a field says of how its value is read (a sealed card's fields: bank-card/BankCardData.js):
+//   labelOf(card)            its label by the card (the security code of an American Express card: CID)
+//   shownOf(value, card)     the value as written for the reader (a card number in its groups, 09/28)
+//   problemOf(value, card)   why it is not as it should be: a mark before it (a digit mistyped, expired)
+//   isSecret                 masked (maskOf(value, card): •••• 4242) until revealed by its eye, which the
+//                            layer around the card keeps (OaCardLayerContext: the seal forgets it at a lock)
+//   ReadValue                a component drawing it read ({ value, card, label }: a one-time code)
 export function OaCardEntryList({ kind, card, preference, isShown, valueRender = null, entry: entryEdit = null }) {
+	const layer = useContext(OaCardLayerContext);
 	const fieldById = Object.fromEntries(kind.fieldList.map((field) => [field.id, field]));
 	const valueOf = (entry) => (entry.fieldId ? card[entry.fieldId] : entry.value);
 	const entryList = oaCardEntryListOf(kind, card, isShown).filter((entry) => entryEdit || oaCardValueIsSet(valueOf(entry)));
@@ -233,15 +264,24 @@ export function OaCardEntryList({ kind, card, preference, isShown, valueRender =
 				} else {
 					// its name as written (ID, パスコード), the field's label for a key that is the field's id; a key
 					// written as a program writes one (meetingId, kept from a card of another kind) with its words apart
-					const label = field && entry.key === field.id ? field.label : entry.key.replace(/([a-z])([A-Z])/g, '$1 $2');
+					const label = field && entry.key === field.id ? field.labelOf?.(card) ?? field.label : entry.key.replace(/([a-z])([A-Z])/g, '$1 $2');
 					const shownValue = field ? kind.normalizeMore?.(field.id, String(value ?? '')) ?? String(value ?? '') : String(value ?? '');
-					const valueDrawn = field
-						? (valueRender ? valueRender(field.id) : field.display === 'link' ? <a className="oa-card-entry-link" href={shownValue} target="_blank" rel="noopener noreferrer" title={shownValue} onClick={(event) => event.stopPropagation()}>{oaCardLinkTextOf(shownValue)}</a> : <span className="oa-card-code">{shownValue}</span>)
-						: (entryEdit ? entryEdit.valueRender(entry) : <span className="oa-card-code">{shownValue}</span>);
+					const textShown = field?.shownOf && shownValue ? field.shownOf(shownValue, card) : shownValue;
+					const problem = field?.problemOf ? field.problemOf(shownValue, card) : '';
+					let valueDrawn;
+					if (field && valueRender) valueDrawn = valueRender(field.id);
+					else if (field?.ReadValue) valueDrawn = <field.ReadValue value={shownValue} card={card} label={label} />;
+					else if (field?.isSecret) {
+						valueDrawn = <OaCardSecretValue text={textShown} masked={field.maskOf ? field.maskOf(shownValue, card) : '••••••'} label={label}
+							isRevealed={layer?.secret?.isRevealed(field.id) === true} onToggle={layer?.secret ? () => layer.secret.toggle(field.id) : null} />;
+					} else if (field?.display === 'link') valueDrawn = <a className="oa-card-entry-link" href={shownValue} target="_blank" rel="noopener noreferrer" title={shownValue} onClick={(event) => event.stopPropagation()}>{oaCardLinkTextOf(shownValue)}</a>;
+					else if (field) valueDrawn = <span className="oa-card-code">{textShown}</span>;
+					else valueDrawn = entryEdit ? entryEdit.valueRender(entry) : <span className="oa-card-code">{shownValue}</span>;
 					content = (
 						<>
 							<span className="oa-card-entry-key">{entryEdit ? entryEdit.keyRender(entry, label) : label}</span>
 							<span className="oa-card-entry-value">
+								{problem ? <span className="oa-card-warning" title={problem} aria-label={problem}><TriangleAlert aria-hidden="true" /></span> : null}
 								{valueDrawn}
 								{isCopiedOf(entry) ? <OaCardCopy text={oaCardCopyTextOf(field, shownValue)} label={`Copy the ${label.toLowerCase()}`} /> : hasCopy ? <span className="oa-card-copy-slot" aria-hidden="true" /> : null}
 							</span>
@@ -265,16 +305,38 @@ export function OaCardEntryList({ kind, card, preference, isShown, valueRender =
 // stands in its hierarchy, its title, its status, Join (kind.joinUrlOf), its entries, its description.
 // valueRender(id): what stands in the place of a value while it is edited (OaCardEdit.jsx); edit: what
 // editing adds (OaCard, OaCardEntryList). mark: { Mark, isLogo } (a brand's mark in its own colors)
+// A layer around the card (OaCardLayerContext: the seal) adds after the status and under the entries;
+// a kind whose mark says what it is (the type of a bank card) draws it by kind.markOf(card)
 export function OaCardKindRender({ kind, mark, card, valueRender, cellText, preference, isEditing = false, edit = null }) {
+	const layer = useContext(OaCardLayerContext);
 	const isShown = oaCardIsShownOf(card, edit);
+	const markDrawn = kind.markOf?.(card) ?? mark;
+	const status = oaCardStatusDrawn({ kind, card, valueRender, isShown });
 	return (
-		<OaCard kind={kind.name} tone={kind.tone ?? 'event'} Icon={mark.Mark} isMarkLogo={mark.isLogo === true} familyLabelList={kind.familyLabelList ?? null}
-			isEditing={isEditing} joinUrl={kind.joinUrlOf?.(card) ?? ''} edit={edit}
+		<OaCard kind={kind.name} tone={kind.tone ?? 'event'} Icon={markDrawn.Mark} isMarkLogo={markDrawn.isLogo === true} familyLabelList={kind.familyLabelList ?? null}
+			isEditing={isEditing} joinUrl={kind.joinUrlOf?.(card) ?? ''} joinLabel={kind.joinLabel ?? 'Join'} edit={edit} onClick={layer?.onCardClick ?? null}
 			title={valueRender ? valueRender('title') : card.title || kind.titleDefault || kind.label}
-			status={oaCardStatusDrawn({ kind, card, valueRender, isShown })}
+			status={status || layer?.statusMore ? <>{status}{layer?.statusMore ?? null}</> : null}
 			description={isShown('description') ? (valueRender ? valueRender('description') : <CellValue cell={cellText} text={card.description} />) : null}>
 			<OaCardEntryList kind={kind} card={card} preference={preference} isShown={isShown} valueRender={valueRender} entry={edit?.entry ?? null} />
+			{layer?.bodyMore ?? null}
 		</OaCard>
+	);
+}
+
+// a secret value read: masked (•••• 4242) until its eye reveals it; copied by the button after it all the same
+export function OaCardSecretValue({ text, masked, label, isRevealed, onToggle }) {
+	return (
+		<span className="oa-card-secret">
+			<span className="oa-card-code" data-masked={isRevealed ? undefined : ''}>{isRevealed ? text : masked}</span>
+			{onToggle ? (
+				<button type="button" className="oa-card-copy nodrag" title={isRevealed ? `Hide the ${label.toLowerCase()}` : `Show the ${label.toLowerCase()}`}
+					aria-label={isRevealed ? `Hide the ${label.toLowerCase()}` : `Show the ${label.toLowerCase()}`} aria-pressed={isRevealed}
+					onClick={(event) => { event.stopPropagation(); onToggle(); }}>
+					{isRevealed ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+				</button>
+			) : null}
+		</span>
 	);
 }
 

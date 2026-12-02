@@ -119,6 +119,9 @@ test('a scene as css: under the scope of its block; a line fades with its ends a
 	const textShown = animationSceneStyleBuild({ propByKey: { 'connection/line': { progress: 0.25 } } }, '.x', targetSet, () => 100);
 	assert.match(textShown, /stroke-dashoffset:75/);
 	assert.match(textShown, /marker-end:none/);
+	// the label of a line, drawn apart from its path, fades with it and waits for it to be drawn whole
+	assert.match(text, /\.x \.doc-vis-edge-label\[data-edge-id="line"\]\{opacity:0;visibility:hidden\}/);
+	assert.match(textShown, /\.x \.doc-vis-edge-label\[data-edge-id="line"\]\{opacity:0\}/);
 });
 
 test('the camera glides: its ends are the two views', () => {

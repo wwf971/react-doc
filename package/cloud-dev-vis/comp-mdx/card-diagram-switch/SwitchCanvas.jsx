@@ -1,11 +1,12 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { reaction } from 'mobx';
-import { Background, Controls, EdgeLabelRenderer, ReactFlow, ReactFlowProvider, useNodesInitialized, useReactFlow, useStoreApi } from '@xyflow/react';
+import { Controls, EdgeLabelRenderer, ReactFlow, ReactFlowProvider, useNodesInitialized, useReactFlow, useStoreApi } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Check, CircleAlert, LoaderCircle } from '../../../../main/frontend/UICommon.js';
 import { DiagramEdge, DiagramNode, DiagramPointNode, DiagramRenderContext, DiagramSearchPathContext, connectionPathBuild, useDiagramSearchMark } from '../card-diagram/DiagramRender.jsx';
 import { useCanvasWheelGuard } from '../card-diagram/CanvasWheelGuard.js';
+import { CanvasDots } from '../card-diagram/CanvasDots.jsx';
 import { CanvasStill, useCanvasStill } from '../card-diagram/CanvasStill.jsx';
 import { DiagramSearchBar, useDiagramSearchHost } from '../card-diagram/DiagramSearchView.jsx';
 import { DiagramCreatePanel } from '../card-diagram/DiagramCreatePanel.jsx';
@@ -185,7 +186,7 @@ const SwitchFlow = observer(function SwitchFlow({ store, children }) {
 				if (isMoving || store.isBoxAdjust) return;
 				const nodeGraph = node.data?.node;
 				// a part of a card may open something of its own (data-switch-link)
-				const link = event.target.closest?.('[data-switch-link]')?.dataset.switchLink ?? nodeGraph?.link ?? (nodeGraph?.renderer.type === 'scene-embed' ? nodeGraph.data.scene : undefined);
+				const link = event.target.closest?.('[data-switch-link]')?.dataset.switchLink ?? nodeGraph?.link ?? (nodeGraph?.renderer.type === 'scene-embed' && !nodeGraph.data.isFrameHidden ? nodeGraph.data.scene : undefined);
 				if (event.target.closest?.('button')) return;
 				// no link: in a scene edited in place, the click starts the edit on what was clicked
 				if (!link) { switchEditStartAt(store, switchEditTargetOf(event, node.id)); return; }
@@ -202,7 +203,7 @@ const SwitchFlow = observer(function SwitchFlow({ store, children }) {
 			}}
 			onNodeDragStop={(_event, node) => { if (node.data?.node?.renderer.type === 'scene-box') store.boxCommit(node.id); }}
 		>
-			<Background gap={18} size={1} />
+			<CanvasDots gap={18} size={1} />
 			<Controls showInteractive={false} />
 			{children}
 		</ReactFlow>

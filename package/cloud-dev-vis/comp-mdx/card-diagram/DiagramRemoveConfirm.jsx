@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { observer } from 'mobx-react-lite';
 import { Trash2 } from '../../../../main/frontend/UICommon.js';
-import { usePopupCornerOffset, windowRectGet } from './DiagramPopupPlace.js';
+import { usePointFollow, usePopupCornerOffset, windowRectGet } from './DiagramPopupPlace.js';
 
 // The question Delete asks before it takes away something other things depend on
 // (card-diagram-impl.md#removing-what-is-selected): what goes, what depends on it and what becomes
@@ -19,7 +19,9 @@ export const DiagramRemoveConfirm = observer(function DiagramRemoveConfirm({ edi
 	const rootRef = useRef(null);
 	const offset = usePopupCornerOffset(rootRef, windowRectGet, removal.key);
 	const rect = removal.rect;
-	const point = rect ? { x: rect.right + 8, y: rect.top } : { x: innerWidth / 2 - 150, y: innerHeight / 3 };
+	const pointAsked = rect ? { x: rect.right + 8, y: rect.top } : { x: innerWidth / 2 - 150, y: innerHeight / 3 };
+	// beside the thing it asks about, following it while the page scrolls (a box asked of nothing stays where it is)
+	const point = usePointFollow(rect ? pointAsked : null, { isSkipped: (element) => Boolean(rootRef.current?.contains(element)) }) ?? pointAsked;
 	// a pointer going down anywhere else gives it up, and does what it does there
 	useEffect(() => {
 		const pointerDown = (event) => { if (rootRef.current && !rootRef.current.contains(event.target)) editor.removeCancel({ isFocusKept: true }); };

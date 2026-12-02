@@ -29,7 +29,8 @@ import { ContainFooter, ContainFooterAdd } from './ContainFooter.jsx';
 // that drawing placed, read only.
 //
 //   data     title (a cell text: words and icons, typed where it stands), tone, gap, direction
-//            (column, the default; row; grid), columnCount (a grid: 2 when absent)
+//            (column, the default; row; grid), columnCount (a grid: 2 when absent), isCountHidden (true:
+//            the title bar says no count, for a stack whose cards are the parts of one thing, not many alike)
 //   contain  { nodeIdList, footer? }: the nodes it holds, in the order they are read (written by the
 //            editor: a card dropped on it goes in at the place marked, dragged out of it is a node of
 //            its own again); its footer, a strip across its bottom whatever its layout, a message
@@ -57,6 +58,7 @@ export function cardStackNormalize(data) {
 	if (data.columnCount !== undefined && !(Number.isInteger(data.columnCount) && data.columnCount >= 1)) throw new Error('The columns of a stack in a grid are a whole number, 1 or more.');
 	if (data.tone !== undefined && !cardStackToneList.includes(data.tone)) throw new Error(`The tone of a stack is one of ${cardStackToneList.join(', ')}.`);
 	if (data.gap !== undefined && (typeof data.gap !== 'number' || !(data.gap >= 0))) throw new Error('The gap of a stack is a number of pixels, 0 or more.');
+	if (data.isCountHidden !== undefined && typeof data.isCountHidden !== 'boolean') throw new Error('isCountHidden of a stack is true or false.');
 	return data;
 }
 
@@ -132,7 +134,7 @@ export const CardStack = observer(function CardStack({ node, editor, nodeId }) {
 				{isEditable
 					? <CellField as="span" className="doc-card-stack-title-text nodrag nopan" cell={cell} value={content.title ?? ''} isEditable onCommit={commit} fieldKey={`diagram-stack-title:${nodeId}`} ariaLabel="The title of the stack" placeholder="Title" />
 					: <span className="doc-card-stack-title-text"><CellValue cell={cell} text={content.title ?? ''} /></span>}
-				{heldList.length ? <span className="doc-card-stack-count">{heldList.length}</span> : null}
+				{heldList.length && !content.isCountHidden ? <span className="doc-card-stack-count">{heldList.length}</span> : null}
 				{heightWords ? (
 					<button type="button" className="doc-card-stack-height nodrag nopan" title={heightWords.title} aria-label={heightWords.label} aria-pressed={placed.isHeightFull}
 						onPointerDown={event => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); canvasStore.containHeightFullSet(nodeId, !placed.isHeightFull); }}>

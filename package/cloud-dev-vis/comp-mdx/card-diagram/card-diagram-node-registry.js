@@ -130,7 +130,7 @@ export const cardThreeDotsNodeKind = {
 export const cardDatabaseNodeKind = {
 	type: 'card-database',
 	label: 'Database',
-	contract: compactContract({ width: 320, height: 260 }),
+	contract: compactContract({ width: 320, height: 260 }, ['fill', 'stroke']),
 	schema: null,
 	Card: CardDatabase,
 	create: {

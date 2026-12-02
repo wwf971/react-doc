@@ -176,7 +176,11 @@ The page is never left blank, and never trapped: the note has the switcher too w
 ?doc=/__doc-item/doc-0-1#setup                                   the documents, a document, a place in it
 ?portal=frontend:w5j7ozoijzl/library                             a portal
 ?portal=frontend:w5j7ozoijzl/library&at=#/book/sci-fi/dune       a place inside it, in the portal's own words
+?portal=library                                                   a portal by its name alone: the one portal of the
+                                                                  page with that name
 ```
+
+- **A portal may be named by its name alone** (`?portal=tutorial`): the one portal of the page with that name, written into the address as its id once the registry knows the portals (`portalOfNameFind`). No portal of the name, or several, is a portal not known, and the host says so. This is how another app names a portal of a doc page it shows (db-migration-tool shows the portal `tutorial` of its doc page in a frame: `@react-doc-apps/db-migration/doc/dmt_impl_tutorial.md`), knowing the page and the name, never the object providing it.
 
 - **A portal's address names no document, a document's names no portal** (`portalLocationSearchBuild`, `DocStore.toBrowserHref`): each is whole, so a link is one or the other.
 - **Opening a portal is a step of the history**, and so is a place inside it (`atSet`; `historyMode: 'replace'` for a change that is none, a filter typed). Back leaves the place, then the portal, then the document before it.
@@ -220,7 +224,7 @@ The reading lists of `example_doc` provide the portal **Library** (`.doc-page/ty
 
 The package cv provides two portals over one state, in two looks (`@cv-dev/cv/doc/cv-portal.md`): a desk in Material UI and an archive room in 3D. Its doc page names the desk in `PortalDefault`, so the page it publishes on GitHub Pages opens on the app, its pages one click away; the desk's words come in English and Japanese, by a language of the package's own.
 
-Zatelier Drawboard provides one portal per project (`@react-doc-db-migration-tool/zatelier/drawboard/doc/zdb_impl_portal.md`): the face of a desktop app made for a browser, every place an address, writing the entry of its own object (its folders, the order of its drawings) while it is shown.
+Zatelier Drawboard provides one portal per project (`@react-doc-apps/zatelier/drawboard/doc/zdb_impl_portal.md`): the face of a desktop app made for a browser, every place an address, writing the entry of its own object (its folders, the order of its drawings) while it is shown.
 
 ## Files
 

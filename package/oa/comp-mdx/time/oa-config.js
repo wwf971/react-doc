@@ -14,6 +14,7 @@ import {
 //       oa:
 //         TimeClock: 12h
 //         TimeWeekStart: sunday
+//         SealLockMinutes: 15         # a sealed card opened stays open while used within this
 //         TimePeriodMap:              # parts of a day, a month, a year: added, changed, or taken away (null)
 //           lunch: day 11:30~14:00
 //           fy: year 04-01~03-31
@@ -27,7 +28,7 @@ import {
 export const oaConfigPackage = Object.freeze({
 	name: 'oa',
 	label: 'oa',
-	description: 'How the cards of oa write a time, where a week starts, and the parts of a day, a month, a year a time may be said in.',
+	description: 'How the cards of oa write a time, where a week starts, the parts of a day, a month, a year a time may be said in, and how long a sealed card stays open.',
 	configDefineList: Object.freeze([
 		{
 			key: 'TimeClock', type: 'enum', valueList: OA_TIME_CLOCK_LIST.map((one) => one.id), valueDefault: '24h',
@@ -44,6 +45,10 @@ export const oaConfigPackage = Object.freeze({
 		{
 			key: 'TimePeriodMap', type: 'stringMap', valueDefault: { ...OA_TIME_PERIOD_MAP_DEFAULT }, valuePattern: OA_TIME_PERIOD_PATTERN_TEXT,
 			description: 'The parts a time may be said in: a name (one word), and its place in its unit, read conservatively: "day 17:00~22:00" (a part of a day; an end before the start is on the next day), "month 21~" (days of a month; no end: to the last), "year 12-01~02-29" (a part of a year; an end before the start is in the next year). null takes one away.',
+		},
+		{
+			key: 'SealLockMinutes', type: 'number', valueDefault: 5,
+			description: 'The sealed cards of oa (a bank card, an account) opened in a page are locked again when nothing sealed was used for this many minutes: the keys, the values and the passphrases given are forgotten.',
 		},
 		{
 			key: 'TimePeriodWordMap', type: 'stringMap', valueDefault: { ...OA_TIME_PERIOD_WORD_MAP_DEFAULT }, valuePattern: '^\\S+$',
@@ -64,7 +69,8 @@ export function oaPreferenceGet(config = {}) {
 	const result = { ...PREFERENCE_DEFAULT };
 	for (const define of oaConfigPackage.configDefineList) {
 		const value = given[define.key];
-		if (define.type === 'stringMap' ? mappingIs(value) : define.valueList.includes(value)) result[define.key] = value;
+		const isValid = define.type === 'stringMap' ? mappingIs(value) : define.type === 'number' ? Number.isFinite(value) && value > 0 : define.valueList.includes(value);
+		if (isValid) result[define.key] = value;
 	}
 	return result;
 }

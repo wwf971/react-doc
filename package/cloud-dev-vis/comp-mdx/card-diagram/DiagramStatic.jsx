@@ -94,9 +94,14 @@ export const DiagramStaticNode = observer(function DiagramStaticNode({ id, node,
 
 export const diagramStaticEndsOf = (source, target) => ({ sourceX: source.x, sourceY: source.y, sourcePosition: source.side, targetX: target.x, targetY: target.y, targetPosition: target.side });
 
+const STATIC_MARKER_COLOR = '#64748b';
+const staticMarkerColorOf = connection => (typeof connection.style?.stroke === 'string' ? connection.style.stroke : STATIC_MARKER_COLOR);
+// a color as a part of an id
+const staticMarkerKeyOf = connection => staticMarkerColorOf(connection).replace(/[^a-zA-Z0-9]/g, '_');
+
 export function DiagramStaticLine({ connection, source, target, markerId }) {
 	const d = connectionPathBuild(connection, diagramStaticEndsOf(source, target));
-	return <path d={d} fill="none" style={connection.style} markerEnd={connection.markerEnd === 'none' || !markerId ? undefined : `url(#${markerId})`} />;
+	return <path d={d} fill="none" style={connection.style} markerEnd={connection.markerEnd === 'none' || !markerId ? undefined : `url(#${markerId}-${staticMarkerKeyOf(connection)})`} />;
 }
 
 // the lines of a diagram without a canvas: one svg per level of depth that has lines (DiagramDepth.js),
@@ -105,13 +110,17 @@ export function DiagramStaticLine({ connection, source, target, markerId }) {
 export function DiagramStaticLineLayers({ lineList, zIndexByKey, markerId, className }) {
 	const levelList = depthLineLevelListGet(lineList, zIndexByKey);
 	if (levelList.length === 0) levelList.push({ zIndex: 0, lineList: [] });
+	// an arrowhead in the color of its line: one marker for each color the lines have
+	const colorList = [...new Set(lineList.map(({ connection }) => staticMarkerColorOf(connection)))];
 	return levelList.map((level, index) => (
 		<svg key={level.zIndex} className={className} style={level.zIndex ? { zIndex: level.zIndex } : undefined} aria-hidden="true">
 			{index === 0 ? (
 				<defs>
-					<marker id={markerId} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
-						<path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b" />
-					</marker>
+					{colorList.map((color) => (
+						<marker key={color} id={`${markerId}-${staticMarkerKeyOf({ style: { stroke: color } })}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+							<path d="M 0 0 L 10 5 L 0 10 z" fill={color} />
+						</marker>
+					))}
 				</defs>
 			) : null}
 			{level.lineList.map(({ connection, source, target }) => <DiagramStaticLine key={connection.id} connection={connection} source={source} target={target} markerId={markerId} />)}

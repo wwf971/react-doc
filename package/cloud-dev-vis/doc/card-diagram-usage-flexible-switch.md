@@ -137,9 +137,12 @@ A node whose job is to open another scene is a **`scene-link`**: a pill with an 
     tone: green                                # blue, teal, green, amber, red, violet, slate
     statList: [12 rows]
     isChromeHidden: false                      # true: only the scene, no title line
+    isFrameHidden: false                       # true: the scene alone, filling the card: no frame, title line or margin
     padding: 0.03                              # the margin inside the card, a part of its size; this is the default
   handles: [{ id: in, direction: in, anchor: { side: left } }]
 ```
+
+**A scene used as a part of others** is embedded alone (`isFrameHidden: true`): the card is the scene and nothing else, as a [view alone in its card](#views-of-a-scene) is, whichever view it shows. So a card drawn once as a scene is shown in other scenes as if drawn there, and several of them can be laid over each other (a pile of the same card, each a little apart). Size the card as the box of the scene and nothing is scaled. Embedded so, it is a part of the scene it stands in, not a way to its own: a click on it opens nothing and the pointer resting on it frames nothing, unless the node names a `link`.
 
 A box written or named shows that part alone; what lies outside it stays out, until a click opens the scene. A scene keeps a margin inside its card by default, so nothing of it touches the border of the card, also for a scene inside a scene inside a scene. The nodes of a scene keep their ids when several scenes show them: a switch between two scenes with nodes in common moves those nodes instead of replacing them.
 

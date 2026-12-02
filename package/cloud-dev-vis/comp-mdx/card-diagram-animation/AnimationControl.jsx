@@ -93,6 +93,16 @@ function AnimationArrowDefs() {
 	);
 }
 
+// the head of a line of the chain: the color of the part played once the line is played to its end
+const AnimationChainHead = observer(function AnimationChainHead({ store, transition }) {
+	const progress = store.transitionProgressGet(transition.id);
+	return (
+		<svg className="doc-anim-chain-head" viewBox="0 0 6 6" aria-hidden="true" data-played={progress !== null && progress >= 0.999 ? '' : undefined} onClick={() => store.playTransition(transition)}>
+			<path d="M 0 0 L 6 3 L 0 6 z" />
+		</svg>
+	);
+});
+
 const AnimationStateChain = observer(function AnimationStateChain({ store }) {
 	const { stateList, transitionList } = store.spec;
 	return (
@@ -108,9 +118,7 @@ const AnimationStateChain = observer(function AnimationStateChain({ store }) {
 									<AnimationLinePath store={store} transition={transition} d="M 0 6 L 60 6" isMarker={false} onPlay={() => store.playTransition(transition)} />
 								</svg>
 								{/* beside the line, not on it: the line stretches with the row, the head keeps its shape */}
-								<svg className="doc-anim-chain-head" viewBox="0 0 6 6" aria-hidden="true" onClick={() => store.playTransition(transition)}>
-									<path d="M 0 0 L 6 3 L 0 6 z" />
-								</svg>
+								<AnimationChainHead store={store} transition={transition} />
 							</span>
 						) : null}
 					</div>

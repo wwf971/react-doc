@@ -3,12 +3,13 @@ import { observer } from 'mobx-react-lite';
 import { Player } from '@remotion/player';
 import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
 import {
-	Background, Controls, ReactFlow, ReactFlowProvider, ViewportPortal, getViewportForBounds, useNodesInitialized, useReactFlow,
+	Controls, ReactFlow, ReactFlowProvider, ViewportPortal, getViewportForBounds, useNodesInitialized, useReactFlow,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Check, CircleAlert, LoaderCircle } from '../../../../main/frontend/UICommon.js';
 import { DiagramEdge, DiagramNode, DiagramPointNode, DiagramRenderContext } from '../card-diagram/DiagramRender.jsx';
 import { useCanvasWheelGuard } from '../card-diagram/CanvasWheelGuard.js';
+import { CanvasDots } from '../card-diagram/CanvasDots.jsx';
 import { CanvasStill, useCanvasStill } from '../card-diagram/CanvasStill.jsx';
 import '../card-diagram/DiagramER.css';
 import { animationPositionOffsetGet, animationProgressGet, animationSceneAtFrame, animationSceneStyleBuild, animationViewBetween } from './AnimationData.js';
@@ -183,7 +184,7 @@ const AnimationFlow = observer(function AnimationFlow({ store, scope }) {
 			onNodesChange={canvasStore.nodeListChange}
 			onNodeMouseEnter={nodeMouseEnterNoop}
 		>
-			<Background gap={18} size={1} />
+			<CanvasDots gap={18} size={1} />
 			<Controls showInteractive={false} />
 			{plan.segmentList.map((segment) => (
 				<Sequence key={`${segment.transition.id}-${segment.frameStart}`} from={segment.frameStart} durationInFrames={segment.frameCount} layout="none">

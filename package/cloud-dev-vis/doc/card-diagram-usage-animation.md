@@ -275,7 +275,7 @@ A target no track names changes over the whole transition. `ease` is `linear`, `
 | a connection | `connection/id` | `opacity`, `progress` (0 to 1, how far it is drawn), `stroke`, `width` |
 | the camera (a track) | `camera` | when it moves |
 
-`*` stands for one step (`row/table/*`, `connection/to-*`); `*` alone is everything. A connection fades with its two nodes unless it says otherwise.
+`*` stands for one step (`row/table/*`, `connection/to-*`); `*` alone is everything. A connection fades with its two nodes unless it says otherwise, and its label with it (drawn apart from its path, over the canvas, it is hidden while the line is, and while the line is being drawn).
 
 ### The view of a state
 

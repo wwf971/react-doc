@@ -2,7 +2,6 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { reaction } from 'mobx';
 import { observer } from 'mobx-react-lite';
 import {
-	Background,
 	ControlButton,
 	Controls,
 	MiniMap,
@@ -28,6 +27,7 @@ import './DiagramER.css';
 import { DiagramVisualEdit } from './DiagramVisualEdit.jsx';
 import { cardDiagramNodeRegistry } from './card-diagram-node-registry.js';
 import { useCanvasWheelGuard } from './CanvasWheelGuard.js';
+import { CanvasDots } from './CanvasDots.jsx';
 import { CanvasStill, useCanvasStill } from './CanvasStill.jsx';
 import { DiagramSearchStore } from './DiagramSearchStore.js';
 import { diagramSceneSearch } from './DiagramSearch.js';
@@ -521,7 +521,7 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 			onReconnect={isEditing ? (edge, connection) => editor.reconnect(edge, connection) : undefined}
 			onReconnectEnd={isEditing ? (event, edge, handleType, state) => editor.reconnectEnd(edge, handleType, state, pointerFlowOf(event)) : undefined}
 		>
-			<Background gap={18} size={1} />
+			<CanvasDots gap={18} size={1} />
 			<Controls showInteractive={false}><DiagramSearchControl search={search} /></Controls>
 			{viewport.isMiniMapVisible ? <MiniMap position="bottom-right" pannable zoomable /> : null}
 			<DiagramPinLayer pinList={store.graph?.pinList} registry={registry} config={config} />

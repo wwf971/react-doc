@@ -4,10 +4,13 @@ import { dataUrlBytesGet, pdfFromJpegListBuild } from '../../frontend/src/lib/do
 
 // Printing and downloading the pages of a PageFlow (doc_page_impl_pagination.md#printing).
 //
-// Printing goes through a document of its own: a hidden iframe holding copies of the sheets
-// and of the page's stylesheets, and a stylesheet for the browser's engine. Nothing of the
-// page around (side panel, toolbars, the editor) is there, so nothing has to be hidden, and
-// the sheets print exactly as previewed: one sheet per page of the spec, no margin.
+// Printing goes through a document of its own: copies of the sheets and of the page's
+// stylesheets, and a stylesheet for the browser's engine (pageFlowPrintHtmlBuild). Nothing of
+// the page around (side panel, toolbars, the editor) is there, so nothing has to be hidden, and
+// the sheets print exactly as previewed: one sheet per page of the spec, no margin. It is the
+// page of a window of its own, as the document Download PDF prints is: a browser prints a frame
+// inside a page otherwise than a page (Chrome laid the sheets of a hidden frame out taller than
+// the preview, cutting the bottom of a full page), so a frame is only where no window opens.
 
 // the print profile of the browser running this page
 export function pageFlowPrintProfileGet() {
@@ -17,8 +20,31 @@ export function pageFlowPrintProfileGet() {
 export async function pageFlowPrint(rootElement, { title = 'pages', pageSpec } = {}) {
   const sheetList = rootElement ? [...rootElement.querySelectorAll('.doc-page-sheet')] : [];
   if (sheetList.length === 0) return { code: -1, message: 'no page to print' };
-  const spec = pageSpecNormalize(pageSpec);
   const engine = paginationEngineGet(navigator.userAgent);
+  // opened before anything is waited for: still the click asking for it, so no blocker stops it
+  const win = window.open('', '_blank', 'popup,width=880,height=1000');
+  if (!win) return pageFlowPrintInFrame(sheetList, { title, pageSpec, engine });
+  const doc = win.document;
+  doc.open();
+  doc.write(pageFlowPrintHtmlBuild(sheetList, { title, pageSpec, engine }));
+  doc.close();
+  await printDocumentReadyWait(doc);
+  let isDone = false;
+  const finish = () => {
+    if (isDone) return;
+    isDone = true;
+    win.close();
+  };
+  win.addEventListener('afterprint', () => setTimeout(finish, 100), { once: true });
+  win.focus();
+  win.print();
+  return { code: 0, message: '', data: { engine, isWindow: true } };
+}
+
+// the same document in a hidden frame of this page, where no window opens (a blocker, a browser
+// without windows): what the frame prints may differ from the preview (see above)
+async function pageFlowPrintInFrame(sheetList, { title, pageSpec, engine }) {
+  const spec = pageSpecNormalize(pageSpec);
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
   iframe.setAttribute('tabindex', '-1');
@@ -37,13 +63,7 @@ export async function pageFlowPrint(rootElement, { title = 'pages', pageSpec } =
   wrapper.className = 'doc-page-flow-print';
   for (const sheet of sheetList) wrapper.appendChild(doc.importNode(sheet, true));
   doc.body.appendChild(wrapper);
-  await stylesheetLoadWait(doc);
-  try {
-    await doc.fonts?.ready;
-  } catch {
-    // printed as the fonts are
-  }
-  await Promise.all([...doc.images].map((image) => image.decode?.().catch(() => undefined)));
+  await printDocumentReadyWait(doc);
   // the file a "Save as PDF" proposes is named after the title of the top document in some
   // browsers, of the printed frame in others: both say it while printing
   const titleBefore = document.title;
@@ -61,7 +81,18 @@ export async function pageFlowPrint(rootElement, { title = 'pages', pageSpec } =
   setTimeout(finish, 10 * 60 * 1000);
   win.focus();
   win.print();
-  return { code: 0, message: '', data: { engine } };
+  return { code: 0, message: '', data: { engine, isWindow: false } };
+}
+
+// what a print document waits for before it is printed: its stylesheets, its fonts, its images
+async function printDocumentReadyWait(doc) {
+  await stylesheetLoadWait(doc);
+  try {
+    await doc.fonts?.ready;
+  } catch {
+    // printed as the fonts are
+  }
+  await Promise.all([...doc.images].map((image) => image.decode?.().catch(() => undefined)));
 }
 
 function stylesheetLoadWait(doc) {

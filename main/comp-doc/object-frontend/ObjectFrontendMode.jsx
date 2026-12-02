@@ -23,15 +23,22 @@ import './ObjectFrontend.css';
 //                  config.portal.docState). absent: reading
 //   instanceKey    names this drawing among the others of the host: the state the mode keeps
 //                  (useCompState) is found again under it
+//   isBarHidden    the mode draws no bar of its own (its controls above what it draws: undo, a dialog of
+//                  it, a switch of its way): the host draws them where its own controls stand
+//   onBarChange(bar)   the mode hands what its bar holds to the host, whenever that changes, and null when
+//                  it is gone: { controlList, message } (doc_page_impl_obj_frontend.md#its-bar-drawn-by-the-host),
+//                  so the host's own buttons do what the mode's would
 //
 // The mode's component receives what it receives in a block: data { ref, mode, param } and
-// config.objectFrontend, the api of the object.
-export const ObjectFrontendMode = observer(function ObjectFrontendMode({ object, mode: modeIdAsked = '', param: paramAsked, onBlockChange, docState, instanceKey = '' }) {
+// config.objectFrontend, the api of the object; and config.modeHost { isBarHidden, onBarChange }, what the
+// host asks of its bar (in a block: none, the mode draws its bar).
+export const ObjectFrontendMode = observer(function ObjectFrontendMode({ object, mode: modeIdAsked = '', param: paramAsked, onBlockChange, docState, instanceKey = '', isBarHidden = false, onBarChange }) {
   const { objectFrontendStore } = useDocStores();
   const paramBlock = paramAsked ?? PARAM_NONE;
   const state = objectFrontendStore.objectGet(object);
   const { modeList, mode, param } = objectFrontendStore.modeResolve(state, modeIdAsked, paramBlock);
   const instanceId = `objectFrontendMode:${instanceKey}:${state.ref || object}:${mode?.id ?? ''}`;
+  const modeHost = useMemo(() => ({ isBarHidden: isBarHidden === true, onBarChange }), [isBarHidden, onBarChange]);
   const service = useMemo(
     () => objectFrontendServiceBuild({
       objectFrontendStore,
@@ -75,7 +82,7 @@ export const ObjectFrontendMode = observer(function ObjectFrontendMode({ object,
         compName={mode.comp}
         placement={OBJECT_FRONTEND_PLACEMENT}
         input={{ data: { ref: state.ref, mode: mode.id, param } }}
-        configRuntime={{ objectFrontend: service, docState: docState ?? DOC_STATE_READ, sourcePath: '', instanceId }}
+        configRuntime={{ objectFrontend: service, docState: docState ?? DOC_STATE_READ, sourcePath: '', instanceId, modeHost }}
       />
     </div>
   );

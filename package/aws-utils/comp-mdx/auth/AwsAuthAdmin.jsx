@@ -4,7 +4,9 @@ import { useDocStores } from '../../../../main/frontend/src/store/context.js';
 import { AuthSessionLine } from '../../../../main/comp-doc/auth/AuthSessionLine.jsx';
 import { PanelPopup } from '../../../../main/comp-doc/popup/PanelPopup.jsx';
 import { timeTextDisplay } from '../../../../main/frontend/src/lib/time-text.js';
+import { DocTable } from '../../../../main/comp-doc/kit/DocTable.jsx';
 import { authAccountModelGet } from './AuthAccountModel.js';
+import { ACCOUNT_CONFIRM_BY_ID, ACCOUNT_FORM_BY_KIND, accountStateGet, roleNoteGet } from './account-admin-word.js';
 import { AwsAuthMfaPopup } from './AwsAuthSession.jsx';
 import './AwsAuth.css';
 
@@ -111,54 +113,22 @@ const AwsAuthAdminConsole = observer(function AwsAuthAdminConsole({ model }) {
       {admin.requestList.length > 0 ? (
         <div className="aws-auth-section">
           <div className="aws-auth-section-title">Requests for an account <span className="aws-auth-count">{admin.requestList.length}</span></div>
-          <div className="aws-auth-table-scroll">
-            <table className="aws-auth-table">
-              <thead><tr><th>Email</th><th>Name</th><th>Note</th><th>Asked</th><th /></tr></thead>
-              <tbody>
-                {admin.requestList.map((request) => (
-                  <tr key={request.requestId}>
-                    <td className="aws-auth-cell-wide" title={request.email}>{request.email}</td>
-                    <td className="aws-auth-cell-wide" title={request.name}>{request.name}</td>
-                    <td className="aws-auth-cell-wide" title={request.note}>{request.note}</td>
-                    <td className="aws-auth-cell-time">{timeTextDisplay(request.timeCreated)}</td>
-                    <td className="aws-auth-cell-action">
-                      <button type="button" className="doc-button" data-primary onClick={() => model.adminFormOpen('approve', request)}>Approve…</button>
-                      <button type="button" className="doc-button" onClick={() => void model.adminRequestReject(request.requestId)}>Reject</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DocTable tableId="aws-auth-admin-request" columnList={requestColumnListGet(model)} rowList={admin.requestList} rowIdGet={(request) => request.requestId} rowCountMax={6} />
         </div>
       ) : null}
 
       <div className="aws-auth-section">
         <div className="aws-auth-section-title">Accounts <span className="aws-auth-count">{admin.userList.length}</span></div>
-        <div className="aws-auth-table-scroll">
-          <table className="aws-auth-table" data-selectable>
-            <thead><tr><th>User name</th><th>Name</th><th>Email</th><th>State</th><th>Roles</th><th>MFA</th><th>Created</th></tr></thead>
-            <tbody>
-              {admin.userList.map((one) => (
-                <tr key={one.userId} {...(one.userId === admin.userIdSelected ? { 'data-selected': true } : {})} onClick={() => model.adminUserSelect(one.userId)}>
-                  <td className="aws-auth-cell-wide" title={one.userName}>{one.userName}</td>
-                  <td className="aws-auth-cell-wide" title={one.name}>{one.name}</td>
-                  <td className="aws-auth-cell-wide" title={one.email}>{one.email}</td>
-                  <td><span className="doc-badge-outline" {...stateAttributeGet(one)}>{stateTextGet(one)}</span></td>
-                  <td className="aws-auth-cell-wide" title={(one.groupList ?? []).join(', ')}>{(one.groupList ?? []).join(', ')}</td>
-                  <td title={one.isMfaRequired ? `required since ${timeTextDisplay(one.timeMfaRequired)}` : ''}>{one.isMfaEnabled ? 'on' : 'off'}{one.isMfaRequired ? <span className="doc-badge-outline" data-primary>required</span> : null}</td>
-                  <td className="aws-auth-cell-time">{timeTextDisplay(one.timeCreated)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DocTable
+          tableId="aws-auth-admin-account" columnList={ACCOUNT_COLUMN_LIST} rowList={admin.userList} rowIdGet={(one) => one.userId}
+          rowIdChosen={admin.userIdSelected} onRowClick={(one) => model.adminUserSelect(one.userId)} emptyText="No account yet."
+        />
         {/* the actions of the account chosen: a row of its own below the table, of one height
             whether an account is chosen or not, so choosing moves nothing */}
         <div className="aws-auth-action-area">
           <div className="aws-auth-action-title">{user ? `${user.userName}${isSelf ? ' (you)' : ''}` : 'Choose an account to change it'}</div>
           <div className="aws-auth-button-row">
-            <button type="button" className="doc-button" disabled={!user || isPending} onClick={() => model.adminFormOpen('edit', user)}>Edit…</button>
+            <button type="button" className="doc-button" disabled={!user || isPending} title="The roles say what the account may use; its name too" onClick={() => model.adminFormOpen('edit', user)}>Edit roles…</button>
             {user?.status === 'disabled'
               ? <button type="button" className="doc-button" disabled={isPending} onClick={() => void model.adminUserAction('enable', 'The account can sign in again.')}>Enable</button>
               : <button type="button" className="doc-button" disabled={!user || isPending || isSelf} title={isSelf ? 'An admin does not disable itself' : 'It cannot sign in, its sessions end, our services refuse it'} onClick={() => model.adminConfirmSet('disable')}>Disable</button>}
@@ -173,8 +143,8 @@ const AwsAuthAdminConsole = observer(function AwsAuthAdminConsole({ model }) {
           <div className="aws-auth-confirm-row">
             {admin.confirm && user ? (
               <>
-                <span>{CONFIRM_BY_ID[admin.confirm].question(user)}</span>
-                <button type="button" className="doc-button" data-danger onClick={() => void model.adminUserAction(CONFIRM_BY_ID[admin.confirm].action, CONFIRM_BY_ID[admin.confirm].done, CONFIRM_BY_ID[admin.confirm].body)}>{CONFIRM_BY_ID[admin.confirm].label}</button>
+                <span>{ACCOUNT_CONFIRM_BY_ID[admin.confirm].question(user)}</span>
+                <button type="button" className="doc-button" data-danger onClick={() => void model.adminUserAction(ACCOUNT_CONFIRM_BY_ID[admin.confirm].action, ACCOUNT_CONFIRM_BY_ID[admin.confirm].done, ACCOUNT_CONFIRM_BY_ID[admin.confirm].body)}>{ACCOUNT_CONFIRM_BY_ID[admin.confirm].label}</button>
                 <button type="button" className="doc-button" onClick={() => model.adminConfirmSet('')}>Cancel</button>
               </>
             ) : (
@@ -187,20 +157,48 @@ const AwsAuthAdminConsole = observer(function AwsAuthAdminConsole({ model }) {
   );
 });
 
-const CONFIRM_BY_ID = {
-  disable: { action: 'disable', label: 'Disable', done: 'The account is disabled: it cannot sign in, and its sessions were ended.', question: (user) => `Disable ${user.userName}? It cannot sign in until it is enabled again.` },
-  mfaReset: { action: 'mfa/reset', label: 'Turn off', done: 'The authenticator app of the account was turned off.', question: (user) => `Turn off the authenticator app of ${user.userName}?` },
-  mfaRequire: {
-    action: 'mfa/require', body: { isRequired: true }, label: 'Require', done: 'MFA is required of the account: its sessions were ended, and our services serve it only with one that passed MFA.',
-    question: (user) => `Require MFA of ${user.userName}? Every session it holds ends now; it signs in again with the code of its authenticator app${user.isMfaEnabled ? '' : ', which it must turn on first'}.`,
+// the columns of the tables of the console (DocTable: widths and order dragged by the reader, kept)
+const CellText = ({ text, isMuted = false, title }) => <span className={`doc-console-cell-text${isMuted ? ' is-muted' : ''}`} title={title ?? text}>{text}</span>;
+
+const ACCOUNT_COLUMN_LIST = [
+  { id: 'userName', label: 'User name', width: 130, render: (one) => <CellText text={one.userName} /> },
+  { id: 'name', label: 'Name', width: 90, render: (one) => <CellText text={one.name ?? ''} /> },
+  { id: 'email', label: 'Email', width: 160, render: (one) => <CellText text={one.email ?? ''} /> },
+  { id: 'state', label: 'State', width: 80, render: (one) => <span className="doc-badge-outline" {...stateAttributeGet(one)}>{accountStateGet(one)}</span> },
+  { id: 'roles', label: 'Roles', width: 160, render: (one) => <CellText text={(one.groupList ?? []).join(', ')} /> },
+  {
+    id: 'mfa', label: 'MFA', width: 104,
+    render: (one) => (
+      <span className="aws-auth-cell-mfa" title={one.isMfaRequired ? `required since ${timeTextDisplay(one.timeMfaRequired)}` : ''}>
+        {one.isMfaEnabled ? 'on' : 'off'}{one.isMfaRequired ? <span className="doc-badge-outline" data-primary>required</span> : null}
+      </span>
+    ),
   },
-  delete: { action: 'delete', label: 'Delete', done: 'The account was deleted.', question: (user) => `Delete ${user.userName} for good? What our services hold under its user id stays.` },
-};
+  { id: 'created', label: 'Created', width: 140, render: (one) => <CellText text={timeTextDisplay(one.timeCreated)} isMuted /> },
+];
+
+function requestColumnListGet(model) {
+  return [
+    { id: 'email', label: 'Email', width: 170, render: (request) => <CellText text={request.email ?? ''} /> },
+    { id: 'name', label: 'Name', width: 120, render: (request) => <CellText text={request.name ?? ''} /> },
+    { id: 'note', label: 'Note', width: 170, render: (request) => <CellText text={request.note ?? ''} /> },
+    { id: 'asked', label: 'Asked', width: 140, render: (request) => <CellText text={timeTextDisplay(request.timeCreated)} isMuted /> },
+    {
+      id: 'action', label: '', width: 186, isFixed: true, align: 'right',
+      render: (request) => (
+        <span className="aws-auth-cell-action">
+          <button type="button" className="doc-button" data-primary onClick={(event) => { event.stopPropagation(); model.adminFormOpen('approve', request); }}>Approve…</button>
+          <button type="button" className="doc-button" onClick={(event) => { event.stopPropagation(); void model.adminRequestReject(request.requestId); }}>Reject</button>
+        </span>
+      ),
+    },
+  ];
+}
 
 // the forms of the console, one dialog: a new account, an account edited, a request approved
 const AwsAuthAdminFormPopup = observer(function AwsAuthAdminFormPopup({ model }) {
   const { form, groupList } = model.admin;
-  const kind = FORM_BY_KIND[form.kind];
+  const kind = ACCOUNT_FORM_BY_KIND[form.kind];
   return (
     <PanelPopup panelId="awsAuthAdminForm" title={kind?.title ?? ''} isOpen={Boolean(kind)} onClose={() => model.adminFormClose()} className="doc-auth-popup aws-auth-form-popup" bodyClassName="doc-auth-popup-body">
       {kind ? (
@@ -228,7 +226,7 @@ const AwsAuthAdminFormPopup = observer(function AwsAuthAdminFormPopup({ model })
             <span className="doc-auth-field-label">Roles</span>
             <span className="aws-auth-group-list">
               {groupList.map((group) => (
-                <label key={group.name} className="doc-auth-check" title={group.description || (group.isAdminGroup ? 'May use this console' : '')}>
+                <label key={group.name} className="doc-auth-check" title={roleNoteGet(group)}>
                   <input type="checkbox" checked={form.groupList.includes(group.name)} onChange={() => model.adminFormGroupToggle(group.name)} />
                   <span>{group.name}{group.isAdminGroup ? ' (account admin)' : ''}</span>
                 </label>
@@ -246,21 +244,8 @@ const AwsAuthAdminFormPopup = observer(function AwsAuthAdminFormPopup({ model })
   );
 });
 
-const FORM_BY_KIND = {
-  create: { title: 'New account', submitLabel: 'Create and invite', note: 'An invitation with a user name and a temporary password goes to the email. The person chooses a password at the first sign-in.' },
-  edit: { title: 'Edit the account', submitLabel: 'Save', note: 'The groups say what the account may use: they replace the ones it has.' },
-  approve: { title: 'Approve the request', submitLabel: 'Approve and invite', note: 'Approving creates the account: an invitation with a user name and a temporary password goes to the email.' },
-};
-
-function stateTextGet(user) {
-  if (user.status === 'disabled') return 'disabled';
-  if (user.cognitoStatus === 'FORCE_CHANGE_PASSWORD') return 'invited';
-  if (user.cognitoStatus === 'RESET_REQUIRED') return 'password reset';
-  return 'active';
-}
-
 function stateAttributeGet(user) {
   if (user.status === 'disabled') return { 'data-error': true };
-  return stateTextGet(user) === 'active' ? { 'data-primary': true } : {};
+  return accountStateGet(user) === 'active' ? { 'data-primary': true } : {};
 }
 

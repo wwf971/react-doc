@@ -1,0 +1,119 @@
+/* .doc-table: the table of the page (comp-doc/kit/DocTable.jsx), the FolderView of
+   react-comp-misc in the look of the page. Every table of a mode, a console or a block takes this
+   look by being a DocTable: nothing restyles FolderView again. style.css imports this file outside
+   the layer of the shared classes, as it does path.css: FolderView brings an unlayered stylesheet
+   with greys of its own, which a layered rule would lose to whatever its specificity
+   (doc_page_impl.md#shared-styles). */
+
+.doc-table {
+  position: relative;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* as high as its place gives: a console, a panel of one height. Of no weight (:where), so the place
+   of a table sets another flex or least height under its own class whatever the order of the sheets */
+:where(.doc-table.is-fill) {
+  flex: 1 1 0;
+  min-height: 120px;
+}
+
+.doc-table .folder-view-container {
+  border: 0;
+  border-radius: 0;
+}
+
+.doc-table .folder-view-switcher-content.has-body-height {
+  overscroll-behavior-y: contain;
+}
+
+.doc-table .folder-header {
+  border-bottom: 1px solid var(--color-fd-border);
+  background: var(--color-fd-muted, #f5f6f8);
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.doc-table .folder-header-cell {
+  padding: 4px 10px;
+  border-right: 0;
+}
+
+.doc-table .folder-col-resize-indicator,
+.doc-table .folder-header-separator-indicator {
+  background: var(--color-fd-primary);
+}
+
+.doc-table .folder-body {
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.doc-table .folder-body .folder-body-row {
+  border-right: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-fd-border) 70%, transparent);
+  cursor: default;
+}
+
+.doc-table.is-clickable .folder-body .folder-body-row {
+  cursor: pointer;
+}
+
+.doc-table .folder-body.selection-none .folder-body-row:hover {
+  background: var(--color-fd-accent, #f2f5f9);
+}
+
+/* the row chosen (rowIdChosen) */
+.doc-table .folder-body .folder-body-row.selected,
+.doc-table .folder-body.selection-none .folder-body-row.selected:hover {
+  background: color-mix(in srgb, var(--color-fd-primary) 11%, transparent);
+}
+
+.doc-table .folder-body-cell {
+  align-items: center;
+  min-height: 34px;
+  padding: 3px 10px;
+  border-right: 0;
+}
+
+/* a cell cuts what does not fit, with a mark saying so */
+.doc-table .folder-body-cell-content,
+.doc-table .folder-body-cell-content-custom {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.doc-table .folder-body-cell[style*="right"] .folder-body-cell-content,
+.doc-table .folder-body-cell[style*="right"] .folder-body-cell-content-custom {
+  justify-content: flex-end;
+}
+
+/* rows of one height and one line (a table as high as its rows): the head and every row
+   --doc-table-row-height, which the height of the table counts by */
+.doc-table.is-rows .folder-header,
+.doc-table.is-rows .folder-body .folder-body-row {
+  box-sizing: border-box;
+  height: var(--doc-table-row-height, 34px);
+}
+
+.doc-table.is-rows .folder-body-cell {
+  min-height: 0;
+  height: 100%;
+}
+
+/* what is said when there are no rows, under the head (.doc-console-table-empty: the same words
+   standing where a console shows no table) */
+.doc-table-empty,
+.doc-console-table-empty {
+  position: absolute;
+  inset: 44px 0 auto;
+  padding: 0 14px;
+  color: var(--color-fd-muted-foreground);
+  text-align: center;
+  pointer-events: none;
+}

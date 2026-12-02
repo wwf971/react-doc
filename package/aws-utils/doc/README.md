@@ -102,6 +102,8 @@ mode: session
 | `session` (default) | who is signed in, what the account service knows of them (user id, roles, MFA, the identities it signs in with), which parts of the page use the session; signing in and out, registering where the deployment lets people, changing the password, turning on the authenticator app, asking for an account |
 | `admin` | [the account admin console](#the-account-admin-console) |
 
+Every auth provider also provides the portal **Accounts** ([the portal Accounts](#the-portal-accounts)): the same console as an app in the whole window.
+
 **Signing in happens inside the page**: a form in steps (user name and password; a new password at the first sign-in; the code of the authenticator app), in the dialog of the page or standing inline. The password goes to Cognito over https and nowhere else. A person chooses whether the session stays on this browser or lasts while the tab does. The steps and the calls are in [the auth contract](auth-contract.md#signing-in-inside-the-page).
 
 **Registering is a step of the same form**, where the deployment lets people ([the auth contract](auth-contract.md#registering-inside-the-page)): an email and a password, then a link by email that leads back to the page and confirms the address. **Continue with Google** is the one way in that leaves the page ([another identity provider](auth-contract.md#signing-in-through-another-identity-provider)); a person who has an account of the same address is signed in to that account, whichever way they come in by ([one person, one account](auth-contract.md#one-person-one-account)).
@@ -114,9 +116,11 @@ comp-mdx/auth/
   AuthSignInModel.js      the state of the sign-in form, step by step
   AuthSignIn.jsx          the form
   account-api.js          the client of the account service
-  AuthAccountModel.js     the state of the two modes: me, password, MFA, the console
+  AuthAccountModel.js     the state of the two modes and the portal: me, password, MFA, the console
+  account-admin-word.js   what the console says, the same in the mode and the portal: states, forms, confirmations
   AwsAuthSession.jsx      the mode session
   AwsAuthAdmin.jsx        the mode admin
+  portal/                 the portal Accounts (Material UI): AwsAuthAdminPortal.jsx, its comp.yaml
   qr-code.js              the QR code of the MFA key (drawn in the page: the key never leaves it)
 ```
 
@@ -127,7 +131,7 @@ The mode `admin` of an auth provider is the account console: a component a docum
 ```text
 Requests for an account     email, name, note        [Approve…] [Reject]
 Accounts                    user name, name, email, state, roles, MFA, created
-  the account chosen        [Edit…] [Disable | Enable] [Reset the password] [End sessions] [Turn off MFA]
+  the account chosen        [Edit roles…] [Disable | Enable] [Reset the password] [End sessions] [Turn off MFA]
                             [Require MFA… | Stop requiring MFA] [Delete]
 [New account…]              email, user name, name, roles   -> an invitation with a temporary password by email
 ```
@@ -137,6 +141,28 @@ Accounts                    user name, name, email, state, roles, MFA, created
 - **The console decides nothing.** Every change is a call of the account service, which checks the caller; a page that skipped the checks would be refused the same way.
 - **An account may be required to use MFA.** For an account that reaches what matters, the admin requires MFA of it: its sessions end, and our services serve it from then on only with a session that passed MFA, refusing an older one at its next request. An account without an authenticator app is told so in its session view, turns one on, and signs in again with its code ([the auth contract](auth-contract.md#an-account-that-must-use-mfa)). An account other programs sign in with by password alone cannot be required: those programs would be refused.
 - **An admin is not the root of anything.** It can change accounts and their roles in one user pool, through the narrow IAM role of the service, and holds no AWS credentials.
+- **Roles are given in Edit roles…**: a role per box, the ones ticked replacing the ones the account has (its name is changed there too). An admin edits its own roles as any other account's, except that it keeps `account-admin`; its session is read anew once saved, so the page and our services see the new roles without signing in again. Another account sees them at its next sign-in, or when its session is renewed.
+- **Its tables are the table of the page** (`DocTable`, react-doc `main/comp-doc/kit/`): a column is resized by dragging the border between two heads and moved by dragging its head; the widths and the order are kept in this browser.
+
+### The portal Accounts
+
+The type `aws-utils.auth-cognito` declares the portal `accounts` (`portalList` in `type.yaml`), so every auth provider of a page provides it: the console of the account admin as an app in the whole window, in Material UI, built of react-comp-misc's kit as the desk apps are (`DeskShell`, `DataTable`, `FormDialog`, `CheckList`, `FactTile`; `@react-comp-misc/mui/README.md`). It draws the model of the mode `admin` (`AuthAccountModel`) and says the same words (`account-admin-word.js`): the two never disagree.
+
+```text
+┌ [Accounts ⌄] │ Accounts 4 accounts  [⌕ Find an account]  [+ New account]       [● who ⌄] [Doc page] ┐
+├────────────────┬──────────────────────────────────────────────────────────────────────────────────┤
+│ Every account 4│ Every account                                                     [Read again]  │
+│ Requests      1│ account (user name; name · email) │ state │ roles │ MFA │ created │ [Edit roles] [⋯] │
+│ ROLES          │ (a click on a row opens the account: its roles, state, app, email, created, actions)│
+│ account-admin 2│                                                                                  │
+│ product-cv    1│ a role chosen at the left: the accounts holding it, its description over them      │
+└────────────────┴──────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Places, in the address**: every account (`?portal=frontend:{id}/accounts`), the requests (`&at=requests`), the accounts holding one role (`&at=role/{name}`). Back and Forward are the browser's; the words typed in Find narrow the place shown.
+- **A click on an account opens it**: its basic things as tiles (its roles first, a click on them edits them), and its actions. **Edit roles** stands in every row; the other actions are under its ⋯, those asked again ending in "…". The columns are resized by dragging the border between two heads (`DataTable`, kept in this browser).
+- **Who may use it is the account service's to say**, as for the mode: signed out, it offers to sign in; an account without `account-admin` is told so (with Read again for a role given just now); an admin without an authenticator app is offered to turn it on.
+- **A deployment shows it only where it lists it**: a product shows the portals its deployment lists (`portal.shownList`), so the Accounts portal of the page of a product stays hidden there. The management center (`aws_oa/_doc_page_center`) shows it beside Home, Vault, Deploy and Code once its page is made again.
 
 ## The notebook
 

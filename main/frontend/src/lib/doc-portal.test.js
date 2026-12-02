@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   PORTAL_DOC_NAME, portalDeclareListOfObjectGet, portalDeclareListRead, portalDeclareListResolve, portalDeviceGet, portalDeviceIsFit, portalDocAliasGet,
-  portalDocIdBuild, portalGroupListBuild, portalIdBuild, portalIdSplit, portalListBuild, portalLocationRead, portalLocationSearchBuild, portalSearch,
+  portalDocIdBuild, portalGroupListBuild, portalIdBuild, portalIdSplit, portalListBuild, portalLocationRead, portalLocationSearchBuild, portalOfNameFind, portalSearch,
 } from './doc-portal.js';
 
 // Portals: the pure part (doc_page_impl_portal.md): ids, declarations, the registry, the location.
@@ -139,7 +139,8 @@ test('a search finds by every word, in the label, the description, the provider,
 test('the location names a portal and the place inside it', () => {
   assert.deepEqual(portalLocationRead('?portal=frontend%3Aaaa%2Farchive&at=%2Fexample%2Fcv'), { portalId: 'frontend:aaa/archive', at: '/example/cv' });
   assert.deepEqual(portalLocationRead('?doc=%2Fa'), { portalId: '', at: '' });
-  assert.deepEqual(portalLocationRead('?portal=nonsense'), { portalId: '', at: '' });
+  // neither an id nor a name (a word alone is a name: below)
+  assert.deepEqual(portalLocationRead('?portal=non%2Fsense%2F'), { portalId: '', at: '' });
   // a portal shown: the route of the documents is taken out, other parameters stay
   assert.equal(portalLocationSearchBuild('?doc=%2Fa&x=1', 'frontend:aaa/archive', '/example'), '?x=1&portal=frontend%3Aaaa%2Farchive&at=%2Fexample');
   assert.equal(portalLocationSearchBuild('?portal=frontend%3Aaaa%2Farchive&at=%2Fold', 'frontend:aaa/room'), '?portal=frontend%3Aaaa%2Froom');
@@ -156,4 +157,15 @@ test('a device by the stipulated words, and what a portal is made for', () => {
   assert.equal(portalDeviceIsFit({ deviceList: [] }, 'mobile'), true);
   assert.equal(portalDeviceIsFit({ deviceList: ['browser', 'desktop'] }, 'mobile'), false);
   assert.equal(portalDeviceIsFit({ deviceList: ['browser'] }, 'browser'), true);
+});
+
+test('an address may name a portal by its name alone: the one portal of the page with it', () => {
+  assert.deepEqual(portalLocationRead('?portal=tutorial&at=%2Fmain'), { portalId: 'tutorial', at: '/main' });
+  assert.equal(portalLocationRead('?portal=no%20name').portalId, '');
+  const portalList = [{ id: 'frontend:a/tutorial' }, { id: 'frontend:a/console' }, { id: 'frontend:b/console' }, { id: 'docPage:x/doc' }];
+  assert.equal(portalOfNameFind(portalList, 'tutorial')?.id, 'frontend:a/tutorial');
+  // two of the name, none of it, an id: no portal by name
+  assert.equal(portalOfNameFind(portalList, 'console'), undefined);
+  assert.equal(portalOfNameFind(portalList, 'room'), undefined);
+  assert.equal(portalOfNameFind(portalList, 'frontend:a/tutorial'), undefined);
 });

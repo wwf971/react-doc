@@ -179,9 +179,11 @@ export function cellBraceTextBuild(body, sigil = '', param = undefined) {
 }
 
 // a brace token of a parsed text written again with a change: { body?, param? }, the
-// parameters merged a key at a time (null removes one). what a card editing one token
-// answers with (doc_page_impl_edit_cell.md#a-token-selected-its-card)
+// parameters merged a key at a time (null removes one); or { text }: the token replaced by
+// that text as kept (words, styled words, other tokens: what it reads written out where it
+// stood). what a card editing one token answers with (doc_page_impl_edit_cell.md#a-token-selected-its-card)
 export function cellTokenTextBuild(part, change = {}) {
+  if (typeof change?.text === 'string') return change.text;
   if (!part?.kind?.brace) return part?.raw ?? '';
   const param = { ...part.param };
   for (const [key, value] of Object.entries(change.param ?? {})) {

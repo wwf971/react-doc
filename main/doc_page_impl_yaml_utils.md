@@ -213,7 +213,7 @@ A program that is not written in JavaScript uses the same functions through **`p
 | `{ op: 'update', text, value, option? }` | `{ text, isChanged, rewriteList }` (`yamlTextUpdateBuild`) |
 | `{ op: 'dump', value, option? }` | `{ text }` (`yamlTextDumpBuild`) |
 
-Every answer is `{ code, message?, data? }`: 0 done, -1 refused (the reason in `message`), -2 a request it cannot read. It runs in Node.js 18 or later and in Electron's own runtime (`ELECTRON_RUN_AS_NODE=1`): from the source `node --import tsx plugin/doc-yaml-runner.ts`; an app that ships neither react-doc nor its `node_modules` bundles it into one CommonJS file with `yaml` inside (esbuild, platform node), as db-migration-tool does (`@react-doc-db-migration-tool/main/doc/dmt_impl_yaml_text.md`).
+Every answer is `{ code, message?, data? }`: 0 done, -1 refused (the reason in `message`), -2 a request it cannot read. It runs in Node.js 18 or later and in Electron's own runtime (`ELECTRON_RUN_AS_NODE=1`): from the source `node --import tsx plugin/doc-yaml-runner.ts`; an app that ships neither react-doc nor its `node_modules` bundles it into one CommonJS file with `yaml` inside (esbuild, platform node), as db-migration-tool does (`@react-doc-apps/db-migration/doc/dmt_impl_yaml_text.md`).
 
 ## Where it is used
 

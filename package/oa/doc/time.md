@@ -153,9 +153,10 @@ config:
       TimeWeekStart: sunday   # monday (default) ... sunday: the first column of a timetable, what "week" covers
       TimePeriodMap: {...}    # the parts (above)
       TimePeriodWordMap: {...}
+      SealLockMinutes: 15     # 5 (default): a sealed card opened stays open while used within this (sealed.md)
 ```
 
-Every component of the package that writes a time is handed them (`config.packageConfig`); another package reads them through the config service (`packageConfigGet('oa', docPath)`). An app drawing the cards without a doc page gets the defaults.
+Every component of the package that writes a time is handed them (`config.packageConfig`), and every sealed card ([Sealed cards](./sealed.md#open-and-locked)); another package reads them through the config service (`packageConfigGet('oa', docPath)`). An app drawing the cards without a doc page gets the defaults.
 
 ## A card at a time
 

@@ -101,8 +101,8 @@ export const CardDatabase = observer(function CardDatabase({ node, nodeId }) {
 		<div data-node-id={nodeId} data-tone={node.data.tone || 'slate'} className="doc-card-database" style={{ height }}>
 			<svg className="doc-card-database-drawing" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
 				<path className="doc-card-database-body" d={`M ${left} ${top} V ${bottom} A ${radiusX} ${radiusY} 0 0 0 ${right} ${bottom} V ${top}`} />
-				<path className="doc-card-database-band" d={arc(top + (bottom - top) * 0.16)} />
-				<path className="doc-card-database-band" d={arc(top + (bottom - top) * 0.84)} />
+				{node.data.isBandHidden ? null : <path className="doc-card-database-band" d={arc(top + (bottom - top) * 0.16)} />}
+				{node.data.isBandHidden ? null : <path className="doc-card-database-band" d={arc(top + (bottom - top) * 0.84)} />}
 				<ellipse className="doc-card-database-top" cx={width / 2} cy={top} rx={radiusX} ry={radiusY} />
 			</svg>
 			<div className="doc-card-database-text" style={{ top: top + radiusY, bottom: height - bottom - radiusY * 0.2 }}>

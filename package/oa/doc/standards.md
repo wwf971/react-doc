@@ -65,6 +65,12 @@ A card of another package that exposes the same is read the same: a weekly timet
 
 What people say differently (12 or 24 hours, the first day of a week, the format of a time, the words for the parts of a day) is a preference of the package ([Preferences](./time.md#preferences)), set per doc page, document or reader, never fixed in a card. A card may name its own format; a preference is the default.
 
-## 9. How a card looks and is edited
+## 9. Secrets are sealed, with a key the reader gives
+
+What should not be read by whoever reads the document (a card number, a password) is **sealed**: encrypted in the page with a key made from a passphrase the reader gives, which nothing keeps ([Sealed cards](./sealed.md)). A sealed card says which of its fields stay in the clear (what it is called, its type, its site) and seals everything else, its entries of its own included. Nothing sealed is written in the clear: not in the document, not in its history, not in the storage of the browser. A secret is masked where it stands until it is asked for, and copied without being shown.
+
+*Why:* a document is copied, synced, kept in a repository; a value written in it is as public as its least careful copy. A key made from what the reader knows leaves the copies harmless.
+
+## 10. How a card looks and is edited
 
 One face, the sans-serif of the page, for every value (figures in tabular digits, never a monospace face); sized with what holds it; everything a card says changed, added and removed on the card itself, nothing moving as it is edited ([How a card is made](./README.md#how-a-card-is-made)).

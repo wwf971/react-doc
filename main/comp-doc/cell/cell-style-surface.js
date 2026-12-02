@@ -7,7 +7,7 @@ import {
   cellStyleValueOffsetMapGet, cellStyleValueSegListBuild, cellStyleValueTextGet, cellStyleValueTextKeptGet, cellStyleValueTextNormalize,
 } from '../../frontend/src/lib/doc-cell-style.js';
 import { cellStyleShortcutKindGet } from './cell-style-define.js';
-import { cellSurfaceCaretSet, cellSurfaceRangeBuild, cellSurfaceSelectionGet, cellSurfaceSelectionSet } from './cell-surface.js';
+import { cellSurfaceCaretSet, cellSurfacePointIsOn, cellSurfaceRangeBuild, cellSurfaceSelectionGet, cellSurfaceSelectionSet } from './cell-surface.js';
 import { cellValueInlineIs, cellValueIsStyled, cellValueRead } from './cell-value.js';
 
 // The typed text of a cell with its styles drawn (doc_page_impl_edit_cell.md#typing-styled-text):
@@ -41,7 +41,10 @@ import { cellValueInlineIs, cellValueIsStyled, cellValueRead } from './cell-valu
 //   the text as kept     〒{{address/jp/postal}} 東京都
 //   the surface          〒<span data-cell-value="v1">100-0001</span> 東京都
 //
-//   typed at its edge            the side of the caret says, as at the edge of a styled segment
+//   typed at its edge            the side of the caret says, as at the edge of a styled segment;
+//                                a click says the side it landed on: on the value's words, inside;
+//                                past its last word (the empty rest of the line), or before its
+//                                first, outside, so a token is typed beside a value as easily as in it
 //   emptied from inside          it stays, empty, where it stood: what is typed there next is it
 //   a token of such a kind       becomes its value: one written by a slash action, or completed
 //     completed in the text      by hand
@@ -82,6 +85,9 @@ export class CellStyleSurface {
   pending = null;
   // the arrow key just pressed ('left' | 'right'): the caret arriving says its side by it
   arrow = null;
+  // where the pointer went down ({ clientX, clientY }), until the caret it placed is read: the caret
+  // a click puts where two segments meet is on the side the click landed on (pointSideGet)
+  pointerPoint = null;
   isComposing = false;
   // the pointer is down in the surface (words being selected by a drag): the bar waits
   isPointerDown = false;
@@ -233,8 +239,9 @@ export class CellStyleSurface {
       clearTimeout(focusOutTimer);
       focusOutTimer = setTimeout(focusHandle, 0);
     };
-    const pointerDownHandle = () => {
+    const pointerDownHandle = (event) => {
       this.arrow = null;
+      this.pointerPoint = { clientX: event.clientX, clientY: event.clientY };
       this.isPointerDown = true;
       this.stateUpdate();
     };
@@ -500,16 +507,45 @@ export class CellStyleSurface {
       this.pending = null;
       if (!this.isRaw && start === end) {
         const caretStyle = this.caretStyleGet(start);
-        // come from the right, the caret stays with what it was in
-        this.side = this.arrow === 'left' && caretStyle.after !== undefined ? 'after' : cellStyleCaretSideDefaultGet(caretStyle);
+        // come from the right, the caret stays with what it was in; placed by a click where two
+        // segments meet, it is on the side the click landed on
+        const sidePointed = this.pointerPoint && cellStyleCaretIsBetween(caretStyle) ? this.pointSideGet(start, this.pointerPoint) : undefined;
+        this.side = sidePointed ?? (this.arrow === 'left' && caretStyle.after !== undefined ? 'after' : cellStyleCaretSideDefaultGet(caretStyle));
+        if (sidePointed && sidePointed !== cellStyleCaretSideDefaultGet(caretStyle)) {
+          // the caret drawn on that side too (the selection read again stays where it is)
+          this.selection = { start, end };
+          cellSurfaceCaretSet(element, start, sidePointed);
+        }
         // at an empty value: what is typed there is it
         const valueEmpty = this.valueRangeListGet().find((range) => range.start === start && range.end === start);
         if (valueEmpty) this.pending = { [CELL_VALUE_KEY]: valueEmpty.key };
       }
       if (this.state.pickName !== '') this.pickSet('');
     }
+    if (isMoved || start !== end) this.pointerPoint = null;
     this.arrow = null;
     this.stateUpdate();
+  }
+
+  // the side of a caret at offset (where two segments meet) a point says: on the character before
+  // it, 'before'; on the one after, 'after'; on neither (the empty rest of a line, the space before a
+  // line's first word), the side of the words it is beyond. undefined: the point says nothing
+  pointSideGet(offset, point) {
+    const element = this.element;
+    const length = cellStyleSegListLengthGet(this.segList);
+    if (offset > 0 && cellSurfacePointIsOn(element, offset - 1, offset, point)) return 'before';
+    if (offset < length && cellSurfacePointIsOn(element, offset, offset + 1, point)) return 'after';
+    const rectOf = (start, end, isLast) => {
+      if (start < 0 || end > length || end <= start) return undefined;
+      const list = [...cellSurfaceRangeBuild(element, start, end).getClientRects()].filter((rect) => rect.width > 0);
+      return isLast ? list[list.length - 1] : list[0];
+    };
+    const isOnLine = (rect) => rect && point.clientY >= rect.top - 1 && point.clientY <= rect.bottom + 1;
+    const before = rectOf(offset - 1, offset, true);
+    const after = rectOf(offset, offset + 1, false);
+    if (isOnLine(before) && point.clientX > before.right) return 'after';
+    if (isOnLine(after) && point.clientX < after.left) return 'before';
+    return undefined;
   }
 
   // a key the surface takes before the browser (CellEdit hands it every key): true when taken
@@ -519,6 +555,7 @@ export class CellStyleSurface {
   //                              caret (it leaves one segment for the other), the next one moves
   keyDown(event) {
     this.arrow = null;
+    this.pointerPoint = null;
     if (this.isRaw || !this.element || event.nativeEvent?.isComposing || event.isComposing) return false;
     const isMod = (event.metaKey || event.ctrlKey) && !event.altKey;
     const key = String(event.key ?? '').toLowerCase();

@@ -141,7 +141,8 @@ class DiagramERStore {
 				pointNodes.push({ id, type: 'visualizationPoint', position: { ...endpoint.position }, draggable: false, selectable: false, focusable: false, connectable: false, ...(zIndexTop ? { zIndex: zIndexTop } : {}), style: { width: 1, height: 1 }, data: { connectionId: connection.id, role } });
 				return { node: id, handle: 'end' };
 			};
-			const marker = value => value === 'none' ? undefined : { type: value === 'arrow' ? MarkerType.Arrow : MarkerType.ArrowClosed, width: 13, height: 13 };
+			// an arrowhead in the color of its line (React Flow's own grey otherwise)
+			const marker = (value, style) => value === 'none' ? undefined : { type: value === 'arrow' ? MarkerType.Arrow : MarkerType.ArrowClosed, width: 13, height: 13, ...(typeof style?.stroke === 'string' ? { color: style.stroke } : {}) };
 			this.edgeList = this.graph.connections.map(connection => {
 				const source = endpointNode(connection, 'source');
 				const target = endpointNode(connection, 'target');
@@ -149,7 +150,7 @@ class DiagramERStore {
 					id: connection.id, type: 'visualizationEdge',
 					source: source.node, target: target.node, sourceHandle: source.handle, targetHandle: target.handle,
 					style: connection.style, animated: connection.isAnimated,
-					markerStart: marker(connection.markerStart), markerEnd: marker(connection.markerEnd),
+					markerStart: marker(connection.markerStart, connection.style), markerEnd: marker(connection.markerEnd, connection.style),
 					interactionWidth: 24,
 					...(zIndexByKey.get(depthKeyOfConnection(connection.id)) ? { zIndex: zIndexByKey.get(depthKeyOfConnection(connection.id)) } : {}),
 					data: { connection },

@@ -188,7 +188,7 @@ typeList:
 - **Every form that creates something says where it goes**: the partition, its folder, and whether git keeps it ("goes to item/playground/book, kept out of git", `objectFrontendPartitionPlaceText`). With several partitions the user chooses, the default chosen first; with one, nothing is asked and the line still says where it goes. A mode never writes into a partition without saying so.
 - **What is made from an existing asset goes where that asset is**: a note on a book into the book's partition, a value added from a CV into the CV's partition, a mapping next to the tables it maps. The asset's `partition` says which.
 - **Trying a page out writes into the playground**, so the example stays as committed.
-- **Paths usually start with the partition** when several partitions hold the same kinds (`/example/info/name`, `/real/info/name`), since a path is unique in the object; the modes then read one partition at a time. The first folder of a path is still the object's own choice and may mean something else: the migration of `react-doc-db-migration` names a **category** there (`/example`, `/real`), and all its illustration, of both categories, lies in its partition `example`.
+- **Paths usually start with the partition** when several partitions hold the same kinds (`/example/info/name`, `/real/info/name`), since a path is unique in the object; the modes then read one partition at a time. The first folder of a path is still the object's own choice and may mean something else: the migration of `db-migration-doc` names a **category** there (`/example`, `/real`), and all its illustration, of both categories, lies in its partition `example`.
 
 **For the modes**, the api of the entry component offers `partitionList` (`{ id, label, description, isGitIgnored, isDefault, isDeclared, isPresent, assetCount, storage }`: declared ones first, then folders found with a list) and `partitionDefault`, the `partition` of each asset, and `assetCreate({ partition?, groupPath? })`, which places the item in the folder of its kind inside the partition, the default one when none is named. The writes take `partition` too (`asset/create`, `asset/attach`) and refuse one the type does not declare. An asset lying outside every declared partition is a problem of the object.
 
@@ -636,6 +636,32 @@ A mode is drawn for a block, and a block has what a mode leans on: a text holdin
 ```
 
 The component of the mode receives exactly what it receives in a block (`data { ref, mode, param }`, `config.objectFrontend`), so a mode needs no code to be drawn in an app: its cells, its cards and its dialogs are those of the block. A switch it asks for is handed to the host instead of a document (`onBlockChange`); the host keeps it, gives it back as `mode` and `param`, or makes of it something of its own (a book opened becomes the place of a portal). Without `onBlockChange` a switch is answered as not kept. `isEditable` of its api follows `docState.isEditing`, as it follows the edit mode of a document.
+
+### Its bar drawn by the host
+
+A mode often draws a bar of its own above what it shows: undo and redo, a dialog of it (the pages of a document), a switch of its way, a menu of what it leaves out. In a document that bar is the block's. In an app the host has a head of its own (a title, its buttons, a version line), and a second row of buttons inside the content, looking otherwise, is clutter. So the host may draw the mode's bar itself, with its own controls and in its own look:
+
+```jsx
+<ObjectFrontendMode object={ref} mode="sheet" param={…}
+  isBarHidden                          // the mode draws no bar of its own
+  onBarChange={barSet}                 // what its bar holds, handed whenever it changes; null when it is gone
+/>
+// barSet(bar): bar = { controlList, message }
+//   control   { id, kind, group?, label, title?, Icon?, isDisabled?, disabledWhy? }, by kind:
+//     button  act({ anchorElement }); isIconOnly (its label under the pointer); isPressed (a switch on)
+//     choice  value, choiceList [{ value, label, title? }], set(value)
+//     menu    itemList [{ id, label, title?, Icon?, isDisabled?, disabledWhy?, act({ anchorElement }),
+//             actionList? [{ id, label, Icon, isDanger?, isDisabled?, disabledWhy?, act() }] }], emptyText
+//   message   what the bar says (a write refused); '' none
+```
+
+- **The mode reads it as `config.modeHost`** `{ isBarHidden, onBarChange }` (none in a block: it draws its bar). A mode that has a bar hands it; one that has none hands nothing.
+- **Data, never elements.** The host draws each control its own way; Material UI apps draw the list with `ControlBar` of react-comp-misc's kit (`@react-comp-misc/mui/README.md#a-bar-of-controls`). Every word is the mode's, in its language; `Icon` is a component the host draws at its size.
+- **What a control does is the mode's, as it is now.** `act` and `set` reach the mode's latest state whenever they are called, so a host keeps the bar it was handed as long as it likes; the mode hands a new one when something shown changes (a label, a value, a count, whether it can be used), never at every draw, so a host keeping it in its state draws once per change. `anchorElement` is where the host's control stands: what the mode opens there (a card of a value) stands under it.
+- **A control that cannot be used says why** (`disabledWhy`), as every greyed control does.
+- What the bar held that is not an action of the mode (the name of the document typed, a choice of another document) is the host's own business where it hides the bar: it names and chooses with its own head.
+
+The package cv's sheet hands its bar so (undo, redo, Pages…, the era above years, More fields), and its Desk portal stands it in the head of a document with the Desk's own buttons (`@cv-dev/cv/doc/cv-portal.md#the-head-of-a-document`).
 
 ## Parameters of a block, of any component
 

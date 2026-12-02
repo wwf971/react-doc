@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { observer } from 'mobx-react-lite';
 import { FileText, FolderTreeIcon, Layers, Plug, Rows3, Undo2 } from '../../../../main/frontend/UICommon.js';
 import { DiagramCreatePanel } from '../card-diagram/DiagramCreatePanel.jsx';
-import { usePopupCornerOffset, windowRectGet } from '../card-diagram/DiagramPopupPlace.js';
+import { usePointFollow, usePopupCornerOffset, windowRectGet } from '../card-diagram/DiagramPopupPlace.js';
 import { DiagramPanelTree, DiagramPanelTreeSearch } from '../card-diagram/DiagramPanelTree.jsx';
 import { DiagramPanelGraph } from '../card-diagram/DiagramPanelGraph.jsx';
 import { DiagramEditCard } from '../card-diagram/DiagramEditCard.jsx';
@@ -126,6 +126,8 @@ const ScenesMenu = observer(function ScenesMenu({ store }) {
 	const { menu } = store;
 	const rootRef = useRef(null);
 	const offset = usePopupCornerOffset(rootRef, windowRectGet, `${menu.x}:${menu.y}`);
+	// it stays at its row while the tree scrolls, and closes once the row is scrolled away
+	const at = usePointFollow({ x: menu.x, y: menu.y }, { isSkipped: (element) => Boolean(rootRef.current?.contains(element)), onLeave: () => store.menuClose() });
 	const menuEditor = useMemo(() => ({ store: null, createClose: () => store.menuClose(), change: operation => operation() }), [store]);
 	let actionList;
 	let heading;
@@ -140,7 +142,7 @@ const ScenesMenu = observer(function ScenesMenu({ store }) {
 			: { id: action.id, label: action.label, kind: action.kind, isDisabled: action.isDisabled, reason: action.reason, start: () => { action.act(); } }));
 	}
 	return createPortal(
-		<div ref={rootRef} className="doc-edit-popup doc-vis-create doc-vis-panel-menu" style={{ left: menu.x, top: menu.y, transform: `translate(${offset.x}px, ${offset.y}px)` }}>
+		<div ref={rootRef} className="doc-edit-popup doc-vis-create doc-vis-panel-menu" style={{ left: at.x, top: at.y, transform: `translate(${offset.x}px, ${offset.y}px)` }}>
 			<DiagramCreatePanel key={`${menu.x}:${menu.y}:${menu.key ?? ''}`} position={{ x: 0, y: 0 }} editor={menuEditor} actionList={actionList} actionIdInitial={menu.actionIdInitial} isActionOnly heading={heading} placeholder="What to do with it" ariaLabel="Actions" />
 		</div>,
 		document.body,

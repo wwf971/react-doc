@@ -43,6 +43,9 @@ export const CellValue = observer(function CellValue({ cell, text, textEmpty = n
     // parameter set) stays the same element, so its card stays open where it is
     return <CellToken key={`${part.start}:${part.name}`} part={part} cell={cell} text={value} cellKey={isTokenSelectable ? cellKey : ''} onTextChange={onTextChange} />;
   });
+  // a text ending in a line break ends in an empty line, as it is typed (#drawing-and-typing): a browser
+  // draws no line after a last break, so the line is held open by a character of no width
+  if (value.endsWith('\n')) content.push(<span key="line-end" className="doc-cell-line-end" aria-hidden="true">{'​'}</span>);
   return className ? <span className={className}>{content}</span> : content;
 });
 
@@ -93,7 +96,7 @@ const CellToken = observer(function CellToken({ part, cell, text, cellKey, onTex
           close={() => cellStore.tokenSelectClear(cellKey)}
           tokenSet={(change) => {
             const rawNext = change === null ? '' : cellTokenTextBuild(part, change);
-            if (change === null) cellStore.tokenSelectClear(cellKey);
+            if (change === null || typeof change.text === 'string') cellStore.tokenSelectClear(cellKey);
             if (rawNext !== part.raw) onTextChange(cellTextRangeReplace(text, part.start, part.end, rawNext));
           }}
         />

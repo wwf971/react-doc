@@ -4,6 +4,7 @@ import { LoaderCircle, X } from '../../frontend/UICommon.js';
 import { useDocStores } from '../../frontend/src/store/context.js';
 import { SourceTreeSelect } from '../source/SourceTreeSelect.jsx';
 import './SidePanelItem.css';
+import { usePointFollow } from '../popup/popup-place.js';
 
 const actionList = [
   { position: 'before', label: 'Before' },
@@ -68,6 +69,8 @@ export const SidePanelMovePicker = observer(function SidePanelMovePicker() {
     };
   }, [isOpen, sidePanelStore]);
 
+  // opened at a point (an item of the panel, a link): it stays at what it was opened on while that scrolls
+  const pointAt = usePointFollow(isOpen && picker.point ? { x: picker.point.clientX, y: picker.point.clientY } : null, { isSkipped: (element) => Boolean(elementRef.current?.contains(element)) });
   if (!isOpen) return null;
   const move = sidePanelStore.move?.itemId === picker.itemId ? sidePanelStore.move : undefined;
   const isSubmitting = move?.status === 'submitting';
@@ -75,8 +78,8 @@ export const SidePanelMovePicker = observer(function SidePanelMovePicker() {
   const nodeList = pickerNodeListBuild(placeById, picker.itemId, (itemId) => sidePanelStore.itemTextGet(itemId));
   const style = picker.point
     ? {
-        left: `${Math.max(8, Math.min(picker.point.clientX, window.innerWidth - 336))}px`,
-        top: `${Math.max(8, Math.min(picker.point.clientY, window.innerHeight - 360))}px`,
+        left: `${Math.max(8, Math.min(pointAt?.x ?? picker.point.clientX, window.innerWidth - 336))}px`,
+        top: `${Math.max(8, Math.min(pointAt?.y ?? picker.point.clientY, window.innerHeight - 360))}px`,
         transform: `translate(${dragOffset.x}px, ${dragOffset.y}px)`,
       }
     : { left: '50%', top: '4rem', transform: `translate(calc(-50% + ${dragOffset.x}px), ${dragOffset.y}px)` };

@@ -15,8 +15,11 @@
    it overrides the component's own unlayered stylesheet (react-comp-misc),
    which a layered rule could not */
 @import './css/path.css';
-/* so does what a console restyles of the parts it is built of (the FolderView table,
-   the size of a PanelPopup): css/console-override.css */
+/* so does the look of the table of the page (DocTable: the FolderView of
+   react-comp-misc), kept once for every table: css/table.css */
+@import './css/table.css';
+/* and what a console restyles of the other parts it is built of (the path bar in
+   its bar, the size of a PanelPopup): css/console-override.css */
 @import './css/console-override.css';
 @source '../../../third_party/shadcn';
 

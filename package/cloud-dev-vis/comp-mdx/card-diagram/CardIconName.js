@@ -1,5 +1,5 @@
 import {
-	Archive, ArrowRightLeft, Book, Boxes, Check, CircleAlert, Cloud, Database, FileCheck, FileSpreadsheet, FileText, Filter, FolderIcon, Hash, History, Key, Layers, LayoutDashboard, LinkIcon, ListChecks, ListTodo, Network, Package, Play, Plug, Plus, RefreshCw, Search, Send, Server, Settings, ShieldCheck, Split, Table2, TableProperties, TriangleAlert, Waypoints, Workflow, Zap,
+	Archive, ArrowRightLeft, Book, Boxes, Check, CircleAlert, Cloud, Database, FileCheck, FileSpreadsheet, FileText, Filter, FolderIcon, Hash, History, Key, Layers, LayoutDashboard, LinkIcon, ListChecks, ListTodo, Network, Package, Play, Plug, Plus, RefreshCw, Search, Send, Server, Settings, ShieldCheck, Split, Table2, TableProperties, TriangleAlert, UserRound, Waypoints, Workflow, Zap,
 } from '../../../../main/frontend/UICommon.js';
 
 // The icons a card or a label of a card diagram names by a word: the icon of a compact card
@@ -11,6 +11,6 @@ export const CARD_ICON_BY_NAME = {
 	archive: Archive, 'arrow-right-left': ArrowRightLeft, book: Book, boxes: Boxes, check: Check, alert: CircleAlert, cloud: Cloud, dashboard: LayoutDashboard, database: Database,
 	'file-check': FileCheck, 'file-spreadsheet': FileSpreadsheet, file: FileText, filter: Filter, folder: FolderIcon, hash: Hash, history: History, key: Key, layers: Layers, link: LinkIcon,
 	'list-checks': ListChecks, 'list-todo': ListTodo, network: Network, package: Package, play: Play, plug: Plug, plus: Plus, refresh: RefreshCw, search: Search, send: Send,
-	server: Server, settings: Settings, shield: ShieldCheck, split: Split, table: Table2, 'table-properties': TableProperties, warning: TriangleAlert, waypoints: Waypoints,
+	server: Server, settings: Settings, shield: ShieldCheck, split: Split, table: Table2, 'table-properties': TableProperties, user: UserRound, warning: TriangleAlert, waypoints: Waypoints,
 	workflow: Workflow, zap: Zap,
 };

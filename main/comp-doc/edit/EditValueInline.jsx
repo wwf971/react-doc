@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useRef } from 'react';
+import { forwardRef, useEffect, useLayoutEffect, useRef } from 'react';
 import './DocEdit.css';
 
 // One short value edited where it is displayed: a span made editable, so the
@@ -68,7 +68,10 @@ export const EditValueInline = forwardRef(function EditValueInline({
   const commitRef = useRef(commit);
   commitRef.current = commit;
 
-  useEffect(() => {
+  // a layout effect: the text is there before a field given the focus where it is drawn (a name to type,
+  // DeskNameField) chooses it, since a child's layout effect runs before its parent's; a field focused
+  // already keeps what is being typed
+  useLayoutEffect(() => {
     const element = elementRef.current;
     if (!element || document.activeElement === element) return;
     element.textContent = valueText;

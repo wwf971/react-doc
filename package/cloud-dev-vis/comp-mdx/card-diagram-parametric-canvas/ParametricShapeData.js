@@ -4,7 +4,11 @@ import { cardIconTextStrip } from '../card-diagram/CardIconTokenData.js';
 // shape and a text. Pure: their data read, the outline of a shape, what a search finds.
 //
 //   shape   { shape: rect | rounded | ellipse | diamond | triangle | hexagon | parallelogram,
-//             text?, textSize?: s | m | l, strokeWidth?, isDashed? }
+//             text?, textSize?: s | m | l, strokeWidth?, isDashed?, dashLength?, radius?, sideList? }
+//           a dashed rectangle may say how long its dashes are (dashLength, px: dash and gap alike)
+//           a rectangle (rect, rounded) may say its corner radius in px (radius, 0: square) and which of
+//           its sides are edged (sideList: top, right, bottom, left; absent: every side), so that bands
+//           and dividers stand flush in a box drawn of shapes
 //           drawn to the size of its node; filled and edged by the style of the node (style.fill,
 //           style.stroke: DiagramNodeStyle.js), the words in its middle
 //   text    { text, textSize?: s | m | l | xl, weight?: normal | bold, align?: left | center | right, tone? }
@@ -18,6 +22,9 @@ export const TEXT_SIZE_LIST = ['s', 'm', 'l', 'xl'];
 export const TEXT_SIZE_LABEL = { s: 'Small', m: 'Medium', l: 'Large', xl: 'Title' };
 const TEXT_TONE_LIST = ['', 'slate', 'blue', 'teal', 'green', 'amber', 'red', 'violet'];
 export const STROKE_WIDTH_MAX = 12;
+export const RADIUS_MAX = 64;
+export const DASH_LENGTH_MAX = 64;
+export const SIDE_LIST = ['top', 'right', 'bottom', 'left'];
 
 export function shapeNormalize(data) {
 	if (!SHAPE_LIST.includes(data.shape)) throw new Error(`A shape is one of ${SHAPE_LIST.join(', ')} (shape).`);
@@ -25,6 +32,9 @@ export function shapeNormalize(data) {
 	if (data.textSize !== undefined && !TEXT_SIZE_LIST.includes(data.textSize)) throw new Error(`The size of the words of a shape is one of ${TEXT_SIZE_LIST.join(', ')}.`);
 	if (data.strokeWidth !== undefined && !(Number.isFinite(data.strokeWidth) && data.strokeWidth >= 0 && data.strokeWidth <= STROKE_WIDTH_MAX)) throw new Error(`The edge of a shape is 0 to ${STROKE_WIDTH_MAX} wide (strokeWidth).`);
 	if (data.isDashed !== undefined && typeof data.isDashed !== 'boolean') throw new Error('isDashed of a shape is true or false.');
+	if (data.dashLength !== undefined && !(Number.isFinite(data.dashLength) && data.dashLength >= 1 && data.dashLength <= DASH_LENGTH_MAX)) throw new Error(`The dashes of a shape are 1 to ${DASH_LENGTH_MAX} long (dashLength).`);
+	if (data.radius !== undefined && !(Number.isFinite(data.radius) && data.radius >= 0 && data.radius <= RADIUS_MAX)) throw new Error(`The corner radius of a shape is 0 to ${RADIUS_MAX} (radius).`);
+	if (data.sideList !== undefined && !(Array.isArray(data.sideList) && data.sideList.every((side) => SIDE_LIST.includes(side)))) throw new Error(`The edged sides of a shape are some of ${SIDE_LIST.join(', ')} (sideList).`);
 	return data;
 }
 
@@ -69,6 +79,8 @@ export const shapePropertyList = [
 	{ id: 'textSize', label: 'Words', kind: 'enum', valueDefault: 'm', values: TEXT_SIZE_LIST.slice(0, 3), valueLabels: TEXT_SIZE_LABEL },
 	{ id: 'strokeWidth', label: 'Edge width', kind: 'number', valueDefault: 1.5, min: 0, max: STROKE_WIDTH_MAX, step: 0.5 },
 	{ id: 'isDashed', label: 'Dashed edge', kind: 'bool' },
+	{ id: 'dashLength', label: 'Dash length', kind: 'number', min: 1, max: DASH_LENGTH_MAX, step: 1 },
+	{ id: 'radius', label: 'Corner radius', kind: 'number', min: 0, max: RADIUS_MAX, step: 1 },
 ];
 
 export const textNodePropertyList = [

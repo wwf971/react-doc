@@ -13,6 +13,8 @@ sidePanelById:
             text: Online courses
           - doc: ~oa/doc/timetable-week.md
             text: Weekly timetables
+          - doc: ~oa/doc/sealed.md
+            text: Sealed cards
           - doc: ~oa/doc/time.md
             text: Times
           - doc: ~oa/doc/standards.md

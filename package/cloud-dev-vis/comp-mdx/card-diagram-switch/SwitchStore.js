@@ -343,7 +343,7 @@ export class SwitchStore {
 
 	// what shows another scene in a scene: a card, or an item of a scrolling stack
 	embedListOf(path) {
-		const embedOfItem = (node, holder, itemId, pathHover = '') => ({ id: node.id, ...(itemId ? { itemId } : {}), node, scene: switchPathViewRead(holder.scene).path, path: pathHover || this.embedPathOf(path, holder.scene, holder.view), box: holder.box, padding: holder.padding });
+		const embedOfItem = (node, holder, itemId, pathHover = '') => ({ id: node.id, ...(itemId ? { itemId } : {}), node, scene: switchPathViewRead(holder.scene).path, path: pathHover || this.embedPathOf(path, holder.scene, holder.view), box: holder.box, padding: holder.padding, isFrameHidden: Boolean(holder.isFrameHidden) });
 		return this.graphNodeListOf(this.entryGet(path)).flatMap((node) => {
 			if (node.renderer.type === SCENE_EMBED_TYPE) return [embedOfItem(node, node.data, '', this.embedHoverPathOf(path, node.data.scene, node.data.viewHover))];
 			if (node.renderer.type === SCENE_STACK_TYPE) return (node.data.itemList ?? []).filter((item) => item.scene).map((item) => embedOfItem(node, item, item.id));
@@ -543,7 +543,7 @@ export class SwitchStore {
 		}
 		const bodyMeasured = this.embedBodyGet(node);
 		// a view alone in its card fills the card, with no margin, not the body under a title
-		const isFrameHidden = this.viewFrameIsHidden(embed.path);
+		const isFrameHidden = embed.isFrameHidden || this.viewFrameIsHidden(embed.path);
 		const bodyLocal = isFrameHidden ? switchEmbedCardRectOf(bodyMeasured) : bodyMeasured;
 		const body = { ...bodyLocal, x: position.x + bodyLocal.x, y: position.y + bodyLocal.y };
 		return { body, map: switchEmbedMapBuild(body, box, isFrameHidden ? 0 : embed.padding), rectVisible: body };
@@ -691,7 +691,8 @@ export class SwitchStore {
 	flowNodeDecorate(entry, node) {
 		const nodeGraph = node.data?.node;
 		if (!nodeGraph) return node;
-		const link = nodeGraph.link ?? (nodeGraph.renderer.type === SCENE_EMBED_TYPE ? nodeGraph.data.scene : undefined);
+		// a scene embedded as a part of this one (isFrameHidden) is no way to it, unless the node names a link
+		const link = nodeGraph.link ?? (nodeGraph.renderer.type === SCENE_EMBED_TYPE && !nodeGraph.data.isFrameHidden ? nodeGraph.data.scene : undefined);
 		const isBox = nodeGraph.renderer.type === SCENE_BOX_TYPE;
 		const measured = entry.canvas.measurements[node.id];
 		return {

@@ -926,3 +926,15 @@ test('a view edited in place has an edit of its own, else the edit of its scene 
 	assert.equal(switchViewDescGet(desc, 'two').edit, editView);
 	assert.equal(switchViewDescGet(desc, 'one').edit, undefined);
 });
+
+// card-diagram-usage-flexible-switch.md#showing-a-scene-inside-a-card: a scene embedded as a part of another
+// (isFrameHidden) is no way to its own scene, unless the node names a link
+test('a scene embedded as a part is no link; a card embedding a scene is, and a link named is', () => {
+	const embedOf = (id, data, extra = {}) => ({ id, renderer: { type: 'scene-embed' }, position: { x: 0, y: 0 }, size: { width: 200, height: 120 }, data: { scene: '/a', ...data }, ...extra });
+	const nodes = [embedOf('card', {}), embedOf('part', { isFrameHidden: true }), embedOf('part-linked', { isFrameHidden: true }, { link: '/a' })];
+	const provider = { root: '/', sceneGet: (path) => (path === '/a' ? { diagram: { nodes: [] } } : { diagram: { nodes } }) };
+	const store = new SwitchStore({ provider, registry: switchRegistryBuild(cardDiagramNodeRegistry) });
+	const entry = store.entryGet('/');
+	const classOf = Object.fromEntries(entry.canvas.nodeList.map((node) => [node.id, store.flowNodeDecorate(entry, node).className]));
+	assert.deepEqual(classOf, { card: 'is-linked', part: undefined, 'part-linked': 'is-linked' });
+});

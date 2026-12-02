@@ -477,3 +477,20 @@ test('a container lays out side by side or in a grid, and says where a card drop
 	assert.throws(() => placesOf([stackOf({ width: 320, height: 'auto' }, [], { direction: 'spiral' })]), /lays out its cards as column, row, grid/);
 	assert.throws(() => placesOf([stackOf({ width: 320, height: 'auto' }, [], { direction: 'grid', columnCount: 1.5 })]), /whole number, 1 or more/);
 });
+
+// card-diagram-usage.md#a-stack: a stack of the parts of one thing says no count
+test('a stack may leave its count out: isCountHidden, true or false', () => {
+	const noteOf = id => ({ id, renderer: { type: 'card-note' }, position: { x: 900, y: 900 }, size: { width: 200, height: 60 }, data: { title: id }, handles: [] });
+	const stackOf = data => ({ id: 's', renderer: { type: 'card-stack' }, position: { x: 100, y: 50 }, size: { width: 320, height: 'auto' }, data: { title: 'Stack', ...data }, contain: { nodeIdList: ['a', 'b'] }, handles: [] });
+	const graphOf = nodes => diagramNormalize({ version: 1, nodes, connections: [] }, cardDiagramNodeRegistry);
+	assert.equal(graphOf([stackOf({ isCountHidden: true }), noteOf('a'), noteOf('b')]).nodes[0].data.isCountHidden, true);
+	assert.throws(() => graphOf([stackOf({ isCountHidden: 'yes' }), noteOf('a'), noteOf('b')]), /isCountHidden of a stack is true or false/);
+});
+
+// card-diagram-usage.md#which-card: a database's fill and edge are set as a shape's
+test('a database card takes a fill and an edge of its own', () => {
+	const databaseOf = style => ({ id: 'db', renderer: { type: 'card-database' }, position: { x: 0, y: 0 }, size: { width: 120, height: 76 }, style, data: { title: 'Source', isBandHidden: true }, handles: [] });
+	const graph = diagramNormalize({ version: 1, nodes: [databaseOf({ fill: '#e5e5e5', stroke: '#525252' })], connections: [] }, cardDiagramNodeRegistry);
+	assert.deepEqual(graph.nodes[0].style, { fill: '#e5e5e5', stroke: '#525252' });
+	assert.throws(() => diagramNormalize({ version: 1, nodes: [databaseOf({ stroke: 'pink' })], connections: [] }, cardDiagramNodeRegistry), /db\.style\.stroke is a tone/);
+});

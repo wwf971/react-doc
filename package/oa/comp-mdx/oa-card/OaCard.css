@@ -518,3 +518,70 @@ button.oa-card-join {
 .oa-card-placeholder {
 	color: var(--color-fd-muted-foreground);
 }
+
+/* ---------- what the sealed cards add (seal/OaSealedCard.jsx): their tone, the mark chosen at it, a
+   secret masked with its eye, a value typed masked, the one-time code of an account ---------- */
+.oa-card[data-tone="seal"] { --oa-card-accent: #0f766e; }
+.dark .oa-card[data-tone="seal"] { --oa-card-accent: #2dd4bf; }
+
+/* the mark a button (kind.markChoiceId): the tile as read, a tint while pointed at */
+button.oa-card-tile.is-button {
+	padding: 0;
+	font: inherit;
+	cursor: pointer;
+}
+
+button.oa-card-tile.is-button:hover,
+button.oa-card-tile.is-button[aria-expanded="true"] {
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-card-accent) 45%, transparent);
+}
+
+.oa-card-secret {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.15em;
+	min-width: 0;
+}
+
+.oa-card-code[data-masked] {
+	letter-spacing: 0.06em;
+	color: var(--color-fd-muted-foreground);
+}
+
+/* a secret while the card is edited: masked as read, a button opening it for typing (OaCardEdit.jsx) */
+.oa-card-secret-edit {
+	padding: 0;
+	border: 0;
+	border-radius: 0.3em;
+	background: none;
+	color: var(--color-fd-muted-foreground);
+	font: inherit;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.06em;
+	cursor: text;
+}
+
+.oa-card-secret-edit:hover {
+	background: color-mix(in srgb, var(--color-fd-muted-foreground) 10%, transparent);
+}
+
+.oa-totp {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3em;
+}
+
+.oa-totp-code {
+	font-weight: 600;
+	letter-spacing: 0.04em;
+}
+
+.oa-card .oa-totp-ring {
+	width: 0.95em;
+	height: 0.95em;
+}
+
+.oa-totp-ring-track { stroke: color-mix(in srgb, var(--color-fd-muted-foreground) 25%, transparent); }
+.oa-totp-ring-left { stroke: var(--oa-card-accent); transition: stroke-dasharray 0.9s linear; }
+.oa-totp[data-ending] .oa-totp-ring-left { stroke: #dc6803; }
+.oa-totp-problem { color: var(--color-fd-warning, #b54708); }
