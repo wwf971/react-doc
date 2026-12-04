@@ -73,6 +73,11 @@ import './Cell.css';
 //                       the component may make it a token of its own (a value kept
 //                       in its data and named here: cellTextRangeReplace). the last
 //                       selection inside the surface stays known after the focus left
+//   lookListGet(text)   optional: words drawn, while typed, in a style nothing keeps, read from
+//                       the text shown (#a-look-read-from-the-text): [{ start, end, style }],
+//                       offsets of that text, style of the style kinds of the cell. for an owner
+//                       drawing its text read otherwise than its words say (a line that is a
+//                       heading, bold): the text typed then looks as the text read
 //   the other props are EditSourceSurface's
 export const CellEdit = observer(function CellEdit({
   cell,
@@ -89,6 +94,7 @@ export const CellEdit = observer(function CellEdit({
   onTextChange,
   onValueChange,
   onSelectionChange,
+  lookListGet,
   onSubmitRequest,
   onCancelRequest,
 }) {
@@ -118,25 +124,29 @@ export const CellEdit = observer(function CellEdit({
   textReportRef.current = textReport;
   const onValueChangeRef = useRef(onValueChange);
   onValueChangeRef.current = onValueChange;
+  const lookListGetRef = useRef(lookListGet);
+  lookListGetRef.current = lookListGet;
   // the surface of a cell accepting styles, or typing some tokens as their values: its words drawn
   // in their styles, its values as words, or (isRaw, the switch of the page) the text as kept. one
-  // for the life of the surface
+  // for the life of the surface. a cell of words only whose owner reads looks from them has it too
   const isStyled = cell?.isStyled === true;
   const isValueOn = cellValueInlineIs(cell);
+  const isLookOn = typeof lookListGet === 'function' && Boolean(cell);
   const isRaw = cellStore?.isStyleRaw === true;
   const styleSurfaceRef = useRef(null);
-  if ((isStyled || isValueOn) && !styleSurfaceRef.current) {
+  if ((isStyled || isValueOn || isLookOn) && !styleSurfaceRef.current) {
     styleSurfaceRef.current = new CellStyleSurface({
       cell,
       isRaw,
       onTextChange: (textNext) => textReportRef.current(textNext),
       onValueChange: (valueList) => onValueChangeRef.current?.(valueList),
+      lookListGet: (textShown) => lookListGetRef.current?.(textShown),
     });
     // opened by a click: the caret it places at the edge of a value (or a styled segment) is on
     // the side the click landed on, as a click inside the surface is (cell-style-surface.js)
     if (selectionInitial?.type === 'point') styleSurfaceRef.current.pointerPoint = { clientX: selectionInitial.clientX, clientY: selectionInitial.clientY };
   }
-  const styleSurface = isStyled || isValueOn ? styleSurfaceRef.current : null;
+  const styleSurface = isStyled || isValueOn || isLookOn ? styleSurfaceRef.current : null;
   if (styleSurface) styleSurface.cell = cell;
   // the tokens of what the surface shows (its offsets: a mark, a caret): a bare text, or the text
   // as kept while it is typed raw, where a segment's markup is words like any other. words of a

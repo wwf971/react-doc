@@ -217,6 +217,12 @@ span.doc-cell-field[data-editable][data-empty] {
   background-color: rgb(37 99 235 / 11%);
 }
 
+/* the value the caret is in (a token typed as its value): the same faint ground under all of its
+   words, whatever styles they have; styled words of it the caret is with have both grounds */
+::highlight(doc-cell-value-current) {
+  background-color: rgb(37 99 235 / 11%);
+}
+
 /* the bar of the selected words (CellStyleBar.jsx): under them, floating, in the compact scale
    of the floating controls of the edit layer */
 .doc-cell-style-bar {
@@ -358,7 +364,7 @@ span.doc-cell-field[data-editable][data-empty] {
 /* ---------- a token typed as its value (doc_page_impl_edit_cell.md#a-token-typed-as-its-value) ----------
    its words in the typed text: as the cell read them, a dotted line under them saying they are a
    value (nothing that takes room: the text does not move when the cell opens). the value the caret
-   is in has the faint ground of the segment the caret is in (::highlight(doc-cell-seg-current)) */
+   is in has a faint ground under all of its words (::highlight(doc-cell-value-current)) */
 .doc-cell-value {
   text-decoration-line: underline;
   text-decoration-style: dotted;

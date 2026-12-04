@@ -438,39 +438,58 @@ export function cellStyleSegAtGet(segList, index) {
 //
 // the style of the word before the caret and of the word after it; undefined where there is
 // no word on that side of it on its line: the start or the end of the text, a line break, a
-// token (rangeSkipList)
+// token (rangeSkipList).
+//
+// a line break may be one of a value typed in place, whose words hold line breaks: a caret
+// beside it is in the value all the same (the end of a line of it, the start of one, an empty
+// line of it), though no word is on that side. valueBefore, valueAfter: the key of the value
+// whose line break stands on that side ('' none)
+//
+//   the value v1 "abc⏎⏎def"      abc|⏎    before: v1's style, after: no word, valueAfter v1
+//                                 ⏎|⏎      no word on either side, valueBefore and valueAfter v1
 export function cellStyleCaretStyleGet(segList, offset, { rangeSkipList = [] } = {}) {
-  const styleOfWordAt = (index) => {
-    if (index < 0) return undefined;
+  const sideAt = (index) => {
+    if (index < 0) return {};
     let segOffset = 0;
     for (const seg of segList ?? []) {
       if (index < segOffset + seg.text.length) {
-        if (seg.text[index - segOffset] === '\n' || rangeListHolds(rangeSkipList, index)) return undefined;
-        return cellStyleClean(seg.style);
+        if (seg.text[index - segOffset] === '\n') return { valueKey: cellStyleValueKeyGet(seg.style) };
+        if (rangeListHolds(rangeSkipList, index)) return {};
+        return { style: cellStyleClean(seg.style) };
       }
       segOffset += seg.text.length;
     }
-    return undefined;
+    return {};
   };
-  return { before: styleOfWordAt(offset - 1), after: styleOfWordAt(offset) };
+  const before = sideAt(offset - 1);
+  const after = sideAt(offset);
+  return { before: before.style, after: after.style, valueBefore: before.valueKey ?? '', valueAfter: after.valueKey ?? '' };
 }
 
 // the side a caret takes where nothing says another: with the word before it, as a typed text
 // goes on in the style it was typed in; with the word after it where no word is before it (the
-// start of a line, after a token)
+// start of a line, after a token). no word on either side: with the value whose line break is
+// before it (an empty line of a value, the line after its last line break)
 export function cellStyleCaretSideDefaultGet(caretStyle) {
-  return caretStyle.before !== undefined ? 'before' : 'after';
+  if (caretStyle.before !== undefined) return 'before';
+  if (caretStyle.after !== undefined) return 'after';
+  return caretStyle.valueBefore ? 'before' : 'after';
 }
 
-// the style of what is typed at a caret of a side: the word's on that side, none where no word is
+// the style of what is typed at a caret of a side: the word's on that side; where no word is,
+// words of the value whose line break stands there, else none
 export function cellStyleCaretInsertStyleGet(caretStyle, side) {
-  return (side === 'after' ? caretStyle.after : caretStyle.before) ?? {};
+  const style = side === 'after' ? caretStyle.after : caretStyle.before;
+  if (style !== undefined) return style;
+  const valueKey = side === 'after' ? caretStyle.valueAfter : caretStyle.valueBefore;
+  return valueKey ? { [CELL_VALUE_KEY]: valueKey } : {};
 }
 
 // whether the two sides of a caret differ: typing there depends on its side, and an arrow
-// first changes the side, then moves
+// first changes the side, then moves. beside a line break inside a value of words only they do
+// not: both sides are words of the value
 export function cellStyleCaretIsBetween(caretStyle) {
-  return !cellStyleIsSame(caretStyle.before ?? {}, caretStyle.after ?? {});
+  return !cellStyleIsSame(cellStyleCaretInsertStyleGet(caretStyle, 'before'), cellStyleCaretInsertStyleGet(caretStyle, 'after'));
 }
 
 // ---------- what was typed ----------
@@ -489,6 +508,64 @@ export function cellStyleInsertRangeGet(textOld, textNew, caretNew) {
   const limit = Math.min(headOld.length, headNew.length);
   while (start < limit && headOld[start] === headNew[start]) start += 1;
   return { start, end: caretNew, lengthOld: headOld.length - start };
+}
+
+// ---------- looks read from the text ----------
+//
+// words may be drawn, while they are typed, in a style nothing keeps: one their owner reads from
+// what the text says (a line that is a heading, drawn bold, as the owner draws it when the text is
+// read). such a look is no part of the model: it is never written as markup, no style is set or
+// taken by it, and it follows the text as it is typed.
+//
+//   lookList   [{ start, end, style }]   offsets of the typed text; style: of the style kinds of
+//                                         the cell ({ b: true }), under the style the words have
+
+// the looks as a surface draws them: inside the text, with a style, in order, none reaching into
+// another (one starting inside the one before it is left out)
+export function cellStyleLookListNormalize(lookListInput, length) {
+  const lookList = [];
+  for (const look of lookListInput ?? []) {
+    const start = Math.max(0, Math.min(length, Number(look?.start)));
+    const end = Math.max(0, Math.min(length, Number(look?.end)));
+    const style = cellStyleClean(look?.style);
+    if (!(end > start) || cellStyleSpecWrite(style) === '') continue;
+    lookList.push({ start, end, style });
+  }
+  lookList.sort((a, b) => a.start - b.start || a.end - b.end);
+  const apartList = [];
+  for (const look of lookList) {
+    const last = apartList[apartList.length - 1];
+    if (!last || look.start >= last.end) apartList.push(look);
+  }
+  return apartList;
+}
+
+// the pieces segments are drawn in with looks: every segment cut where a look starts or ends
+// -> [{ text, style, look }], look: the style read for the piece ({}: none). a value without
+// words stays one empty piece
+export function cellStyleLookPieceListGet(segList, lookListInput = []) {
+  const lookList = cellStyleLookListNormalize(lookListInput, cellStyleSegListLengthGet(segList));
+  const pieceList = [];
+  let offset = 0;
+  let lookIndex = 0;
+  for (const seg of segList ?? []) {
+    const segEnd = offset + seg.text.length;
+    if (seg.text === '') {
+      pieceList.push({ text: '', style: seg.style, look: {} });
+      continue;
+    }
+    let from = offset;
+    while (from < segEnd) {
+      while (lookIndex < lookList.length && lookList[lookIndex].end <= from) lookIndex += 1;
+      const look = lookList[lookIndex];
+      const isInLook = Boolean(look) && look.start <= from;
+      const to = Math.min(segEnd, isInLook ? look.end : look ? look.start : segEnd);
+      pieceList.push({ text: seg.text.slice(from - offset, to - offset), style: seg.style, look: isInLook ? look.style : {} });
+      from = to;
+    }
+    offset = segEnd;
+  }
+  return pieceList;
 }
 
 // ---------- the typed text and the text as kept, with values in it ----------

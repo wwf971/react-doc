@@ -1,7 +1,7 @@
 import { action, observable } from 'mobx';
 import {
   CELL_VALUE_KEY, cellStyleCaretInsertStyleGet, cellStyleCaretIsBetween, cellStyleCaretSideDefaultGet, cellStyleCaretStyleGet, cellStyleClean,
-  cellStyleInsertRangeGet, cellStyleIsEmpty, cellStyleMerge, cellStyleOfWordsGet, cellStyleOffsetMapGet, cellStyleRangeChange, cellStyleRangeClear,
+  cellStyleInsertRangeGet, cellStyleIsEmpty, cellStyleIsSame, cellStyleLookPieceListGet, cellStyleMerge, cellStyleOfWordsGet, cellStyleOffsetMapGet, cellStyleRangeChange, cellStyleRangeClear,
   cellStyleRangeSet, cellStyleRangeStateGet, cellStyleSegAtGet, cellStyleSegListLengthGet, cellStyleSegListNormalize, cellStyleSegListRead,
   cellStyleSegListSplice, cellStyleSegListTextGet, cellStyleSpecRead, cellStyleSpecWrite, cellStyleTextIsStyled, cellStyleValueKeyGet,
   cellStyleValueOffsetMapGet, cellStyleValueSegListBuild, cellStyleValueTextGet, cellStyleValueTextKeptGet, cellStyleValueTextNormalize,
@@ -45,6 +45,9 @@ import { cellValueInlineIs, cellValueIsStyled, cellValueRead } from './cell-valu
 //                                a click says the side it landed on: on the value's words, inside;
 //                                past its last word (the empty rest of the line), or before its
 //                                first, outside, so a token is typed beside a value as easily as in it
+//   typed beside a line break    in the value: the end of a line of it, the start of one, an empty
+//     of it                      line of it are no edge of it (cellStyleCaretStyleGet: valueBefore,
+//                                valueAfter), wherever a click landed on that line
 //   emptied from inside          it stays, empty, where it stood: what is typed there next is it
 //   a token of such a kind       becomes its value: one written by a slash action, or completed
 //     completed in the text      by hand
@@ -56,6 +59,12 @@ import { cellValueInlineIs, cellValueIsStyled, cellValueRead } from './cell-valu
 // text is then read and written as words, '[[a|b]]' being those characters; a value kept with
 // styles is not typed in place there (it is written out as its token).
 //
+// Looks read from the text (doc_page_impl_edit_cell.md#a-look-read-from-the-text): the owner of the
+// surface may say which words are drawn in a style nothing keeps (lookListGet(the text shown):
+// [{ start, end, style }], a line it draws as a heading, bold). The words of a look stand in an
+// element of their own, as styled words do, cut out of the segment they are words of; the model
+// knows nothing of them, and the surface is written again when what the text says changes them.
+//
 // It is the codec of an EditSourceSurface ({ write, read, insert }), and tells its owner the
 // text when a change was not typed (a style set, an undo): onTextChange(text as kept).
 
@@ -63,7 +72,9 @@ export const CELL_SEG_CLASS = 'doc-cell-seg';
 export const CELL_SEG_ATTRIBUTE = 'data-cell-style';
 export const CELL_VALUE_CLASS = 'doc-cell-value';
 export const CELL_VALUE_ATTRIBUTE = 'data-cell-value';
+export const CELL_LOOK_ATTRIBUTE = 'data-cell-look';
 export const CELL_SEG_CURRENT_HIGHLIGHT = 'doc-cell-seg-current';
+export const CELL_VALUE_CURRENT_HIGHLIGHT = 'doc-cell-value-current';
 
 const HISTORY_SIZE_MAX = 200;
 // characters typed one after another within this time are one step of undo
@@ -113,12 +124,15 @@ export class CellStyleSurface {
   // the tokens whose drafts the owner was last told of: told again when they are others
   valueRawListTold = '';
   onValueChange = undefined;
+  // the looks its owner reads from the text shown: (text) => [{ start, end, style }], or none
+  lookListGet = undefined;
 
-  constructor({ cell, isRaw = false, onTextChange, onValueChange } = {}) {
+  constructor({ cell, isRaw = false, onTextChange, onValueChange, lookListGet } = {}) {
     this.cell = cell;
     this.isRaw = isRaw;
     this.onTextChange = onTextChange;
     this.onValueChange = onValueChange;
+    this.lookListGet = lookListGet;
   }
 
   // its words take styles (else only values are drawn apart)
@@ -128,6 +142,16 @@ export class CellStyleSurface {
 
   get isValueOn() {
     return cellValueInlineIs(this.cell);
+  }
+
+  // the looks of segments shown: what the owner reads from their text
+  lookListOf(segList) {
+    return this.lookListGet ? this.lookListGet(cellStyleSegListTextGet(segList)) ?? [] : [];
+  }
+
+  // segments written into the surface, with their looks
+  surfaceWrite(element, segList) {
+    cellStyleSurfaceWrite(element, segList, this.cell.styleCssGet, this.lookListOf(segList));
   }
 
   // ---------- the codec of the surface ----------
@@ -141,7 +165,7 @@ export class CellStyleSurface {
       this.segList = [];
     } else {
       this.segList = this.normalize(this.valueExpand(this.segListRead(text)).segList);
-      cellStyleSurfaceWrite(element, this.segList, this.cell.styleCssGet);
+      this.surfaceWrite(element, this.segList);
     }
     this.selection = null;
     this.pending = null;
@@ -177,8 +201,8 @@ export class CellStyleSurface {
     const length = cellStyleSegListLengthGet(segList);
     const caretNow = caret ? { start: Math.min(expanded.shift(caret.start), length), end: Math.min(expanded.shift(caret.end), length) } : null;
     const isChanged = segListSignatureGet(segList) !== segListSignatureGet(this.segList);
-    if (!cellStyleSurfaceShapeIs(element, segList)) {
-      cellStyleSurfaceWrite(element, segList, this.cell.styleCssGet);
+    if (!cellStyleSurfaceShapeIs(element, segList, this.lookListOf(segList))) {
+      this.surfaceWrite(element, segList);
       if (caretNow) cellSurfaceSelectionSet(element, caretNow.start, caretNow.end);
     }
     if (isChanged) this.historyPush(isInserted ? 'type' : 'delete');
@@ -212,13 +236,17 @@ export class CellStyleSurface {
     const styleTyped = this.insertStyleGet(selection.start, selection.end);
     this.historyPush('insert');
     this.segList = this.normalize(cellStyleSegListSplice(this.segList, selection.start, selection.end, [{ text, style: styleTyped }]));
-    cellStyleSurfaceWrite(element, this.segList, this.cell.styleCssGet);
+    this.surfaceWrite(element, this.segList);
     const caret = selection.start + text.length;
     cellSurfaceSelectionSet(element, caret);
     this.selection = { start: caret, end: caret };
-    this.side = cellStyleCaretSideDefaultGet(this.caretStyleGet(caret));
-    // a line break keeps the style being typed: the next line goes on in it
-    this.pending = text === '\n' && !cellStyleIsEmpty(styleTyped) ? styleTyped : null;
+    const caretStyle = this.caretStyleGet(caret);
+    this.side = cellStyleCaretSideDefaultGet(caretStyle);
+    // a line break keeps the style being typed: the next line goes on in it. where the caret is in
+    // it already (a line break typed in a value of words only), nothing is to be kept, and the
+    // ground of the value stays drawn
+    const isKept = text === '\n' && !cellStyleIsEmpty(styleTyped) && !cellStyleIsSame(styleTyped, cellStyleCaretInsertStyleGet(caretStyle, this.side));
+    this.pending = isKept ? styleTyped : null;
     this.stateUpdate();
     element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
   };
@@ -481,7 +509,7 @@ export class CellStyleSurface {
     const isAtSelection = this.selection && this.selection.start === start && this.selection.end === end;
     if (isAtSelection && this.pending) return this.pending;
     const caretStyle = this.caretStyleGet(start);
-    if (end > start) return caretStyle.after ?? {};
+    if (end > start) return cellStyleCaretInsertStyleGet(caretStyle, 'after');
     return cellStyleCaretInsertStyleGet(caretStyle, isAtSelection ? this.side : cellStyleCaretSideDefaultGet(caretStyle));
   }
 
@@ -715,7 +743,7 @@ export class CellStyleSurface {
   modelSet(segList, selection) {
     const element = this.element;
     this.segList = segList;
-    cellStyleSurfaceWrite(element, segList, this.cell.styleCssGet);
+    this.surfaceWrite(element, segList);
     const length = cellStyleSegListLengthGet(segList);
     this.selection = selection ? { start: Math.min(selection.start, length), end: Math.min(selection.end, length) } : null;
     this.pending = null;
@@ -795,22 +823,34 @@ export class CellStyleSurface {
     this.segCurrentDraw(isFocused && active === element);
   });
 
-  // the styled segment the caret is in, shown by a ground: at an edge of it, whether what is
-  // typed goes into it
+  // where the caret is, shown by a ground (doc_page_impl_edit_cell.md#typing-styled-text):
+  //   the value it is in       under all of its words, whatever styles they have, so that the
+  //                            ground says whether what is typed goes into the value
+  //   the styled words it is   under them: at an edge of them, whether what is typed takes
+  //   with                     their style (in a value: a second ground over the value's)
   segCurrentDraw(isFocused) {
     const range = this.selection;
-    if (this.isRaw || !isFocused || !range || range.start !== range.end || this.pending !== null) {
+    if (this.isRaw || !isFocused || !range || range.start !== range.end) {
       segCurrentErase(this);
       return;
     }
-    const caretStyle = this.caretStyleGet(range.start);
-    const index = this.side === 'after' ? range.start : range.start - 1;
-    const seg = (this.side === 'after' ? caretStyle.after : caretStyle.before) !== undefined ? cellStyleSegAtGet(this.segList, index) : undefined;
-    if (!seg || cellStyleIsEmpty(seg.style)) {
+    const side = this.side;
+    // what is typed here: the style chosen for it, else the side's (a line break of a value on
+    // that side: words of the value too)
+    const styleTyped = this.pending ?? cellStyleCaretInsertStyleGet(this.caretStyleGet(range.start), side);
+    const valueKey = cellStyleValueKeyGet(styleTyped);
+    const valueRangeList = valueKey ? this.offsetMapGet().valueRangeList.filter((one) => one.key === valueKey && one.end > one.start) : [];
+    const seg = this.pending === null && !cellStyleIsEmpty(cellStyleOfWordsGet(styleTyped)) ? cellStyleSegAtGet(this.segList, side === 'after' ? range.start : range.start - 1) : undefined;
+    const isSegStyled = Boolean(seg) && !cellStyleIsEmpty(cellStyleOfWordsGet(seg.style));
+    if (valueRangeList.length === 0 && !isSegStyled) {
       segCurrentErase(this);
       return;
     }
-    segCurrentShow(this, cellSurfaceRangeBuild(this.element, seg.start, seg.end));
+    segCurrentShow(
+      this,
+      isSegStyled ? cellSurfaceRangeBuild(this.element, seg.start, seg.end) : null,
+      valueRangeList.map((one) => cellSurfaceRangeBuild(this.element, one.start, one.end)),
+    );
   }
 }
 
@@ -832,34 +872,41 @@ function segListCopy(segList) {
   return (segList ?? []).map((seg) => ({ text: seg.text, style: { ...seg.style } }));
 }
 
-// the nodes a surface holds for segments: [{ text, spec }], spec '' a text node, else the
-// element of a styled segment. a text ending with a line break gets one more (surfaceTextRead)
-function nodeSpecListGet(segList) {
-  const nodeList = segList.map((seg) => ({ text: seg.text, spec: cellStyleSpecWrite(seg.style) }));
+// the nodes a surface holds for segments: [{ text, spec, look, style, lookStyle }]. spec: the style
+// of the segment as written, look: the style read for these words (lookList: what the owner reads
+// from the text, cutting a segment where a look starts and ends). both '': a text node, else an
+// element. a text ending with a line break gets one more (surfaceTextRead)
+function nodeSpecListGet(segList, lookList = []) {
+  const nodeList = cellStyleLookPieceListGet(segList, lookList).map((piece) => ({
+    text: piece.text, spec: cellStyleSpecWrite(piece.style), look: cellStyleSpecWrite(piece.look), style: piece.style, lookStyle: piece.look,
+  }));
   const last = nodeList[nodeList.length - 1];
   if (last && last.text.endsWith('\n')) {
-    if (last.spec === '') last.text += '\n';
-    else nodeList.push({ text: '\n', spec: '' });
+    if (last.spec === '' && last.look === '') last.text += '\n';
+    else nodeList.push({ text: '\n', spec: '', look: '', style: {}, lookStyle: {} });
   }
   return nodeList;
 }
 
 // segments written into a surface: plain words as text, the words of a styled segment in an
-// element drawn in their style (cssGet(style): the css of a style, by the kinds of the cell)
-export function cellStyleSurfaceWrite(element, segList, cssGet) {
-  element.replaceChildren(...nodeSpecListGet(segList).map((one, index) => {
-    if (one.spec === '') return document.createTextNode(one.text);
+// element drawn in their style (cssGet(style): the css of a style, by the kinds of the cell); the
+// words of a look (lookList) in an element too, drawn in the style read for them under their own
+export function cellStyleSurfaceWrite(element, segList, cssGet, lookList = []) {
+  element.replaceChildren(...nodeSpecListGet(segList, lookList).map((one) => {
+    if (one.spec === '' && one.look === '') return document.createTextNode(one.text);
     const span = document.createElement('span');
     span.className = CELL_SEG_CLASS;
+    // the style of the segment, '' for plain words of a look: what the surface reads back
     span.setAttribute(CELL_SEG_ATTRIBUTE, one.spec);
+    if (one.look !== '') span.setAttribute(CELL_LOOK_ATTRIBUTE, one.look);
     // the words of a value typed in place: a look of their own (Cell.css), and the style of the words
     // where the value keeps one
-    const valueKey = cellStyleValueKeyGet(segList[index]?.style);
+    const valueKey = cellStyleValueKeyGet(one.style);
     if (valueKey) {
       span.classList.add(CELL_VALUE_CLASS);
       span.setAttribute(CELL_VALUE_ATTRIBUTE, valueKey);
     }
-    Object.assign(span.style, cssGet ? cssGet(cellStyleOfWordsGet(segList[index].style)) ?? {} : {});
+    Object.assign(span.style, cssGet ? cssGet(cellStyleMerge(one.lookStyle, cellStyleOfWordsGet(one.style))) ?? {} : {});
     span.textContent = one.text;
     return span;
   }));
@@ -867,15 +914,16 @@ export function cellStyleSurfaceWrite(element, segList, cssGet) {
 
 // whether a surface holds exactly the nodes of the segments: nothing is written again then,
 // and the browser keeps its caret and its composition
-export function cellStyleSurfaceShapeIs(element, segList) {
+export function cellStyleSurfaceShapeIs(element, segList, lookList = []) {
   element.normalize();
-  const nodeList = nodeSpecListGet(segList);
+  const nodeList = nodeSpecListGet(segList, lookList);
   const childList = element.childNodes;
   if (childList.length !== nodeList.length) return false;
   return nodeList.every((one, index) => {
     const child = childList[index];
-    if (one.spec === '') return child.nodeType === Node.TEXT_NODE && child.nodeValue === one.text;
+    if (one.spec === '' && one.look === '') return child.nodeType === Node.TEXT_NODE && child.nodeValue === one.text;
     if (child.nodeType !== Node.ELEMENT_NODE || child.getAttribute(CELL_SEG_ATTRIBUTE) !== one.spec) return false;
+    if ((child.getAttribute(CELL_LOOK_ATTRIBUTE) ?? '') !== one.look) return false;
     // an empty value: an element with nothing in it
     if (one.text === '') return child.childNodes.length === 0;
     return child.childNodes.length === 1 && child.firstChild.nodeType === Node.TEXT_NODE && child.firstChild.nodeValue === one.text;
@@ -920,22 +968,28 @@ function segStyleOfNodeGet(node, element) {
   return cellStyleSpecRead(span.getAttribute(CELL_SEG_ATTRIBUTE)) ?? {};
 }
 
-// ---------- the segment the caret is in ----------
+// ---------- the value and the styled words the caret is in ----------
 //
 // drawn by the browser's highlight registry, as the mark of a token is (cell-surface.js):
 // nothing is added to the text. one on the page: the surface with the focus
 
 let segCurrentOwner = null;
 
-function segCurrentShow(owner, range) {
+// segRange: the styled words the caret is with (null: none); valueRangeList: the words of the
+// value it is in, wherever they stand
+function segCurrentShow(owner, segRange, valueRangeList = []) {
   segCurrentOwner = owner;
   const registry = globalThis.CSS?.highlights;
   if (!registry || typeof globalThis.Highlight !== 'function') return;
-  registry.set(CELL_SEG_CURRENT_HIGHLIGHT, new globalThis.Highlight(range));
+  if (segRange) registry.set(CELL_SEG_CURRENT_HIGHLIGHT, new globalThis.Highlight(segRange));
+  else registry.delete(CELL_SEG_CURRENT_HIGHLIGHT);
+  if (valueRangeList.length > 0) registry.set(CELL_VALUE_CURRENT_HIGHLIGHT, new globalThis.Highlight(...valueRangeList));
+  else registry.delete(CELL_VALUE_CURRENT_HIGHLIGHT);
 }
 
 function segCurrentErase(owner) {
   if (segCurrentOwner !== owner) return;
   segCurrentOwner = null;
   globalThis.CSS?.highlights?.delete(CELL_SEG_CURRENT_HIGHLIGHT);
+  globalThis.CSS?.highlights?.delete(CELL_VALUE_CURRENT_HIGHLIGHT);
 }

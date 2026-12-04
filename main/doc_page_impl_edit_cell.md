@@ -242,7 +242,10 @@ abc|DEF          a caret between plain abc and bold DEF
   → or ←         first changes its side without moving it, then moves: one press more leaves a
                  segment, also at the end of the text, where → leaves the last style
   a ground       the styled segment the caret is with has a faint ground (the browser's highlight
-                 registry, as the mark of a token): it says whether what is typed goes into it
+                 registry, as the mark of a token): it says whether what is typed goes into it.
+                 a value typed in place has it under all of its words, whatever styles they have
+                 (::highlight(doc-cell-value-current)); styled words of it the caret is with have
+                 a second one over it
 ```
 
 - **A style for what is typed next.** At a caret, a style set from the keys (Ctrl/⌘ + B, I, U, Shift + X) is of the next characters typed, whatever stands around; it is forgotten when the caret moves away.
@@ -267,6 +270,22 @@ Words selected in the typed text have **their bar** under them (`CellStyleBar.js
 - **A style set over a selection is set on its words.** A segment reached in part is cut, the part having both styles; tokens in the selection are passed over, the words between them getting the style each on its own; a selection of tokens only offers nothing.
 - **The bar takes no focus**, so the selection stays in the text and several styles are set one after another; a value typed by hand takes the focus, and the words it acts on stay known.
 - It is a popup of the edit layer (`doc-edit-popup`): a pointer in it is not a click outside the cell, nor outside the card of a token it was opened from.
+
+#### A look read from the text
+
+An owner may draw its text, when it is read, otherwise than its words say: a block whose line is a heading by how it starts draws that line bold, though nothing in the text says bold. Typed, such words would lose their look, and the author would see some bold words (those written in a style) and not others. So the owner says what it reads, and the surface draws it:
+
+```text
+CellEdit { lookListGet }      (text shown) => [{ start, end, style }]
+                              text shown: the bare text, a value typed in place as its words
+                              style: of the style kinds of the cell ({ b: true }), under the
+                              style the words have themselves
+```
+
+- **A look is drawn, never kept.** Its words stand in an element of their own (`data-cell-look`), cut out of the segment they are words of, and the model knows nothing of them: no markup is written, the bar shows no style for them and takes none away (**Tx** leaves them as the owner reads them), and a caret beside them has no side.
+- **It follows the text.** The owner is asked after every change, and the surface is written again when the looks are others: a line that stops reading as a heading stops being bold as its last character is typed.
+- The raw mode shows no looks: the text as kept, and nothing else.
+- A cell of words only (no styles, no values typed in place) whose owner gives looks is typed in the same surface.
 
 **The raw mode** shows the text as it is kept, its markup written out, in every cell typed on the page (`DocCellStore.isStyleRaw`, the last button of the bar): for looking into a text, or for writing a segment by hand. The surface is then plain text as a cell without styles has it, and what the component is told (`onTextChange`, a selection) stays the same: the text as kept, offsets of the bare text.
 
@@ -353,10 +372,10 @@ typed                  ┌address/jp/postal┐               the label: floating
 saved                 the kind keeps 100-0002 (write), the text of the cell still says the token
 ```
 
-- **The kind decides, token by token.** `read(token, cell)` answers the value as kept, or `undefined` when the token reads no such value now: a value made of others or worked out (an age, a whole name joined of two), one shown in a format, an image, a value that cannot be written at the moment. Such a token is written out as any other. So a cell mixes both: `{{birth/age}}` written out beside `{{name/jp/last}}` typed in place. **A text of several lines is a value like any other**: its lines are typed where they stand (a line break typed in it is one of its words), the label over its first line.
+- **The kind decides, token by token.** `read(token, cell)` answers the value as kept, or `undefined` when the token reads no such value now: a value made of others or worked out (an age, a whole name joined of two), one shown in a format, an image, a value that cannot be written at the moment. Such a token is written out as any other. So a cell mixes both: `{{birth/age}}` written out beside `{{name/jp/last}}` typed in place. **A text of several lines is a value like any other**: its lines are typed where they stand (a line break typed in it is one of its words), the label over its first line. **Only its two ends are edges**: the end of one of its lines, the start of one and an empty line of it are inside it, wherever a click lands on that line, so what is typed there is the value's (`cellStyleCaretStyleGet` tells a line break of a value from one of the cell: `valueBefore`, `valueAfter`).
 - **A value kept with styles** (`[[強み|b]]` in it) is typed with them where its kind says its values keep styles (`valueInline.isStyled`) and the words of the cell take styles: its words are drawn in their styles, the bar sets a style inside it as on any words ([The style bar](#the-style-bar)), and its draft is its text with their markup. Its words stay words of the value whatever style they get (**Tx** takes their style, never their value). A kind whose values are words only (a name of a book) leaves it out: no style is set inside its values, and a selection reaching over one styles the words around it. A value holding styles in a cell whose words take none is written out as its token.
 - **Nothing moves when the cell opens**: the words are those the cell read, and the label floats over them, in the box a card of the cell stands in ([The card of a token](#the-card-of-a-token)); the dotted line under the words takes no room. The label of the value the caret is in is drawn stronger.
-- **Its words are a segment of the typed text** (`cell-style-surface.js`, the same surface that draws styles; a cell whose words take no style uses it too, reading its text as words). Typing at the edge of a value follows the side of the caret, as at the edge of a styled segment ([Typing styled text](#typing-styled-text)): at its end the caret goes on in it, an arrow first changes sides; **a click says the side it landed on** (the click opening the cell too): on the value's words the caret is in it, past its last word (the empty rest of the line) or before its first it is outside, so a token or words are typed beside a value as easily as in it (`pointSideGet` of `cell-style-surface.js`); the faint ground of the segment the caret is in shows whether what is typed goes into it. **A value emptied from inside stays**, empty, where it stood, its label over the place, and what is typed there next is it. A selection reaching past it and deleted takes the token out with it.
+- **Its words are a segment of the typed text** (`cell-style-surface.js`, the same surface that draws styles; a cell whose words take no style uses it too, reading its text as words). Typing at the edge of a value follows the side of the caret, as at the edge of a styled segment ([Typing styled text](#typing-styled-text)): at its end the caret goes on in it, an arrow first changes sides; **a click says the side it landed on** (the click opening the cell too): on the value's words the caret is in it, past its last word (the empty rest of the line) or before its first it is outside, so a token or words are typed beside a value as easily as in it (`pointSideGet` of `cell-style-surface.js`); a faint ground under all the words of the value the caret is in shows whether what is typed goes into it. **A value emptied from inside stays**, empty, where it stood, its label over the place, and what is typed there next is it. A selection reaching past it and deleted takes the token out with it.
 - **Its words are words of the value**: a `/` or `{{` typed in a value is that character, never the start of the slash mode, and words in it that read as a token stay words. A value of words only takes no style: the bar passes it over, as it passes over a token, and a caret in it offers none.
 - **A token of such a kind is a value as soon as it is one**: written by a slash action, completed by hand, or pasted, it becomes its value at once, the caret after it.
 - **The label marks the token**: a click on it opens the token's card under it ([A token marked in the typed text](#a-token-marked-in-the-typed-text)), told so (`isValueInline`): the card offers what is not the value (another path, a version) and no field of the value. Written again from the card (`tokenSet`), the token is a value again where it stood. Marked, Backspace takes the token out with its value. **The card reads what the value says now** (`valueDraftGet()`, its draft with the markup of its styles): a card keeping the value otherwise than the cell will (as a new version of it) keeps what was typed, not what was read.
@@ -442,7 +461,7 @@ The last step is **delegated**: the registry asks the provider of the reference 
 | file | role |
 | --- | --- |
 | `frontend/src/lib/doc-cell.js` | the grammar: parsing a text against kinds, the plain text, the link pattern, the kinds of a cell, its direct triggers; a text as kept changed and cut by bare offsets |
-| `frontend/src/lib/doc-cell-style.js` | styled segments: a text read into segments and written from them, a style set over a range, the sides of a caret, offsets of the text as kept; the words of a value as a segment, the text kept with its tokens, the offsets of a typed text with values |
+| `frontend/src/lib/doc-cell-style.js` | styled segments: a text read into segments and written from them, a style set over a range, the sides of a caret, offsets of the text as kept; the pieces segments are drawn in with looks read from the text; the words of a value as a segment, the text kept with its tokens, the offsets of a typed text with values |
 | `frontend/src/lib/doc-cell-text.js` | the two above without the page, as `@wwf971/react-doc/cell-text` |
 | `frontend/src/store/DocCellStore.ts` | the registries of token and style kinds, a cell (its kinds, its slash, its context, its styles), the open field, the raw switch |
 | `comp-doc/cell/cell-define.js` | `cellTokenDefine`, building the registry by layers |
@@ -451,7 +470,7 @@ The last step is **delegated**: the registry asks the provider of the reference 
 | `comp-doc/cell/CellValue.jsx`, `CellEdit.jsx`, `CellField.jsx`, `Cell.css` | drawing (a token selected), typing (a token marked, the selection reported, the labels of the values typed in place), the field |
 | `comp-doc/cell/CellTokenCard.jsx`, `cell-surface.js` | the card of a token, beside or under it; the offsets of the typed text as ranges of its surface, the mark |
 | `comp-doc/cell/cell-style-define.js`, `cell-style-registry.js` | `cellStyleDefine`, the registry built by layers, the css of a style; the package's style kinds |
-| `comp-doc/cell/cell-style-surface.js`, `CellStyleBar.jsx` | the surface typed with its styles drawn and its values typed in place (the model kept in step, the sides of the caret, a value emptied kept, undo, the raw mode); the bar of the words selected |
+| `comp-doc/cell/cell-style-surface.js`, `CellStyleBar.jsx` | the surface typed with its styles drawn and its values typed in place (the model kept in step, the sides of the caret, a value emptied kept, the looks its owner reads, undo, the raw mode); the bar of the words selected |
 | `comp-doc/cell/cell-value.js` | a token typed as its value: what is asked of its kind (its value, its label), the drafts written (`cellValueListWrite`) |
 | `comp-doc/link/link-cell.jsx` | `nav/link`: the link in a cell |
 | `comp-doc/object/object-cell.jsx`, `object-slash.js` | `object/view`: the object view in a cell, its card (the view of the context `panel`); `/object` |

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  CELL_VALUE_KEY, cellStyleCaretInsertStyleGet, cellStyleCaretIsBetween, cellStyleCaretSideDefaultGet, cellStyleCaretStyleGet, cellStyleInsertRangeGet,
+  CELL_VALUE_KEY, cellStyleCaretInsertStyleGet, cellStyleCaretIsBetween, cellStyleCaretSideDefaultGet, cellStyleCaretStyleGet, cellStyleInsertRangeGet, cellStyleLookListNormalize, cellStyleLookPieceListGet,
   cellStyleMerge, cellStyleOffsetMapGet, cellStyleRangeChange, cellStyleRangeClear, cellStyleRangeSet, cellStyleRangeStateGet, cellStyleSegAtGet,
-  cellStyleSegListNormalize, cellStyleSegListRead, cellStyleSegListSlice, cellStyleSegListSplice, cellStyleSpecRead, cellStyleSpecWrite,
+  cellStyleSegListNormalize, cellStyleSegListRead, cellStyleSegListTextGet, cellStyleSegListSlice, cellStyleSegListSplice, cellStyleSpecRead, cellStyleSpecWrite,
   cellStyleTextBareGet, cellStyleTextIsStyled, cellStyleTextWrite, cellStyleValueKeyGet, cellStyleValueOffsetMapGet, cellStyleValueSegListBuild,
   cellStyleValueTextGet, cellStyleValueTextKeptGet, cellStyleValueTextNormalize,
 } from './doc-cell-style.js';
@@ -109,22 +109,26 @@ test('the caret between two segments: its side says whose style is typed', () =>
   const bare = 'abcDEF\nGH{{x}}';
   const rangeSkipList = tokenRangeListOf(bare);
   const at = (offset) => cellStyleCaretStyleGet(segList, offset, { rangeSkipList });
+  // the words on each side of it (no line break here is one of a value)
+  const wordsAt = (offset) => ({ before: at(offset).before, after: at(offset).after });
   // abc|DEF: with the word before it by default, the other side an arrow away
-  assert.deepEqual(at(3), { before: {}, after: { b: true } });
+  assert.deepEqual(wordsAt(3), { before: {}, after: { b: true } });
   assert.equal(cellStyleCaretSideDefaultGet(at(3)), 'before');
   assert.equal(cellStyleCaretIsBetween(at(3)), true);
   assert.deepEqual(cellStyleCaretInsertStyleGet(at(3), 'after'), { b: true });
   // inside a segment nothing differs
   assert.equal(cellStyleCaretIsBetween(at(5)), false);
   // DEF| at the end of its line: bold goes on; the other side is no style
-  assert.deepEqual(at(6), { before: { b: true }, after: undefined });
+  assert.deepEqual(wordsAt(6), { before: { b: true }, after: undefined });
+  assert.equal(cellStyleCaretIsBetween(at(6)), true);
   assert.deepEqual(cellStyleCaretInsertStyleGet(at(6), 'after'), {});
   // the start of a line: with the word after it
-  assert.deepEqual(at(7), { before: undefined, after: { i: true } });
+  assert.deepEqual(wordsAt(7), { before: undefined, after: { i: true } });
   assert.equal(cellStyleCaretSideDefaultGet(at(7)), 'after');
   // before a token: no word after it
-  assert.deepEqual(at(9), { before: { i: true }, after: undefined });
-  assert.deepEqual(at(bare.length), { before: undefined, after: undefined });
+  assert.deepEqual(wordsAt(9), { before: { i: true }, after: undefined });
+  assert.deepEqual(at(bare.length), { before: undefined, after: undefined, valueBefore: '', valueAfter: '' });
+  assert.equal(cellStyleCaretSideDefaultGet(at(bare.length)), 'after');
 });
 
 test('what was typed is found from the caret it left', () => {
@@ -256,6 +260,64 @@ test('the words of a value are a segment of their own: never cut, never joined t
   const caretEnd = cellStyleCaretStyleGet([{ text: '山田', style: valueOf('v2') }, { text: ' 様', style: {} }], 2);
   assert.equal(cellStyleCaretIsBetween(caretEnd), true);
   assert.equal(cellStyleValueKeyGet(cellStyleCaretInsertStyleGet(caretEnd, cellStyleCaretSideDefaultGet(caretEnd))), 'v2');
+});
+
+test('a caret beside a line break of a value is in the value: what is typed there is words of it', () => {
+  // a value of words only holds its line breaks: 'ab\n\ncd', then words of the cell on a line of their own
+  const segList = [{ text: 'ab\n\ncd\n', style: valueOf('v1') }, { text: 'xy', style: {} }];
+  const at = (offset) => cellStyleCaretStyleGet(segList, offset);
+  const typedAt = (offset, side = cellStyleCaretSideDefaultGet(at(offset))) => cellStyleCaretInsertStyleGet(at(offset), side);
+  // ab|⏎ the end of a line of it: no edge, whichever side a click or an arrow left the caret on
+  assert.equal(at(2).after, undefined);
+  assert.equal(at(2).valueAfter, 'v1');
+  assert.equal(cellStyleCaretIsBetween(at(2)), false);
+  assert.deepEqual(typedAt(2, 'before'), valueOf('v1'));
+  assert.deepEqual(typedAt(2, 'after'), valueOf('v1'));
+  // ⏎|⏎ an empty line of it: no word on either side, and still the value
+  assert.deepEqual(at(3), { before: undefined, after: undefined, valueBefore: 'v1', valueAfter: 'v1' });
+  assert.equal(cellStyleCaretIsBetween(at(3)), false);
+  assert.deepEqual(typedAt(3), valueOf('v1'));
+  // ⏎|cd the start of a line of it
+  assert.equal(cellStyleCaretIsBetween(at(4)), false);
+  assert.deepEqual(typedAt(4), valueOf('v1'));
+  // ⏎|xy after its last line break, words of the cell after it: an edge, with those words by default
+  assert.equal(cellStyleCaretIsBetween(at(7)), true);
+  assert.deepEqual(typedAt(7), {});
+  assert.deepEqual(typedAt(7, 'before'), valueOf('v1'));
+  // ⏎| after its last line break, nothing after it: the last line of the value
+  const segListEnd = [{ text: 'ab\n', style: valueOf('v1') }];
+  assert.deepEqual(cellStyleCaretInsertStyleGet(cellStyleCaretStyleGet(segListEnd, 3), cellStyleCaretSideDefaultGet(cellStyleCaretStyleGet(segListEnd, 3))), valueOf('v1'));
+  // a value kept with styles: its line break keeps the key alone, so bold ends at the end of its line
+  // by the other side, as at the end of a bold line of the cell, and what is typed is the value's
+  const segListStyled = cellStyleSegListNormalize([{ text: 'AB\ncd', style: { ...valueOf('v1'), b: true } }]);
+  const atStyled = cellStyleCaretStyleGet(segListStyled, 2);
+  assert.equal(cellStyleCaretIsBetween(atStyled), true);
+  assert.deepEqual(cellStyleCaretInsertStyleGet(atStyled, 'before'), { ...valueOf('v1'), b: true });
+  assert.deepEqual(cellStyleCaretInsertStyleGet(atStyled, 'after'), valueOf('v1'));
+  // the start of its next line: with the word after it, as at the start of any line
+  assert.equal(cellStyleCaretSideDefaultGet(cellStyleCaretStyleGet(segListStyled, 3)), 'after');
+  // a line break of the cell, not of a value: no value on that side
+  assert.deepEqual(cellStyleCaretStyleGet([{ text: 'ab\ncd', style: {} }], 2), { before: {}, after: undefined, valueBefore: '', valueAfter: '' });
+});
+
+test('looks read from the text cut the segments they are drawn in, and are no part of them', () => {
+  const pieceOf = (pieceList) => pieceList.map((piece) => [piece.text, cellStyleSpecWrite(piece.style), cellStyleSpecWrite(piece.look)]);
+  // a value of words only, its first and third lines read as headings; words of the cell after it
+  const segList = [{ text: '<A>\nab\n<B>', style: valueOf('v1') }, { text: ' xy', style: {} }];
+  const lookList = [{ start: 7, end: 10, style: { b: true } }, { start: 0, end: 3, style: { b: true } }];
+  assert.deepEqual(pieceOf(cellStyleLookPieceListGet(segList, lookList)), [
+    ['<A>', 'cell-value=v1', 'b'], ['\nab\n', 'cell-value=v1', ''], ['<B>', 'cell-value=v1', 'b'], [' xy', '', ''],
+  ]);
+  // the segments are what they were: a look is never written
+  assert.equal(cellStyleSegListTextGet(segList), '<A>\nab\n<B> xy');
+  // a look reaching over two segments is drawn in each; one without a style, empty, or starting
+  // inside the one before it is none
+  assert.deepEqual(pieceOf(cellStyleLookPieceListGet([{ text: 'ab', style: {} }, { text: 'cd', style: { i: true } }, { text: 'ef', style: {} }], [
+    { start: 1, end: 5, style: { b: true } }, { start: 4, end: 6, style: { u: true } }, { start: 5, end: 5, style: { u: true } }, { start: 5, end: 6, style: {} },
+  ])), [['a', '', ''], ['b', '', 'b'], ['cd', 'i', 'b'], ['e', '', 'b'], ['f', '', '']]);
+  assert.deepEqual(cellStyleLookListNormalize([{ start: -3, end: 99, style: { b: true } }], 4), [{ start: 0, end: 4, style: { b: true } }]);
+  // none: the segments as they are; a value without words stays one empty piece
+  assert.deepEqual(pieceOf(cellStyleLookPieceListGet([{ text: 'ab', style: {} }, { text: '', style: valueOf('v2') }])), [['ab', '', ''], ['', 'cell-value=v2', '']]);
 });
 
 test('a typed text with values is kept with its tokens, its offsets brought over both ways', () => {
