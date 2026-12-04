@@ -118,13 +118,15 @@
    block, the controls of a focused row or column of a card. buttons are
    divided by hairlines; aria-pressed marks the one whose menu is open;
    a disabled button keeps its title, which says why. the height is the
-   custom property, 1.75rem unless the group sets another. */
+   custom property, 1.75rem unless the group or what holds it sets another
+   (a bar of compact controls: the group as high as the controls beside it).
+   the default is the fallback of the property, never set on the group
+   itself, which would hide the value of what holds it */
 .doc-button-group {
-  --doc-button-group-height: 1.75rem;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: stretch;
-  height: var(--doc-button-group-height);
+  height: var(--doc-button-group-height, 1.75rem);
   border: 1px solid var(--color-fd-border);
   border-radius: 2px;
   background: var(--color-fd-background);

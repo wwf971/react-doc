@@ -78,7 +78,9 @@ import './code-fence.css';
 const PANEL_ID = 'docCodeLines';
 const LANG_TEXT_LIST = ['', 'text', 'txt', 'plaintext', 'plain'];
 
-class CodeLinesStore {
+// what the lines being edited hold: the dialog's (kept by the component state layer under the block's
+// key), and the in-place editor's (CodeEdit.jsx, its own while the block is open)
+export class CodeLinesStore {
   isOpen = false;
   mode = 'view';
   draft = '';
@@ -421,8 +423,9 @@ const CodeLinesDialogOpen = observer(function CodeLinesDialogOpen({
 // most listed below it (all of them when it opens, those matching what is
 // typed after); ArrowDown / ArrowUp move in the list, Enter takes the entry the
 // keys are on (or keeps what is typed), Escape closes the list, a pointer
-// going down outside it closes it too
-const CodeLangField = observer(function CodeLangField({ store }) {
+// going down outside it closes it too. the dialog's and the in-place editor's
+// (CodeEdit.jsx)
+export const CodeLangField = observer(function CodeLangField({ store, isLocked = false }) {
   const rootRef = useRef(null);
   const listRef = useRef(null);
   const isOpen = store.langMenuIsOpen;
@@ -462,6 +465,7 @@ const CodeLangField = observer(function CodeLangField({ store }) {
         aria-expanded={isOpen}
         aria-autocomplete="list"
         spellCheck={false}
+        disabled={isLocked}
         onFocus={() => store.langMenuOpenSet(true)}
         onClick={() => { if (!isOpen) store.langMenuOpenSet(true); }}
         onChange={(event) => store.langType(event.target.value)}

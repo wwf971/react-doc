@@ -136,6 +136,8 @@ Built-in keys:
 | `CodeBlockView` | doc | `card` | The view of a fenced code block that names none in the info of its fence: `card`, a card with its own background, `plain`, a thin frame around lines that stand like plain text, or `icon`, a tile whose lines open in a dialog. |
 | `CodeBlockViewAsListItem` | doc | `plain` | The view of a fenced code block that is a list item (the whole text of the item, as Shift + Enter in an item writes it) and names none. |
 | `CodeBlockViewInListItem` | doc | `plain` | The view of a fenced code block in the text of a list item among other things (under its text, between its lines, beside other blocks) that names none. |
+| `CodeBlockLineNumbers` | doc | `false` | Line numbers on the code blocks of a document that say nothing of them (the card and the plain views; a block in a list item has none): [Line numbers](doc_page_impl_mdx_code.md#line-numbers). |
+| `CodeBlockLineNumbersInCard` | doc | `true` | Line numbers on a code block that a card of a diagram holds and that says nothing of them (the card and the plain views). |
 | `CodeBlockIconAlign` | doc | `bottom` | Where the tile of a code block in the icon view stands in the line of text it is in: `bottom`, its bottom edge on the bottom edge of the line, or `top`, its top edge at the top of the line ([The icon view](doc_page_impl_mdx_code.md#the-icon-view)). |
 | `TagsDisplayAtLinkPosition` | doc | `after` | `before` or `after` the link text. |
 | `TagsOverviewPopupIsOn` | page | `true` | Clicking a tag opens the tag overview popup. |

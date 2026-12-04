@@ -114,7 +114,41 @@ setup.py [sql ▾] [✓ Save] [× Cancel] [⇧ To asset] [👁 View | ✎ Edit] 
 - **It opens in Edit** when the document is in edit mode and the lines can be written, in View otherwise. Edit is greyed out, with the reason, where they cannot: a built page, a document of a read-only package, an asset store that is not writable.
 - **Where the lines are written.** A fenced block (of the document, a list item, or a block in the text of an item) is found in the source by the line of its fence: the compile puts it into the info string before highlighting (`rehypeCodeLine`, `__line=…`, never written by an author), and it reaches the `pre` of the block as `data-source-line`, counted without the frontmatter as the line of a component block is. `DocEditStore.codeFenceLinesWrite` reads the document's model (from reading mode too), finds the root-level code block whose fence starts there or the deepest list item whose own text has that line, takes the block out of that text (`codeBlockInTextReplace`: from its fence, or the marker before it, to its closing fence), replaces the lines inside the fence (`codeBlockValueTextSet`: the fence and its info string kept, the fence grown when a new line could close it) and writes the block, so it works wherever the page can write documents, in reading mode as well. A block of `Code` saves its lines as its data (`dataReplaceRequest { raw, lang? }`, `lang` when the language changed): into its asset item when they are in the store, the document untouched, or into the block when they are written inline.
 - **The dialog outlives the block.** A save rewrites the block, which mounts anew; what the dialog holds (open, its mode, the draft, a save in flight) is kept by the [component state layer](doc_page_impl_mdx_comp_state.md) under the block's key (`fence:{document}#{line}` for a fence, the component's state key for `Code`), so the dialog stays as it was.
+- **The modes of a block of `Code`.** A block of the component `Code` (lines of the asset service layer, a block a card of a diagram holds) is edited in its edit modes: **Lines** types them where they stand ([below](#editing-the-lines-in-place)), and **Lines in a dialog** opens this dialog in Edit, whatever the view, the mode ending when it closes (what it saved was written by its Save). In the icon view, a tile with no room for lines, Lines opens the dialog too.
 - **The editor** (`comp-doc/code-editor/CodeEditor.jsx`) is CodeMirror 6, a dependency of the package loaded the first time a dialog opens (its modules are a chunk of their own, not part of the page's first load). The language is found by name or alias among those CodeMirror knows (`@codemirror/language-data`, each loaded when first asked for); a language it does not know, and text, are shown plain, a text with its long lines wrapped. Its look is the page's: the card color, the mono font, a gutter in a quiet color, the line of the caret marked while editing, the words in a few colors for light and dark (`CodeEditor.css`, the classes of the highlighter).
+
+### Editing the lines in place
+
+A block of `Code` in the card or the plain view, in its mode **Lines**, has its lines typed **where they stand** (`CodeEdit.jsx`): the code editor of the dialog (line numbers, folding, the words colored by their language) in the frame of the view, at the place and the width of the block, its bar floating over it as the bar of any block being edited:
+
+<!--renderComp=DiagramText-->
+```text
+Code  [python ▾]  ● Not saved   [✓ Save] [× Cancel]
+┌──────────────────────────────────────┐
+│ 1  def add(a, b):                    │   the lines, typed here; each line where it stood
+│ 2      return a + b|                 │   (the height of a line and the room of the view)
+└──────────────────────────────────────┘
+```
+
+- **A draft until it is saved.** What is typed is the editor's draft: reported to what holds the block at each change (`editDraftChange { raw, lang? }`), which keeps it as the draft of its session and writes nothing yet: a document as for any block, a card of a diagram in its session ([A component in a card](../package/cloud-dev-vis/doc/card-diagram-impl.md#a-component-in-a-card)). It is written once: by **Save** (Ctrl/⌘ + S, Ctrl/⌘ + Enter), or when the block is left (a click elsewhere in the document, the card left on a canvas). **Cancel** (Escape) drops it. The bar says whether the lines differ from those written (*Not saved*, with a dot, or *No changes*), and Save is greyed out while they do not; the frame takes the color of the focus while they do. A save that fails keeps the draft, with its message.
+- **The language** is the field of the dialog, in the bar; a language typed or chosen is part of the draft, written with the lines.
+- **Nothing moves when it opens, nor when it is left**: every word stands where it was read. The type, the height of a line and the room above and below the lines are those of the view (the card view: 13 px code type, its lines and its 14 px; the plain view: the type and the lines of the text around it, its frame's 3 px, a text in the type of the text). The numbers stand in a column as wide as the view's (1.75 rem), shown only where the view shows them, the words starting the room of the view after them (16 px, plain 10 px), with no fold marks and no line between them (that room is the margin of the editor's content, not the padding of its lines, so a selection of whole lines starts where the words start at every zoom of a canvas, in one color: the page's own selection hidden under CodeMirror's). Long lines wrap where the view wraps them (a text in the plain view) and scroll sideways where it does not (the card view), by a scrollbar as thick as the view's (5 px). As high as its lines up to the height a block shows lines in (600 px, then they scroll), filling a box given a height (a card sized so). Only a line typed or taken away changes its height.
+- **Entered** from the toolbar of its block (its edit button, its mode menu), and on a canvas by a double click on the lines or the pencil of the group over its card.
+
+### A block a card holds
+
+A block of `Code` that a card of a diagram holds is the whole card (`config.place: 'card'`): no margins of a block of its own, and its box the card's. Where the card's height is given (`config.boxGiven.height`: a card resized so), the block fills it, whatever its shape, its lines scrolling inside it (`data-fill="height"`: the frame as high as the card, the lines filling it, the 600 px a block of a document stops at no longer applying), read and typed alike; where the height follows, the block is as high as its lines, up to 600 px. A width narrower than the lines scrolls them sideways.
+
+### Line numbers
+
+The lines of a block in the card and the plain views may be numbered, in the gutter of the Fumadocs code block (`data-line-numbers`); never in the icon view. What decides, in order:
+
+1. **What the block says**: `lineNumbers` in the info string of a fence (`lineNumbers=5` starts at 5), the prop `lineNumbers` of a block of `Code` (`true`, `false`, or the first number: `codeLineNumbersOwnOf`).
+2. **Else the config of its place** (`codeLineNumbersConfigKeyGet`): a block of the document `CodeBlockLineNumbers` (off by default: the documents read as before), a block a card of a diagram holds `CodeBlockLineNumbersInCard` (on by default: a card of code is read as code). A block of a list item is lines of the list: never numbered by config.
+
+The code editor numbers its lines whatever the view, in place and in the dialog.
+
+**An empty line is a line**: as high as one with words, numbered as one; a block without lines is one empty line high, its copy button in its place (`code-fence.css`). The lines a page highlights itself (`DynamicCodeBlock`: a block of `Code`) are flex items whose empty line holds an empty word, which fell to no height until this rule.
 
 ## Which view a block gets
 
@@ -208,7 +242,7 @@ def add(a, b):              ──►    ```asset
 - **Moving.** A root-level code block has the `to asset` button in its toolbar, as a component block with inline data has, asked first in the toolbar (`Move the data of this block into the asset service layer? [Move] [Keep]`). A list item that is a fenced code block has the same button in the toolbar of the item, asked first the same way (`Move the lines of this item into the asset service layer? [Move] [Keep]`, `itemCodeAssetConfirm`, `DocEditStructStore.itemCodeAssetMove`). A block drawn as an icon has **To asset** in the header of its dialog ([Editing the lines](#editing-the-lines)), the one way for a block in the text of an item. Every way is a button, and moved, the block has the asset button in the same place: in the toolbar of the block or the item, or **Asset** in the dialog. Either way the item is created first and the document written last, as every move into the store ([Moving inline data into the store](doc_page_impl_asset.md#moving-inline-data-into-the-store)): the item gets the lines, the language of the fence (`text` for none) as its `lang`, a file of that language (`.py`, `.sh`, `.txt`: the store knows the languages of code, `text/plain`), no name, `component: Code`, and the note `code block moved from …`; the block becomes the marker of `Code` with the view and the title of its info string (a title loses its commas, which the marker cannot hold), and a fence of language `asset` with the reference by id. Lines before the fence (an `Anchor` of the block) stay where they are.
 - **Drawing.** `Code` (`built-in/comp-mdx/text/Code.jsx`, registered as `common/Code`, tag `Code`) receives the item's text and language as every component receives an item's data ([Resolution](doc_page_impl_asset.md#resolution-the-runtime-boundary)), highlights them in the page (`DynamicCodeBlock`, since they are not part of the compiled document), and draws the same figure with the same attributes (`data-view`, `data-language`, `data-place`), so each view looks as for a fence, the icon view included. Its view is `view` of its marker, else the config by its place. **The place** of a component block is marked like a fence's: `remarkCommentComp` gives a component block that is the whole text of a list item `place="listItem"`, which reaches the component as `config.place`, so a moved list item keeps its plain look.
 - **Editing.** The lines are the item's, changed in its asset panel (the `asset` button of the toolbar, which saves by the item's save mode); the block is the reference, edited as source. Written inline (`<!--renderComp=Code-->` before a fence of any language), `Code` draws those lines the same way. `Code` is not offered by the insert menu: a block starts as a fenced code block, which is the form to write.
-- **In a card of a diagram.** A code block put in a card (`/code` in the create panel of a card diagram, its view the same parameter) is a card holding `Code`, its lines inline, its view and title as props ([Blocks of a document](../package/cloud-dev-vis/doc/card-diagram-impl.md#blocks-of-a-document)). Whether the dialog offers Edit is the holder's to say (`config.docState.isEditAvailable`: the card, while its diagram is edited); Save writes the lines, and their language, into the card (`dataReplaceRequest`). The views are declared for whoever holds such a block (`expose.blockViewList`).
+- **In a card of a diagram.** A code block put in a card (`/code` in the create panel of a card diagram, its view the same parameter) is a card holding `Code`, its lines inline, its view and title as props ([Blocks of a document](../package/cloud-dev-vis/doc/card-diagram-impl.md#blocks-of-a-document)). Whether the dialog offers Edit is the holder's to say (`config.docState.isEditAvailable`: the card, while its diagram is edited); Save writes the lines, and their language, into the card (`dataReplaceRequest`). The views are declared for whoever holds such a block (`expose.blockViewList`). Its edit mode **Lines** (`expose.editModeList`, `CODE_EDIT_MODE_LINES`) opens the same dialog in Edit whatever the view, for whatever offers the edit modes of what it holds (the group over the card): a card in the view Card or Plain has its lines typed there too; closing the dialog ends the mode (`editSubmitRequest`, what Save wrote already written). Its reader may see a card in another view than its own for the visit, and keep it as its own ([The view a reader sees a card in](../package/cloud-dev-vis/doc/card-diagram-impl.md#the-view-a-reader-sees-a-card-in)).
 
 ## Implementation
 
@@ -224,7 +258,8 @@ render (mdx-comps.js: comps.pre)
   CodeFenceTag                                      data-view ?? config of the document for the place
     -> <figure class="shiki" data-view="plain" data-place="listItem">     the Fumadocs code block
     -> icon: CodeIconView, the tile; the lines in a code editor in the dialog (CodeEditor)
-  Code (common/Code)                                the lines of an item, DynamicCodeBlock, the same figure
+  Code (common/Code)                                the lines of an item, DynamicCodeBlock, the same figure;
+                                                    its mode Lines: CodeEdit, the lines typed in place
 style (code-fence.css)
   figure.shiki[data-view='plain'] { … }             the look of a view is css of that attribute
   .doc-code-icon                                    the tile of the icon view
@@ -256,11 +291,14 @@ built-in/comp-mdx/text/CodeIconView.jsx     the icon view: the tile, and the dia
 comp-doc/code-editor/CodeEditor.jsx         the code editor: CodeMirror 6, loaded on first use; CodeEditor.css its look
 comp-doc/code-editor/code-lang-list.js      the languages offered for a code block, codeLangSearch
 comp-doc/code-editor/code-lines-open.js     the dialog of the lines of a block opened from elsewhere, by its key
-built-in/comp-mdx/text/Code.jsx             the component Code: lines from its data, in the views of a fence
+built-in/comp-mdx/text/Code.jsx             the component Code: lines from its data, in the views of a fence, numbered by
+                                            the block or the config of its place; its edit modes Lines, Lines in a dialog
+built-in/comp-mdx/text/CodeEdit.jsx         the mode Lines in the card and the plain views: the lines typed in place, a draft
+                                            until Save (its language, Not saved / No changes, Save, Cancel)
 built-in/comp-mdx/text/code-fence.css       the look of the plain view, of the tile and of the dialog
 frontend/src/lib/remark-comment-comp.js     place="listItem" on a component block that is a list item
 frontend/src/lib/doc-config-define.js       CodeBlockView, CodeBlockViewAsListItem, CodeBlockViewInListItem,
-                                            CodeBlockIconAlign
+                                            CodeBlockIconAlign, CodeBlockLineNumbers, CodeBlockLineNumbersInCard
 frontend/src/lib/mdx-compile.js, mdx-comps.js   where the two halves are plugged in
 comp-doc/edit/code-view-entry.js            the views as entries of a menu (the mode menu, the list menu of an item), and
                                             To text (codeTextEntry)

@@ -10,12 +10,14 @@ import './CodeEditor.css';
 // each loaded when first asked for); a language it does not know, and text,
 // are shown plain, still with their line numbers.
 //
-//   <CodeEditor value lang isReadOnly onChange onSave onCancel label />
+//   <CodeEditor value lang isReadOnly isWrapped onChange onSave onCancel label />
 //     value        the text; a value handed again that differs from what the
 //                  editor holds replaces it (another text shown, a draft reset)
 //     lang         the language of its words; another language reconfigures the
 //                  editor in place (the text, the caret and the history stay)
 //     isReadOnly   view: the text can be selected and copied, not changed
+//     isWrapped    long lines wrapped; by default a text is, code is not (lines typed in
+//                  place wrap as the view they replace does)
 //     onChange     every change typed (the draft)
 //     onSave       Ctrl/⌘ + S and Ctrl/⌘ + Enter
 //     onCancel     Escape, while the editor has the keyboard
@@ -44,7 +46,7 @@ function moduleListLoad() {
 
 const LANG_TEXT_LIST = ['', 'text', 'txt', 'plaintext', 'plain'];
 
-export function CodeEditor({ value = '', lang = '', isReadOnly = true, onChange, onSave, onCancel, label = 'Code' }) {
+export function CodeEditor({ value = '', lang = '', isReadOnly = true, isWrapped, onChange, onSave, onCancel, label = 'Code' }) {
   const hostRef = useRef(null);
   const viewRef = useRef(null);
   const moduleRef = useRef(null);
@@ -53,6 +55,7 @@ export function CodeEditor({ value = '', lang = '', isReadOnly = true, onChange,
   propRef.current = { onChange, onSave, onCancel };
   const [isLoaded, isLoadedSet] = useState(false);
   const isText = LANG_TEXT_LIST.includes(String(lang).toLowerCase());
+  const isWrapOn = isWrapped ?? isText;
 
   useEffect(() => {
     let isCanceled = false;
@@ -104,15 +107,15 @@ export function CodeEditor({ value = '', lang = '', isReadOnly = true, onChange,
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the language, and long lines wrapped for a text: reconfigured in place
+  // the language, and long lines wrapped (a text, unless told otherwise): reconfigured in place
   useEffect(() => {
     const view = viewRef.current;
     const module = moduleRef.current;
     if (!view || !module) return;
     const compartment = compartmentRef.current;
-    view.dispatch({ effects: compartment.wrap.reconfigure(isText ? module.view.EditorView.lineWrapping : []) });
+    view.dispatch({ effects: compartment.wrap.reconfigure(isWrapOn ? module.view.EditorView.lineWrapping : []) });
     void languageApply(module, view, compartment, isText ? '' : lang);
-  }, [lang, isText, isLoaded]);
+  }, [lang, isText, isWrapOn, isLoaded]);
 
   // the text of the page, when it is not what the editor holds
   useEffect(() => {

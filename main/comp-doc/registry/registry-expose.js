@@ -1,6 +1,8 @@
 import {
+  Expand,
   FileCode,
   FileText,
+  Pencil,
   ChevronsDownUp,
   FoldersIcon,
   FolderTreeIcon,
@@ -23,7 +25,7 @@ import {
   PanelsTopLeft,
   Rows3,
 } from '../../frontend/UICommon.js';
-import { CODE_VIEW_SLASH_LIST, codeBlockTextRead } from '../../../built-in/comp-mdx/text/code-slash.js';
+import { CODE_EDIT_MODE_LINES, CODE_EDIT_MODE_LINES_DIALOG, CODE_VIEW_SLASH_LIST, codeBlockTextRead } from '../../../built-in/comp-mdx/text/code-slash.js';
 import { MDX_VIEW_ENTRY_LIST } from '../../../built-in/comp-mdx/text/MdxData.js';
 
 // What the components registered in registry.js expose about themselves
@@ -154,9 +156,18 @@ export const multiLangExpose = {
 // modes, which are the reader's: doc_page_impl_mdx_code.md#the-views-of-a-code-block); the first is
 // the default where nothing decides another. What holds such a block offers the choice (a card of a
 // card diagram: package/cloud-dev-vis/doc/card-diagram-impl.md#a-component-in-a-card)
+// editModeList: Lines, the lines typed in the code editor of its dialog (the dialog of the icon view,
+// opened in Edit in every view), for whatever offers the edit modes of what it holds (a card of a
+// diagram: its group); closing the dialog ends the mode
 export const codeExpose = {
   meta: { label: 'Code', description: 'Lines of code or text drawn as a fenced code block, from data: the lines of a code block moved into the asset service layer.' },
   icon: FileCode,
+  // Lines: typed where they stand (the icon view, a tile, opens its dialog); Lines in a dialog: the code
+  // editor of the dialog of the block, larger (doc_page_impl_mdx_code.md#editing-the-lines)
+  editModeList: [
+    { id: CODE_EDIT_MODE_LINES, label: 'Lines', description: 'the lines typed where they stand, their language chosen; Save writes them', icon: Pencil, isDefault: true },
+    { id: CODE_EDIT_MODE_LINES_DIALOG, label: 'Lines in a dialog', description: 'the lines typed in the code editor of a dialog', icon: Expand },
+  ],
   blockViewList: CODE_VIEW_SLASH_LIST,
   // a fenced code block of a document is a block of Code, its lines its data (a card holding it)
   blockTextRead: codeBlockTextRead,

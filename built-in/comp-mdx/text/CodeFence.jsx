@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { observer } from 'mobx-react-lite';
 import { defaultMdxComponents } from '../../../main/frontend/UICommon.js';
 import { useDocStores } from '../../../main/frontend/src/store/context.js';
-import { CODE_VIEW_LIST, codeViewConfigKeyGet } from '../../../main/frontend/src/lib/rehype-code-view.js';
+import { CODE_VIEW_LIST, codeLineNumbersConfigKeyGet, codeViewConfigKeyGet } from '../../../main/frontend/src/lib/rehype-code-view.js';
 import { useDocEditLineGet } from '../../../main/comp-doc/edit/DocEditDocContext.js';
 import { CodeIconView, CodeLinesDialogHost, codeTextFromChildren } from './CodeIconView.jsx';
 import './code-fence.css';
@@ -83,9 +83,13 @@ export function codeFenceTagCreate(sourcePath) {
         />
       );
     }
+    // line numbers: lineNumbers in the info of the fence (props of the page's code blocks), else the
+    // config of its place (CodeBlockLineNumbers; none in a list item)
+    const lineNumbersKey = props['data-line-numbers'] ? null : codeLineNumbersConfigKeyGet(place);
+    const lineNumbers = lineNumbersKey && configStore?.valueDocGet(docPath, lineNumbersKey) === true ? { 'data-line-numbers': true } : {};
     return (
       <>
-        {createElement(PreDefault, { ...props, 'data-view': view, 'data-place': place, 'data-code-key': stateKey })}
+        {createElement(PreDefault, { ...props, ...lineNumbers, 'data-view': view, 'data-place': place, 'data-code-key': stateKey })}
         <CodeLinesDialogHost {...dialogProps} />
       </>
     );

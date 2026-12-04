@@ -33,12 +33,39 @@ export const CODE_VIEW_LIST = ['card', 'plain', 'icon'];
 // a list item among other things (text, other blocks)
 export const CODE_PLACE_LIST_ITEM = 'listItem';
 export const CODE_PLACE_IN_LIST_ITEM = 'inListItem';
+// a block that is the whole of a card of a diagram (config.place the card hands its component, never
+// marked by the compile): its box is the card's
+export const CODE_PLACE_CARD = 'card';
 
 // the config key giving the view of a block that names none, by its place
 export function codeViewConfigKeyGet(place) {
   if (place === CODE_PLACE_LIST_ITEM) return 'CodeBlockViewAsListItem';
   if (place === CODE_PLACE_IN_LIST_ITEM) return 'CodeBlockViewInListItem';
   return 'CodeBlockView';
+}
+
+// The line numbers of a block in the card and the plain views (never in the icon view, a tile): what the
+// block says (lineNumbers in the info of a fence, the prop lineNumbers of a block of Code), else the
+// config by its place: CodeBlockLineNumbersInCard for a block a card of a diagram holds (on by default:
+// a card of code is read as code), CodeBlockLineNumbers for a block of the document (off by default).
+// A block of a list item (lines of the list) has none by config: the key is null
+export function codeLineNumbersConfigKeyGet(place) {
+  if (place === CODE_PLACE_CARD) return 'CodeBlockLineNumbersInCard';
+  if (place === CODE_PLACE_LIST_ITEM || place === CODE_PLACE_IN_LIST_ITEM) return null;
+  return 'CodeBlockLineNumbers';
+}
+
+// what a block says of its line numbers (a prop of a block of Code, the attribute of a fence): the
+// line the numbers start at (1 for true or a word of its own), 0 for none (false, off, 0), undefined
+// when it says nothing
+export function codeLineNumbersOwnOf(value) {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (value === true) return 1;
+  if (value === false) return 0;
+  const text = String(value).trim().toLowerCase();
+  if (['false', 'off', 'no', '0'].includes(text)) return 0;
+  const start = Number(text);
+  return Number.isInteger(start) && start > 0 ? start : 1;
 }
 
 const metaParseDefault = rehypeCodeDefaultOptions.parseMetaString;

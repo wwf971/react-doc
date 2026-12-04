@@ -22,6 +22,11 @@ const CODE_VIEW_DESCRIPTION_BY_ID = {
   icon: 'a tile in the line; its lines open in a dialog',
 };
 // (also the views the component Code declares, expose.blockViewList: a card of a diagram holding it)
+// the edit modes of the component Code: its lines typed where they stand (the icon view, a tile with no
+// room for them, opens its dialog), and typed in the code editor of its dialog
+export const CODE_EDIT_MODE_LINES = 'lines';
+export const CODE_EDIT_MODE_LINES_DIALOG = 'lines-dialog';
+
 export const CODE_VIEW_SLASH_LIST = codeViewEntryListBuild('')
   .filter((entry) => entry.id !== '')
   // isTile: the view draws a tile, not the lines (what holds the block may size itself to it)

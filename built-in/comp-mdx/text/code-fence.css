@@ -83,6 +83,46 @@ li figure.shiki[data-view='plain']:has(+ .doc-code-icon) {
   margin-bottom: 0;
 }
 
+/* a block that is the whole of a card of a diagram (Code, config.place card):
+   the card is its frame, so no margin of its own, nor the margin the plain
+   view gives back to the text around it */
+figure.shiki[data-place='card'] {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+/* an empty line is a line: as high as one with words. the lines highlighted in
+   the page (DynamicCodeBlock: Code, a block a card holds) are flex items whose
+   empty line holds an empty word, never :empty, and fell to no height (the
+   number of the next line stood over its own) */
+figure.shiki .line {
+  min-height: 1lh;
+}
+
+/* a height given by what holds the block (Code, config.boxGiven: a card of a
+   diagram sized so): the block fills it, whatever its shape, and its lines
+   scroll inside it (the 600px a block of a document stops at no longer
+   applies: the box decides) */
+figure.shiki[data-fill='height'] {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+}
+
+figure.shiki[data-fill='height'] > [role='region'] {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+}
+
+/* a block without lines is one empty line high, as a block of one line is:
+   its frame, its room and its copy button keep their place (the button stood
+   out of a block with nothing in it, cut by its frame) */
+figure.shiki pre:has(> code:empty) {
+  min-height: 1lh;
+}
+
 /* outside a list the block is a block of the document: the distance of a
    block above and below it, less the room of the frame */
 :where(.prose) > figure.shiki[data-view='plain'],
@@ -126,7 +166,9 @@ figure.shiki[data-view='plain'] > div:not([role='region']) > button {
   gap: 3px;
   width: 4.25rem;
   height: 4.25rem;
-  margin: 0.5rem 0;
+  /* the distance of a block, none where the block is its own frame (a card of a diagram:
+     --doc-block-margin-scale 0), so a line to the card ends at the tile */
+  margin: calc(0.5rem * var(--doc-block-margin-scale, 1)) 0;
   padding: 6px 4px 4px;
   border: 1px solid color-mix(in srgb, var(--color-fd-foreground) 15%, transparent);
   border-radius: 8px;
@@ -488,4 +530,209 @@ li .doc-mdx-embed-card {
   content: attr(data-placeholder);
   color: var(--color-fd-muted-foreground);
   font-weight: 400;
+}
+
+/* ---------- the lines typed in place (CodeEdit.jsx) ----------
+   the edit mode Lines in the card and the plain views: the code editor of
+   the dialog (line numbers, folding, the words colored) in the frame of the
+   view, at the place and the width of the block; as high as its lines up to
+   the height a block shows its lines in (600px, as a block of the card view
+   scrolls beyond it); its frame fills a box whose height is given (a card of
+   a diagram sized so). nothing around it moves when it opens. */
+.doc-code-edit {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 0.75rem;
+  background: var(--color-fd-card);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+  cursor: auto;
+}
+
+.doc-code-edit[data-view='plain'] {
+  border-color: color-mix(in srgb, var(--color-fd-foreground) 15%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--color-fd-foreground) 2.5%, transparent);
+  box-shadow: none;
+}
+
+/* while the lines differ from those written: the frame in the color of the
+   focus, as a field being typed in */
+.doc-code-edit[data-dirty] {
+  border-color: color-mix(in srgb, var(--color-fd-primary) 45%, var(--color-fd-border));
+}
+
+.doc-code-edit > .doc-code-editor {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  background: transparent;
+}
+
+.doc-code-edit .doc-code-editor-host,
+.doc-code-edit .cm-editor {
+  height: auto;
+  min-height: 100%;
+  max-height: 600px;
+}
+
+/* a height given by what holds the block: filled, as the lines read are */
+.doc-code-edit[data-fill='height'] {
+  height: 100%;
+}
+
+.doc-code-edit[data-fill='height'] > .doc-code-editor {
+  flex: 1 1 0;
+}
+
+.doc-code-edit[data-fill='height'] .doc-code-editor-host,
+.doc-code-edit[data-fill='height'] .cm-editor {
+  height: 100%;
+  max-height: none;
+}
+
+/* every line stands where it was read (the selectors one class stronger than
+   the editor's own and CodeMirror's): the type, the height of a line and the
+   room around the lines of the view; the numbers in a column as wide as the
+   view's (1.75rem, the Fumadocs code block: the number at its right edge),
+   the words starting the room of the view after it; no fold marks, no line
+   between the numbers and the words. long lines wrap where the view wraps
+   them (CodeEdit.jsx: a text in the plain view) and scroll sideways where it
+   does not, by a scrollbar as thick as the view's (5px). opening the lines
+   for typing, and leaving them, moves nothing.
+
+   the card view: the code block of Fumadocs, 13px code type, a line of
+   1.25 / 0.875, 14px above and below, 16px beside the words */
+.doc-code-edit {
+  --code-edit-pad-inline: 16px;
+}
+
+.doc-code-edit .doc-code-editor .cm-editor {
+  font-size: 0.8125rem;
+}
+
+.doc-code-edit .doc-code-editor .cm-scroller {
+  line-height: calc(1.25 / 0.875);
+}
+
+.doc-code-edit .doc-code-editor .cm-content {
+  padding: 14px 0;
+}
+
+/* the room beside the words is the margin of the content, not the padding of
+   its lines: CodeMirror starts a selection of whole lines at the left of the
+   content plus that padding read in CSS pixels, which on a canvas zoomed in
+   or out is not where the words start (the selection reached under the
+   numbers). a selection is drawn by CodeMirror's layer alone, one color, the
+   page's own selection of the words hidden (it doubled the color over them) */
+.doc-code-edit .doc-code-editor .cm-content {
+  margin: 0 var(--code-edit-pad-inline);
+}
+
+.doc-code-edit .doc-code-editor .cm-line {
+  padding: 0;
+}
+
+.doc-code-edit .doc-code-editor .cm-content ::selection,
+.doc-code-edit .doc-code-editor .cm-content::selection {
+  background: transparent !important;
+}
+
+.doc-code-edit .doc-code-editor .cm-gutters {
+  border-right: 0;
+  color: color-mix(in oklab, var(--color-fd-muted-foreground) 60%, transparent);
+}
+
+.doc-code-edit .doc-code-editor .cm-lineNumbers .cm-gutterElement {
+  box-sizing: border-box;
+  min-width: 1.75rem;
+  padding: 0;
+  text-align: right;
+}
+
+/* (CodeMirror keeps its gutters shown with !important) */
+.doc-code-edit .doc-code-editor .cm-foldGutter {
+  display: none !important;
+}
+
+/* the view numbers no line: neither does the editor */
+.doc-code-edit:not([data-line-numbers]) .doc-code-editor .cm-gutters {
+  display: none !important;
+}
+
+.doc-code-edit .doc-code-editor .cm-scroller::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.doc-code-edit .doc-code-editor .cm-scroller::-webkit-scrollbar-thumb {
+  border-radius: 5px;
+  background: var(--color-fd-border);
+}
+
+.doc-code-edit .doc-code-editor .cm-scroller::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.doc-code-edit .doc-code-editor .cm-scroller::-webkit-scrollbar-corner {
+  display: none;
+}
+
+/* the plain view: lines of the type and the height of the text around the
+   block (code a little smaller, 0.875em, in the code type; a text in the type
+   of the text itself), 3px above and below, 10px beside the words; the gutter
+   over the lines scrolled sideways, in the color of the frame */
+.doc-code-edit[data-view='plain'] {
+  --code-edit-pad-inline: 10px;
+}
+
+.doc-code-edit[data-view='plain'] .doc-code-editor .cm-editor {
+  font-size: 0.875em;
+}
+
+.doc-code-edit[data-view='plain'][data-text] .doc-code-editor .cm-editor {
+  font-size: inherit;
+}
+
+.doc-code-edit[data-view='plain'] .doc-code-editor .cm-scroller {
+  line-height: inherit;
+}
+
+.doc-code-edit[data-view='plain'][data-text] .doc-code-editor .cm-scroller {
+  font-family: inherit;
+}
+
+.doc-code-edit[data-view='plain'] .doc-code-editor .cm-content {
+  padding: 3px 0;
+}
+
+.doc-code-edit[data-view='plain'] .doc-code-editor .cm-gutters {
+  background: color-mix(in srgb, var(--color-fd-foreground) 2.5%, var(--color-fd-background));
+}
+
+/* the bar: whether the lines differ from those written */
+.doc-code-edit-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0 0.15rem;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.doc-code-edit-state[data-dirty] {
+  color: var(--color-fd-foreground);
+}
+
+.doc-code-edit-state[data-dirty]::before {
+  content: '';
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--color-fd-primary);
 }

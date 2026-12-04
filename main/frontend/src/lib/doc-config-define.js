@@ -157,6 +157,23 @@ export const configDefineListBuiltin = [
     description: 'The view of a fenced code block that stands in the text of a list item among other things (text, other blocks) and names none: by default plain, lines that belong to the text of the item, on a line of their own.',
   },
   {
+    // the line numbers of a code block in the card and the plain views that
+    // says nothing of them (lineNumbers in the info of its fence, the prop of
+    // a block of Code), by where it stands (doc_page_impl_mdx_code.md#line-numbers)
+    key: 'CodeBlockLineNumbers',
+    type: 'boolean',
+    valueDefault: false,
+    scope: 'doc',
+    description: 'Line numbers on the code blocks of a document (in the card and the plain views; a block in a list item has none): off by default, a block may still ask for them (lineNumbers in the info of its fence).',
+  },
+  {
+    key: 'CodeBlockLineNumbersInCard',
+    type: 'boolean',
+    valueDefault: true,
+    scope: 'doc',
+    description: 'Line numbers on a code block that a card of a diagram holds (in the card and the plain views): on by default, since a card of code is read as code; a block may still say otherwise (its prop lineNumbers: false).',
+  },
+  {
     // where the tile of a code block in the icon view stands in the line of
     // text it is in (doc_page_impl_mdx_code.md#the-icon-view)
     key: 'CodeBlockIconAlign',

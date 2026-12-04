@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { codeMetaParse, codeTransformerList, rehypeCodePlace } from './rehype-code-view.js';
+import { codeLineNumbersConfigKeyGet, codeLineNumbersOwnOf, codeMetaParse, codeTransformerList, rehypeCodePlace } from './rehype-code-view.js';
 
 const element = (tagName, children = [], properties = {}) => ({ type: 'element', tagName, properties, children });
 
@@ -62,4 +62,19 @@ test('the place of a code block of a list item: the whole text of the item (sub-
   assert.equal(preBeforeText.properties['data-place'], 'inListItem');
   assert.equal(preInComponent.properties['data-place'], undefined);
   assert.equal(preOfDocument.properties['data-place'], undefined);
+});
+
+test('the line numbers of a block: what it says, else the config of its place (none in a list item)', () => {
+  assert.equal(codeLineNumbersOwnOf(undefined), undefined);
+  assert.equal(codeLineNumbersOwnOf(''), undefined);
+  assert.equal(codeLineNumbersOwnOf(true), 1);
+  assert.equal(codeLineNumbersOwnOf('true'), 1);
+  assert.equal(codeLineNumbersOwnOf('5'), 5);
+  assert.equal(codeLineNumbersOwnOf(false), 0);
+  assert.equal(codeLineNumbersOwnOf('false'), 0);
+  assert.equal(codeLineNumbersOwnOf('off'), 0);
+  assert.equal(codeLineNumbersConfigKeyGet(undefined), 'CodeBlockLineNumbers');
+  assert.equal(codeLineNumbersConfigKeyGet('card'), 'CodeBlockLineNumbersInCard');
+  assert.equal(codeLineNumbersConfigKeyGet('listItem'), null);
+  assert.equal(codeLineNumbersConfigKeyGet('inListItem'), null);
 });
