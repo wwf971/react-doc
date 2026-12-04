@@ -65,7 +65,9 @@ export { useCompState, useCompStateStore } from '../../comp-doc/registry/use-com
 // an undo and a redo of changes of its own among them (doc_page_impl_edit_history.md#a-component-with-changes-of-its-own)
 export { useDocEventSubscribe } from '../../comp-doc/registry/use-doc-event.js';
 export { compStateKeyBuild, compStateKeyParse } from './lib/doc-comp-state.js';
-export { useDocStores } from './store/context.js';
+export { StoreContext, useDocStores } from './store/context.js';
+// the files a page holds until whoever holds a component's data writes them (doc_page_impl_asset.md#files-of-a-components-data)
+export { ASSET_FILE_PENDING_PREFIX, assetFilePendingAdd, assetFilePendingGet, assetFilePendingIs } from './lib/doc-asset-file.js';
 // the asset service layer (doc_page_impl_asset.md): the reference form in documents
 // and the browser backends over the asset api / a bundled snapshot
 export { ASSET_REF_LANG, assetRefLangIs, assetRefParse, assetBlockTextExpand } from './lib/doc-asset-ref.js';

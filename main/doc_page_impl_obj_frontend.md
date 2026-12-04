@@ -761,7 +761,9 @@ declList, orphanEntryList, typeDeclaredList, typeOfferList, modeListGet(typeId),
 writeRun      the structural writes: create, register, delete, meta/set, asset/create, asset/remove, asset/attach;
               each answers the asset items it wrote (taken into DocAssetStore at once, itemListAccept) and the
               declarations as they are now. a write about a partition a remote storage point holds is done by the
-              page against that point (DocAssetRemoteStore.objectFrontendWrite), any other by the development server
+              page against that point (DocAssetRemoteStore.objectFrontendWrite), any other by the development server.
+              they go one after another, in the order asked: a write asked while another is written waits for it
+              (never refused), so a mode may ask for several at once, each answered when it is written
 assetWrite, metadataSet       the data of an asset, the metadata of the object
 assetDataGet, blockDrawAsk    the data of an asset, parsed once; a block's turn to draw (#reading-many-assets)
 settings, write               the tab's state, the write in progress

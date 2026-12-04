@@ -360,6 +360,24 @@ test('signed in on a built page: the partition is made by its first write, read 
   page.remoteStore.dispose();
 });
 
+test('writes of one item made quickly go one after another: the second is made from the head the first left, never a conflict', async () => {
+  const page = await pageCreate();
+  page.authStore.signIn();
+  await settle();
+  const made = await page.objectFrontendStore.assetCreate(OBJECT_ID, { kind: 'note', lang: 'md', name: 'Quick', text: 'one', partition: 'cloud', groupPath: 'note' });
+  assert.equal(made.code, 0, made.message);
+  const { key, itemId } = made.data;
+  page.objectFrontendStore.assetTextGet(OBJECT_ID, key);
+  await settle();
+  // three writes sent at once (a card dragged and dragged again before the first is answered): each
+  // waits for the one before it, and names the head that one left
+  const resultList = await Promise.all(['two', 'three', 'four'].map((text) => page.objectFrontendStore.assetWrite(OBJECT_ID, key, text)));
+  assert.deepEqual(resultList.map((one) => one.code), [0, 0, 0], resultList.map((one) => one.message).join(' | '));
+  const item = page.backend.state.partitionList[0].itemList.find((one) => one.itemId === itemId);
+  assert.equal(item.textByVersionId[item.versionIdHead], 'four');
+  page.remoteStore.dispose();
+});
+
 test('the cache: shown at the next page start before the point answers, checked by revision, read again when it changed elsewhere', async () => {
   const backend = backendFakeCreate();
   const cache = assetStorageCacheCreate({ indexedDB: undefined });

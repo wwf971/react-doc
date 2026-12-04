@@ -339,6 +339,7 @@ export class DocAssetStore {
     this.subscribe = options.subscribe;
     this.manifestGet = options.manifestGet;
     makeAutoObservable(this, {
+      writeChainByItem: false,
       backend: false,
       backendBase: false,
       remote: false,
@@ -847,6 +848,22 @@ export class DocAssetStore {
 
   // ---------- writing ----------
 
+  // the updates of one item, one after another: an update names the head it was made from (hashBase),
+  // so a second one sent before the first is answered named the head the first replaces, and was
+  // refused as a conflict, though nobody else had written (a card dragged twice quickly). Each starts
+  // when the one before it of the same item is answered, and reads the head then
+  writeChainByItem = new Map<string, Promise<unknown>>();
+
+  private itemWriteQueue<T>(store: string, itemId: string, run: () => Promise<T>): Promise<T> {
+    const key = itemKeyGet(store, itemId);
+    const before = this.writeChainByItem.get(key) ?? Promise.resolve();
+    const next = before.then(run, run);
+    this.writeChainByItem.set(key, next);
+    const release = () => { if (this.writeChainByItem.get(key) === next) this.writeChainByItem.delete(key); };
+    next.then(release, release);
+    return next;
+  }
+
   // every write: the backend answers, the fresh item (and version) replace
   // the loaded ones, the caller gets { code, data, message }
   // (whether the place can be written is the backend's to say: a write the development server
@@ -900,7 +917,8 @@ export class DocAssetStore {
   // absent means the item's save mode. dependencyList absent keeps the
   // dependencies of the head version for the new data, versionMetadata absent
   // keeps its metadata.
-  async itemUpdate(
+  // updates of one item go one after another, each from the head the one before it left (itemWriteQueue)
+  itemUpdate(
     store: string,
     itemId: string,
     data: { text?: string; dataBase64?: string },
@@ -909,6 +927,22 @@ export class DocAssetStore {
     dependencyList?: AssetDependency[],
     versionMetadata?: AssetVersionMetadata,
   ): Promise<AssetResult> {
+    return this.itemWriteQueue(store, itemId, () => this.itemUpdateNow(store, itemId, data, mode, note, dependencyList, versionMetadata));
+  }
+
+  private async itemUpdateNow(
+    store: string,
+    itemId: string,
+    data: { text?: string; dataBase64?: string },
+    mode?: AssetSaveMode,
+    note = '',
+    dependencyList?: AssetDependency[],
+    versionMetadata?: AssetVersionMetadata,
+  ): Promise<AssetResult> {
+    // the head the update is made from: a write of the same item just before it, answered without its
+    // data, left the head to be read again
+    const itemBefore = this.itemGet(store, itemId);
+    if (itemBefore && this.versionGet(store, itemId, itemBefore.versionIdHead)?.status !== 'done') await this.refLoad({ store, itemId, versionId: 'head' });
     const item = this.itemGet(store, itemId);
     const head = item ? this.versionGet(store, itemId, item.versionIdHead) : undefined;
     if (!item || head?.status !== 'done' || head.hash === undefined) {

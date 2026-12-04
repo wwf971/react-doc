@@ -11,8 +11,9 @@
 //                 so a popup that shrinks or grows within its bound does not jump to the other side
 // A popup opened at a point stays at that point of what lies under it while what holds it scrolls (a menu
 // opened by a right click in a panel that scrolls): usePointFollow of react-comp-misc, which the Menu of the page
-// does by itself
-export { usePointFollow } from '@wwf971/react-comp-misc';
+// does by itself. Taken from its own module, not the index of the package: whatever draws a popover (a card
+// diagram held by an app built of the Material UI kit) then never takes the whole mobx part with it
+export { usePointFollow } from '@wwf971/react-comp-misc/mobx/component/menu/point-follow.js';
 
 export const POPUP_MARGIN = 8;
 

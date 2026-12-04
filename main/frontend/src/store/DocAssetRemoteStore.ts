@@ -305,13 +305,14 @@ export class DocAssetRemoteStore {
     const session = authStore.sessionGet(ref);
     // the roles are part of it: an account given a role is another caller to a point. so is the time
     // of the sign-in (not of a refresh): the same person signing in again may be served where the
-    // session before was refused (an account that must use MFA, signing in with its code)
-    return `${session.status}:${session.identity?.subject ?? ''}:${(session.identity?.roleList ?? []).join(',')}:${session.timeSignedIn ?? 0}`;
+    // session before was refused (an account that must use MFA, signing in with its code). a session
+    // not known yet is a state of its own, so the partition is read again once it is known
+    return `${authStore.sessionIsPending?.(ref) ? 'pending' : session.status}:${session.identity?.subject ?? ''}:${(session.identity?.roleList ?? []).join(',')}:${session.timeSignedIn ?? 0}`;
   }
 
   // why the point cannot be asked now ('' when it can): its declaration, its driver, its auth
   // provider, the session
-  pointUnavailableReasonGet(point: any): { code: number; message: string } {
+  pointUnavailableReasonGet(point: any): { code: number; message: string; isPending?: boolean } {
     if (!point) return { code: -6, message: 'the storage point is not declared' };
     if (point.status !== 'ready') return { code: -6, message: `the storage point ${point.id} cannot be used: ${point.statusMessage}` };
     if (!this.driverCreateByTypeId.has(point.typeId)) return { code: -6, message: `the page has no driver of the storage type ${point.typeId}: the package bringing it is not part of this page` };
@@ -320,10 +321,13 @@ export class DocAssetRemoteStore {
     if (!ref) return { code: -6, message: `the storage point ${point.id} names no auth provider (auth: { provider: frontend:{id} })` };
     if (!authStore) return { code: -6, message: 'the page has no auth layer' };
     const provider = authStore.providerGet(ref);
-    if (provider.status === 'loading') return { code: REMOTE_CODE_AUTH_REQUIRED, message: `the auth provider ${ref} is being read` };
+    if (provider.status === 'loading') return { code: REMOTE_CODE_AUTH_REQUIRED, message: `the auth provider ${ref} is being read`, isPending: true };
     if (provider.status !== 'ready') return { code: -6, message: `the auth provider ${ref} of the storage point ${point.id}: ${provider.message || provider.status}` };
     const session = authStore.sessionGet(ref);
-    if (session.status !== 'signedIn') return { code: REMOTE_CODE_AUTH_REQUIRED, message: `sign in to ${provider.name || ref} to reach the storage point ${point.label || point.id}` };
+    if (session.status !== 'signedIn') {
+      if (authStore.sessionIsPending?.(ref)) return { code: REMOTE_CODE_AUTH_REQUIRED, message: `the session of ${provider.name || ref} is being read`, isPending: true };
+      return { code: REMOTE_CODE_AUTH_REQUIRED, message: `sign in to ${provider.name || ref} to reach the storage point ${point.label || point.id}` };
+    }
     return { code: 0, message: '' };
   }
 
@@ -821,9 +825,11 @@ export class DocAssetRemoteStore {
     const point = this.pointGet(state.pointId, state.docPageAlias);
     const reason = this.pointUnavailableReasonGet(point);
     if (reason.code !== 0) {
-      // nothing of a partition is shown to nobody: what was read for a person leaves with them
+      // nothing of a partition is shown to nobody: what was read for a person leaves with them.
+      // a session not known yet is a partition being read, not one waiting for a sign-in: a view
+      // must not draw an empty partition in the moment the browser reads back the session it kept
       this.partitionPatch(key, {
-        status: reason.code === REMOTE_CODE_AUTH_REQUIRED ? 'authRequired' : 'error', message: reason.message,
+        status: reason.isPending ? 'loading' : reason.code === REMOTE_CODE_AUTH_REQUIRED ? 'authRequired' : 'error', message: reason.message,
         recordList: [], itemList: [], partitionId: '', revision: 0, isFromCache: false, isRefreshing: false,
       }, { isItemListChanged: true });
       return;
@@ -1446,7 +1452,10 @@ export class DocAssetRemoteStore {
       if (result.code !== 0) return result;
       this.writeAccept(state.key, result.data);
       const stateNow = this.partitionByKey.get(state.key)!;
-      return this.writeResultBuild(id, [this.itemDecorate(stateNow, result.data.item)], { key, itemId: result.data.item.itemId });
+      // the record as the point made it names the asset: a point may key it otherwise than asked (one
+      // showing a part of a partition picks a key the part it hides has not)
+      const keyMade = String(result.data.record?.key ?? '') || key;
+      return this.writeResultBuild(id, [this.itemDecorate(stateNow, result.data.item)], { key: keyMade, itemId: result.data.item.itemId });
     })();
   }
 

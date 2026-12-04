@@ -227,7 +227,7 @@ version = { versionId, size, hash, isText, metadata, text? | dataBase64? | dataU
 
 **Items and records are written together where the object needs both:**
 
-- `item/create` with `record: { key, kind, name?, pathList? }` makes the item and records it, or does neither. It is the write behind `asset/create` of a frontend object. A key the partition has already is `-1`.
+- `item/create` with `record: { key, kind, name?, pathList? }` makes the item and records it, or does neither. It is the write behind `asset/create` of a frontend object. A key the partition has already is `-1`. The page names the new asset by the `record` answered: a service showing only a part of a partition (one in front of this one) may key it otherwise than asked.
 - `item/delete` with `isRecordRemoved: true` takes the record off and marks the item deleted (`asset/remove`).
 - `item/import` writes an item **with the history it is given**: its metadata, every version with its id, bytes and metadata, and its record. An item of that id in the partition is replaced, whatever its locks, and keeps its record when the request brings none. It adds no event of its own, and takes the size and the hash of a version from the bytes it is given. It is what moves a partition, or one item, between two storage points ([Moving data between points](#moving-data-between-points)).
 

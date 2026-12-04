@@ -14,6 +14,12 @@ import './FileDownload.css';
 // fileDownloadIcon: data.icon, else config.iconByExtension[extension] (a host
 // setting through compConfigHost), else config.iconFallback, by default
 // common/FileIcon.
+//
+// A host whose files have no address to give before they are asked for (a file kept in pieces,
+// encrypted, or behind an address that expires) gives config.fileOpenGet(src) through
+// compConfigHost: it answers a function opening that file ({ name }), or nothing for a file it
+// does not keep. The card is then a button calling it at a click, with the same look; the
+// component fetches and writes nothing itself (doc_page_impl_mdx_comp.md#files-a-component-is-given).
 const iconIdFallbackDefault = 'common/FileIcon';
 
 export const FileDownload = observer(function FileDownload({ data = {}, config = {} }) {
@@ -34,9 +40,12 @@ export const FileDownload = observer(function FileDownload({ data = {}, config =
 		};
 	}
 
-	const sourceUrl = errorMessage ? '' : config.assetUrlGet?.(value.src);
-	const isReading = !errorMessage && !sourceUrl && assetFileValueIs(value.src);
-	if (!sourceUrl && !errorMessage && !isReading) errorMessage = `Download file not found: ${value.src}`;
+	// opened by its host when asked (fileOpenGet), else an address the browser downloads
+	const fileOpen = errorMessage ? undefined : config.fileOpenGet?.(value.src);
+	const isOpenedByHost = typeof fileOpen === 'function';
+	const sourceUrl = errorMessage || isOpenedByHost ? '' : config.assetUrlGet?.(value.src);
+	const isReading = !errorMessage && !isOpenedByHost && !sourceUrl && assetFileValueIs(value.src);
+	if (!sourceUrl && !errorMessage && !isReading && !isOpenedByHost) errorMessage = `Download file not found: ${value.src}`;
 	const iconName = value.icon || config.iconByExtension?.[value.extension] || '';
 	const iconIdRequested = iconName ? compIdResolve(sourceStore.configDoc, iconName) : '';
 	const iconId = compById[iconIdRequested] ? iconIdRequested : (config.iconFallback ?? iconIdFallbackDefault);
@@ -78,6 +87,14 @@ export const FileDownload = observer(function FileDownload({ data = {}, config =
 			<span className={`${className} file-download-disabled`} role="alert" aria-disabled="true" title={errorMessage}>
 				{content}
 			</span>
+		);
+	}
+
+	if (isOpenedByHost) {
+		return (
+			<button type="button" className={`${className} file-download-button`} title={value.fileName} onClick={() => { void fileOpen({ name: value.fileName }); }}>
+				{content}
+			</button>
 		);
 	}
 

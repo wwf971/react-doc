@@ -143,6 +143,8 @@ export class DocObjectFrontendStore {
   stores: Stores;
   config = { status: 'idle' as 'idle' | 'loading' | 'done' | 'error', message: '', docPageList: [] as any[] };
   write = { status: 'idle' as 'idle' | 'submitting' | 'error', route: '', id: '', message: '' };
+  // the writes asked and not answered yet, one after another (writeRun)
+  writeQueue: Promise<unknown> = Promise.resolve();
   settings = {
     // the kind chosen for an item coming in, by its id
     kindByItem: {} as Record<string, string>,
@@ -207,6 +209,7 @@ export class DocObjectFrontendStore {
       blockDrawQueue: false,
       blockDrawFrameId: false,
       blockDrawHolderCountById: false,
+      writeQueue: false,
       config: observable.ref,
     });
   }
@@ -811,11 +814,20 @@ export class DocObjectFrontendStore {
   // wrote and the declarations as they are now come back with the answer
   // (the backend of the asset store routes it: a write about a partition a storage point of the
   // page holds is done by the page against that point, any other by the development server,
-  // which a built page has none of)
-  async writeRun(route: string, body: Record<string, any>): Promise<{ code: number; data?: any; message: string }> {
+  // which a built page has none of).
+  // The writes go one after another, in the order they were asked: a write asked while another is
+  // written waits for it, never refused, so a page may ask for several at once (an application making
+  // a set of things together, each answered when it is written). Each is made from what the one before
+  // it left (the keys it took, the items it wrote), as if they had been asked one after another
+  writeRun(route: string, body: Record<string, any>): Promise<{ code: number; data?: any; message: string }> {
+    const run = this.writeQueue.then(() => this.writeRunOne(route, body));
+    this.writeQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async writeRunOne(route: string, body: Record<string, any>): Promise<{ code: number; data?: any; message: string }> {
     const { assetStore } = this.stores;
     if (!assetStore.backend) return { code: -1, message: assetStore.writeUnavailableReason };
-    if (this.write.status === 'submitting') return { code: -1, message: 'another change of a frontend object is being written' };
     runInAction(() => {
       this.write = { status: 'submitting', route, id: String(body.id ?? ''), message: '' };
     });

@@ -82,6 +82,7 @@ export function FileGridRender({ fileList, options = {}, config = {}, emptyText 
 function fileSlotConfigBuild(config) {
 	return {
 		assetUrlGet: config.assetUrlGet,
+		...(config.fileOpenGet ? { fileOpenGet: config.fileOpenGet } : {}),
 		...(config.iconByExtension ? { iconByExtension: config.iconByExtension } : {}),
 		...(config.iconFallback ? { iconFallback: config.iconFallback } : {}),
 	};

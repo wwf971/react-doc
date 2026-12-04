@@ -329,6 +329,18 @@ export class DocAuthStore {
     return this.sessionGet(ref).status === 'signedIn';
   }
 
+  // whether the session of a provider is not known yet: the provider is being read, what the
+  // browser kept of its session has not been read, or a person coming back to the page is being
+  // signed in by its kind. A consumer says "one moment" then, never "sign in"
+  sessionIsPending(ref: string): boolean {
+    const provider = this.providerGet(ref);
+    if (provider.status === 'loading') return true;
+    if (provider.status !== 'ready') return false;
+    if (!this.sessionByRef.has(ref)) return true;
+    const isReturning = this.returnState.status === 'waiting' || this.returnState.status === 'working';
+    return isReturning && this.returnState.kindId === provider.kindId && this.sessionByRef.get(ref)?.status !== 'signedIn';
+  }
+
   // whether the account signed in to a provider holds a role: for what a page shows (an account
   // console, a button). never a permission: the backend asked decides again
   sessionRoleHas(ref: string, role: string): boolean {

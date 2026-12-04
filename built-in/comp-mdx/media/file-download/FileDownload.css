@@ -121,3 +121,11 @@
 	text-align: right;
 
 }
+
+/* a file its host opens when asked (config.fileOpenGet): a button with the look of the link */
+.file-download-button {
+	font: inherit;
+	text-align: inherit;
+	cursor: pointer;
+	appearance: none;
+}
