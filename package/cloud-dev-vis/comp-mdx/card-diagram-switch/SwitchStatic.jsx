@@ -4,7 +4,7 @@ import { DiagramRenderContext, DiagramSearchPathContext } from '../card-diagram/
 import { DiagramStaticLabel, DiagramStaticLineLayers, DiagramStaticNode, pathLabelPointAt, pathPointAt } from '../card-diagram/DiagramStatic.jsx';
 import { depthKeyOfNode, depthZIndexTopGet, diagramDepthZIndexMapOf } from '../card-diagram/DiagramDepth.js';
 import { endpointIsDangling, nodeSizePlacedOf } from '../card-diagram/DiagramERData.js';
-import { switchPresentationBuild } from './SwitchData.js';
+import { switchPresentationBuild, switchStaticNodesInRegion } from './SwitchData.js';
 
 // A scene drawn without React Flow (card-diagram-flexible-switch.md#embedding): the
 // same cards, placed absolutely, with its lines in one svg. This is what an embedded
@@ -24,7 +24,7 @@ import { switchPresentationBuild } from './SwitchData.js';
 export const SwitchContext = createContext(null);
 export { pathLabelPointAt, pathPointAt };
 
-export const SwitchStaticScene = observer(function SwitchStaticScene({ store, path, depth = 0, isEmbedded = false, pathEmbedder = null }) {
+export const SwitchStaticScene = observer(function SwitchStaticScene({ store, path, depth = 0, isEmbedded = false, pathEmbedder = null, region = null }) {
 	const parent = useContext(SwitchContext);
 	const contextOuter = useContext(DiagramRenderContext);
 	const { config, registry } = contextOuter;
@@ -54,7 +54,13 @@ export const SwitchStaticScene = observer(function SwitchStaticScene({ store, pa
 		if (node.around) return { ...node, size: store.nodeSizeOf(entry, node) };
 		return (node.contain || entry.canvas.containerOf.has(node.id)) && places.sizeById.has(node.id) ? { ...node, size: nodeSizePlacedOf(node.size, places.sizeById.get(node.id)) } : node;
 	};
-	const nodeList = entry.canvas.graph.nodes.filter((node) => node.renderer.type !== 'scene-box');
+	const nodeListAll = entry.canvas.graph.nodes.filter((node) => node.renderer.type !== 'scene-box');
+	// region: only the part of the scene in this box is seen (a part embedded alone, clipped to it): the nodes
+	// meeting it, and the other end of a line from one of them, so the line is drawn as before
+	const nodeList = region ? switchStaticNodesInRegion(nodeListAll, entry.canvas.graph.connections, region, (node) => {
+		const position = positions.get(node.id);
+		return position ? { ...position, ...store.nodeSizeOf(entry, node) } : null;
+	}) : nodeListAll;
 	// what is drawn over what: the z-index of each card and line, from their depths (card-diagram/DiagramDepth.js)
 	const zIndexByKey = diagramDepthZIndexMapOf(entry.canvas.graph);
 	// the words of the lines stay over every card, also one with a depth

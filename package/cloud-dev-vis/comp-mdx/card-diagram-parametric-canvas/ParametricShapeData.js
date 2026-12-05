@@ -3,8 +3,10 @@ import { cardIconTextStrip } from '../card-diagram/CardIconTokenData.js';
 // The kinds the parametric canvas draws with (card-diagram-parametric-canvas.md#drawing-kinds): a
 // shape and a text. Pure: their data read, the outline of a shape, what a search finds.
 //
-//   shape   { shape: rect | rounded | ellipse | diamond | triangle | hexagon | parallelogram,
+//   shape   { shape: rect | rounded | ellipse | diamond | triangle | hexagon | parallelogram | stored-data,
 //             text?, textSize?: s | m | l, strokeWidth?, isDashed?, dashLength?, radius?, sideList? }
+//           stored-data is a flowchart's file: its left side bulging out, its right side bowed in, each
+//           half an ellipse a sixth of its width deep (shapePathOf)
 //           a dashed rectangle may say how long its dashes are (dashLength, px: dash and gap alike)
 //           a rectangle (rect, rounded) may say its corner radius in px (radius, 0: square) and which of
 //           its sides are edged (sideList: top, right, bottom, left; absent: every side), so that bands
@@ -16,8 +18,8 @@ import { cardIconTextStrip } from '../card-diagram/CardIconTokenData.js';
 //           they are; wrap: a width they wrap at; DiagramNodeResize.js); style.fill puts a color behind them
 //
 // The words of both are a text of the cell editing kit: an icon is a token among them ({{icon:NAME}}).
-export const SHAPE_LIST = ['rect', 'rounded', 'ellipse', 'diamond', 'triangle', 'hexagon', 'parallelogram'];
-export const SHAPE_LABEL = { rect: 'Rectangle', rounded: 'Rounded rectangle', ellipse: 'Ellipse', diamond: 'Diamond', triangle: 'Triangle', hexagon: 'Hexagon', parallelogram: 'Parallelogram' };
+export const SHAPE_LIST = ['rect', 'rounded', 'ellipse', 'diamond', 'triangle', 'hexagon', 'parallelogram', 'stored-data'];
+export const SHAPE_LABEL = { rect: 'Rectangle', rounded: 'Rounded rectangle', ellipse: 'Ellipse', diamond: 'Diamond', triangle: 'Triangle', hexagon: 'Hexagon', parallelogram: 'Parallelogram', 'stored-data': 'Stored data (file)' };
 export const TEXT_SIZE_LIST = ['s', 'm', 'l', 'xl'];
 export const TEXT_SIZE_LABEL = { s: 'Small', m: 'Medium', l: 'Large', xl: 'Title' };
 const TEXT_TONE_LIST = ['', 'slate', 'blue', 'teal', 'green', 'amber', 'red', 'violet'];
@@ -62,9 +64,21 @@ export function shapePointListOf(shape) {
 // the outline of a shape node, for whoever needs the shape of its boundary (the reference points of
 // the parametric canvas: an ellipse offers directions, a polygon its corners): a round shape, a
 // polygon with its corners as fractions of its box, else a box
+// the outline of a shape drawn with curves in a box of 100 × 100 (an SVG path drawn without keeping its
+// aspect), or null for a shape drawn otherwise. stored-data: its top and bottom straight, its left side
+// half an ellipse bulging out, its right side half an ellipse bowed in, each a sixth of its width deep
+const STORED_DATA_DEPTH = Number((100 / 6).toFixed(4));
+export function shapePathOf(shape) {
+	if (shape !== 'stored-data') return null;
+	const depth = STORED_DATA_DEPTH;
+	return `M ${depth} 0 L 100 0 A ${depth} 50 0 0 0 100 100 L ${depth} 100 A ${depth} 50 0 0 1 ${depth} 0 Z`;
+}
+
 export function shapeOutlineOf(node) {
 	const shape = node?.data?.shape;
 	if (shape === 'ellipse') return { kind: 'ellipse' };
+	// a file: its corners and the two points of its sides furthest out and furthest in
+	if (shape === 'stored-data') return { kind: 'polygon', pointList: [[1 / 6, 0], [1, 0], [5 / 6, 0.5], [1, 1], [1 / 6, 1], [0, 0.5]] };
 	const pointList = shapePointListOf(shape);
 	return pointList ? { kind: 'polygon', pointList: pointList.map(point => [point[0] / 100, point[1] / 100]) } : { kind: 'rect' };
 }

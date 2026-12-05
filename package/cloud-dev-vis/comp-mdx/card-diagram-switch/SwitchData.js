@@ -591,6 +591,41 @@ export function switchBoxClipBuild(box) {
 	return `inset(calc(${box.y}px - ${open}) calc(${-(box.x + box.width)}px - ${open}) calc(${-(box.y + box.height)}px - ${open}) calc(${box.x}px - ${open}))`;
 }
 
+// how far a line may run outside the rect spanning its two ends: the bend of a curve or of a right angle, and an
+// anchor set aside with its handles (anchors are placed from the two ends, card-diagram-connection-line.md)
+const SWITCH_LINE_REACH = 48;
+const switchLineReachOf = (route) => {
+	const handleReach = (handle) => (handle && typeof handle === 'object' ? Math.abs(handle.x ?? 0) + Math.abs(handle.y ?? 0) : 0);
+	const anchorReachList = (route?.anchorList ?? []).map((anchor) => Math.abs(anchor.x ?? 0) + Math.abs(anchor.y ?? 0) + handleReach(anchor.handleIn) + handleReach(anchor.handleOut));
+	return SWITCH_LINE_REACH + Math.max(0, ...anchorReachList, handleReach(route?.source?.handle), handleReach(route?.target?.handle));
+};
+
+// the nodes of a scene to draw where only a box of it is seen (a part embedded alone, clipped to the box):
+// those meeting the box, and both ends of every line that may cross it (a line is drawn only between drawn
+// nodes, from end to end, and the clip cuts it as before): the rect spanning its ends and the points of its
+// route, grown by the reach of its bends and anchors, meets the box. rectOf(node): { x, y, width, height },
+// or null when not known (drawn, and a line from it too)
+export function switchStaticNodesInRegion(nodeList, connectionList, region, rectOf) {
+	const isMeeting = (rect, margin = 0) => rect.x - margin <= region.x + region.width && rect.x + rect.width + margin >= region.x && rect.y - margin <= region.y + region.height && rect.y + rect.height + margin >= region.y;
+	const rectById = new Map(nodeList.map((node) => [node.id, rectOf(node)]));
+	const idSet = new Set(nodeList.filter((node) => !rectById.get(node.id) || isMeeting(rectById.get(node.id))).map((node) => node.id));
+	for (const connection of connectionList) {
+		const endList = [connection.source, connection.target];
+		const rectList = [
+			...endList.map((end) => (end?.nodeId ? rectById.get(end.nodeId) : end?.position ? { x: end.position.x, y: end.position.y, width: 0, height: 0 } : null)),
+			...(connection.route?.waypoints ?? []).map((point) => ({ x: point.x, y: point.y, width: 0, height: 0 })),
+		];
+		const isCrossing = rectList.some((rect) => !rect) || isMeeting({
+			x: Math.min(...rectList.map((rect) => rect.x)),
+			y: Math.min(...rectList.map((rect) => rect.y)),
+			width: Math.max(...rectList.map((rect) => rect.x + rect.width)) - Math.min(...rectList.map((rect) => rect.x)),
+			height: Math.max(...rectList.map((rect) => rect.y + rect.height)) - Math.min(...rectList.map((rect) => rect.y)),
+		}, switchLineReachOf(connection.route));
+		if (isCrossing) endList.forEach((end) => end?.nodeId && rectById.has(end.nodeId) && idSet.add(end.nodeId));
+	}
+	return nodeList.filter((node) => idSet.has(node.id));
+}
+
 // the inverse of switchCameraParentOf: the camera of the embedded scene at a camera of the parent
 export function switchCameraChildOf(cameraParent, body, map) {
 	return { x: cameraParent.x + (body.x + map.tx) * cameraParent.zoom, y: cameraParent.y + (body.y + map.ty) * cameraParent.zoom, zoom: cameraParent.zoom * map.scale };

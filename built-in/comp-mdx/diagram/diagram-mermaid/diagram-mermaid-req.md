@@ -42,3 +42,10 @@ Expanded view uses the available window area. Dragging pans the diagram, the mou
 ## Rendering isolation
 
 Temporary Mermaid rendering must stay inside a hidden, contained host owned by the component. Temporary elements must not change document or window overflow before the final SVG is ready.
+
+## A failed load
+
+Mermaid is loaded once for the page, lazily, the first time a figure needs it (`config.mermaidLoad`). A load that fails (on a dev server, an import asked for while vite bundles its libraries anew, or refused by a browser short of resources) is never kept by the component: the next figure asks for it again.
+
+- A figure whose load failed shows the error inside its frame, as wide as the figure (a long URL wraps), with a **Reload** button (`再読み込み`) that loads the page again. Another attempt in the same page would not help: a Chromium browser keeps a failed `import()` of a module for as long as the page is open, and answers the same URL with the same failure without asking the network.
+- A source Mermaid refuses (a syntax error) is the author's: its error has no button, since loading anything again changes nothing.

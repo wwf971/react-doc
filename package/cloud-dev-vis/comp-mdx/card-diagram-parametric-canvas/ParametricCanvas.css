@@ -769,6 +769,8 @@ button.doc-param-ref-mark:hover { background: color-mix(in srgb, var(--doc-param
 /* a triangle has room in its lower part */
 .doc-param-shape[data-shape='triangle'] .doc-param-shape-words { max-width: 56%; margin-top: 22%; }
 .doc-param-shape[data-shape='diamond'] .doc-param-shape-words { max-width: 60%; }
+/* a file (stored-data): its words on its visual middle, 0.45 of its width (its left side bulges out, its right side is bowed in) */
+.doc-param-shape[data-shape='stored-data'] .doc-param-shape-words { max-width: 66%; margin-right: 10%; }
 .doc-param-shape-text { display: inline-block; min-width: 1ch; line-height: 1.3; }
 .doc-param-shape[data-text-size='s'] .doc-param-shape-words { font-size: 0.68rem; }
 .doc-param-shape[data-text-size='m'] .doc-param-shape-words { font-size: 0.8rem; font-weight: 600; }

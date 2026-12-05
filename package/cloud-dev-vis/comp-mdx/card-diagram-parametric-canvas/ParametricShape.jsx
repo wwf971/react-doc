@@ -7,7 +7,7 @@ import { CellValue } from '../../../../main/comp-doc/cell/CellValue.jsx';
 import { DiagramRenderContext } from '../card-diagram/DiagramRender.jsx';
 import { cardIconToken } from '../card-diagram/CardIconToken.jsx';
 import { nodeSizeModeOf } from '../card-diagram/DiagramNodeResize.js';
-import { shapeNormalize, shapeOutlineOf, shapePointListOf, shapePropertyList, shapeTextSearchMatch, textNodeNormalize, textNodePropertyList } from './ParametricShapeData.js';
+import { shapeNormalize, shapeOutlineOf, shapePathOf, shapePointListOf, shapePropertyList, shapeTextSearchMatch, textNodeNormalize, textNodePropertyList } from './ParametricShapeData.js';
 
 // The kinds the parametric canvas brings to every registry listing it (node-registry.js: a feature's
 // kindList; ParametricShapeData.js for their data): a shape, drawn to the size of its node, and a
@@ -60,17 +60,19 @@ function shapeBoxStyleOf(content, strokeWidth) {
 export const ShapeCard = observer(function ShapeCard({ node, editor, nodeId }) {
 	const { content, render } = useWordsOf(node, editor, nodeId, false);
 	const pointList = shapePointListOf(content.shape);
+	const pathText = shapePathOf(content.shape);
 	const strokeWidth = content.strokeWidth ?? 1.5;
 	const outlineProps = { className: 'doc-param-shape-outline', vectorEffect: 'non-scaling-stroke', strokeWidth, strokeDasharray: content.isDashed ? `${Math.max(4, strokeWidth * 3)} ${Math.max(3, strokeWidth * 2)}` : undefined };
 	return (
 		<div data-node-id={nodeId} className="doc-param-shape" data-shape={content.shape} data-text-size={content.textSize ?? 'm'} onClick={editor ? (event) => { event.stopPropagation(); editor.select(nodeId); } : undefined}>
 			<svg className="doc-param-shape-drawing" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
 				{pointList ? <polygon points={pointList.map(point => point.join(',')).join(' ')} {...outlineProps} />
-					: content.shape === 'ellipse' ? <ellipse cx="50" cy="50" rx={50} ry={50} {...outlineProps} />
-						: null}
+					: pathText ? <path d={pathText} {...outlineProps} />
+						: content.shape === 'ellipse' ? <ellipse cx="50" cy="50" rx={50} ry={50} {...outlineProps} />
+							: null}
 			</svg>
 			{/* a rectangle is a box of css: its corners keep their radius whatever its size */}
-			{pointList || content.shape === 'ellipse' ? null : <span className="doc-param-shape-box" style={shapeBoxStyleOf(content, strokeWidth)} />}
+			{pointList || pathText || content.shape === 'ellipse' ? null : <span className="doc-param-shape-box" style={shapeBoxStyleOf(content, strokeWidth)} />}
 			<span className="doc-param-shape-words">{render('doc-param-shape-text', editor ? 'Words' : '')}</span>
 </div>
 	);

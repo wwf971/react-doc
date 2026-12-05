@@ -6,6 +6,7 @@ import '@xyflow/react/dist/style.css';
 import { Check, CircleAlert, LoaderCircle } from '../../../../main/frontend/UICommon.js';
 import { DiagramEdge, DiagramNode, DiagramPointNode, DiagramRenderContext, DiagramSearchPathContext, connectionPathBuild, useDiagramSearchMark } from '../card-diagram/DiagramRender.jsx';
 import { useCanvasWheelGuard } from '../card-diagram/CanvasWheelGuard.js';
+import { wordsSelectionReleaseOnPress } from '../card-diagram/DiagramWordsSelection.js';
 import { CanvasDots } from '../card-diagram/CanvasDots.jsx';
 import { CanvasStill, useCanvasStill } from '../card-diagram/CanvasStill.jsx';
 import { DiagramSearchBar, useDiagramSearchHost } from '../card-diagram/DiagramSearchView.jsx';
@@ -14,6 +15,7 @@ import { AnchoredPopover } from '../../../../main/comp-doc/popup/AnchoredPopover
 import { DiagramPinLayer } from '../card-diagram/DiagramPinLayer.jsx';
 import '../card-diagram/DiagramVisualEdit.css';
 import { diagramCanvasLineListGet, diagramCanvasRegister } from '../card-diagram/DiagramCanvasRegistry.js';
+import { depthZIndexTopGet, diagramDepthZIndexMapOf } from '../card-diagram/DiagramDepth.js';
 import '../card-diagram/DiagramER.css';
 import { SwitchContext, SwitchStaticScene, pathLabelPointAt } from './SwitchStatic.jsx';
 import { SWITCH_ZOOM_MAX, SWITCH_ZOOM_MIN, switchEdgeHoverStyleBuild, switchPresentationBuild } from './SwitchData.js';
@@ -78,6 +80,12 @@ const SwitchEdge = observer(function SwitchEdge(props) {
 	const isPathNeeded = hasLabel || isHovered;
 	const d = useMemo(() => (isPathNeeded ? connectionPathBuild(connection, props) : ''), [isPathNeeded, connection, props.sourceX, props.sourceY, props.targetX, props.targetY, props.sourcePosition, props.targetPosition]);
 	const point = useMemo(() => (hasLabel && d ? pathLabelPointAt(d, connection.label) : null), [hasLabel, d, connection.label.position, connection.label.distance]); // eslint-disable-line react-hooks/exhaustive-deps
+	// the words of the lines stay over every line and card, also one with a depth, as in a scene drawn still
+	// (SwitchStatic.jsx: zIndexLabel): a line with a depth of its own is an svg of its own with that z-index, over
+	// the layer of the labels, which has none
+	const graph = hasLabel ? store?.flowCanvasGet()?.graph : null;
+	const zIndexTop = graph ? depthZIndexTopGet(diagramDepthZIndexMapOf(graph)) : 0;
+	const labelZIndex = zIndexTop ? zIndexTop + 1 : undefined;
 	const hoverStyle = isHovered ? switchEdgeHoverStyleBuild(connection.style) : null;
 	const labelHoverClass = isHovered ? ' is-line-hovered' : '';
 	// React Flow marks a line as not panning the canvas, for dragging its ends; here it takes the
@@ -97,7 +105,7 @@ const SwitchEdge = observer(function SwitchEdge(props) {
 						data-edge-id={props.id}
 						data-search={searchState}
 						title={connection.linkTitle}
-						style={{ transform: `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)` }}
+						style={{ transform: `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`, zIndex: labelZIndex }}
 						{...hoverProps}
 						onContextMenu={commandOpen}
 						onClick={(event) => {
@@ -111,7 +119,7 @@ const SwitchEdge = observer(function SwitchEdge(props) {
 						{connection.label.text}
 					</button>
 				) : (
-					<div className={`doc-switch-edge-label is-hoverable nodrag nopan${labelHoverClass}`} data-edge-id={props.id} data-search={searchState} {...hoverProps} onContextMenu={commandOpen} onClick={() => { if (store) switchEditStartAt(store, { connectionId: connection.id }); }} style={{ transform: `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)` }}>{connection.label.text}</div>
+					<div className={`doc-switch-edge-label is-hoverable nodrag nopan${labelHoverClass}`} data-edge-id={props.id} data-search={searchState} {...hoverProps} onContextMenu={commandOpen} onClick={() => { if (store) switchEditStartAt(store, { connectionId: connection.id }); }} style={{ transform: `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`, zIndex: labelZIndex }}>{connection.label.text}</div>
 				)}
 			</EdgeLabelRenderer>
 		) : null}
@@ -151,6 +159,7 @@ const SwitchFlow = observer(function SwitchFlow({ store, children }) {
 	return (
 		<ReactFlow
 			className="doc-er-diagram-flow doc-switch-flow"
+			onPointerDownCapture={wordsSelectionReleaseOnPress}
 			nodes={store.nodeListFlow}
 			edges={store.edgeListFlow}
 			nodeTypes={nodeTypes}
@@ -191,6 +200,9 @@ const SwitchFlow = observer(function SwitchFlow({ store, children }) {
 				if (event.target.closest?.('button')) return;
 				// no link: in a scene edited in place, the click starts the edit on what was clicked
 				if (!link) { switchEditStartAt(store, switchEditTargetOf(event, node.id)); return; }
+				// box:{region}: that region of this scene shown (the camera fits it; a cell of a sheet leading to
+				// another sheet of its workbook drawn beside it)
+				if (link.startsWith('box:')) { void store.boxShow(link.slice('box:'.length)); return; }
 				// command:{id}: that command of the scene, in its state (a dashed row making something: New
 				// action). A click never opens what can be done with a thing: that is a right-click
 				if (link.startsWith('command:')) {
@@ -335,8 +347,9 @@ export const SwitchCanvas = observer(function SwitchCanvas({ store, config, regi
 		get canvasStore() { return store.flowCanvasGet(); },
 	}), [config, registry, store, search]);
 	// what a container of the scene on the canvas placed anew (scrolled, seen at full height, a card it
-	// holds measured) moves its nodes on the canvas
-	useEffect(() => reaction(() => [store.pathFlow, store.flowCanvasGet()?.containPlaced], () => store.flowContainRefresh()), [store]);
+	// holds measured) moves its nodes on the canvas. the scenes made anew (providerSet: a figure changed
+	// while shown) are new canvas models, which the map of the entries does not tell: the provider does
+	useEffect(() => reaction(() => [store.provider, store.pathFlow, store.flowCanvasGet()?.containPlaced], () => store.flowContainRefresh()), [store]);
 	// the scene shown, for the check of its lines (DiagramCanvasRegistry.js). only those it
 	// shows are looked at: the geometry of a scene left stays behind
 	useEffect(() => diagramCanvasRegister({

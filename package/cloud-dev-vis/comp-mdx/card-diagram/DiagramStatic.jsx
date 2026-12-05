@@ -96,8 +96,9 @@ export const diagramStaticEndsOf = (source, target) => ({ sourceX: source.x, sou
 
 const STATIC_MARKER_COLOR = '#64748b';
 const staticMarkerColorOf = connection => (typeof connection.style?.stroke === 'string' ? connection.style.stroke : STATIC_MARKER_COLOR);
-// a color as a part of an id
-const staticMarkerKeyOf = connection => staticMarkerColorOf(connection).replace(/[^a-zA-Z0-9]/g, '_');
+const staticMarkerScaleOf = connection => connection.markerScale ?? 1;
+// a color and a size as a part of an id
+const staticMarkerKeyOf = connection => `${staticMarkerColorOf(connection)}-${staticMarkerScaleOf(connection)}`.replace(/[^a-zA-Z0-9]/g, '_');
 
 export function DiagramStaticLine({ connection, source, target, markerId }) {
 	const d = connectionPathBuild(connection, diagramStaticEndsOf(source, target));
@@ -110,14 +111,14 @@ export function DiagramStaticLine({ connection, source, target, markerId }) {
 export function DiagramStaticLineLayers({ lineList, zIndexByKey, markerId, className }) {
 	const levelList = depthLineLevelListGet(lineList, zIndexByKey);
 	if (levelList.length === 0) levelList.push({ zIndex: 0, lineList: [] });
-	// an arrowhead in the color of its line: one marker for each color the lines have
-	const colorList = [...new Set(lineList.map(({ connection }) => staticMarkerColorOf(connection)))];
+	// an arrowhead in the color of its line, at its size: one marker for each color and size the lines have
+	const markerList = [...new Map(lineList.map(({ connection }) => [staticMarkerKeyOf(connection), { color: staticMarkerColorOf(connection), scale: staticMarkerScaleOf(connection) }])).entries()];
 	return levelList.map((level, index) => (
 		<svg key={level.zIndex} className={className} style={level.zIndex ? { zIndex: level.zIndex } : undefined} aria-hidden="true">
 			{index === 0 ? (
 				<defs>
-					{colorList.map((color) => (
-						<marker key={color} id={`${markerId}-${staticMarkerKeyOf({ style: { stroke: color } })}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+					{markerList.map(([key, { color, scale }]) => (
+						<marker key={key} id={`${markerId}-${key}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth={8 * scale} markerHeight={8 * scale} markerUnits="userSpaceOnUse" orient="auto-start-reverse">
 							<path d="M 0 0 L 10 5 L 0 10 z" fill={color} />
 						</marker>
 					))}

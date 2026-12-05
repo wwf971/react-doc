@@ -1118,6 +1118,18 @@ export class SwitchStore {
 		return this.planRun([{ type: 'camera', path: this.pathCurrent, cameraTo: this.cameraDefaultGet(this.pathCurrent) }], this.pathCurrent);
 	}
 
+	// a region of the scene shown: the camera fits it (a link box:{region} of a card). A region the scene does not have
+	// is said in the message
+	boxShow(region, path = this.pathCurrent) {
+		const isFound = this.graphNodeListOf(this.entryGet(path)).some((node) => node.renderer.type === SCENE_BOX_TYPE && node.id === region);
+		if (!isFound) {
+			this.message = `There is no region ${region} in ${path}.`;
+			return false;
+		}
+		this.message = '';
+		return this.planRun([{ type: 'camera', path, cameraTo: this.boxCameraGet(path, region) }], path);
+	}
+
 	// a state of an animation showing a region of its scene
 	boxCameraGet(path, region) {
 		return switchCameraFit(region ? this.sceneBoxGet(path, region) : this.sceneBoxFocusedGet(path), this.box ?? { width: 800, height: 600 });

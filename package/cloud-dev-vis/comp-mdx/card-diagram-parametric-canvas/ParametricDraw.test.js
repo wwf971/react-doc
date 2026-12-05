@@ -9,7 +9,7 @@ import { layoutTypeBadge, layoutTypeCaption, layoutTypeGrid } from './Parametric
 import { ParametricEditStore } from './ParametricEditStore.js';
 import { parametricCanvasFeature } from './ParametricFeature.jsx';
 import { parametricToolMapDefault } from './ParametricTool.js';
-import { shapePointListOf } from './ParametricShapeData.js';
+import { shapeOutlineOf, shapePathOf, shapePointListOf } from './ParametricShapeData.js';
 
 // the kinds it draws with, the layouts and patterns it ships, and words typed in the panel of the
 // empty canvas (card-diagram-parametric-canvas.md#drawing-kinds, #patterns)
@@ -45,6 +45,12 @@ test('a shape and a text are read, and refused with what is wrong', () => {
 	assert.throws(() => diagramNormalize(JSON.parse(sourceOf({ nodes: [textOf({})] })), registry), /needs its words/);
 	assert.deepEqual(shapePointListOf('diamond'), [[50, 0], [100, 50], [50, 100], [0, 50]]);
 	assert.equal(shapePointListOf('rect'), null);
+	// a file (stored-data): drawn as a path of its own, its sides half ellipses a sixth of its width deep
+	assert.doesNotThrow(() => diagramNormalize(JSON.parse(sourceOf({ nodes: [shapeOf({ shape: 'stored-data', strokeWidth: 1.5 })] })), registry));
+	assert.equal(shapePointListOf('stored-data'), null);
+	assert.equal(shapePathOf('stored-data'), 'M 16.6667 0 L 100 0 A 16.6667 50 0 0 0 100 100 L 16.6667 100 A 16.6667 50 0 0 1 16.6667 0 Z');
+	assert.equal(shapePathOf('rect'), null);
+	assert.equal(shapeOutlineOf({ data: { shape: 'stored-data' } }).kind, 'polygon');
 });
 
 test('a grid puts its children in rows of its columns, each column as wide as its widest', () => {

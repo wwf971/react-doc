@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	SWITCH_STACK_ITEM_SCALE_MAX, SWITCH_TAB_HEADER_HEIGHT, switchBoxClipBuild, switchCameraBetween, switchCameraChildOf, switchCameraFit, switchCameraParentOf, switchDocNormalize, switchEmbedMapBuild, switchMaskClipBuild, switchMorphBuild, switchMorphFrameAt,
-	switchPathChain, switchPathChainFrom, switchPathHashRead, switchPathNormalize, switchPathParent, switchProviderFromDoc, switchRouteFind, switchStackItemLayout, switchStepSecondGet, switchTabsApply, switchViewSearch } from './SwitchData.js';
+	switchPathChain, switchPathChainFrom, switchPathHashRead, switchPathNormalize, switchPathParent, switchProviderFromDoc, switchRouteFind, switchStackItemLayout, switchStaticNodesInRegion, switchStepSecondGet, switchTabsApply, switchViewSearch } from './SwitchData.js';
 import { SWITCH_EMBED_CHROME_HEIGHT, switchEdgeHoverStyleBuild, switchEmbedCardRectOf, switchViewFrameIsHidden } from './SwitchData.js';
 import { diagramNormalize, handleAnchorDrawnOf } from '../card-diagram/DiagramERData.js';
 import { switchPathViewBuild, switchPathViewRead, switchViewHoverResolve, switchViewListCheck, switchViewListOf, switchViewResolve, switchViewSwitcherIsShown } from './SwitchData.js';
@@ -372,6 +372,25 @@ test('a chosen box clips the world to it, with a margin a portal opens', () => {
 	const clip = switchBoxClipBuild({ x: 10, y: 20, width: 100, height: 50 });
 	assert.match(clip, /^inset\(calc\(20px - var\(--doc-switch-open, 0px\)\) calc\(-110px - /);
 	assert.match(clip, /calc\(-70px - var\(--doc-switch-open, 0px\)\) calc\(10px - /);
+});
+
+test('a part embedded alone draws what meets its box, and both ends of a line that may cross it', () => {
+	const rectById = {
+		inside: { x: 20, y: 20, width: 30, height: 30 }, across: { x: 90, y: 40, width: 40, height: 20 }, far: { x: 400, y: 400, width: 30, height: 30 }, end: { x: 300, y: 0, width: 12, height: 12 }, unknown: null,
+		left: { x: -300, y: 40, width: 20, height: 20 }, right: { x: 300, y: 50, width: 20, height: 20 }, low: { x: 300, y: 600, width: 20, height: 20 }, lower: { x: 500, y: 700, width: 20, height: 20 },
+		bent: { x: 200, y: 300, width: 20, height: 20 }, bentEnd: { x: 400, y: 300, width: 20, height: 20 }, routed: { x: -300, y: 400, width: 20, height: 20 }, routedEnd: { x: 300, y: 400, width: 20, height: 20 },
+	};
+	const nodeList = Object.keys(rectById).map(id => ({ id }));
+	const connectionList = [
+		{ source: { nodeId: 'inside' }, target: { nodeId: 'end' } }, // from a node in the box: its other end
+		{ source: { nodeId: 'far' }, target: { position: { x: 0, y: 0 } } }, // a free end in the box
+		{ source: { nodeId: 'left' }, target: { nodeId: 'right' } }, // across the box, no end in it
+		{ source: { nodeId: 'low' }, target: { nodeId: 'lower' } }, // far from it
+		{ source: { nodeId: 'bent' }, target: { nodeId: 'bentEnd' }, route: { anchorList: [{ along: 0.5, x: 0, y: -240 }] } }, // an anchor set aside, into the box
+		{ source: { nodeId: 'routed' }, target: { nodeId: 'routedEnd' }, renderer: { type: 'polyline' }, route: { waypoints: [{ x: 50, y: 50 }] } }, // a point of its route in it
+	];
+	const drawn = switchStaticNodesInRegion(nodeList, connectionList, { x: 0, y: 0, width: 100, height: 100 }, node => rectById[node.id]);
+	assert.deepEqual(drawn.map(node => node.id), ['inside', 'across', 'far', 'end', 'unknown', 'left', 'right', 'bent', 'bentEnd', 'routed', 'routedEnd']);
 });
 
 test('a stack at full height: by presentation, what is chosen first, a node as tall as its items', () => {

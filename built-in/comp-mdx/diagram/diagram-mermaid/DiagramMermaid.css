@@ -1,12 +1,40 @@
 .doc-mdx-diagram-mermaid-error {
 	display: flex;
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 100%;
 	flex-direction: column;
+	align-items: flex-start;
 	gap: 0.35rem;
 	margin: 1rem 0;
 	padding: 0.75rem 1rem;
 	border: 1px solid #dc2626;
 	border-radius: 0.5rem;
 	color: #b42318;
+	overflow-wrap: anywhere;
+}
+
+/* the message (often a URL with no place to break) reads as detail under the heading */
+.doc-mdx-diagram-mermaid-error-detail {
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.8125rem;
+	line-height: 1.5;
+}
+
+.doc-mdx-diagram-mermaid-error-reload {
+	padding: 0.25rem 0.75rem;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 0.35rem;
+	background: var(--color-fd-background);
+	color: var(--color-fd-foreground);
+	font-size: 0.8125rem;
+	cursor: pointer;
+}
+
+.doc-mdx-diagram-mermaid-error-reload:hover,
+.doc-mdx-diagram-mermaid-error-reload:focus-visible {
+	background: var(--color-fd-accent);
+	color: var(--color-fd-accent-foreground);
 }
 
 .doc-mdx-diagram-mermaid {
@@ -80,7 +108,8 @@
 	cursor: grabbing;
 }
 
-.doc-mdx-diagram-mermaid-viewport > div {
+/* the holder of the diagram alone: the error and the loading line keep the width of the figure */
+.doc-mdx-diagram-mermaid-viewport > .doc-mdx-diagram-mermaid-content {
 	display: flex;
 	width: max-content;
 	min-width: min-content;

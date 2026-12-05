@@ -1,0 +1,226 @@
+/* the sheet card (CardSheet.jsx): a sheet as a spreadsheet shows it, in the spreadsheet's own light colors whatever
+   the theme of the page. Its measures are those of CardSheetData.js (CARD_SHEET_…), which estimates its size */
+.doc-card-sheet {
+	--doc-card-sheet-accent: #217346;
+	--doc-card-sheet-note: #595959;
+	/* what a note selects and its arrow: salient (the user, 2026-12-05: red) */
+	--doc-card-sheet-pointer: #d32f2f;
+	--doc-card-sheet-grid: #d9d9d9;
+	--doc-card-sheet-band: #f3f3f3;
+	--doc-card-sheet-edge: #8c8c8c;
+	--doc-card-sheet-head: #dce6f1;
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	width: max-content;
+	color: #262626;
+	font-size: 0.68rem;
+	box-sizing: border-box;
+}
+
+.doc-card-sheet *, .doc-card-sheet *::before, .doc-card-sheet *::after { box-sizing: border-box; }
+
+.doc-card-sheet-window {
+	position: relative;
+	flex: none;
+	border: 1px solid #a3a3a3;
+	background: #ffffff;
+}
+
+.doc-card-sheet-bar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 0;
+	min-width: 100%;
+	height: 32px;
+	padding: 0 12px;
+	border-bottom: 1px solid #a3a3a3;
+	background: #f5f5f5;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+/* Excel's icon: a green square, a white X */
+.doc-card-sheet-app {
+	flex: none;
+	width: 18px;
+	height: 18px;
+	border-radius: 3px;
+	background: var(--doc-card-sheet-accent);
+	color: #ffffff;
+	font-size: 12px;
+	font-weight: 700;
+	line-height: 18px;
+	text-align: center;
+}
+.doc-card-sheet-file { margin-left: 4px; font-weight: 700; }
+/* the window's buttons, at the right as on Windows */
+.doc-card-sheet-buttons { display: flex; gap: 14px; margin-left: auto; padding-left: 16px; color: #595959; }
+
+.doc-card-sheet-grid {
+	position: relative;
+	display: grid;
+	user-select: text;
+	-webkit-user-select: text;
+	cursor: text;
+}
+
+.doc-card-sheet-corner,
+.doc-card-sheet-letter,
+.doc-card-sheet-number {
+	background: var(--doc-card-sheet-band);
+	color: #595959;
+	text-align: center;
+	user-select: none;
+}
+
+.doc-card-sheet-corner,
+.doc-card-sheet-letter { border-bottom: 1px solid var(--doc-card-sheet-grid); line-height: 20px; }
+.doc-card-sheet-corner,
+.doc-card-sheet-number { border-right: 1px solid var(--doc-card-sheet-grid); }
+.doc-card-sheet-letter + .doc-card-sheet-letter { border-left: 1px solid var(--doc-card-sheet-grid); }
+
+.doc-card-sheet-line { pointer-events: none; }
+.doc-card-sheet-line.is-column { border-left: 1px solid var(--doc-card-sheet-grid); }
+.doc-card-sheet-line.is-row { border-top: 1px solid var(--doc-card-sheet-grid); }
+
+.doc-card-sheet-cell {
+	position: relative;
+	min-width: 0;
+	padding: 0 6px;
+	white-space: nowrap;
+}
+
+.doc-card-sheet-cell.is-edged {
+	z-index: 1;
+	overflow: hidden;
+	background: #ffffff;
+	/* edges drawn on the line between two cells, so two cells side by side share one */
+	outline: 1px solid var(--doc-card-sheet-edge);
+	outline-offset: -0.5px;
+}
+
+/* words that wrap within their cell (CARD_SHEET_WRAP_LINE a line), standing at its middle as a cell of one line does;
+   a line break in them starts a line (a list in one cell) */
+.doc-card-sheet-cell.is-wrap {
+	display: flex;
+	align-items: center;
+	line-height: 15px;
+	white-space: pre-line;
+	/* any letter may end a line, as the generator reckons the lines of a row (latin words too, not just at their ends) */
+	word-break: break-all;
+	overflow-wrap: anywhere;
+}
+.doc-card-sheet-cell.is-wrap.is-tall { align-items: flex-start; padding-top: 4px; }
+
+.doc-card-sheet-cell.is-head { background: var(--doc-card-sheet-head); font-weight: 700; }
+.doc-card-sheet-cell.is-title { font-size: 0.8rem; font-weight: 700; }
+.doc-card-sheet-cell.is-section { font-weight: 700; }
+
+/* a cell leading somewhere (a sheet of the workbook): as a spreadsheet shows a hyperlink */
+.doc-card-sheet-words.is-link { color: #0563c1; text-decoration: underline; cursor: pointer; }
+
+/* words running on over the empty cells after them: taken out of the flow, so they widen no column */
+.doc-card-sheet-words.is-free { position: absolute; left: 6px; top: 0; }
+
+.doc-card-sheet-tabs {
+	position: relative;
+	width: 0;
+	min-width: 100%;
+	height: 26px;
+	border-top: 1px solid var(--doc-card-sheet-grid);
+	background: var(--doc-card-sheet-band);
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.doc-card-sheet-tab-strip { display: flex; gap: 2px; padding-left: 12px; }
+
+.doc-card-sheet-tab {
+	flex: none;
+	padding: 0 12px;
+	line-height: 24px;
+	color: #404040;
+}
+
+.doc-card-sheet-tab.is-active {
+	border-bottom: 2px solid var(--doc-card-sheet-accent);
+	background: #ffffff;
+	color: var(--doc-card-sheet-accent);
+	font-weight: 700;
+}
+
+.doc-card-sheet-tab-more {
+	position: absolute;
+	top: 0;
+	padding: 0 6px;
+	line-height: 24px;
+	background: var(--doc-card-sheet-band);
+}
+.doc-card-sheet-tab-more.is-before { left: 0; }
+.doc-card-sheet-tab-more.is-after { right: 0; }
+
+/* the window and the notes placed below it, one under the other */
+.doc-card-sheet-main { display: flex; flex: none; flex-direction: column; align-items: flex-start; }
+/* the notes below the window, one after another from the left; the room between them is the canvas's */
+.doc-card-sheet-below { display: flex; flex: none; align-items: flex-start; pointer-events: none; user-select: none; -webkit-user-select: none; }
+
+/* the columns of the notes are room, not words: a press on them goes through to the canvas (it pans) */
+.doc-card-sheet-notes {
+	display: flex;
+	flex: none;
+	align-items: flex-start;
+	pointer-events: none;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.doc-card-sheet-note-lane {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	align-items: flex-start;
+}
+
+.doc-card-sheet-note {
+	pointer-events: auto;
+	user-select: text;
+	-webkit-user-select: text;
+	cursor: text;
+}
+
+/* a note: a small table (its title across it, the heading of its two columns, a row a value), rows of
+   CARD_SHEET_NOTE_ROW */
+.doc-card-sheet-note {
+	display: grid;
+	flex: none;
+	grid-template-columns: max-content max-content;
+	border: 1px solid var(--doc-card-sheet-note);
+	background: #ffffff;
+}
+
+.doc-card-sheet-note-cell {
+	display: flex;
+	align-items: center;
+	padding: 0 7px;
+	outline: 1px solid var(--doc-card-sheet-edge);
+	outline-offset: -0.5px;
+	white-space: nowrap;
+}
+
+.doc-card-sheet-note-cell.is-title { background: #f2f2f2; font-weight: 700; }
+.doc-card-sheet-note-cell.is-head { justify-content: center; background: var(--doc-card-sheet-head); font-weight: 700; }
+/* a note's foot (※ …): its words, not a row of its table */
+.doc-card-sheet-note-cell.is-foot { outline: none; background: #ffffff; }
+
+.doc-card-sheet-arrows {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+	color: var(--doc-card-sheet-pointer);
+	pointer-events: none;
+	z-index: 2;
+}

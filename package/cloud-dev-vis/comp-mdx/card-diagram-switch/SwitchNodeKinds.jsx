@@ -84,9 +84,15 @@ export const SceneEmbedCard = observer(function SceneEmbedCard({ node, nodeId })
 		const isFrameHidden = frameIsHidden(pathLayer);
 		const box = store.sceneBoxGet(pathLayer, data.box);
 		const map = switchEmbedMapBuild(isFrameHidden ? switchEmbedCardRectOf(body) : body, box, isFrameHidden ? 0 : data.padding);
+		const isClipped = store.sceneBoxIsChosen(pathLayer, data.box);
+		// a part of a scene shown alone (its frame hidden, no way into it by a click) draws only what stands in its
+		// box: the rest is clipped away, and drawing a whole scene for each part made a canvas of a dozen parts tens
+		// of thousands of elements, slow to restyle on a hover or a drag. a way to its scene found otherwise (the
+		// path bar, up from it) may still be a portal through the card, which opens the clip: held, it draws all
+		const region = isClipped && data.isFrameHidden && !node.link && !pathHeld ? box : null;
 		return (
-			<div key={pathLayer} className={`doc-switch-embed-world${pathLayer === pathShown ? '' : ' is-layer-hidden'}`} style={{ transform: `translate(${map.tx}px, ${map.ty}px) scale(${map.scale})`, clipPath: store.sceneBoxIsChosen(pathLayer, data.box) ? switchBoxClipBuild(box) : undefined }}>
-				<SwitchStaticScene store={store} path={pathLayer} depth={(context?.depth ?? 0) + 1} isEmbedded pathEmbedder={pathOwner} />
+			<div key={pathLayer} className={`doc-switch-embed-world${pathLayer === pathShown ? '' : ' is-layer-hidden'}`} style={{ transform: `translate(${map.tx}px, ${map.ty}px) scale(${map.scale})`, clipPath: isClipped ? switchBoxClipBuild(box) : undefined }}>
+				<SwitchStaticScene store={store} path={pathLayer} depth={(context?.depth ?? 0) + 1} isEmbedded pathEmbedder={pathOwner} region={region} />
 			</div>
 		);
 	};

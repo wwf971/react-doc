@@ -78,6 +78,10 @@ function mermaidGet(mermaidLoad) {
 			});
 			return mermaid;
 		});
+		// a failed load is never kept here: the next figure asks again. A Chromium browser keeps a failed
+		// import() of a module for the page, though, and answers the same URL with the same failure without
+		// asking the network: what draws the figure then is the page loaded again (the button of the error)
+		mermaidPromise.catch(() => { mermaidPromise = undefined; });
 	}
 	return mermaidPromise;
 }
@@ -92,26 +96,33 @@ function MermaidSvg({ displayMode = 'fill', iconByLaneId = {}, mermaidLoad, onRe
 	const id = `doc-mermaid-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 	const contentRef = useRef(null);
 	const renderHostRef = useRef(null);
-	const [state, setState] = useState({ status: 'loading', svg: '', message: '' });
+	const [state, setState] = useState({ status: 'loading', svg: '', message: '', isLoadFailed: false });
 
 	useEffect(() => {
 		let isCancelled = false;
-		setState({ status: 'loading', svg: '', message: '' });
+		setState({ status: 'loading', svg: '', message: '', isLoadFailed: false });
 
-		void mermaidGet(mermaidLoad)
-			.then((mermaid) => mermaid.render(id, sourceDiagram, renderHostRef.current))
-			.then(({ svg }) => {
-				if (!isCancelled) setState({ status: 'done', svg, message: '' });
-			})
-			.catch((error) => {
-				if (!isCancelled) {
-					setState({
-						status: 'error',
-						svg: '',
-						message: String(error?.message ?? error),
-					});
-				}
-			});
+		// where a rejection comes from: the load of Mermaid (the page loaded again draws it) or Mermaid
+		// refusing the source (the author's, and loading anything again changes nothing)
+		const errorSet = (error, isLoadFailed) => {
+			if (!isCancelled) {
+				setState({
+					status: 'error',
+					svg: '',
+					message: String(error?.message ?? error),
+					isLoadFailed,
+				});
+			}
+		};
+		void mermaidGet(mermaidLoad).then(
+			(mermaid) => Promise.resolve()
+				.then(() => mermaid.render(id, sourceDiagram, renderHostRef.current))
+				.then(({ svg }) => {
+					if (!isCancelled) setState({ status: 'done', svg, message: '', isLoadFailed: false });
+				})
+				.catch((error) => errorSet(error, false)),
+			(error) => errorSet(error, true),
+		);
 
 		return () => {
 			isCancelled = true;
@@ -169,7 +180,12 @@ function MermaidSvg({ displayMode = 'fill', iconByLaneId = {}, mermaidLoad, onRe
 				<div ref={renderHostRef} className="doc-mdx-diagram-mermaid-render-host" aria-hidden="true" />
 				<div className="doc-mdx-diagram-mermaid-error" role="alert">
 					<strong>Failed to render Mermaid diagram.</strong>
-					<span>{state.message}</span>
+					<span className="doc-mdx-diagram-mermaid-error-detail">{state.message}</span>
+					{state.isLoadFailed ? (
+						<button type="button" className="doc-mdx-diagram-mermaid-error-reload" title="ページを再読み込みして、図をもう一度読み込みます。読み込みに失敗したモジュールは、このページを開いている間ブラウザが覚えています。" onClick={() => window.location.reload()}>
+							再読み込み
+						</button>
+					) : null}
 				</div>
 			</>
 		);

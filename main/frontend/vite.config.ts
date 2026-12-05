@@ -42,9 +42,12 @@ export default defineConfig({
   optimizeDeps: {
     // mathjax-full is CommonJS, loaded only when a formula is copied as SVG
     // (built-in/comp-mdx/math/math-svg.js): bundled when the server starts,
-    // not found then and the page reloaded in the middle of a copy
+    // not found then and the page reloaded in the middle of a copy. mermaid is reached only by the lazy
+    // import of DiagramMermaid (compConfigHost.mermaidLoad of src/main.jsx): bundled again during a visit,
+    // the import already asked for (the old ?v= hash) failed and the figure showed an error
     include: [
       'html-to-image',
+      'mermaid',
       'mathjax-full/js/mathjax.js',
       'mathjax-full/js/input/tex.js',
       'mathjax-full/js/output/svg.js',

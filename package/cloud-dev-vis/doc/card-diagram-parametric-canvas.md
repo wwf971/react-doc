@@ -83,7 +83,7 @@ a box                         a round thing                 a locator
 | --- | --- | --- | --- |
 | `rect` | a box: most nodes, a layout member | the top left corner of its bounding box | bounding box, edge |
 | `ellipse` | a round thing (the shape `ellipse`) | the top left corner of its bounding box | direction, bounding box |
-| `polygon` | a shape with corners (diamond, triangle, hexagon, parallelogram) | the top left corner of its bounding box | corner, direction, bounding box |
+| `polygon` | a shape with corners (diamond, triangle, hexagon, parallelogram; stored-data by its corners and the points of its sides furthest out and in) | the top left corner of its bounding box | corner, direction, bounding box |
 | `lines` | a locator | its origin | lines |
 | `point` | the origin of a group | itself | (nothing to choose) |
 
@@ -368,7 +368,7 @@ Beside the cards of a series, the layer brings two kinds to draw with (`Parametr
 
 | Kind | Data | Drawn |
 | --- | --- | --- |
-| `shape` | `shape` (rect, rounded, ellipse, diamond, triangle, hexagon, parallelogram), `text`, `textSize`, `strokeWidth`, `isDashed` | its outline at the size of its node (an SVG without kept aspect; a rectangle is a box of css, so its corners keep their radius), filled and edged by the style of the node (`style.fill`, `style.stroke`), its words in the middle |
+| `shape` | `shape` (rect, rounded, ellipse, diamond, triangle, hexagon, parallelogram, stored-data), `text`, `textSize`, `strokeWidth`, `isDashed` | its outline at the size of its node (an SVG without kept aspect; a rectangle is a box of css, so its corners keep their radius; stored-data, a flowchart's file, a path: its left side half an ellipse bulging out, its right side one bowed in, each a sixth of its width deep, its words on its visual middle), filled and edged by the style of the node (`style.fill`, `style.stroke`), its words in the middle |
 | `text` | `text`, `textSize` (s to xl), `weight`, `align`, `tone` | its box by its [size mode](card-diagram-impl.md#the-selection-and-resizing): as wide as its words (no size, the default; nothing to resize), or a width they wrap at (`size: { width }`, its height following; its width resized); the edit card switches (**Box**). `style.fill` puts a color behind them, which is how a badge is drawn |
 
 Their colors are the [style of a node](card-diagram-impl.md#the-style-of-a-node), not a property of the kind. Their words are a cell of the cell editing kit, typed where they stand (an icon is a token among them); a text typed empty goes, a shape keeps its outline. A shape is drawn to a size, so its tool places by a box dragged out ([Creating](#creating)); the tool bar has one tool per shape under **Shapes**, and **Text**.

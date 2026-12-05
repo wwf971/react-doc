@@ -233,7 +233,7 @@ Two kinds come with the layer, in every diagram whose series has it:
 
 | Kind | Data | Notes |
 | --- | --- | --- |
-| `shape` | `shape: rect \| rounded \| ellipse \| diamond \| triangle \| hexagon \| parallelogram`, `text`, `textSize: s \| m \| l`, `strokeWidth`, `isDashed`; a rectangle also `radius` (its corners in px, 0 square) and `sideList` (the sides edged: `top`, `right`, `bottom`, `left`; absent every side), and dashed, `dashLength` (dash and gap in px, growing with the zoom as every edge does; without it the browser's dashes) | drawn to the size of its node; its fill and its edge are its style. A band across a box drawn of shapes: `radius: 0`, `sideList: [top, bottom]` |
+| `shape` | `shape: rect \| rounded \| ellipse \| diamond \| triangle \| hexagon \| parallelogram \| stored-data` (stored-data: a flowchart's file, its left side bulging out, its right side bowed in), `text`, `textSize: s \| m \| l`, `strokeWidth`, `isDashed`; a rectangle also `radius` (its corners in px, 0 square) and `sideList` (the sides edged: `top`, `right`, `bottom`, `left`; absent every side), and dashed, `dashLength` (dash and gap in px, growing with the zoom as every edge does; without it the browser's dashes) | drawn to the size of its node; its fill and its edge are its style. A band across a box drawn of shapes: `radius: 0`, `sideList: [top, bottom]` |
 | `text` | `text`, `textSize: s \| m \| l \| xl`, `weight: bold`, `align`, `tone` | as wide as its words, or, with `size: { width }`, wrapped at that width (its height following); `style: { fill }` puts a color behind them (a badge) |
 
 Their words hold icons as the rest of the framework's texts do: `/icon` where they are typed, `{{icon:database}}` written.
