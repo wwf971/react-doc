@@ -5,6 +5,7 @@ import { nodeStyleRead } from './DiagramNodeStyle.js';
 import { nodeSizeModeListOf, nodeSizeModeOf } from './DiagramNodeResize.js';
 import { depthRead } from './DiagramDepth.js';
 import { selectDataNormalize } from './DiagramSelect.js';
+import { nodePendingRead } from './DiagramNodePending.js';
 
 const sides = ['left', 'right', 'top', 'bottom'];
 const lineTypes = ['straight', 'bezier', 'step', 'smoothstep', 'polyline'];
@@ -216,9 +217,11 @@ export function diagramNormalize(input, registry, resolve, height = 620) {
 	// a diagram written when a node could be drawn as a mark by a display of its own: a mark is now a
 	// kind (card-diagram-impl.md#marks), so the field would be read as nothing
 	if (own(defaults, 'node')) throw new Error('defaults.node is not read: a node is drawn as its kind, and a mark is a kind of its own.');
-	const nodeAllList = list(value.nodes, 'nodes').map(node => {
-		mapping(node, 'node');
-		const id = text(node.id, 'node.id');
+	const nodeAllList = list(value.nodes, 'nodes').map(nodeGiven => {
+		mapping(nodeGiven, 'node');
+		const id = text(nodeGiven.id, 'node.id');
+		// a node its holder is making and has not seen made (DiagramNodePending.js): its state checked
+		const node = nodeGiven.pending === undefined ? nodeGiven : { ...nodeGiven, pending: nodePendingRead(nodeGiven.pending, id) };
 		if (id.startsWith('~')) throw new Error(`${id}: node ids starting with "~" are reserved.`);
 		if (node.isPositionLocked !== undefined && typeof node.isPositionLocked !== 'boolean') throw new Error(`${id}.isPositionLocked must be boolean.`);
 		if (node.isPositionLocked && (!node.position || node.position === 'auto')) throw new Error(`${id}: a locked node requires an explicit position.`);
@@ -322,6 +325,7 @@ export function diagramNormalize(input, registry, resolve, height = 620) {
 	}
 	containCheck(nodes, nodesById);
 	groupCheck(nodes, nodesById);
+	holdCheck(nodes, nodesById);
 	const connectionDefault = mapping(defaults.connection ?? {}, 'defaults.connection');
 	if (['id', 'source', 'target'].some(key => own(connectionDefault, key))) throw new Error('Connection defaults cannot contain identity or endpoints.');
 	const countByHandle = new Map();
@@ -362,8 +366,10 @@ export function diagramNormalize(input, registry, resolve, height = 620) {
 		// a label is there when the line writes one, its words empty or not: an empty label is kept, a
 		// line without one has none (hasLabel); absent words read as ''
 		const hasLabel = (own(connection, 'label') && connection.label != null) || Boolean(label.text);
-		const result = { ...connectionDefault, ...connection, id, ...endpoints, renderer, style, label, hasLabel, route, data: mapping(connection.data ?? connectionDefault.data ?? {}, `${id}.data`), markerStart: connection.markerStart ?? connectionDefault.markerStart ?? 'none', markerEnd: connection.markerEnd ?? connectionDefault.markerEnd ?? 'arrowClosed', isAnimated: connection.isAnimated ?? connectionDefault.isAnimated ?? false };
+		const result = { ...connectionDefault, ...connection, id, ...endpoints, renderer, style, label, hasLabel, route, data: mapping(connection.data ?? connectionDefault.data ?? {}, `${id}.data`), markerStart: connection.markerStart ?? connectionDefault.markerStart ?? 'none', markerEnd: connection.markerEnd ?? connectionDefault.markerEnd ?? 'arrowClosed', markerScale: connection.markerScale ?? connectionDefault.markerScale ?? 1, isAnimated: connection.isAnimated ?? connectionDefault.isAnimated ?? false };
 		if (![result.markerStart, result.markerEnd].every(marker => markerTypes.includes(marker))) throw new Error(`${id}: invalid marker.`);
+		// how large its arrowheads are, as a multiple of what every line has (a thin line reaching a lifeline, its arrow seen)
+		if (typeof result.markerScale !== 'number' || !(result.markerScale > 0)) throw new Error(`${id}: markerScale is a number above 0.`);
 		depthRead(result.depth, id);
 		if (typeof result.isAnimated !== 'boolean') throw new Error(`${id}: isAnimated must be boolean.`);
 		return result;
@@ -412,14 +418,17 @@ function containLayoutRead(input, id) {
 		: Object.fromEntries(['top', 'right', 'bottom', 'left'].map((side) => [side, number(insetInput[side] ?? 0, `${id}.contain.inset.${side}`, 0)]));
 	const direction = value.direction ?? 'column';
 	if (!CONTAIN_DIRECTION_LIST.includes(direction)) throw new Error(`${id}: a container lays out what it holds as ${CONTAIN_DIRECTION_LIST.join(', ')}.`);
-	const columnCount = direction === 'grid' ? number(value.columnCount ?? 2, `${id}.contain.columnCount`, 1) : 1;
+	// free: the grid of its columns is where a node with no place written stands
+	const columnCount = direction === 'grid' || direction === 'free' ? number(value.columnCount ?? 2, `${id}.contain.columnCount`, 1) : 1;
 	if (!Number.isInteger(columnCount)) throw new Error(`${id}: the number of columns of a grid is a whole number.`);
 	// footerHeight: the height of its footer, when it has one (its inset at the bottom then grows by it)
 	return { direction, columnCount, inset, gap: number(value.gap ?? 8, `${id}.contain.gap`, 0), heightEmpty: number(value.heightEmpty ?? 48, `${id}.contain.heightEmpty`, 0), footerHeight: number(value.footerHeight ?? CONTAIN_FOOTER_HEIGHT, `${id}.contain.footerHeight`, 0) };
 }
 
-// how a container lays out what it holds: one under another, side by side, or in a grid of columns
-export const CONTAIN_DIRECTION_LIST = ['column', 'row', 'grid'];
+// how a container lays out what it holds: one under another, side by side, in a grid of columns, or
+// freely, each where it is put in the body (card-diagram-impl.md#laid-out-freely)
+export const CONTAIN_DIRECTION_LIST = ['column', 'row', 'grid', 'free'];
+export const CONTAIN_DIRECTION_FREE = 'free';
 
 // what containers hold: every node named is a node of the diagram, held by one container at most,
 // not a background drawn around others, and no container holds itself through another
@@ -430,7 +439,6 @@ function containCheck(nodes, nodesById) {
 			const other = nodesById.get(idOther);
 			if (!other) throw new Error(`${node.id}.contain names ${idOther}, which is not a node.`);
 			if (other.around) throw new Error(`${node.id}.contain names ${idOther}, which is drawn around other nodes.`);
-			if (other.group) throw new Error(`${node.id}.contain names ${idOther}, a group: a group stands where what it holds stands.`);
 			if (containerById.has(idOther)) throw new Error(`${idOther} is held by two containers: ${containerById.get(idOther)} and ${node.id}.`);
 			containerById.set(idOther, node.id);
 		}
@@ -476,6 +484,29 @@ function groupCheck(nodes, nodesById) {
 	for (const node of nodes) visit(node);
 }
 
+// what holds what, as one tree (card-diagram-impl.md#holding-things): a node is held by one holding node
+// at most, a container (its own space) or a group (no space of its own), never by both; a group stands
+// in a container only where the container lays out freely (each where it is put: its members have places
+// in its body), never where it arranges what it holds
+// the room a group around what it holds keeps when its frame is shown and no padding is written
+export const GROUP_FRAME_PADDING = { top: 20, right: 12, bottom: 12, left: 12 };
+
+function holdCheck(nodes, nodesById) {
+	const containerOf = diagramContainerMapGet(nodes);
+	const groupOf = diagramGroupMapGet(nodes);
+	for (const [id, groupId] of groupOf) {
+		if (containerOf.has(id)) throw new Error(`${id} is held twice: by the container ${containerOf.get(id)} and the group ${groupId}. A thing is held by one at most.`);
+	}
+	for (const node of nodes) {
+		if (!node.group) continue;
+		const containerId = containerOf.get(node.id);
+		const container = containerId ? nodesById.get(containerId) : null;
+		if (container && container.contain.layout.direction !== CONTAIN_DIRECTION_FREE) {
+			throw new Error(`${node.id} is a group in ${containerId}, which arranges what it holds: a group stands only in a container laying out freely (each where it is put).`);
+		}
+	}
+}
+
 // group: { nodeIdList, padding? } of a group: what it holds, and the room around it of a box derived
 // from it (a number for every side, or { top, right, bottom, left }, each 0 when absent)
 function groupRead(input, id) {
@@ -483,7 +514,13 @@ function groupRead(input, id) {
 	const nodeIdList = list(input.nodeIdList ?? [], `${id}.group.nodeIdList`).map((idOther) => text(idOther, `${id}.group.nodeIdList`));
 	if (nodeIdList.includes(id)) throw new Error(`${id}.group cannot name the group itself.`);
 	if (new Set(nodeIdList).size !== nodeIdList.length) throw new Error(`${id}.group names a node twice.`);
-	return { nodeIdList, padding: paddingRead(input.padding, `${id}.group.padding`) };
+	// its frame drawn while it is read and while it is not selected (card-diagram-impl.md#holding-things):
+	// a group is drawn only while selected unless its frame is shown
+	if (input.isFrameShown !== undefined && typeof input.isFrameShown !== 'boolean') throw new Error(`${id}.group.isFrameShown must be true or false.`);
+	const isFrameShown = input.isFrameShown === true;
+	// a frame shown keeps room around what it holds (its name on its top edge), unless a padding is written
+	const padding = input.padding === undefined && isFrameShown ? GROUP_FRAME_PADDING : paddingRead(input.padding, `${id}.group.padding`);
+	return { nodeIdList, padding, isFrameShown };
 }
 
 function paddingRead(input, where) {
@@ -497,6 +534,30 @@ function paddingRead(input, where) {
 export function diagramGroupMapGet(nodes) {
 	const map = new Map();
 	for (const node of nodes ?? []) for (const id of node.group?.nodeIdList ?? []) map.set(id, node.id);
+	return map;
+}
+
+// the holding node of each node, a container or a group (one at most: holdCheck): Map nodeId -> id
+export function diagramHoldMapGet(nodes) {
+	const map = diagramGroupMapGet(nodes);
+	for (const [id, containerId] of diagramContainerMapGet(nodes)) map.set(id, containerId);
+	return map;
+}
+
+// the container whose body each node lies in (card-diagram-impl.md#holding-things): the one holding it,
+// or holding the group it is in (a group has no space of its own: what it holds lies where it lies);
+// none: the canvas. Map nodeId -> containerId
+export function diagramSpaceMapGet(nodes) {
+	const holdOf = diagramHoldMapGet(nodes);
+	const isContainer = new Set((nodes ?? []).filter(node => node.contain).map(node => node.id));
+	const map = new Map();
+	for (const id of holdOf.keys()) {
+		const seen = new Set([id]);
+		for (let parentId = holdOf.get(id); parentId && !seen.has(parentId); parentId = holdOf.get(parentId)) {
+			seen.add(parentId);
+			if (isContainer.has(parentId)) { map.set(id, parentId); break; }
+		}
+	}
 	return map;
 }
 
@@ -541,7 +602,9 @@ function aroundRead(input, id) {
 // them (fit, wrap) or given (tall, box: what does not fit its body is clipped, and scrolled by
 // option.scrollById: Map containerId -> px). A reader may see one whose height is given at its full
 // height (option.heightFullIdSet: Set of containerId, the reader's, never saved): its height then
-// follows what it holds, as if none were given. A node it holds has no place of its own; dragged, it
+// follows what it holds, as if none were given. A node it holds has no place of its own, but in a
+// container laid out freely (direction free), where its position is its place in the body, from the
+// body's top left corner (no position: where the grid of its columns would put it); dragged, it
 // follows the pointer (override). Answered as containById: Map containerId -> { x, y, width, height,
 // isHeightGiven (as written), isHeightFull, direction, columnCount, innerWidth, contentHeight,
 // bodyLeft, bodyTop, bodyHeight, scroll, scrollMax, slotList: [{ id, x, y, width, height }] } and
@@ -549,17 +612,23 @@ function aroundRead(input, id) {
 // (containClipStyleOf: the style that cuts it)
 export function diagramPlacesGet(nodes, layout, measurements = {}, override, { scrollById, heightFullIdSet } = {}) {
 	const placerList = layout.placerList ?? [];
-	const containerOf = diagramContainerMapGet(nodes);
-	const isPlaced = node => containerOf.has(node.id) || placerList.some(placer => placer.isPlaced(node.id));
+	// what lies in the body of a container (held by it, or by a group in it) is placed by it
+	const spaceOf = diagramSpaceMapGet(nodes);
+	const isPlaced = node => spaceOf.has(node.id) || placerList.some(placer => placer.isPlaced(node.id));
 	// a box derived from others (a background around them, a group) is placed after them; a group with a
 	// box of its own stands where it is written, outside the automatic layout
 	const positions = diagramPositionsBaseGet(nodes.filter(node => !node.around && !node.group && !isPlaced(node)), layout, measurements);
-	for (const node of nodes) if (node.group && !node.group.isFit && node.position !== 'auto') positions.set(node.id, node.position);
+	for (const node of nodes) if (node.group && !node.group.isFit && node.position !== 'auto' && !spaceOf.has(node.id)) positions.set(node.id, node.position);
 	const sizeById = new Map();
 	const placedById = new Map();
 	for (const placer of placerList) placedById.set(placer.id, placer.place({ nodes, positions, sizeById, sizeOf: node => nodeDimensionsGet(node, measurements), override }));
 	const byId = new Map(nodes.map(node => [node.id, node]));
-	const { containById, clipById } = containPlace(nodes, byId, containerOf, positions, sizeById, measurements, override, scrollById, heightFullIdSet);
+	const { containById, clipById } = containPlace(nodes, byId, spaceOf, positions, sizeById, measurements, override, scrollById, heightFullIdSet);
+	// a group with a box of its own in the body of a container: its place written in that body
+	for (const node of nodes) {
+		const placed = node.group && !node.group.isFit && node.position !== 'auto' ? containById.get(spaceOf.get(node.id)) : null;
+		if (placed) positions.set(node.id, { x: placed.bodyLeft + node.position.x, y: placed.bodyTop + node.position.y - (placed.scroll ?? 0) });
+	}
 	// the boxes derived from others, each after what it is derived from (a group in a group, a
 	// background around a group): a background around nodes, a group around what it holds, and the
 	// place of a group with a box of its own and no place written (where what it holds begins)
@@ -593,12 +662,22 @@ export function diagramPlacesGet(nodes, layout, measurements = {}, override, { s
 		return rect;
 	}
 	for (const node of nodes) if (node.around || node.group) derivedPlace(node);
+	// a group in the body of a container is cut by that body as what it holds is, where it scrolls out
+	for (const node of nodes) {
+		if (!node.group || !spaceOf.has(node.id)) continue;
+		const placed = containById.get(spaceOf.get(node.id));
+		const rect = derivedById.get(node.id);
+		if (!placed || !rect || placed.scrollMax + placed.scroll <= 0) continue;
+		const top = Math.max(0, placed.bodyTop - rect.y);
+		const bottom = Math.max(0, rect.y + rect.height - (placed.bodyTop + placed.bodyHeight));
+		if (top > 0 || bottom > 0) clipById.set(node.id, { top, bottom, isHidden: top + bottom >= rect.height });
+	}
 	return { positions, sizeById, placedById, containById, clipById };
 }
 
 // the containers of a diagram, laid out (diagramPlacesGet): sizes bottom-up (a container in another
-// is sized first), places top-down from the containers no other holds
-function containPlace(nodes, byId, containerOf, positions, sizeById, measurements, override, scrollById, heightFullIdSet) {
+// is sized first), places top-down from the containers lying in no other's body (spaceOf)
+function containPlace(nodes, byId, spaceOf, positions, sizeById, measurements, override, scrollById, heightFullIdSet) {
 	const containById = new Map();
 	const clipById = new Map();
 	const containerList = nodes.filter(node => node.contain);
@@ -608,6 +687,57 @@ function containPlace(nodes, byId, containerOf, positions, sizeById, measurement
 	const widthOwnOf = node => (node.contain ? sizeOf(node).width : typeof node.size.width === 'number' ? node.size.width : node.isWidthFit ? measurements[node.id]?.width ?? node.sizeDefault.width : node.sizeDefault.width);
 	const heightOf = node => (node.size.height === 'auto' ? measurements[node.id]?.height ?? node.sizeDefault.height : node.size.height);
 	const memo = new Map();
+	// what lies in the body of a container laying out freely: what it holds, through its groups (a group
+	// in it, and a group in that one, have no space of their own), never into a container it holds
+	const bodyChildListOf = (container) => {
+		const list = [];
+		const visit = (id, seen) => {
+			const node = byId.get(id);
+			if (!node || seen.has(id)) return;
+			seen.add(id);
+			if (node.group) for (const idHeld of node.group.nodeIdList) visit(idHeld, seen);
+			else list.push(node);
+		};
+		const seen = new Set([container.id]);
+		for (const id of container.contain.nodeIdList) visit(id, seen);
+		return list;
+	};
+	// the boxes of the groups in the body of a container laying out freely, from the slots of what they
+	// hold (in the body's coordinates), a group in a group around the inner one's box
+	const bodyGroupFrameListOf = (container, slotList) => {
+		const slotById = new Map(slotList.map(slot => [slot.child.id, slot]));
+		const frameById = new Map();
+		const frameOf = (id) => {
+			if (frameById.has(id)) return frameById.get(id);
+			frameById.set(id, null);
+			const node = byId.get(id);
+			let frame = null;
+			if (node?.group && !node.group.isFit && node.position !== 'auto') frame = { x: node.position.x, y: node.position.y, width: node.size.width, height: node.size.height };
+			else if (node?.group?.isFit) {
+				const rectList = node.group.nodeIdList.map(idHeld => (byId.get(idHeld)?.group ? frameOf(idHeld) : slotById.get(idHeld))).filter(Boolean);
+				if (rectList.length) {
+					const { top, right, bottom, left } = node.group.padding;
+					const x = Math.min(...rectList.map(rect => rect.x)) - left;
+					const y = Math.min(...rectList.map(rect => rect.y)) - top;
+					frame = { x, y, width: Math.max(...rectList.map(rect => rect.x + rect.width)) + right - x, height: Math.max(...rectList.map(rect => rect.y + rect.height)) + bottom - y };
+				}
+			}
+			frameById.set(id, frame);
+			return frame;
+		};
+		const list = [];
+		const visit = (id, seen) => {
+			const node = byId.get(id);
+			if (!node?.group || seen.has(id)) return;
+			seen.add(id);
+			const frame = frameOf(id);
+			if (frame) list.push(frame);
+			for (const idHeld of node.group.nodeIdList) visit(idHeld, seen);
+		};
+		const seen = new Set();
+		for (const id of container.contain.nodeIdList) visit(id, seen);
+		return list;
+	};
 	// its size and where each node it holds stands in its body ({ x, y } from the body's top left
 	// corner, the size it is given): cells in rows of columnCount (a column: one, a row: all of them),
 	// as wide as an equal share of a width given, else as the widest node (a row: each its own width)
@@ -615,13 +745,16 @@ function containPlace(nodes, byId, containerOf, positions, sizeById, measurement
 		const key = `${container.id}|${widthGiven ?? ''}`;
 		if (memo.has(key)) return memo.get(key);
 		const { inset, gap, heightEmpty, direction, columnCount } = container.contain.layout;
-		const childList = container.contain.nodeIdList.map(id => byId.get(id)).filter(Boolean);
+		// laid out freely, it places all that lies in its body: what it holds, and what the groups it holds
+		// hold (a group is drawn around them after: diagramPlacesGet); else what it holds, in order
+		const childList = direction === CONTAIN_DIRECTION_FREE ? bodyChildListOf(container) : container.contain.nodeIdList.map(id => byId.get(id)).filter(Boolean);
 		const widthWritten = widthGiven ?? (typeof container.size.width === 'number' ? container.size.width : null);
 		const columns = direction === 'row' ? Math.max(1, childList.length) : columnCount;
 		const isOwnWidth = direction === 'row' && widthWritten === null;
 		const widthMinInner = container.sizeDefault.width - inset.left - inset.right;
 		const cellWidth = widthWritten !== null ? Math.max(1, (widthWritten - inset.left - inset.right - gap * (columns - 1)) / columns)
 			: Math.max(direction === 'column' ? widthMinInner : 1, ...childList.map(widthOwnOf));
+		const isFree = direction === CONTAIN_DIRECTION_FREE;
 		const slotList = [];
 		let rowTop = 0;
 		let x = 0;
@@ -629,14 +762,33 @@ function containPlace(nodes, byId, containerOf, positions, sizeById, measurement
 		childList.forEach((child, index) => {
 			const column = index % columns;
 			if (column === 0 && index > 0) { rowTop += rowHeight + gap; rowHeight = 0; x = 0; }
-			const width = child.isWidthFit || isOwnWidth ? widthOwnOf(child) : cellWidth;
+			// laid out freely, a node keeps a width written to it; the others take the cell of the grid
+			const width = child.isWidthFit || isOwnWidth || (isFree && typeof child.size.width === 'number') ? widthOwnOf(child) : cellWidth;
 			const height = child.contain ? sizeOf(child, width).height : heightOf(child);
 			slotList.push({ child, x: isOwnWidth ? x : column * (cellWidth + gap), y: rowTop, width, height });
 			x += width + gap;
 			rowHeight = Math.max(rowHeight, height);
 		});
-		const contentHeight = childList.length ? rowTop + rowHeight : heightEmpty;
-		const contentWidth = isOwnWidth ? Math.max(widthMinInner, x - gap) : childList.length || widthWritten !== null ? cellWidth * columns + gap * (columns - 1) : widthMinInner;
+		let contentHeight = childList.length ? rowTop + rowHeight : heightEmpty;
+		let contentWidth = isOwnWidth ? Math.max(widthMinInner, x - gap) : childList.length || widthWritten !== null ? cellWidth * columns + gap * (columns - 1) : widthMinInner;
+		// laid out freely: a node whose place is written stands there in the body (from its top left
+		// corner), kept inside its width; one with none stands where the grid would put it, so a
+		// container turned free first shows what it holds as it was
+		if (isFree) {
+			const innerWritten = widthWritten !== null ? Math.max(1, widthWritten - inset.left - inset.right) : null;
+			for (const slot of slotList) {
+				const position = slot.child.position;
+				if (!position || position === 'auto') continue;
+				slot.x = Math.max(0, innerWritten !== null ? Math.min(position.x, innerWritten - slot.width) : position.x);
+				slot.y = Math.max(0, position.y);
+			}
+			if (slotList.length) {
+				// the groups in its body take room too: each drawn around what it holds, its padding round it
+				const frameList = bodyGroupFrameListOf(container, slotList);
+				contentHeight = Math.max(...slotList.map(slot => slot.y + slot.height), ...frameList.map(frame => frame.y + frame.height));
+				if (widthWritten === null) contentWidth = Math.max(widthMinInner, ...slotList.map(slot => slot.x + slot.width), ...frameList.map(frame => frame.x + frame.width));
+			}
+		}
 		const innerWidth = widthWritten !== null ? Math.max(1, widthWritten - inset.left - inset.right) : contentWidth;
 		// a height given, unless its reader sees it at its full height
 		const isHeightGiven = typeof container.size.height === 'number';
@@ -676,7 +828,7 @@ function containPlace(nodes, byId, containerOf, positions, sizeById, measurement
 		}
 		containById.set(container.id, { x: origin.x, y: origin.y, width: size.width, height: size.height, isHeightGiven: size.isHeightGiven, isHeightFull: size.isHeightFull, direction, columnCount, innerWidth: size.innerWidth, contentHeight: size.contentHeight, bodyLeft, bodyTop, bodyHeight, scroll, scrollMax, slotList });
 	}
-	for (const container of containerList) if (!containerOf.has(container.id)) place(container);
+	for (const container of containerList) if (!spaceOf.has(container.id)) place(container);
 	return { containById, clipById };
 }
 
@@ -685,7 +837,9 @@ function containPlace(nodes, byId, containerOf, positions, sizeById, measurement
 // (what stands out of them: its handles, its controls beside the container); wholly out, hidden
 export function containClipStyleOf(clip) {
 	if (!clip) return {};
-	return { clipPath: `inset(${Math.round(clip.top)}px -100vmax ${Math.round(clip.bottom)}px -100vmax)`, ...(clip.isHidden ? { visibility: 'hidden' } : {}) };
+	// a side not cut stays open, so what a node draws past its edge there (a name on its top edge) is kept
+	const sideOf = value => (value > 0 ? `${Math.round(value)}px` : '-100vmax');
+	return { clipPath: `inset(${sideOf(clip.top)} -100vmax ${sideOf(clip.bottom)} -100vmax)`, ...(clip.isHidden ? { visibility: 'hidden' } : {}) };
 }
 
 // where a node would go among what a container holds, at a point of the diagram (its drop): the
@@ -694,11 +848,22 @@ export function containClipStyleOf(clip) {
 // dragged, not counted
 export function containIndexAt(placed, point, exceptId = null) {
 	const slotList = (placed?.slotList ?? []).filter(slot => slot.id !== exceptId);
-	if (!point) return slotList.length;
+	// laid out freely, the order says nothing of where a node stands: it goes after the others
+	if (!point || placed?.direction === CONTAIN_DIRECTION_FREE) return slotList.length;
 	const isBefore = slot => (placed.direction === 'column'
 		? slot.y + slot.height / 2 < point.y
 		: slot.y + slot.height < point.y || (point.y >= slot.y && slot.x + slot.width / 2 < point.x));
 	return slotList.filter(isBefore).length;
+}
+
+// where a node let go in a container laid out freely stands in its body: its top left corner
+// (position, in the coordinates of the diagram) from the body's, the body scrolled as it is, kept
+// inside its width (width: the node's). placed: the container as placed (containById). null: no place
+export function containFreePlaceOf(placed, position, width = 0) {
+	if (!placed || !position) return null;
+	const x = position.x - placed.bodyLeft;
+	const y = position.y - placed.bodyTop + (placed.scroll ?? 0);
+	return { x: Math.round(Math.max(0, Math.min(x, placed.innerWidth - width))), y: Math.round(Math.max(0, y)) };
 }
 
 function diagramPositionsBaseGet(nodes, layout, measurements) {

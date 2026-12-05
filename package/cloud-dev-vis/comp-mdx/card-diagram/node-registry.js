@@ -14,11 +14,14 @@ import { Waypoints } from '../../../../main/frontend/UICommon.js';
 //     label       its name in the create panel and in messages
 //     contract    { dataNormalize?, anchorListGet, sizeDefault, sizeMin?, resizeAxisList?, sizeModeList?, styleList?, outlineOf?,
 //                   nodeTakeReasonGet?, nodeTake? }:
-//                 what the diagram may assume about the node (DiagramERData.js). resizeAxisList: what
-//                 its resize handles change, where the rule of DiagramNodeResize.js (read from the
+//                 what the diagram may assume about the node (DiagramERData.js). resizeAxisList: the
+//                 axes its resize handles change, where the rule of DiagramNodeResize.js (read from the
 //                 node) is wrong for the kind; sizeModeList: the ways its box is taken (fit, wrap,
 //                 tall, box, each an id or { id, label, note } in the kind's words;
-//                 DiagramNodeResize.js), the first the default, switched in the edit card;
+//                 DiagramNodeResize.js), the first the default, switched in the edit card, an axis
+//                 that follows what it holds given a size by a handle where a listed mode has it;
+//                 sizeMin: the smallest box a handle makes. The handles themselves are the engine's
+//                 (nodeResizePolicyOf: corners, bars, greyed with the reason), never a kind's;
 //                 styleList: the keys of node.style its card draws (DiagramNodeStyle.js);
 //                 outlineOf(node): the shape of its boundary, { kind: rect | ellipse | polygon,
 //                 pointList? } (a box when absent), for whoever reads points on it (the reference

@@ -79,6 +79,49 @@ test('what the editor of the component reports is one step per session; a cancel
   assert.equal(store.compEditStart('note', 'fields'), false);
 });
 
+test('what the editor of the component reports while it is open is its draft: written once, when it ends', () => {
+  const store = storeMake();
+  const id = store.nodeCompAdd(meeting, { x: 0, y: 0 });
+  const rawBefore = store.nodeGet(id).data.raw;
+  const valueBefore = store.valueCurrent;
+  store.compEditStart(id, 'fields');
+  assert.equal(store.compEditIsDirty, false);
+  // every report kept by the session: the diagram (and whatever holds it) sees nothing yet
+  assert.equal(store.compEditDraftSet({ raw: 'title: S\n' }), true);
+  store.compEditDraftSet({ raw: 'title: Sync\n' });
+  assert.equal(store.nodeGet(id).data.raw, rawBefore);
+  assert.equal(store.valueCurrent, valueBefore);
+  assert.equal(store.compEditIsDirty, true);
+  assert.deepEqual(store.compEdit.draft, { raw: 'title: Sync\n', isAsset: false });
+  // the session ends (Save, the card left): written, as one step
+  store.compEditEnd();
+  assert.equal(store.compEdit, null);
+  assert.equal(store.nodeGet(id).data.raw, 'title: Sync\n');
+  store.undo();
+  assert.equal(store.nodeGet(id).data.raw, rawBefore);
+  store.redo();
+  // Save with the last report: it is written over the draft, the language with it
+  store.compEditStart(id, 'fields');
+  store.compEditDraftSet({ raw: 'title: A\n' });
+  store.compEditEnd({ raw: 'title: B\n', lang: 'yaml' });
+  assert.equal(store.nodeGet(id).data.raw, 'title: B\n');
+  // a draft as the card holds it is no change; a cancel drops the draft and leaves no step
+  store.compEditStart(id, 'fields');
+  store.compEditDraftSet({ raw: 'title: B\n' });
+  assert.equal(store.compEditIsDirty, false);
+  store.compEditDraftSet({ raw: 'title: Gone\n' });
+  const undoAvailable = store.history.isUndoAvailable;
+  store.compEditCancel();
+  assert.equal(store.nodeGet(id).data.raw, 'title: B\n');
+  assert.equal(store.history.isUndoAvailable, undoAvailable);
+  // nothing reported: nothing written; no draft without a session
+  store.compEditStart(id, 'fields');
+  const valueNow = store.valueCurrent;
+  store.compEditEnd();
+  assert.equal(store.valueCurrent, valueNow);
+  assert.equal(store.compEditDraftSet({ raw: 'x' }), false);
+});
+
 test('a data of another form is refused, naming the node; the edit card offers its data as text', () => {
   const store = storeMake();
   const id = store.nodeCompAdd(meeting, { x: 0, y: 0 });

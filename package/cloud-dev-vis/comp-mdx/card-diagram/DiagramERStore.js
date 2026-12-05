@@ -77,6 +77,11 @@ class DiagramERStore {
 	containHeldBoxById = new Map();
 	containerOf = new Map();
 	groupOf = new Map();
+	// the view a reader sees the component of a card in, other than its own (a card holding a
+	// component that draws its blocks in views: CardComp.jsx), the reader's, never saved: Map nodeId ->
+	// { view, width? } (width: the card's while it is seen so: auto for a tile, the width of a card for
+	// lines where its own view is a tile)
+	compViewShownById = new Map();
 	// while words are typed in the editor (placeHoldSet), a size measured moves nothing: the places
 	// follow when the typing pauses or ends, as the draft does (card-diagram-impl.md#history)
 	isPlaceHeld = false;
@@ -120,6 +125,7 @@ class DiagramERStore {
 			// for a large scene; an author writes YAML
 			const data = this.source.trimStart().startsWith('{') ? jsonOrYamlParse(this.source) : yamlParse(this.source);
 			this.graph = diagramNormalize(data, this.registry, this.rendererResolve, this.height);
+			if (this.compViewShownById.size) this.graph = { ...this.graph, nodes: this.graph.nodes.map(node => nodeOfViewShown(node, this.compViewShownById.get(node.id))) };
 			this.viewport = this.graph.viewport;
 			this.containerOf = diagramContainerMapGet(this.graph.nodes);
 			// the group of each node: a thing in a group moved moves the box of a group around it at once
@@ -141,8 +147,8 @@ class DiagramERStore {
 				pointNodes.push({ id, type: 'visualizationPoint', position: { ...endpoint.position }, draggable: false, selectable: false, focusable: false, connectable: false, ...(zIndexTop ? { zIndex: zIndexTop } : {}), style: { width: 1, height: 1 }, data: { connectionId: connection.id, role } });
 				return { node: id, handle: 'end' };
 			};
-			// an arrowhead in the color of its line (React Flow's own grey otherwise)
-			const marker = (value, style) => value === 'none' ? undefined : { type: value === 'arrow' ? MarkerType.Arrow : MarkerType.ArrowClosed, width: 13, height: 13, ...(typeof style?.stroke === 'string' ? { color: style.stroke } : {}) };
+			// an arrowhead in the color of its line (React Flow's own grey otherwise), at the size the line asks (markerScale)
+			const marker = (value, style, scale = 1) => value === 'none' ? undefined : { type: value === 'arrow' ? MarkerType.Arrow : MarkerType.ArrowClosed, width: 13 * scale, height: 13 * scale, ...(typeof style?.stroke === 'string' ? { color: style.stroke } : {}) };
 			this.edgeList = this.graph.connections.map(connection => {
 				const source = endpointNode(connection, 'source');
 				const target = endpointNode(connection, 'target');
@@ -150,7 +156,7 @@ class DiagramERStore {
 					id: connection.id, type: 'visualizationEdge',
 					source: source.node, target: target.node, sourceHandle: source.handle, targetHandle: target.handle,
 					style: connection.style, animated: connection.isAnimated,
-					markerStart: marker(connection.markerStart, connection.style), markerEnd: marker(connection.markerEnd, connection.style),
+					markerStart: marker(connection.markerStart, connection.style, connection.markerScale), markerEnd: marker(connection.markerEnd, connection.style, connection.markerScale),
 					interactionWidth: 24,
 					...(zIndexByKey.get(depthKeyOfConnection(connection.id)) ? { zIndex: zIndexByKey.get(depthKeyOfConnection(connection.id)) } : {}),
 					data: { connection },
@@ -177,7 +183,8 @@ class DiagramERStore {
 						id: node.id, type: 'visualizationNode', position: before && !isPositionAuthoredChanged && !isPlaced ? before.position : positions.get(node.id),
 						zIndex: zIndexByKey.get(depthKeyOfNode(node.id)) ?? 0,
 						style: nodeStyleOf(node, sizeById.get(node.id), clipById.get(node.id)),
-						...(node.around || node.isDerived ? { draggable: false } : {}),
+						// a node its holder is making is not moved meanwhile (DiagramNodePending.js)
+						...(node.around || node.isDerived || node.pending ? { draggable: false } : {}),
 						data: { node },
 					};
 				}),
@@ -295,6 +302,20 @@ class DiagramERStore {
 		this.placesApply();
 	}
 
+	// the view the reader sees a card's component in: its id ('' the component's default), undefined
+	// when it is seen in its own (as written)
+	compViewShownGet(nodeId) { return this.compViewShownById.get(nodeId)?.view; }
+
+	// a card seen by its reader in another view than its own (view: its id, '' the default), or in its
+	// own again (null): nothing written, the card drawn at once (option.width: its width while so)
+	compViewShownSet(nodeId, view, { width } = {}) {
+		if (view === null || view === undefined) {
+			if (!this.compViewShownById.has(nodeId)) return;
+			this.compViewShownById.delete(nodeId);
+		} else this.compViewShownById.set(nodeId, { view, ...(width !== undefined ? { width } : {}) });
+		if (this.source) this.sourceLoad(this.source, true);
+	}
+
 	// a place held while something a placer knows by a key of its own is dragged (the anchor of a
 	// group): what follows it follows it there, as for a node dragged
 	placeOverrideSet(key, position) {
@@ -379,6 +400,14 @@ class DiagramCopyStore {
 }
 
 export { DiagramERStore, DiagramCopyStore };
+
+// a node as its reader sees it in a view of its component other than its own (compViewShownById): the
+// width it takes then (a tile is as wide as itself), the rest as written
+function nodeOfViewShown(node, shown) {
+	if (shown?.width === undefined) return node;
+	const { isWidthFit: _isWidthFit, ...rest } = node;
+	return { ...rest, size: { ...node.size, width: shown.width }, ...(shown.width === 'auto' ? { isWidthFit: true } : {}) };
+}
 
 // two authored positions of a node as one: both 'auto', or the same point
 function positionEquals(a, b) {

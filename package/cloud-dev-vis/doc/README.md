@@ -15,6 +15,7 @@ cloud-dev-vis/
 │   ├── card-diagram-usage-flexible-switch.md  for authors: scenes by path (CardDiagramSwitch, DiagramERSwitch)
 │   ├── card-diagram-usage-parametric-canvas.md  for authors: drawing on a diagram, groups placed by rules
 │   ├── card-diagram.md         changing the framework: the standards, the checklists (read before changing anything)
+│   ├── card-diagram-dev.md     fixing or building what an application shows on a canvas: which layer it belongs to
 │   ├── card-diagram-connection-line.md  shaping a line by anchors and handles: design, implementation, usage
 │   ├── card-diagram-arrange.md          arrangers, which lay out a diagram by rules: for a generator, a first layout, or by hand
 │   ├── card-diagram-impl.md    the base series, design and implementation: data format, canvas, cards,
@@ -85,6 +86,7 @@ More in [Node Registries](card-diagram-impl.md#node-registries) and [History](ca
 | shape a connection line, or keep lines off each other | [card-diagram-connection-line.md](card-diagram-connection-line.md) |
 | lay out a diagram by rules, or write an arranger | [card-diagram-arrange.md](card-diagram-arrange.md) |
 | change anything of the framework, add a kind, a series or a command | the guidance [card-diagram.md](card-diagram.md) first: the standards and the checklist of that kind of change |
+| fix or build something an application shows on a canvas (a card of its board, a component a card holds, a bar over a card) | [card-diagram-dev.md](card-diagram-dev.md): fix it in the lowest layer that has it (the component, the framework, the application), found by reproducing it in another host |
 | understand the data format, the canvas, the editor, the history, or add a generic card | [card-diagram-impl.md](card-diagram-impl.md) |
 | change a Power Platform card or component | [power-platform.md](power-platform.md) |
 | draw a system on AWS, or change an AWS card | for authors [AWS diagrams](../comp-mdx/aws/comp-aws.md); the design [aws.md](aws.md) |
@@ -101,7 +103,8 @@ More in [Node Registries](card-diagram-impl.md#node-registries) and [History](ca
 | Place | Role |
 | --- | --- |
 | `comp-mdx/card-diagram/node-registry.js` | `nodeRegistryBuild`, `nodeRegistrySearch`: the registry mechanism, with the features of a registry |
-| `comp-mdx/card-diagram/card-diagram-node-registry.js`, `CompactCard.jsx`, `CardIcon.jsx`, `CardIconData.js`, `CardIndex.jsx`, `CardLegend.jsx` | the generic kinds (`table`, `operator`, `card-note`, `card-brief`, `card-database`, `card-icon`, `card-caption`, `card-matrix`, `card-index`, `card-legend`, `card-comp`, `scene-box`) and the registry of `CardDiagram` |
+| `comp-mdx/card-diagram/card-diagram-node-registry.js`, `CompactCard.jsx`, `CardIcon.jsx`, `CardIconData.js`, `CardIndex.jsx`, `CardLegend.jsx` | the generic kinds (`table`, `operator`, `card-note`, `card-brief`, `card-database`, `card-icon`, `card-caption`, `card-matrix`, `card-sheet`, `card-index`, `card-legend`, `card-comp`, `scene-box`) and the registry of `CardDiagram` |
+| `comp-mdx/card-diagram/CardSheet.jsx`, `CardSheetData.js`, `CardSheet.css` | the sheet card: a sheet of a spreadsheet as it is shown, its cells, tabs and notes ([the sheet card](card-diagram-impl.md#the-sheet-card)) |
 | `comp-mdx/card-diagram-animation/` | the animation: [card-diagram-animation.md](card-diagram-animation.md#implementation) |
 | `comp-mdx/card-diagram-switch/` | scenes by path: [card-diagram-flexible-switch.md](card-diagram-flexible-switch.md#implementation) |
 | `comp-mdx/card-diagram-parametric-canvas/` | the parametric canvas: [card-diagram-parametric-canvas.md](card-diagram-parametric-canvas.md#implementation) |
@@ -122,6 +125,7 @@ More in [Node Registries](card-diagram-impl.md#node-registries) and [History](ca
 | `comp-mdx/card-diagram/DiagramRemove.js`, `DiagramRemoveConfirm.jsx` | what Delete takes away of what is selected and what depends on it; the question asked first ([Removing what is selected](card-diagram-impl.md#removing-what-is-selected)) |
 | `comp-mdx/card-diagram/GroupCard.jsx` | the kind `group`: things held together by membership, each where it is; drawn only while selected (its frame, its name typed on its chip); a box around what it holds or of its own ([Groups](card-diagram-impl.md#groups)) |
 | `comp-mdx/card-diagram/DiagramSelect.js`, `DiagramBoxSelect.jsx` | what may be selected while editing, how many at once and by which gesture (the `select` of a diagram, a host's over it); many things selected; the box dragged from the empty canvas, inside it or touching it; lining up and spreading ([Selecting](card-diagram-impl.md#selecting)) |
+| `comp-mdx/card-diagram/DiagramWordsSelection.js` | words selected in a card are let go on a press on the canvas beside them, which the pan takes from the browser ([Changing the canvas](card-diagram.md#changing-the-canvas-or-the-cards)) |
 | `comp-mdx/card-diagram/DiagramDepth.js` | the depth of the nodes and the lines: the drawing order, the z-index every renderer draws with, the depths a move to the front, to the back or one step writes ([Depth](card-diagram-impl.md#depth)) |
 | `comp-mdx/card-diagram/DiagramNodeStyle.js`, `DiagramColorValue.jsx` | the style of a node (its fill, its edge): read, the variables its card draws with, the palette; the color control of the edit card ([The style of a node](card-diagram-impl.md#the-style-of-a-node)) |
 | `comp-mdx/card-diagram/DiagramStatic.jsx` | a diagram drawn without a canvas, and the pieces the switch layer draws an embedded scene with: [A diagram without a canvas](card-diagram-impl.md#a-diagram-without-a-canvas) |

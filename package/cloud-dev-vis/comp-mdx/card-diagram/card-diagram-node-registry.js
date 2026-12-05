@@ -22,6 +22,8 @@ import { cardIndexHeightGet, cardIndexNormalize, cardIndexSearchMatch, cardIndex
 import { CardLegend } from './CardLegend.jsx';
 import { cardLegendHeightGet, cardLegendNormalize } from './CardLegendData.js';
 import { CardGraph } from './CardGraph.jsx';
+import { CardSheet } from './CardSheet.jsx';
+import { cardSheetNormalize, cardSheetSearchMatch, cardSheetSizeEstimate } from './CardSheetData.js';
 import { cardGraphNormalize, cardGraphSearchMatch, cardGraphSizeGet } from './CardGraphData.js';
 import { parametricCanvasFeature } from '../card-diagram-parametric-canvas/ParametricFeature.jsx';
 import { CardComp } from './CardComp.jsx';
@@ -236,6 +238,8 @@ export const cardStackNodeKind = {
 		dataNormalize: cardStackNormalize, anchorListGet: () => [{ id: 'body', sideList: sideAllList }],
 		sizeDefault: { width: 300, height: 140 }, sizeMin: { width: 120, height: 80 },
 		sizeModeList: CARD_STACK_SIZE_MODE_LIST, containLayoutOf: cardStackLayoutOf,
+		// made of things chosen (card-diagram-impl.md#holding-things): around them, each where it was
+		holdNew: { label: 'Stack', data: { tone: 'slate', direction: 'free' }, idPrefix: 'stack' },
 		searchMatch: cardStackSearchMatch,
 		propertyList: [
 			{ id: 'title', label: 'Title', kind: 'text' },
@@ -342,7 +346,21 @@ export const cardCompNodeKind = {
 	},
 };
 
-export const cardDiagramNodeKindList = [tableNodeKind, operatorNodeKind, cardNoteNodeKind, cardBriefNodeKind, cardLabelNodeKind, cardThreeDotsNodeKind, cardDatabaseNodeKind, cardIconNodeKind, cardCaptionNodeKind, cardMatrixNodeKind, sceneBoxNodeKind, colorBlockNodeKind, cardIndexNodeKind, cardLegendNodeKind, cardGraphNodeKind, cardCompNodeKind, cardStackNodeKind, groupNodeKind];
+// one sheet of a spreadsheet as the spreadsheet shows it: its window, letters and numbers, a grid, the cells (a table
+// edged, a cell over several columns and rows), the tabs, and notes beside it on what a cell may hold
+// (CardSheetData.js). As wide as what it holds; written by a generator, not offered by the editor
+export const cardSheetNodeKind = {
+	type: 'card-sheet',
+	label: 'Sheet',
+	contract: {
+		dataNormalize: cardSheetNormalize, anchorListGet: () => [{ id: 'body', sideList: sideAllList }], searchMatch: cardSheetSearchMatch,
+		isWidthFit: true, resizeAxisList: [], sizeDefault: { width: 640, height: 320 }, sizeEstimate: (node) => cardSheetSizeEstimate(node.data),
+	},
+	schema: null,
+	Card: CardSheet,
+};
+
+export const cardDiagramNodeKindList = [tableNodeKind, operatorNodeKind, cardNoteNodeKind, cardBriefNodeKind, cardLabelNodeKind, cardThreeDotsNodeKind, cardDatabaseNodeKind, cardIconNodeKind, cardCaptionNodeKind, cardMatrixNodeKind, sceneBoxNodeKind, colorBlockNodeKind, cardIndexNodeKind, cardLegendNodeKind, cardGraphNodeKind, cardSheetNodeKind, cardCompNodeKind, cardStackNodeKind, groupNodeKind];
 
 // the features of the diagrams of the base series: the parametric canvas (card-diagram-parametric-canvas.md).
 // a series lists the ones its diagrams have in its own registry

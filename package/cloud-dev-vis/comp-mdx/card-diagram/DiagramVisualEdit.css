@@ -1523,29 +1523,86 @@ body:has(.text-panel.is-popup[aria-modal='true']:not(.doc-block-popup)) .doc-vis
 .doc-vis-color-popup-actions { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--color-fd-border); }
 .doc-vis-color-popup-actions > .doc-note { flex: 1; min-width: 0; margin: 0; color: var(--color-fd-muted-foreground); font-size: 0.66rem; }
 
-/* the resize handles of the node selected (DiagramResizeHandles.jsx): centered on the frame of the
-   selection (React Flow moves each by half its size, and scales it to stay as large on the screen at
-   every zoom); a circle at a corner, a pill along the middle of an edge */
-.react-flow__resize-control.handle.doc-vis-resize-handle { box-sizing: border-box; z-index: 3; width: 10px; height: 10px; border: 1.5px solid var(--doc-vis-focus); border-radius: 50%; background: var(--color-fd-background); }
-.react-flow__resize-control.handle.doc-vis-resize-handle.is-edge.top,
-.react-flow__resize-control.handle.doc-vis-resize-handle.is-edge.bottom { width: 16px; height: 7px; border-radius: 4px; }
-.react-flow__resize-control.handle.doc-vis-resize-handle.is-edge.left,
-.react-flow__resize-control.handle.doc-vis-resize-handle.is-edge.right { width: 7px; height: 16px; border-radius: 4px; }
-/* a corner of a node changing one dimension acts as an edge of that axis: drawn at its corner */
+/* the layer of the handles of the node selected, over every node (DiagramResizeLayer: in the viewport
+   portal, a box at the node's place and size); only the handles in it take the pointer */
+.doc-vis-resize-layer {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 1500;
+	pointer-events: none;
+}
+.doc-vis-resize-layer > * { pointer-events: auto; }
+.doc-vis-resize-layer > .doc-vis-resize-preview { pointer-events: none; }
+
+/* the resize handles of the node selected (DiagramResizeHandles.jsx, drawn from the policy of
+   DiagramNodeResize.js: card-diagram-impl.md#resizing). At the size of the screen whatever the zoom
+   (every size a number of --resize-px, a pixel of the screen; React Flow's own scaling is off), each
+   centered on its place by React Flow's translate:
+     a corner   a circle on a corner of the frame of the selection: both dimensions, or the one resized
+     a bar      a pill 36 x 8 along an edge, outside its middle (its middle 16 screen pixels out, clear
+                of the handle where a line attaches there): one dimension, in pairs
+     greyed     a handle that cannot act: a grey circle or pill, cursor not-allowed, the reason its title
+   the hit of each is a little larger than what is drawn (.doc-vis-resize-hit) */
+.react-flow__resize-control.handle.doc-vis-resize-handle {
+	--resize-px: calc(1px / var(--doc-vis-zoom, 1));
+	box-sizing: border-box;
+	z-index: 5;
+	width: calc(10 * var(--resize-px));
+	height: calc(10 * var(--resize-px));
+	border: calc(1.5 * var(--resize-px)) solid var(--doc-vis-focus);
+	border-radius: 50%;
+	background: var(--color-fd-background);
+}
+.react-flow__resize-control.handle.doc-vis-resize-handle:not(.is-disabled):hover { background: color-mix(in srgb, var(--doc-vis-focus) 22%, var(--color-fd-background)); }
+/* a corner changing one dimension acts as the side of that axis: drawn at its corner */
 .react-flow__resize-control.handle.doc-vis-resize-handle.is-corner.is-at-top { top: 0; }
 .react-flow__resize-control.handle.doc-vis-resize-handle.is-corner.is-at-bottom { top: 100%; }
 .react-flow__resize-control.handle.doc-vis-resize-handle.is-corner.is-at-left { left: 0; }
 .react-flow__resize-control.handle.doc-vis-resize-handle.is-corner.is-at-right { left: 100%; }
-.react-flow__resize-control.handle.doc-vis-resize-handle.is-corner { width: 10px; height: 10px; border-radius: 50%; }
-.react-flow__resize-control.handle.doc-vis-resize-handle:hover { background: color-mix(in srgb, var(--doc-vis-focus) 18%, var(--color-fd-background)); }
-/* an edge resizes along its whole length: a strip on the frame, as thick on the screen at every zoom,
-   seen only by its cursor; the node handles stand over it, so a line is still drawn from them */
-.react-flow__resize-control.line.doc-vis-resize-edge { z-index: 1; border: 0; background: none; }
-.react-flow__resize-control.line.doc-vis-resize-edge.left,
-.react-flow__resize-control.line.doc-vis-resize-edge.right { width: calc(8px / var(--doc-vis-zoom, 1)); }
-.react-flow__resize-control.line.doc-vis-resize-edge.top,
-.react-flow__resize-control.line.doc-vis-resize-edge.bottom { height: calc(8px / var(--doc-vis-zoom, 1)); }
-.doc-vis-node:has(> .doc-vis-resize-edge) > .react-flow__handle { z-index: 4; }
+/* a bar: along its edge, its middle 16 screen pixels outside the edge (its inner side 12 out: clear of
+   the handle where a line attaches at the middle of the edge, which stands half out of it) */
+.react-flow__resize-control.handle.doc-vis-resize-handle.is-bar { border-radius: calc(4 * var(--resize-px)); }
+.react-flow__resize-control.handle.doc-vis-resize-handle.is-bar:is(.top, .bottom) { width: calc(36 * var(--resize-px)); height: calc(8 * var(--resize-px)); }
+.react-flow__resize-control.handle.doc-vis-resize-handle.is-bar:is(.left, .right) { width: calc(8 * var(--resize-px)); height: calc(36 * var(--resize-px)); }
+.react-flow__resize-control.handle.doc-vis-resize-handle.is-bar.top { translate: -50% calc(-50% - 16 * var(--resize-px)); }
+.react-flow__resize-control.handle.doc-vis-resize-handle.is-bar.bottom { translate: -50% calc(-50% + 16 * var(--resize-px)); }
+.react-flow__resize-control.handle.doc-vis-resize-handle.is-bar.left { translate: calc(-50% - 16 * var(--resize-px)) -50%; }
+.react-flow__resize-control.handle.doc-vis-resize-handle.is-bar.right { translate: calc(-50% + 16 * var(--resize-px)) -50%; }
+/* a handle that cannot act */
+.react-flow__resize-control.handle.doc-vis-resize-handle.is-disabled {
+	border-color: color-mix(in srgb, var(--color-fd-muted-foreground) 45%, transparent);
+	background: color-mix(in srgb, var(--color-fd-muted-foreground) 14%, var(--color-fd-background));
+	cursor: not-allowed;
+}
+/* what the pointer takes: a little more than what is drawn */
+.doc-vis-resize-hit { position: absolute; inset: calc(-4 * var(--resize-px, 1px)); border-radius: inherit; }
+/* drop (DiagramResizeMode, config.resizeModeOf): the box to be while a handle is dragged, the node left as
+   it is: a dashed outline of the focus color, its size beside it at the size of the screen */
+.doc-vis-resize-preview {
+	--resize-px: calc(1px / var(--doc-vis-zoom, 1));
+	position: absolute;
+	z-index: 6;
+	box-sizing: border-box;
+	border: calc(1.5 * var(--resize-px)) dashed var(--doc-vis-focus);
+	border-radius: calc(2 * var(--resize-px));
+	background: color-mix(in srgb, var(--doc-vis-focus) 6%, transparent);
+	pointer-events: none;
+}
+.doc-vis-resize-preview-size {
+	position: absolute;
+	top: calc(100% + 6 * var(--resize-px));
+	right: 0;
+	padding: calc(1 * var(--resize-px)) calc(6 * var(--resize-px));
+	border-radius: calc(3 * var(--resize-px));
+	background: var(--doc-vis-focus);
+	color: #fff;
+	font-family: ui-sans-serif, system-ui, sans-serif;
+	font-size: calc(11 * var(--resize-px));
+	font-variant-numeric: tabular-nums;
+	line-height: 1.5;
+	white-space: nowrap;
+}
 
 /* ---------- the question Delete asks (DiagramRemoveConfirm.jsx) ----------
    beside the thing to take away, over the edit card's place (the card hides meanwhile) */

@@ -270,3 +270,19 @@ test('the reference points of a member are a tab of its card, beside the handles
 	store.select('free');
 	assert.equal(cardModelBuild(editor).tabList.some(tab => tab.id === 'parametric-reference'), false);
 });
+
+test('Structure: the free elements stand under the group or container of the diagram holding them', async () => {
+	const { cardStackNodeKind, groupNodeKind } = await import('../card-diagram/card-diagram-node-registry.js');
+	const registryHold = nodeRegistryBuild({ id: 'test-hold', label: 'Test', kindList: [cardNoteNodeKind, cardStackNodeKind, groupNodeKind], featureList: [feature] });
+	const store = new DiagramEditStore(sourceOf({
+		nodes: [
+			{ id: 'box', renderer: { type: 'card-stack' }, position: { x: 0, y: 0 }, size: { width: 400, height: 300 }, data: { title: 'Box', direction: 'free' }, contain: { nodeIdList: ['d', 'g'] }, handles: [] },
+			{ id: 'g', renderer: { type: 'group' }, data: { name: 'Pair' }, group: { nodeIdList: ['a', 'b'] } },
+			noteOf('a', { position: { x: 0, y: 60 } }), noteOf('b', { position: { x: 200, y: 60 } }), noteOf('d', { position: { x: 0, y: 0 } }), noteOf('c', { position: { x: 600, y: 0 } }),
+		],
+		connections: [],
+	}), 'diagram', undefined, registryHold);
+	const session = new ParametricEditStore({ store, registry: registryHold, catalog, toolMapGet: () => parametricToolMapDefault, idGet: () => 'id' });
+	const shape = session.tree.rowListGet(session.treeModel, session.selectedKey).map((row) => { const item = session.treeModel.itemGet(row.key); return `${row.depth}:${item.kind}:${item.nodeId ?? item.key}`; });
+	assert.deepEqual(shape, ['0:free:free', '1:node-container:box', '2:node:d', '2:node-group:g', '3:node:a', '3:node:b', '1:node:c']);
+});

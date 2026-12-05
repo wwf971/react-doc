@@ -6,6 +6,12 @@ It states what good design is here, why, which shared part gives it, and, for ea
 
 The rules of editing everywhere still apply and come first: [Editability](./doc_page_impl_edit.md#editability-everything-a-reader-sees-is-edited-where-it-stands), the [no-jitter rule](./doc_page_impl_edit.md#in-place-editing-and-the-no-jitter-rule), [Typography](../AGENTS.md#typography), [Reuse before building](../AGENTS.md#reuse-before-building-the-shared-parts-of-the-page). This document is about what a canvas adds to them.
 
+> **Before anything else: a diagram is a diagram, and what is put into it is a lightweight delegate.** A component or a card on a canvas shows what it stands for and passes on what the reader does to it. The application-specific logic behind it (where its data is kept, how a file is stored or sent, what an action does, what a reader may do, what others change) stays with whoever holds it, in the application, never in the card and never in the framework.
+>
+> The media components are the model to follow: Image, ImageGrid, FileDownload and FileGrid never write their files or their data. They ask their holder (`fileCreateRequest`, `dataReplaceRequest`) and are given addresses by their host (`assetUrlGet`), so a block of a document and a card of a diagram can both hold them.
+>
+> Consider this actively when a component stands for something an application keeps and acts on. It is not enforced everywhere: the scenario decides how far to take it. The principle: [card-diagram-usage.md](../package/cloud-dev-vis/doc/card-diagram-usage.md#read-this-first-a-diagram-is-a-diagram-and-what-is-put-in-it-is-a-delegate).
+
 ## What is different on a canvas
 
 A component designed for a page of text meets these on a canvas, and each one breaks something that worked in a document:
@@ -140,6 +146,18 @@ Components that are kinds of one thing (a meeting held as an instance or a reser
 
 > **Counter-example.** The Zoom cards were `MeetingZoomReservation` and `MeetingZoomInstance`, listed apart among thirty components, with nothing saying they were two kinds of one thing, and no way to turn one into the other.
 
+### 17. What is typed is a draft until it is saved
+
+A value typed in a mode with a bar of its own (the lines of a code block, a grid being filled) is a **draft**: the bar says whether it differs from what is written (*Not saved* / *No changes*, Save greyed out while it does not), Save writes it, leaving the thing writes it, Cancel drops it. What holds the thing writes it **once**, never at every key typed: a document keeps the draft of the block being edited, a card of a diagram the draft of its session ([A component in a card](../package/cloud-dev-vis/doc/card-diagram-impl.md#a-component-in-a-card)). A value of a mode kept open in place (a field of a card) is written when the field closes, one step per value. And a value is typed **where it stands**: a dialog is a second way, for room, never the only one.
+
+> **Counter-example.** The lines of a code block in a card could be typed only in a dialog, and an application writing every change of its diagram at once would have written a new version at every letter. The user: "there should be dirty states, instead of having the state synced every time the user types one letter."
+
+### 18. A problem is fixed where it is
+
+What looks or behaves wrong on a canvas is fixed in the lowest layer that has it: the component (wrong in a block of a document too), the framework (wrong on every card of every diagram), or the application (wrong only because of what it decides). Reproduce it in another host of that layer first ([card-diagram-dev.md](../package/cloud-dev-vis/doc/card-diagram-dev.md)).
+
+> **Counter-example.** A code block in a card of a board showed a cut copy button, a blank line of no height, controls of two heights over it and no way to give it a height. None of it was the board's: the empty block and the blank line were the component's, the heights a shared rule of the page's buttons, the height the framework's size modes. Patched in the board, each would have stayed wrong everywhere else.
+
 ## Why the first oa cards were poor
 
 Not for want of rules: Editability, the no-jitter rule and Typography were all written before them. The causes were in the way of working, and they are the ones to watch for:
@@ -171,4 +189,6 @@ Before calling a component that a card diagram may hold done:
 - [ ] Kinds of one thing declare their family: gathered in the menus, switched in the edit card, their place on the card.
 - [ ] Each sort of part that is edited (entries, handles, reference points) is a mode of the selected thing, entered from a tab of its edit card and from a gesture on the thing; no tool acts on every thing at once.
 - [ ] A click on a value of the card, opening it for typing, also selects the card: its frame, edit card and row in the tree show.
+- [ ] What is typed in a mode with a bar is a draft: the bar says whether it differs, Save and leaving write it once, Cancel drops it; never written at every key.
+- [ ] A problem found in one host was reproduced in another host of the layer it was fixed in ([card-diagram-dev.md](../package/cloud-dev-vis/doc/card-diagram-dev.md)).
 - [ ] Looked at, with screenshots, in a block of a document, a card of a diagram (selected and not, zoomed out), a popover of a holder, and an app host.

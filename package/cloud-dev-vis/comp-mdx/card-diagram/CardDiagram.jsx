@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { reaction } from 'mobx';
+import { computed, reaction } from 'mobx';
 import { observer } from 'mobx-react-lite';
 import {
 	ControlButton,
@@ -19,6 +19,7 @@ import { DiagramEditStore } from './DiagramEditStore.js';
 import { DiagramNode, DiagramPointNode, DiagramCreateNode, DiagramEdge, DiagramConnectionLine, DiagramRenderContext } from './DiagramRender.jsx';
 import { DiagramPinLayer } from './DiagramPinLayer.jsx';
 import { DiagramBoxSelect } from './DiagramBoxSelect.jsx';
+import { wordsSelectionReleaseOnPress } from './DiagramWordsSelection.js';
 import { diagramCanvasPointerOf, selectKeyOfConnection, selectKeyOfNode } from './DiagramSelect.js';
 import { useDocStores } from '../../../../main/frontend/src/store/context.js';
 import { useDocEventSubscribe } from '../../../../main/comp-doc/registry/use-doc-event.js';
@@ -228,6 +229,13 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 	const graphVersion = store.graphVersion;
 	const viewport = store.viewport;
 	const isLocked = Boolean(editor?.isLocked);
+	// where the handles of the cards are drawn while edited (config.handleShown): on every card (always,
+	// the default), or near what is worked with (near: the card under the pointer, the one selected, and
+	// every card while a line is drawn; elsewhere those a line ends at), for a canvas of many cards; read
+	// once per line begun or ended
+	const isHandleNear = isEditing && config?.handleShown === 'near';
+	const editStore = editor?.store;
+	const isConnecting = useMemo(() => computed(() => ['connect', 'detach', 'reconnect'].includes(editStore?.interaction?.type)), [editStore]).get();
 	// a draft whose structure is given (DiagramEditStore.js: scope): no node is moved, no route drawn by hand
 	const isFixed = Boolean(editor?.store.isStructureFixed);
 	const selection = editor?.store.selection;
@@ -368,6 +376,10 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 			},
 			// a point of the screen on the canvas (something dropped from outside it)
 			screenToFlow: point => screenToFlowPosition(point),
+			// the camera, { x, y, zoom }: read, and moved (duration: in milliseconds, 0 at once; a promise
+			// answered when it is there), as a host moves it to go into what a card shows
+			viewportGet: () => getViewport(),
+			viewportSet: (view, { duration = 0 } = {}) => setViewport(view, { duration }),
 			// for the features of the editor (node-registry.js: feature): what a placer answered the
 			// last time the nodes were placed, a dragged place given up, and a box of the canvas on the screen
 			placedGet: placerId => store.placed.get(placerId),
@@ -386,7 +398,7 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 		};
 		editor.canvas.current = canvas;
 		return () => { if (editor.canvas.current === canvas) editor.canvas.current = null; };
-	}, [editor?.canvas, getNode, getInternalNode, getViewport, flowToScreenPosition, screenToFlowPosition, viewState, signature, edgeGeometry]);
+	}, [editor?.canvas, getNode, getInternalNode, getViewport, setViewport, flowToScreenPosition, screenToFlowPosition, viewState, signature, edgeGeometry]);
 
 	useEffect(() => {
 		if (store.loadState.status !== 'done' || !isInitialized) return undefined;
@@ -434,8 +446,9 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 			ref={wrapper}
 			// a drag from the empty canvas draws a box of selection where whoever edits wants it (DiagramBoxSelect.jsx,
 			// the component config DiagramCanvasDrag): the pane then shows no hand
-			className={`doc-er-diagram-flow${isEditing && diagramCanvasPointerOf(config?.compConfig).drag === 'box' ? ' is-canvas-drag-box' : ''}${(editor?.featureList ?? []).map(session => (session.flowClassName ? ` ${session.flowClassName}` : '')).join('')}`}
+			className={`doc-er-diagram-flow${isEditing && diagramCanvasPointerOf(config?.compConfig).drag === 'box' ? ' is-canvas-drag-box' : ''}${isHandleNear ? ' is-handle-near' : ''}${isHandleNear && isConnecting ? ' is-connecting' : ''}${(editor?.featureList ?? []).map(session => (session.flowClassName ? ` ${session.flowClassName}` : '')).join('')}`}
 			data-ready={isReady ? '' : undefined}
+			onPointerDownCapture={wordsSelectionReleaseOnPress}
 			style={{ '--doc-vis-zoom': zoom }}
 			nodes={nodeList}
 			edges={edgeList}

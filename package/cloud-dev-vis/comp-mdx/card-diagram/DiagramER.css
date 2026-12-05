@@ -94,8 +94,41 @@
 .react-flow__node:has(> .doc-vis-node.is-group[data-selected]) { z-index: 1990 !important; }
 .doc-vis-node.is-group { pointer-events: none; }
 .doc-vis-node.is-group .doc-vis-group-chip,
+.doc-vis-node.is-group .doc-vis-group-label,
 .doc-vis-node.is-group .react-flow__resize-control { pointer-events: auto; }
 .doc-vis-group { position: absolute; inset: 0; }
+/* its frame shown (group.isFrameShown): a dashed frame on its box, its name over its top left corner, in
+   the drawing (at the scale of the canvas); the name takes the pointer as the chip does */
+.doc-vis-group.is-frame-shown {
+	box-sizing: border-box;
+	border: 1.5px dashed color-mix(in srgb, var(--color-fd-foreground) 32%, transparent);
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--color-fd-foreground) 2.5%, transparent);
+}
+.doc-vis-group-label {
+	position: absolute;
+	top: 0;
+	left: 10px;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: calc(100% - 20px);
+	padding: 0 6px;
+	border-radius: 4px;
+	background: var(--color-fd-background, #fff);
+	color: color-mix(in srgb, var(--color-fd-foreground) 70%, transparent);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 16px;
+	white-space: nowrap;
+	transform: translateY(-50%);
+	pointer-events: auto;
+	cursor: grab;
+}
+.doc-vis-group-label-name { overflow: hidden; text-overflow: ellipsis; }
+.doc-vis-group-label-name[data-default] { font-weight: 500; opacity: 0.75; }
+/* selected, the chip over it says its name: the label steps aside */
+.doc-vis-group.is-selected .doc-vis-group-label { visibility: hidden; }
 .doc-vis-group-chip {
 	position: absolute;
 	bottom: 100%;
@@ -387,6 +420,116 @@
 	overflow: visible;
 }
 
+/* a node its holder is making and has not seen made (DiagramNodePending.js): faded while it is made,
+   greyed out and dashed once its holder gives up waiting or it is refused; what it holds takes no
+   pointer, it is not there yet. Its mark (DiagramNodePendingMark.jsx) over its top left corner, inside
+   it, at the size of the screen whatever the zoom */
+.doc-vis-node[data-pending] > .doc-vis-node-content {
+	pointer-events: none;
+}
+
+.doc-vis-node[data-pending='making'] > .doc-vis-node-content {
+	opacity: 0.72;
+}
+
+.doc-vis-node[data-pending='unconfirmed'] > .doc-vis-node-content,
+.doc-vis-node[data-pending='failed'] > .doc-vis-node-content {
+	opacity: 0.5;
+	filter: grayscale(1);
+}
+
+.doc-vis-node[data-pending]::before {
+	content: '';
+	position: absolute;
+	inset: calc(-3px / var(--doc-vis-zoom, 1));
+	z-index: 2;
+	border: calc(1.5px / var(--doc-vis-zoom, 1)) dashed var(--doc-vis-pending, var(--color-fd-muted-foreground));
+	border-radius: calc(6px / var(--doc-vis-zoom, 1));
+	pointer-events: none;
+}
+
+.doc-vis-node[data-pending='making'] {
+	--doc-vis-pending: color-mix(in srgb, var(--color-fd-primary) 55%, transparent);
+}
+
+.doc-vis-node[data-pending='failed'] {
+	--doc-vis-pending: var(--color-fd-error, #b91c1c);
+}
+
+.doc-vis-pending-mark {
+	position: absolute;
+	top: calc(6px / var(--doc-vis-zoom, 1));
+	left: calc(6px / var(--doc-vis-zoom, 1));
+	z-index: 7;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	width: max-content;
+	max-width: 24rem;
+	padding: 0.2rem 0.3rem 0.2rem 0.5rem;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 0.4rem;
+	background: var(--color-fd-background);
+	box-shadow: 0 1px 4px rgb(15 23 42 / 14%);
+	color: var(--color-fd-foreground);
+	font-size: 0.75rem;
+	line-height: 1.35;
+	/* the size of the screen down to a zoom of 0.6; further out it shrinks with the canvas, so the marks
+	   of a set of small cards seen from far do not cover each other */
+	transform: scale(calc(1 / max(var(--doc-vis-zoom, 1), 0.6)));
+	transform-origin: left top;
+	cursor: default;
+	/* taken even where the node takes no pointer (not moved, not selected: React Flow gives it none) */
+	pointer-events: auto;
+}
+
+.doc-vis-pending-mark[data-state='making'] {
+	padding-right: 0.5rem;
+	color: var(--color-fd-muted-foreground);
+}
+
+.doc-vis-pending-mark[data-state='failed'] > svg {
+	color: var(--color-fd-error, #b91c1c);
+}
+
+.doc-vis-pending-mark[data-state='unconfirmed'] > svg {
+	color: #b45309;
+}
+
+.doc-vis-pending-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.doc-vis-pending-action {
+	flex: 0 0 auto;
+	height: 1.4rem;
+	padding: 0 0.45rem;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 0.3rem;
+	background: var(--color-fd-card, var(--color-fd-background));
+	color: var(--color-fd-foreground);
+	font: inherit;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.doc-vis-pending-action:hover {
+	border-color: var(--color-fd-primary);
+	color: var(--color-fd-primary);
+}
+
+.doc-vis-pending-action[data-danger] {
+	color: var(--color-fd-error, #b91c1c);
+}
+
+.doc-vis-pending-action[data-danger]:hover {
+	border-color: var(--color-fd-error, #b91c1c);
+	color: var(--color-fd-error, #b91c1c);
+}
+
 .doc-vis-node-error {
 	position: absolute;
 	right: 0;
@@ -500,6 +643,13 @@
 
 .doc-er-table-handle.is-selected {
 	box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-fd-primary) 35%, transparent);
+}
+
+/* handles drawn near what is worked with (config.handleShown near): on the card under the pointer and
+   the one selected, and on every card while a line is drawn; elsewhere only those a line ends at (a
+   line ends at the outer side of its square: without it the line would stop short of the card) */
+.doc-er-diagram-flow.is-handle-near:not(.is-connecting) .react-flow__node:not(:hover) .doc-vis-node:not([data-selected]) .doc-er-table-handle.is-editable:not(.is-selected):not(.is-occupied) {
+	opacity: 0;
 }
 
 /* a handle whose square is not drawn (isMarkerHidden): its line still ends there, at the point itself:

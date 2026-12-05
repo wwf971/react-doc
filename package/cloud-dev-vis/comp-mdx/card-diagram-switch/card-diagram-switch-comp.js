@@ -3,7 +3,7 @@ import { compDefine } from '../../../../main/comp-doc/registry/comp-registry.js'
 import { CardDiagramSwitch } from './CardDiagramSwitch.jsx';
 import { switchSourceDefaultCreate } from './SwitchSource.js';
 import { switchConfigDefineList } from './SwitchData.js';
-import { diagramResizeCornerDefine } from '../card-diagram/card-diagram-comp.js';
+import { diagramResizeCornerDefine, diagramResizeModeDefine } from '../card-diagram/card-diagram-comp.js';
 import { diagramCanvasPointerDefineList } from '../card-diagram/DiagramSelect.js';
 import { CARD_DIAGRAM_ASSET_MANAGE } from '../card-diagram/CardCompAssetHome.js';
 
@@ -21,7 +21,7 @@ export function cardDiagramSwitchDefineOptionsBuild({ label, description, source
 		placementList: ['mdx', 'commentBlock'],
 		isAssetAware: true,
 		expose: {
-			meta: { isEditAssetAccepted: true, isEditEnterButtonOnly: true, isFlowCanvas: true, assetManage: CARD_DIAGRAM_ASSET_MANAGE, label, description, configDefineList: [...switchConfigDefineList, diagramResizeCornerDefine, ...diagramCanvasPointerDefineList] },
+			meta: { isEditAssetAccepted: true, isEditEnterButtonOnly: true, isFlowCanvas: true, assetManage: CARD_DIAGRAM_ASSET_MANAGE, label, description, configDefineList: [...switchConfigDefineList, diagramResizeCornerDefine, diagramResizeModeDefine, ...diagramCanvasPointerDefineList] },
 			icon: Layers,
 			sourceDefaultCreate,
 			...(isSceneEditable ? { editModeList: switchEditModeList } : {}),

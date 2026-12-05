@@ -356,7 +356,9 @@ export const DiagramCreatePanel = observer(function DiagramCreatePanel({ positio
 			) : null}
 		</div>
 	);
-	const sourceGroupListOf = isBefore => source.groupList.filter(group => Boolean(group.source.isBeforeKinds) === isBefore);
+	// a source with nothing to say here (no entry, no note, not searching) takes no room: its heading
+	// alone would name nothing (a source answering only for a line let go, searched with none)
+	const sourceGroupListOf = isBefore => source.groupList.filter(group => Boolean(group.source.isBeforeKinds) === isBefore && (group.entryList.length > 0 || Boolean(group.note) || group.status === 'searching'));
 	const summaryNotListedList = queryWords.trim() ? (session?.result?.providerList ?? []).filter(summary => summary.status !== 'fetched' || summary.isTruncated) : [];
 	useEffect(() => {
 		// a popup of the edit layer (the slash menu of the field) is the panel's own

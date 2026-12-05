@@ -3,7 +3,7 @@ import test from 'node:test';
 import { cardDiagramNodeRegistry } from './card-diagram-node-registry.js';
 import { diagramNormalize } from './DiagramERData.js';
 import { DiagramEditStore } from './DiagramEditStore.js';
-import { nodeResizeAxisListOf, nodeResizeHandlePointListOf, nodeSizeModeListOf, nodeSizeModeOf, nodeSizeOfMode } from './DiagramNodeResize.js';
+import { nodeResizeAxisGivableListOf, nodeResizeAxisListOf, nodeResizeAxisStateOf, nodeResizeHandlePointListOf, nodeResizeModeOf, nodeResizePolicyOf, nodeSizeModeListOf, nodeSizeModeOf, nodeSizeModeWithoutAxisOf, nodeSizeOfMode } from './DiagramNodeResize.js';
 import { cardModelBuild } from './DiagramEditCardModel.js';
 
 const registry = cardDiagramNodeRegistry;
@@ -100,6 +100,19 @@ test('the four size modes: read from the size, in the words of a kind, each resi
 		comp('fit'), comp('wrap', { width: 240, height: 'auto' }), comp('tall', { height: 160 }), comp('box', { width: 240, height: 160 }),
 	]), registry);
 	assert.deepEqual(['fit', 'wrap', 'tall', 'box'].map(id => axisOf(graph, id)), [[], ['width'], ['height'], ['width', 'height']]);
+	// an axis the box follows what it holds in is given by a handle dragged, where the kind lists the
+	// mode that has it (a code block given a height; a card of its own size given both)
+	const givableOf = id => { const node = graph.nodes.find(item => item.id === id); return nodeResizeAxisGivableListOf(node, contract); };
+	assert.deepEqual(['fit', 'wrap', 'tall', 'box'].map(givableOf), [['width', 'height'], ['height'], ['width'], []]);
+	// a double click on an edge lets its size go: the mode without that axis, where the kind lists it
+	const withoutOf = (id, axis) => nodeSizeModeWithoutAxisOf(graph.nodes.find(item => item.id === id), contract, axis);
+	assert.deepEqual([withoutOf('box', 'height'), withoutOf('box', 'width'), withoutOf('wrap', 'width'), withoutOf('tall', 'height'), withoutOf('wrap', 'height')], ['wrap', 'tall', 'fit', 'fit', null]);
+	// a text (fit, wrap) has no height to give: its width alone, given at its side
+	const textContract = registry.kindByType.text.contract;
+	assert.deepEqual(nodeResizeAxisGivableListOf({ size: { width: 200 } }, textContract), []);
+	assert.deepEqual(nodeResizeAxisGivableListOf({ size: {} }, textContract), ['width']);
+	assert.equal(nodeSizeModeWithoutAxisOf({ size: { width: 200 } }, textContract, 'width'), 'fit');
+	assert.deepEqual(nodeResizeAxisGivableListOf({ size: { width: 200 } }, {}), []);
 	// a text lists no height alone: refused, naming what it takes
 	assert.throws(() => diagramNormalize(diagramOf([nodeOf('text', 'text', { size: { height: 40 }, data: { text: 'w' } })]), registry), /no size \(fits the words\) or a width alone/);
 });
@@ -131,4 +144,77 @@ nodes:
 	// each switch a step of its own
 	store.undo();
 	assert.equal(nodeSizeModeOf(store.nodeGet('code')), 'tall');
+});
+
+test('the resize policy: corners on both axes, bars in pairs, under selecting and editing, greyed with the reason', () => {
+	const contract = registry.kindByType['card-comp'].contract;
+	const comp = size => ({ id: 'c', renderer: { type: 'card-comp' }, size, data: { comp: 'Code' } });
+	const cornerAxes = policy => policy.cornerList.map(corner => corner.axisList.join('+'));
+	const barOf = (policy, position) => policy.barList.find(bar => bar.position === position);
+	// a card whose height follows: a corner changes both (the height given), the bars of the height give it
+	let policy = nodeResizePolicyOf(comp({ width: 240, height: 'auto' }), contract, { isSelected: true });
+	assert.equal(policy.isShown, true);
+	assert.deepEqual(policy.axisList, ['width', 'height']);
+	assert.deepEqual(cornerAxes(policy), ['width+height', 'width+height', 'width+height', 'width+height']);
+	assert.deepEqual(policy.cornerList.map(corner => corner.cursor), ['nwse-resize', 'nesw-resize', 'nesw-resize', 'nwse-resize']);
+	assert.deepEqual(policy.barList.map(bar => bar.position), ['left', 'right', 'top', 'bottom']);
+	assert.deepEqual([barOf(policy, 'right').isGiving, barOf(policy, 'bottom').isGiving], [false, true]);
+	assert.deepEqual([barOf(policy, 'right').cursor, barOf(policy, 'bottom').cursor], ['ew-resize', 'ns-resize']);
+	// a double click on a bar of a size given lets it go, where the kind has the mode without it
+	assert.equal(barOf(policy, 'right').modeFollow, 'fit');
+	assert.equal(barOf(policy, 'bottom').modeFollow, null);
+	assert.equal(nodeResizePolicyOf(comp({ width: 240, height: 160 }), contract, { isSelected: true }).barList.find(bar => bar.position === 'bottom').modeFollow, 'wrap');
+	// not selected, not selectable, another mode open: nothing shown
+	assert.equal(nodeResizePolicyOf(comp({ width: 240, height: 'auto' }), contract, {}).isShown, false);
+	assert.equal(nodeResizePolicyOf(comp({ width: 240, height: 'auto' }), contract, { isSelected: true, isSelectable: false }).isShown, false);
+	assert.equal(nodeResizePolicyOf(comp({ width: 240, height: 'auto' }), contract, { isSelected: true, isOtherMode: true }).isShown, false);
+	// the diagram not changed here: every handle greyed out, saying why
+	policy = nodeResizePolicyOf(comp({ width: 240, height: 'auto' }), contract, { isSelected: true, isEditable: false, editReason: 'given here' });
+	assert.equal([...policy.cornerList, ...policy.barList].every(handle => handle.isDisabled && handle.reason === 'given here' && handle.cursor === 'not-allowed'), true);
+	// locked in place: what would move its place is greyed out; it grows from its right and bottom edges
+	policy = nodeResizePolicyOf({ ...comp({ width: 240, height: 120 }), isPositionLocked: true }, contract, { isSelected: true });
+	assert.deepEqual(policy.cornerList.filter(corner => !corner.isDisabled).map(corner => corner.position), ['bottom-right']);
+	assert.deepEqual(policy.barList.filter(bar => !bar.isDisabled).map(bar => bar.position), ['right', 'bottom']);
+	assert.match(policy.cornerList[0].reason, /locked in place/);
+	// one axis: the corners change it alone, with its cursor; no bars of the other
+	const graph = diagramNormalize(diagramOf([
+		nodeOf('note', 'card-note', { data: { title: 'N' } }),
+		nodeOf('label', 'card-label', { data: { title: 'L' } }),
+		nodeOf('shape', 'shape', { size: { width: 100, height: 60 }, data: { shape: 'ellipse' } }),
+	]), registry);
+	const policyOf = (id, context = { isSelected: true }) => { const node = graph.nodes.find(item => item.id === id); return nodeResizePolicyOf(node, registry.kindByType[node.renderer.type].contract, context); };
+	policy = policyOf('note');
+	assert.deepEqual(cornerAxes(policy), ['width', 'width', 'width', 'width']);
+	assert.deepEqual(policy.cornerList.map(corner => corner.cursor), ['ew-resize', 'ew-resize', 'ew-resize', 'ew-resize']);
+	assert.deepEqual(policy.barList.map(bar => bar.position), ['left', 'right']);
+	assert.equal(nodeResizeAxisStateOf(graph.nodes.find(item => item.id === 'note'), registry.kindByType['card-note'].contract).height.reason, 'Its height follows what it holds.');
+	// none: the corners greyed out with the reason, no bar
+	policy = policyOf('label');
+	assert.equal(policy.isShown, true);
+	assert.deepEqual(policy.axisList, []);
+	assert.deepEqual(policy.barList, []);
+	assert.equal(policy.cornerList.every(corner => corner.isDisabled && corner.reason === policy.reason && corner.cursor === 'not-allowed'), true);
+	assert.match(policy.reason, /as wide as its words/);
+	// what places it keeps an axis: that axis not resized, saying so
+	policy = policyOf('shape', { isSelected: true, axisAllowedListOf: list => list.filter(axis => axis !== 'height') });
+	assert.deepEqual(policy.axisList, ['width']);
+	assert.match(policy.axis.height.reason, /decided by what places it/);
+	// a group around what it holds, a node pinned or derived: none
+	assert.deepEqual(nodeResizePolicyOf({ group: { isFit: true }, size: {} }, {}, { isSelected: true }).axisList, []);
+	assert.deepEqual(nodeResizePolicyOf({ pin: 'top-left', size: { width: 10, height: 10 } }, {}, { isSelected: true }).axisList, []);
+	// the kinds of before keep what they resized by the size given
+	assert.deepEqual(nodeResizeAxisListOf(comp({ width: 240, height: 'auto' }), contract), ['width']);
+});
+
+test('how a box follows a handle: the setting of whoever edits, else what the host chooses for the node, else live', () => {
+	const code = { renderer: { type: 'card-comp' }, data: { comp: 'Code' } };
+	const note = { renderer: { type: 'card-note' }, data: {} };
+	const modeOf = node => (node.data?.comp === 'Code' ? 'drop' : undefined);
+	assert.equal(nodeResizeModeOf(code), 'live');
+	assert.equal(nodeResizeModeOf(code, { modeOf }), 'drop');
+	assert.equal(nodeResizeModeOf(note, { modeOf }), 'live');
+	assert.equal(nodeResizeModeOf(code, { setting: 'auto', modeOf }), 'drop');
+	assert.equal(nodeResizeModeOf(code, { setting: 'live', modeOf }), 'live');
+	assert.equal(nodeResizeModeOf(note, { setting: 'drop', modeOf }), 'drop');
+	assert.equal(nodeResizeModeOf(note, { setting: 'nonsense', modeOf: () => 'sideways' }), 'live');
 });

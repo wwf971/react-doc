@@ -10,9 +10,10 @@ import { cardIconTextStrip } from './CardIconTokenData.js';
 import { selectKeyOfNode } from './DiagramSelect.js';
 
 // A group (card-diagram-impl.md#groups): things of a diagram held together by membership (group.nodeIdList
-// of its node, other groups among them), each keeping its own place. Nothing of it is drawn while it is
-// read, nor while it is edited and not selected: its box takes no pointer, so what it holds is reached
-// through it as ever. Selected, it is framed on its box (as every node selected is) and shows its name
+// of its node, other groups among them), each keeping its own place. Hidden (the default), nothing of it
+// is drawn while it is read, nor while it is edited and not selected; its frame shown (group.isFrameShown),
+// its frame and its name are drawn always, the name taking the pointer (a click selects the group, a
+// drag moves it). Either way its box takes no pointer, so what it holds is reached through it as ever. Selected, it is framed on its box (as every node selected is) and shows its name
 // over its top left corner, typed where it stands (the cell editing kit), with how many things it holds;
 // that chip is what drags it, and everything in it with it.
 //
@@ -52,16 +53,24 @@ export const GroupCard = observer(function GroupCard({ node, editor, nodeId }) {
 	// its name is a label of a canvas: words and icons, typed as every label is
 	const cell = useCell({ tokenList: [cardIconToken], tokenIdList: [], isStyled: false, config });
 	const store = editor?.store;
-	if (!store) return <div className="doc-vis-group" data-node-id={nodeId} aria-hidden="true" />;
+	const written = store?.nodeGet(nodeId) ?? node;
+	const isFrameShown = written.group?.isFrameShown === true;
+	// shown, its frame and its name, whoever reads it
+	const frame = isFrameShown ? (
+		<span className="doc-vis-group-label" title={store ? 'Click to select the group; drag to move it and everything in it' : undefined}>
+			<Group size={11} aria-hidden="true" className="doc-vis-group-icon" />
+			<span className="doc-vis-group-label-name" {...(written.data?.name ? {} : { 'data-default': true })}><CellValue cell={cell} text={written.data?.name || GROUP_NAME_DEFAULT} /></span>
+		</span>
+	) : null;
+	if (!store) return <div className={`doc-vis-group${isFrameShown ? ' is-frame-shown' : ''}`} data-node-id={nodeId} aria-hidden={isFrameShown ? undefined : 'true'}>{frame}</div>;
 	const selection = store.selection;
 	const isSelected = (selection?.nodeId === nodeId && !selection.connectionId) || store.selectManyHas(selectKeyOfNode(nodeId));
-	if (!isSelected) return <div className="doc-vis-group" data-node-id={nodeId} aria-hidden="true" />;
-	const written = store.nodeGet(nodeId) ?? node;
+	if (!isSelected) return <div className={`doc-vis-group${isFrameShown ? ' is-frame-shown' : ''}`} data-node-id={nodeId} aria-hidden={isFrameShown ? undefined : 'true'}>{frame}</div>;
 	const count = written.group?.nodeIdList?.length ?? 0;
 	const isEditable = !editor.isLocked && !store.isStructureFixed && !node.isDerived;
 	const commit = (text) => editor.change(() => store.nodeDataSet(nodeId, ['name'], text.trim() ? text : undefined));
 	return (
-		<div className="doc-vis-group is-selected" data-node-id={nodeId}>
+		<div className={`doc-vis-group is-selected${isFrameShown ? ' is-frame-shown' : ''}`} data-node-id={nodeId}>
 			<div className="doc-vis-group-chip" title="Drag to move the group and everything in it">
 				<Group size={12} aria-hidden="true" className="doc-vis-group-icon" />
 				{isEditable

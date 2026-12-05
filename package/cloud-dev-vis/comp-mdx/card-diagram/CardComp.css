@@ -59,6 +59,13 @@
 	min-height: 0;
 }
 
+/* what the component draws as one box is at least as high as the box given: a card made taller than
+   its lines is drawn as the block of that height, not as a block with an empty card under it */
+.doc-card-comp:is([data-size-mode='tall'], [data-size-mode='box']) > .doc-card-comp-body > :only-child {
+	box-sizing: border-box;
+	min-height: 100%;
+}
+
 /* a height alone: as wide as the component, with room kept for the scrollbar, so a scrollbar
    appearing takes no width from it */
 .doc-card-comp[data-size-mode='tall'] > .doc-card-comp-body {
@@ -87,18 +94,26 @@
 
 /* over the top edge of the card, at the size of the screen whatever the zoom (as the toolbars of the
    cards: DiagramVisualEdit.css .doc-card-toolbar); the scale is taken from the bottom left, so the
-   bottom stays on the card. One row: the group of the card, then what the component floats */
+   bottom stays on the card. One row: the group of the card, then what the component floats. On the
+   card selected it stands 28 screen pixels above the edge, clear of the bar resizing the height there
+   (DiagramResizeHandles.jsx: its middle 16 pixels outside the edge, 8 thick); else 4 */
 .doc-card-comp-over {
 	position: absolute;
-	bottom: calc(100% + 4px);
+	bottom: calc(100% + 4px / var(--doc-vis-zoom, 1));
 	left: 0;
 	z-index: 6;
 	display: flex;
 	align-items: center;
 	gap: 0.35rem;
+	/* as wide as what it holds, not as the card: the bar of an editor stays one row over a narrow card */
+	width: max-content;
 	transform: scale(calc(1 / var(--doc-vis-zoom, 1)));
 	transform-origin: left bottom;
 	white-space: nowrap;
+}
+
+.doc-card-comp-over.is-over-handles {
+	bottom: calc(100% + 28px / var(--doc-vis-zoom, 1));
 }
 
 /* a card a container holds: beside the container, at the card's top (CardComp.jsx: besideLeft), so it
@@ -122,12 +137,25 @@
 	display: none;
 }
 
+/* read: the view a reader sees a card in, offered while the pointer is on the card, its menu open, or
+   the card seen in another view than its own */
+.doc-card-comp-over.is-reading:not(.is-view-own) {
+	display: none;
+}
+
+.react-flow__node:hover .doc-card-comp-over.is-reading,
+.doc-card-comp-over.is-reading:has([aria-expanded='true']) {
+	display: flex;
+}
+
 /* the bar of the component's editor stands where the bar of a block stands: its own look */
 .doc-card-comp-float > .doc-edit-panel {
 	position: static;
 	min-width: 18rem;
 }
 
+/* one row of controls of one height and one frame: the group of its edit modes (.doc-button-group),
+   the menu of its views and Keep this view look as one set */
 .doc-card-comp-bar {
 	display: flex;
 	align-items: center;
@@ -136,10 +164,14 @@
 }
 
 .doc-card-comp-chooser.is-compact {
-	height: 1.5rem;
+	box-sizing: border-box;
+	height: var(--doc-button-group-height);
 	padding: 0 0.45rem;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 2px;
+	background: var(--color-fd-background);
+	box-shadow: 0 1px 3px rgb(15 23 42 / 10%);
 	font-size: 0.75rem;
-	background: var(--color-fd-popover);
 }
 
 /* while it is edited, what the component draws takes the pointer: a drag selects its words */

@@ -757,7 +757,11 @@ export function cardModelBuild(editor) {
 				const heldNameList = heldList.map(id => (store.nodeIsGroup(id) ? groupNameOf(store.nodeGet(id)).name : nodeWordsOf(store.nodeGet(id))));
 				sectionList.push({
 					id: 'group', label: 'Group',
-					propertyList: [{ id: 'group-name', label: 'Name', kind: 'text', value: node.data?.name ?? '', placeholder: GROUP_NAME_DEFAULT, set: value => change(() => store.nodeDataSet(nodeId, ['name'], String(value).trim() ? value : undefined)) }],
+					propertyList: [
+						{ id: 'group-name', label: 'Name', kind: 'text', value: node.data?.name ?? '', placeholder: GROUP_NAME_DEFAULT, set: value => change(() => store.nodeDataSet(nodeId, ['name'], String(value).trim() ? value : undefined)) },
+						// drawn while read and not selected, or only while selected (card-diagram-impl.md#holding-things)
+						{ id: 'group-frame', label: 'Frame', kind: 'enum', value: node.group?.isFrameShown ? 'shown' : 'hidden', values: ['hidden', 'shown'], valueLabels: { hidden: 'Hidden', shown: 'Shown' }, set: value => change(() => store.groupFrameSet(nodeId, value === 'shown')) },
+					],
 					note: `Holds ${heldList.length} ${heldList.length === 1 ? 'thing' : 'things'}: ${heldNameList.slice(0, 6).join(', ')}${heldNameList.length > 6 ? ` and ${heldNameList.length - 6} more` : ''}. A drag of its name moves everything in it; a click on a thing in it selects that thing, Alt + click its group.`,
 					actionList: [
 						{ id: 'group-select-held', label: 'Select what it holds', act: () => { editor.selectKeyListSet?.(heldList.map(id => `node:${id}`), { gesture: 'box' }); return true; } },

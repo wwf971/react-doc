@@ -5,7 +5,7 @@ import { DiagramRenderContext } from '../card-diagram/DiagramRender.jsx';
 import { MEMBER_ROOT_ID, groupKeyOf, memberIsFramedWhenRead } from './ParametricData.js';
 import { rootOverrideKeyOf } from './ParametricSolve.js';
 import { ParametricToolBar } from './ParametricToolBar.jsx';
-import { nodeResizeAxisListOf, nodeResizeHandlePointListOf } from '../card-diagram/DiagramNodeResize.js';
+import { nodeResizeHandlePointListOf, nodeResizePolicyOf } from '../card-diagram/DiagramNodeResize.js';
 import { REFERENCE_POINT_DEFAULT, outlineReferenceDefaultOf, referencePointLabelOf, referencePointResolve } from './ParametricReferencePoint.js';
 
 // What the parametric canvas draws over the canvas while a diagram is edited
@@ -233,7 +233,7 @@ function resizeHandlePointListOf(session, boxOf, canvasStore) {
 	const box = at ? boxOf(at.groupId, at.memberId) : null;
 	const node = canvasStore?.nodeList?.find(item => item.id === selection.nodeId)?.data?.node;
 	if (!box || !node) return [];
-	return nodeResizeHandlePointListOf(box, nodeResizeAxisListOf(node, session.registry?.kindByType[node.renderer?.type]?.contract));
+	return nodeResizeHandlePointListOf(box, nodeResizePolicyOf(node, session.registry?.kindByType[node.renderer?.type]?.contract).axisList);
 }
 
 const GUIDE_NONE = { guideList: [], markList: [] };

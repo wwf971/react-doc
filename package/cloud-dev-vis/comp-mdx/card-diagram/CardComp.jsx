@@ -12,7 +12,7 @@ import { compEditModeListGet, compIconGet, compMetaGet } from '../../../../main/
 import { PanelPopup } from '../../../../main/comp-doc/popup/PanelPopup.jsx';
 import { ValueMenu } from './DiagramValueControls.jsx';
 import { cardCompEntryListBuild } from './CardCompEntry.js';
-import { cardCompIsAssetRef, cardCompPropsWithView, cardCompViewIsTile, cardCompViewListOf } from './CardCompData.js';
+import { CARD_COMP_PLACE, CARD_COMP_WIDTH, cardCompIsAssetRef, cardCompPropsWithView, cardCompViewIsTile, cardCompViewListOf } from './CardCompData.js';
 import { cardCompAssetEntryCreate, cardCompAssetWrite } from './CardCompAsset.js';
 import { CARD_ASSET_PENDING_CREATE, cardCompCacheOf, cardCompHoldOf, cardCompPendingOf, cardCompReferenceOf, diagramAssetHomeOfPage } from './CardCompAssetHome.js';
 import { assetSaveModeGet } from '../../../../main/frontend/src/store/DocAssetStore.js';
@@ -38,18 +38,27 @@ import './CardComp.css';
 //                         component floats for itself as a whole (its +) stands on that one, so a
 //                         canvas does not show the controls of every card at once
 //   the card selected     a floating group over it (EditButtonGroup): a button per edit mode of its
-//                         component, and the component chosen (a searchable menu: the components
-//                         of the page a card may hold, CardCompEntry.js); an empty card offers the
-//                         menu in its body
+//                         component, and the menu of its views. The component is chosen once: an
+//                         empty card offers the menu of components in its body (a searchable menu:
+//                         the components of the page a card may hold, CardCompEntry.js), and a card
+//                         holding one keeps it (its data is that component's; a card of another
+//                         component is a card of its own). A card whose component the page lacks
+//                         offers another one
 //   an edit mode chosen   the component is drawn with config.isEdit and config.edit, its bar in a
 //                         floating area over the card (DocEditBlockFloatContext), the card taking
-//                         the pointer and the keys (nodrag nopan nowheel). What it reports is written
-//                         into the draft at once, one step per session (nodeCompDataSet): Save ends the
-//                         session, Cancel puts back what the card held, leaving the card ends it
+//                         the pointer and the keys (nodrag nopan nowheel). What it reports is its
+//                         draft, kept by the session (compEditDraftSet) and written into the diagram
+//                         once, one step, when the session ends: Save, or the card left (as a block of
+//                         a document is saved when it is left); Cancel drops it. So whatever holds the
+//                         diagram sees the data change when it is saved, never at every key typed. A
+//                         double click on the component of the card selected opens its default mode
 //   its data as text      the edit card of the node (contract.cardSectionListGet)
 //   its view              a component drawing its blocks in views (expose.blockViewList: Code, Mdx) has
-//                         them in a menu of the group over the card and in its edit card: view= of
-//                         its props, as on the marker of a block
+//                         its own (view= of its props, as on the marker of a block, in its edit card)
+//                         and the one its reader sees it in, chosen in a menu over the card (its group;
+//                         read, over its top edge while the pointer is on it), kept by the canvas and
+//                         never written, until Keep this view makes it its own
+//                         (card-diagram-impl.md#the-view-a-reader-sees-a-card-in)
 //
 // A component drawing a canvas of React Flow itself (meta.isFlowCanvas: a card diagram, its animation,
 // its switch) is drawn in the card as a **tile** (its icon, its name), and its canvas in a dialog of the
@@ -194,9 +203,10 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 
 	// the card left while its component is edited: what it reported is in the draft, the session ends
 	// (not while its canvas is open in its dialog: the dialog is the place it is edited in)
-	useEffect(() => { if (session && !isSelected && !(isCanvas && isCanvasOpen)) store.compEditEnd(); }, [session, isSelected, store, isCanvas, isCanvasOpen]);
+	// (its draft written, as a block of a document is saved when it is left)
+	useEffect(() => { if (session && !isSelected && !(isCanvas && isCanvasOpen)) editor.change(() => store.compEditEnd()); }, [session, isSelected, store, isCanvas, isCanvasOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 	const canvasClose = () => {
-		if (session) store.compEditEnd();
+		if (session) editor.change(() => store.compEditEnd());
 		isCanvasOpenSet(false);
 	};
 
@@ -213,19 +223,48 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 		}
 		editor.change(() => store.nodeCompChoose(nodeId, entry));
 	};
+	// its view: its own (view= of its props, '' the component's default), and the one its reader sees it
+	// in now, which is its own until the reader chooses another (the canvas keeps it, never saved: a
+	// code block opened from its icon to read its lines here, and closed again). The view chosen is
+	// written into the card by Keep, where the card can be written
+	const viewWritten = viewList.some((view) => view.id === data.props?.view) ? data.props.view : '';
+	const viewShownOwn = canvasStore?.compViewShownGet?.(nodeId);
+	const viewShown = viewShownOwn ?? viewWritten;
+	const isViewOwn = viewShownOwn !== undefined && viewShownOwn !== viewWritten;
+	const propsShown = isViewOwn ? cardCompPropsWithView(data.props, viewShown) : data.props ?? {};
 	const viewChange = (view) => {
 		const props = cardCompPropsWithView(data.props, view);
 		editor.change(() => store.nodeCompViewSet(nodeId, props, { isTile: cardCompViewIsTile(definition, props) }));
 	};
+	const viewShow = (view) => {
+		if (view === viewWritten) { canvasStore.compViewShownSet(nodeId, null); return; }
+		// a tile is as wide as itself; lines shown where its own view is a tile take the width of a card
+		const isTileShown = cardCompViewIsTile(definition, cardCompPropsWithView(data.props, view));
+		const isTileWritten = cardCompViewIsTile(definition, data.props);
+		canvasStore.compViewShownSet(nodeId, view, { width: isTileShown && !isTileWritten ? 'auto' : !isTileShown && isTileWritten ? CARD_COMP_WIDTH : undefined });
+	};
+	const viewKeep = () => {
+		viewChange(viewShown);
+		canvasStore?.compViewShownSet?.(nodeId, null);
+	};
+	const viewLabelOf = (id) => (id ? viewList.find((view) => view.id === id)?.label ?? id : 'Default view');
+	const isViewShowable = Boolean(canvasStore?.compViewShownSet);
 	const viewMenu = viewList.length ? (
-		<ValueMenu label="The view of the block" value={viewList.some((view) => view.id === data.props?.view) ? data.props.view : ''} values={['', ...viewList.map((view) => view.id)]}
-			valueLabels={{ '': 'Default view', ...Object.fromEntries(viewList.map((view) => [view.id, view.label ?? view.id])) }}
-			isLocked={editor?.isLocked} className="doc-card-comp-chooser is-compact" onChange={viewChange} />
+		<ValueMenu label={isViewShowable ? 'The view it is seen in here' : 'The view of the block'} value={isViewShowable ? viewShown : viewWritten} values={['', ...viewList.map((view) => view.id)]}
+			valueLabels={Object.fromEntries(['', ...viewList.map((view) => view.id)].map((id) => [id, isViewOwn && id === viewShown ? `${viewLabelOf(id)} · only here` : isViewOwn && id === viewWritten ? `${viewLabelOf(id)} · its own` : viewLabelOf(id)]))}
+			isLocked={editor?.isLocked} className="doc-card-comp-chooser is-compact" onChange={isViewShowable ? viewShow : viewChange} />
 	) : null;
-	const chooser = (isCompact) => (
+	// the view seen here written into the card, where it can be: seen so wherever the diagram is read
+	const viewKeepButton = isViewOwn && editor && !isFixed ? (
+		<button type="button" className="doc-button-dialog doc-card-comp-chooser is-compact nodrag nopan" disabled={editor.isLocked}
+			title={`Make ${viewLabelOf(viewShown)} the view of the card: written into it, so it is seen so wherever the diagram is read`}
+			onClick={(event) => { event.stopPropagation(); viewKeep(); }}>Keep this view</button>
+	) : null;
+	// the component of a card chosen once: in an empty card, or in place of one the page lacks
+	const chooser = () => (
 		<ValueMenu label="The component the card holds" value={data.comp ?? ''} values={['', ...entryList.map((entry) => entry.compName)]}
 			valueLabels={{ '': 'None', ...Object.fromEntries(entryList.map((entry) => [entry.compName, entry.label ?? entry.compName])) }}
-			isSearchable isLocked={editor?.isLocked} className={isCompact ? 'doc-card-comp-chooser is-compact' : 'doc-card-comp-chooser'} onChange={choose} />
+			isSearchable isLocked={editor?.isLocked} className="doc-card-comp-chooser" onChange={choose} />
 	);
 
 	// what the component reports: while its edit mode is open, its draft and the end of the session;
@@ -243,15 +282,17 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 		if (isAssetRef && editor) {
 			if (dataHold === 'link' && /^edit|^dataReplaceRequest$|^blockPropSetRequest$/.test(type)) return { code: -1, message: 'This card shows an item kept elsewhere: it is changed where it is kept.' };
 			const lang = pendingData?.lang || readNow?.lang || '';
-			if (type === 'editDraftChange' && (session || isInPlace)) {
-				if (payload.raw !== undefined) editor.change(() => store.nodeCompAssetDataSet(nodeId, { raw: payload.raw, lang: payload.lang ?? lang }, session ? {} : { groupKey: null }));
+			// a session keeps the draft until it ends; in place, each value reported is a step of its own
+			if (type === 'editDraftChange' && session) {
+				if (payload.raw !== undefined) store.compEditDraftSet({ raw: payload.raw, lang: payload.lang ?? lang }, { isAsset: true });
+				return { code: 0 };
+			}
+			if (type === 'editDraftChange' && isInPlace) {
+				if (payload.raw !== undefined) editor.change(() => store.nodeCompAssetDataSet(nodeId, { raw: payload.raw, lang: payload.lang ?? lang }, { groupKey: null }));
 				return { code: 0 };
 			}
 			if (type === 'editSubmitRequest' && session) {
-				editor.change(() => {
-					if (payload.raw !== undefined) store.nodeCompAssetDataSet(nodeId, { raw: payload.raw, lang: payload.lang ?? lang });
-					store.compEditEnd();
-				});
+				editor.change(() => store.compEditEnd(payload.raw !== undefined ? { raw: payload.raw, lang: payload.lang ?? lang, isAsset: true } : null));
 				return { code: 0 };
 			}
 			if (type === 'dataReplaceRequest') {
@@ -265,8 +306,9 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 			if (!docState.isEditAvailable || payload.raw === undefined) return { code: -1, message: docState.editReason || 'The component of a card is changed in the editor of its diagram.' };
 			return assetWrite(payload);
 		}
+		// a session: the draft kept by it, written when it ends (compEditEnd), never at every report
 		if (type === 'editDraftChange' && session) {
-			editor.change(() => store.nodeCompDataSet(nodeId, payload));
+			store.compEditDraftSet(payload);
 			return { code: 0 };
 		}
 		// in place: every value reported is a step of its own; there is no session to end
@@ -276,10 +318,7 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 		}
 		if ((type === 'editSubmitRequest' || type === 'editCancelRequest') && isInPlace) return { code: 0 };
 		if (type === 'editSubmitRequest' && session) {
-			editor.change(() => {
-				if (payload.raw !== undefined || payload.props !== undefined) store.nodeCompDataSet(nodeId, payload);
-				store.compEditEnd();
-			});
+			editor.change(() => store.compEditEnd(payload.raw !== undefined || payload.props !== undefined || payload.lang !== undefined ? payload : null));
 			return { code: 0 };
 		}
 		if (type === 'editCancelRequest' && session) {
@@ -348,8 +387,8 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 	const itemRead = readNow?.status === 'done' ? readNow : null;
 	const dataDrawn = reference ? pendingData ?? (itemRead ? { lang: itemRead.lang, raw: itemRead.text } : null) ?? cacheShown : null;
 	const input = dataDrawn
-		? { raw: dataDrawn.raw, lang: dataDrawn.lang || 'yaml', propsAuthored: data.props ?? {} }
-		: { raw: data.raw ?? '', lang: data.lang ?? 'yaml', propsAuthored: data.props ?? {} };
+		? { raw: dataDrawn.raw, lang: dataDrawn.lang || 'yaml', propsAuthored: propsShown }
+		: { raw: data.raw ?? '', lang: data.lang ?? 'yaml', propsAuthored: propsShown };
 	// what the page tells a component whose data is an item (CompAssetHost), and whether it is drawn from
 	// the change waiting for Save or from the copy a link keeps
 	const assetInfo = reference ? {
@@ -370,7 +409,16 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 	} : null;
 	const configRuntime = {
 		instanceId: `card-comp:${nodeId}`,
+		// the node of the diagram holding it: what a component asks its holder about the card it is in
+		// (an application answering what is joined to that card by its lines)
+		nodeId,
 		sourcePath,
+		// where the block stands, as far as how it is drawn depends on it (a document says listItem,
+		// inListItem): the whole of a card of a diagram, its box the card's (doc_page_impl_mdx_comp.md)
+		place: CARD_COMP_PLACE,
+		// which sides of the card's box are given (its size mode): a component may fill an axis given,
+		// drawing itself in whatever shape the card has (Code: its lines scroll inside it)
+		boxGiven: { width: sizeMode === 'wrap' || sizeMode === 'box', height: sizeMode === 'tall' || sizeMode === 'box' },
 		docState,
 		...(assetInfo ? { assetInfo } : {}),
 		...(hold ? { hold } : {}),
@@ -393,6 +441,14 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 	// download, an address) is not followed there, which would start a download or leave the editor with
 	// its draft; it is followed while the diagram is read
 	const linkClickHold = (event) => { if (event.target.closest?.('a[href]')) event.preventDefault(); };
+
+	// a double click on the component of a card opens its default mode (not one kept open in place,
+	// which needs none; a link is edited where it is kept): its words, lines or values are entered where
+	// they stand, as a block of a document is entered by a click
+	const modeDefault = editor && !isFixed && !isLinkInEditor && !session ? (editModeList.find((mode) => mode.isDefault) ?? editModeList[0] ?? null) : null;
+	const bodyDoubleClick = modeDefault && !(isInPlace && modeDefault === modeInPlace) && !editor.isLocked
+		? (event) => { event.stopPropagation(); store.compEditStart(nodeId, modeDefault.id); }
+		: undefined;
 
 	// the mode open in place needs no button; a link is edited where it is kept
 	const actionList = (isLinkInEditor ? [] : editModeList).filter((mode) => !(isInPlace && mode === modeInPlace)).map((mode) => ({
@@ -418,18 +474,23 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 			    component floats what is its own (the bar of its editor in a session; in place, what it has
 			    for itself as a whole, its +), so the two never stand over each other */}
 			{editor ? (
-				<div className={`doc-card-comp-over nodrag nopan${besideLeft !== null ? ' is-beside' : ''}`} style={besideLeft !== null ? { left: besideLeft } : undefined}>
+				<div className={`doc-card-comp-over nodrag nopan${besideLeft !== null ? ' is-beside' : ''}${isSelected ? ' is-over-handles' : ''}`} style={besideLeft !== null ? { left: besideLeft } : undefined}>
 					{/* its group steps aside while something is dragged (a card over a holder: the mark of the
 					    holder stands where the group was, DiagramNodeTake.js) */}
 					{isSelected && !session && !isFixed && definition && !isDragging ? (
 						<div className="doc-card-comp-bar">
 							{actionList.length ? <EditButtonGroup actionList={actionList} isLocked={editor.isLocked} ariaLabel="The component of the card" /> : null}
 							{viewMenu}
-							{chooser(true)}
-							{chooseMessage ? <span className="doc-card-comp-message" role="alert">{chooseMessage}</span> : null}
+							{viewKeepButton}
 						</div>
 					) : null}
 					<div ref={floatElementSet} className="doc-card-comp-float" />
+				</div>
+			) : viewMenu && isViewShowable && definition ? (
+				// read: the view its reader sees it in, chosen over its top edge while the pointer is on it
+				// (or while it is seen in another view than its own, so the way back stays in reach)
+				<div className={`doc-card-comp-over is-reading nodrag nopan${isViewOwn ? ' is-view-own' : ''}`}>
+					<div className="doc-card-comp-bar">{viewMenu}</div>
 				</div>
 			) : null}
 			{data.comp && !definition ? (
@@ -438,7 +499,7 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 				<div className="doc-card-comp-empty is-unknown" role="alert">
 					<TriangleAlert size={14} aria-hidden="true" />
 					<span>No component <strong>{data.comp}</strong> on this page</span>
-					{editor && !isFixed ? chooser(false) : null}
+					{editor && !isFixed ? chooser() : null}
 				</div>
 			) : data.comp && reference && !dataDrawn ? (
 				// the item it names while it is read, or one that cannot be read and of which it keeps no copy
@@ -461,7 +522,7 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 					</DocEditBlockContext.Provider>
 				</CardCompCanvas>
 			) : data.comp ? (
-				<div ref={bodyRef} className="doc-card-comp-body">
+				<div ref={bodyRef} className="doc-card-comp-body" onDoubleClick={bodyDoubleClick}>
 					<DocEditBlockContext.Provider value={null}>
 						<DocEditBlockFloatContext.Provider value={floatElement}>
 							<RegisteredComp compName={data.comp} placement="commentBlock"
@@ -474,7 +535,8 @@ export const CardComp = observer(function CardComp({ node, editor, nodeId }) {
 				<div className="doc-card-comp-empty">
 					<Puzzle size={16} aria-hidden="true" />
 					<span>{editor ? 'No component yet' : 'An empty card'}</span>
-					{editor && !isFixed ? chooser(false) : null}
+					{editor && !isFixed ? chooser() : null}
+					{chooseMessage ? <span className="doc-card-comp-message" role="alert">{chooseMessage}</span> : null}
 				</div>
 			)}
 		</div>

@@ -1,6 +1,6 @@
 import { comparer, computed, makeAutoObservable, observable } from 'mobx';
 import { parseDocument, stringify } from 'yaml';
-import { diagramGroupMapGet, diagramLegacyConvert, diagramNormalize, diagramPlacesGet, cardStandaloneNormalize, endpointIsDangling, handleRoleAccepts, lineTypeList, markerTypeList, attachPolicyList, nodeAnchorListOf } from './DiagramERData.js';
+import { CONTAIN_DIRECTION_FREE, containFreePlaceOf, diagramGroupMapGet, diagramLegacyConvert, diagramNormalize, diagramPlacesGet, cardStandaloneNormalize, endpointIsDangling, handleRoleAccepts, lineTypeList, markerTypeList, attachPolicyList, nodeAnchorListOf } from './DiagramERData.js';
 import { HANDLE_DIRECTION_LIST, handleAnchorWrite, handleIdNew, handleListOf, handleOffsetFreeOf, handleRemovePlanOf, handleSideFreeOf } from './DiagramNodeHandle.js';
 import { cardSchemaGet, cardRowAnchorBuild, cardFooterProperty, nodePropertyListGet } from './TableCardSchema.js';
 import { pathResolve, pathEquals, selectionPathBuild, selectionPathOf, tabPathGet, nodeLineListGet, cardTabList } from './DiagramEditPath.js';
@@ -105,8 +105,11 @@ export class DiagramEditStore {
 	interaction = null;
 	create = null;
 	// the component held by a card open in its own edit mode (a card-comp node: CardComp.jsx,
-	// card-diagram-impl.md#a-component-in-a-card): { nodeId, modeId, dataInitial }. Like the cell,
-	// the state of the editor, never a step; what the component reports is
+	// card-diagram-impl.md#a-component-in-a-card): { nodeId, modeId, dataInitial, draft }. Like the
+	// cell, the state of the editor, never a step. What the component reports while it is open is its
+	// draft, kept here and not in the diagram ({ raw?, lang?, props?, isAsset? }, null while nothing
+	// was reported): written once, as one step, when the session ends with it (Save, the card left),
+	// dropped by a cancel
 	compEdit = null;
 	// a removal waiting for the author to confirm it (DiagramRemove.js: what Delete takes away and
 	// what depends on it): the state of the editor, never a step; the removal itself is one
@@ -382,21 +385,59 @@ export class DiagramEditStore {
 		const node = this.nodeGet(nodeId);
 		if (this.kind !== 'diagram' || this.isStructureFixed || !node?.data?.comp || node.renderer?.type !== CARD_COMP_TYPE) return false;
 		if (this.cell) this.cellEnd();
+		if (this.compEdit && this.compEdit.nodeId !== nodeId) this.compEditEnd();
 		if (this.selection?.nodeId !== nodeId || this.selection?.rowId || this.selection?.connectionId) this.select(nodeId);
 		this.history.groupClose();
-		this.compEdit = { nodeId, modeId: String(modeId ?? ''), dataInitial: JSON.parse(JSON.stringify(node.data)) };
+		this.compEdit = { nodeId, modeId: String(modeId ?? ''), dataInitial: JSON.parse(JSON.stringify(node.data)), draft: null };
 		return true;
 	}
 
-	// the session ends with what the component reported in the draft (Save, the card left)
-	compEditEnd() {
+	// what the component open reports as its draft (editDraftChange: { raw?, lang?, props? }), kept by
+	// the session until it ends: the diagram, and whatever holds it, sees the data change once, when the
+	// session is saved, never at every key typed. isAsset: the data of the item the card names (a managed
+	// card: nodeCompAssetDataSet), not the card's own
+	compEditDraftSet({ raw, lang, props } = {}, { isAsset = false } = {}) {
+		if (!this.compEdit) return false;
+		const draft = { ...(this.compEdit.draft ?? {}), isAsset };
+		if (raw !== undefined) draft.raw = String(raw);
+		if (lang !== undefined && lang !== '') draft.lang = String(lang);
+		if (props !== undefined) draft.props = props;
+		// the session itself stays: only what reads its draft is drawn again
+		this.compEdit.draft = draft;
+		return true;
+	}
+
+	// whether the component open reported a draft that differs from what the card holds
+	get compEditIsDirty() {
+		const draft = this.compEdit?.draft;
+		if (!draft) return false;
+		const data = this.nodeGet(this.compEdit.nodeId)?.data ?? {};
+		const held = draft.isAsset ? (cardCompPendingOf(data) ?? {}) : data;
+		return (draft.raw !== undefined && draft.raw !== String(held.raw ?? ''))
+			|| (draft.lang !== undefined && draft.lang !== String(held.lang ?? ''))
+			|| (draft.props !== undefined && JSON.stringify(draft.props ?? {}) !== JSON.stringify(held.props ?? {}));
+	}
+
+	// the session ends (Save, the card left): its draft, when it differs, written into the diagram as
+	// one step, with what the last report adds (change: the payload of editSubmitRequest)
+	compEditEnd(change = null) {
 		if (!this.compEdit) return;
+		const { nodeId, draft: draftHeld } = this.compEdit;
+		const draft = change && (change.raw !== undefined || change.lang !== undefined || change.props !== undefined)
+			? { ...(draftHeld ?? {}), ...Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined)), isAsset: draftHeld?.isAsset ?? Boolean(change.isAsset) }
+			: draftHeld;
 		this.compEdit = null;
 		this.history.groupClose();
+		if (draft) {
+			const { isAsset, ...dataChange } = draft;
+			if (isAsset) { if (dataChange.raw !== undefined) this.nodeCompAssetDataSet(nodeId, dataChange, { groupKey: null }); }
+			else this.nodeCompDataSet(nodeId, dataChange, { groupKey: null });
+		}
 	}
 
 	// the session given up: the card holds again what it held, and the session leaves no step (its
-	// group ends where it started, as a cell restored by Escape: DiagramEditHistory.js)
+	// group ends where it started, as a cell restored by Escape: DiagramEditHistory.js); its draft is
+	// dropped
 	compEditCancel() {
 		if (!this.compEdit) return;
 		const { nodeId, dataInitial } = this.compEdit;
@@ -438,13 +479,15 @@ export class DiagramEditStore {
 	// node without id and place, { idPrefix, renderer, size, data, handles }). One step; what it went
 	// to is selected. -> the id of that node, null when refused
 	// containerId, index: a node of its own put at once into a container, at that index of what it holds
+	// (a container laid out freely: position is its place in the body; another places it itself)
 	nodeRelease(holderId, holderData, released, { position = null, takerId = null, takerData = null, containerId = null, index = null } = {}) {
 		if (this.kind !== 'diagram' || this.isStructureFixed || !this.nodeGet(holderId)) return null;
 		if (takerId && (!this.nodeGet(takerId) || takerId === holderId)) return null;
 		if (!takerId && (!released || !position)) return null;
 		const { idPrefix = 'node', ...nodeRest } = released ?? {};
-		const node = takerId ? null : { id: idNext(idPrefix, this.nodes), ...nodeRest, ...(nodeRest.renderer?.type === CARD_COMP_TYPE ? { data: this.cardDataOfNew(nodeRest.data) } : {}), position: { x: Math.round(position.x), y: Math.round(position.y) } };
 		const container = !takerId && containerId ? this.nodeGet(containerId) : null;
+		const isPlaceOwn = !container || this.containIsFree(containerId);
+		const node = takerId ? null : { id: idNext(idPrefix, this.nodes), ...nodeRest, ...(nodeRest.renderer?.type === CARD_COMP_TYPE ? { data: this.cardDataOfNew(nodeRest.data) } : {}), ...(isPlaceOwn ? { position: { x: Math.round(position.x), y: Math.round(position.y) } } : {}) };
 		const isChanged = this.changeApply(documentNext => {
 			documentNext.setIn([...this.nodePathGet(holderId), 'data'], documentNext.createNode(holderData));
 			if (takerId) documentNext.setIn([...this.nodePathGet(takerId), 'data'], documentNext.createNode(takerData));
@@ -1377,6 +1420,18 @@ export class DiagramEditStore {
 	// the container holding a node, as written: its id, or null
 	containerOfGet(nodeId) { return this.nodes.find(node => node.contain?.nodeIdList?.includes(nodeId))?.id ?? null; }
 	nodeIsContainer(nodeId) { return typeof this.registry?.kindByType[this.nodeGet(nodeId)?.renderer?.type]?.contract.containLayoutOf === 'function'; }
+	// whether a container lays out what it holds freely (each where it is put: the position of a node
+	// it holds is its place in the body), as its kind says of its data now
+	containIsFree(containerId) {
+		const node = this.nodeGet(containerId);
+		const contract = this.registry?.kindByType[node?.renderer?.type]?.contract;
+		if (typeof contract?.containLayoutOf !== 'function') return false;
+		try {
+			return contract.containLayoutOf(node.data ?? {})?.direction === CONTAIN_DIRECTION_FREE;
+		} catch {
+			return false;
+		}
+	}
 	// a container in words: its title without its icons, '' when it has none
 	containerNameGet(containerId) { return cardIconTextStrip(this.nodeGet(containerId)?.data?.title ?? ''); }
 
@@ -1408,35 +1463,69 @@ export class DiagramEditStore {
 		if (!node || nodeId === containerId) return 'It cannot hold itself.';
 		if (node.around) return 'A block drawn around others is not held.';
 		if (node.pin !== undefined) return 'A node pinned to the view is not held.';
-		for (let id = this.containerOfGet(containerId); id; id = this.containerOfGet(id)) if (id === nodeId) return 'It holds this container.';
+		for (let id = this.holdParentGet(containerId); id; id = this.holdParentGet(id)) if (id === nodeId) return 'It holds this container.';
+		if (this.nodeIsGroup(nodeId) && !this.containIsFree(containerId)) return 'A group stands only in a container laying out freely (each where it is put): this one arranges what it holds.';
+		// what the kind of the container says it takes (contract.containReasonOf: '' when it takes it)
+		const container = this.nodeGet(containerId);
+		const contract = this.registry?.kindByType[container?.renderer?.type]?.contract;
+		if (typeof contract?.containReasonOf === 'function') {
+			const reason = contract.containReasonOf({ container, node, isGroup: this.nodeIsGroup(nodeId), isContainer: this.nodeIsContainer(nodeId) });
+			if (reason) return String(reason);
+		}
 		return '';
 	}
 
 	// a node put into a container at an index of what it holds (the end when absent): taken out of the
-	// container it was in, so the same command reorders and moves from one container to another
-	nodeContainSet(containerId, nodeId, index = null) {
+	// container it was in, so the same command reorders and moves from one container to another.
+	// option.position: where it stands in the body of a container laid out freely (from the body's top
+	// left corner: containFreePlaceOf), written as its position; moved there, it is a move inside it.
+	// A node coming in without one has its position taken away: a container places it itself (a free
+	// one where its grid would), so a container later laid out freely shows it where its grid put it
+	nodeContainSet(containerId, nodeId, index = null, { position = null } = {}) {
 		if (this.kind !== 'diagram' || this.isStructureFixed) return false;
 		const reason = this.nodeContainReasonGet(containerId, nodeId);
 		if (reason) { this.message = reason; return false; }
 		const container = this.nodeGet(containerId);
+		const node = this.nodeGet(nodeId);
+		const isFree = this.containIsFree(containerId);
 		const listBefore = container.contain?.nodeIdList ?? [];
 		const listWithout = listBefore.filter(id => id !== nodeId);
 		const at = Math.max(0, Math.min(listWithout.length, index ?? listWithout.length));
 		const listNext = [...listWithout.slice(0, at), nodeId, ...listWithout.slice(at)];
 		const fromId = this.containerOfGet(nodeId);
-		if (fromId === containerId && listNext.join('\u0000') === listBefore.join('\u0000')) return true;
+		const place = isFree && position ? { x: Math.max(0, Math.round(position.x)), y: Math.max(0, Math.round(position.y)) } : null;
+		const isPlaceSame = !place || (node.position && node.position !== 'auto' && node.position.x === place.x && node.position.y === place.y);
+		if (fromId === containerId && listNext.join('\u0000') === listBefore.join('\u0000') && isPlaceSame) return true;
 		return this.changeApply(documentNext => {
 			if (fromId && fromId !== containerId) {
 				const from = this.nodeGet(fromId);
 				documentNext.setIn([...this.nodePathGet(fromId), 'contain', 'nodeIdList'], documentNext.createNode(from.contain.nodeIdList.filter(id => id !== nodeId)));
 			}
 			documentNext.setIn([...this.nodePathGet(containerId), 'contain'], documentNext.createNode({ ...(container.contain ?? {}), nodeIdList: listNext }));
+			const positionPath = [...this.nodePathGet(nodeId), 'position'];
+			if (place) documentNext.setIn(positionPath, documentNext.createNode(place));
+			else if (fromId !== containerId && !node.isPositionLocked && documentNext.hasIn(positionPath)) documentNext.deleteIn(positionPath);
+			// held by one at most: out of the group it was in (a group around what it holds left with nothing goes)
+			if (this.groupOfGet(nodeId)) {
+				const parentOfNext = new Map(this.groupMap);
+				parentOfNext.delete(nodeId);
+				this.nodeDeleteWrite(documentNext, [...this.groupMembershipWrite(documentNext, parentOfNext)]);
+			}
 		});
 	}
 
 	// a node taken out of its container, standing where it was let go (position), a node of its own
+	// on the canvas. One lying in its body through a group (holdSpaceGet) leaves that group
 	nodeContainRelease(nodeId, position) {
 		const containerId = this.containerOfGet(nodeId);
+		if (!containerId && this.holdSpaceGet(nodeId) && position) {
+			return this.changeApply(documentNext => {
+				documentNext.setIn([...this.nodePathGet(nodeId), 'position'], documentNext.createNode({ x: Math.round(position.x), y: Math.round(position.y) }));
+				const parentOfNext = new Map(this.groupMap);
+				parentOfNext.delete(nodeId);
+				this.nodeDeleteWrite(documentNext, [...this.groupMembershipWrite(documentNext, parentOfNext)]);
+			});
+		}
 		if (!containerId || !position) return false;
 		const container = this.nodeGet(containerId);
 		return this.changeApply(documentNext => {
@@ -1538,6 +1627,13 @@ export class DiagramEditStore {
 	nodeDeleteWrite(documentNext, idList, positionGet) {
 		const idSet = new Set(idList);
 		this.endpointsDetach(documentNext, endpoint => idSet.has(endpoint.nodeId), positionGet);
+		// no container names what goes (a group left with nothing, in a container: holding things is one tree)
+		for (const container of this.nodes) {
+			if (!container.contain || idSet.has(container.id)) continue;
+			const path = [...this.nodePathGet(container.id), 'contain', 'nodeIdList'];
+			const now = documentNext.getIn(path)?.toJSON?.() ?? container.contain.nodeIdList ?? [];
+			if (now.some(id => idSet.has(id))) documentNext.setIn(path, documentNext.createNode(now.filter(id => !idSet.has(id))));
+		}
 		for (const index of idList.map(id => this.nodes.findIndex(node => node.id === id)).filter(index => index >= 0).sort((a, b) => b - a)) documentNext.deleteIn(['nodes', index]);
 	}
 
@@ -1546,37 +1642,14 @@ export class DiagramEditStore {
 	get groupType() { return Object.values(this.registry?.kindByType ?? {}).find(kind => kind.contract?.isGroup === true)?.type ?? null; }
 
 	groupCreateReasonGet(nodeIdList) {
-		if (this.kind !== 'diagram' || this.isStructureFixed) return 'The structure of this diagram is given here.';
 		if (!this.groupType) return 'This diagram has no groups.';
-		const nodeList = (nodeIdList ?? []).map(id => this.nodeGet(id)).filter(Boolean);
-		if (!nodeList.length) return 'Select what to group first.';
-		if (nodeList.some(node => node.pin !== undefined)) return 'A node pinned to the viewport is on no canvas to group.';
-		return '';
+		return this.holdReasonGet(nodeIdList, { type: this.groupType });
 	}
 
-	// a new group holding nodes, as one step, selected. What a group among them holds goes with that
-	// group; the new group goes into the deepest group holding all of them (they leave the groups they
-	// were in), and stands before the first of them among the nodes, so it is drawn under them. -> its id
-	groupCreate(nodeIdListGiven, { name = '' } = {}) {
-		const reason = this.groupCreateReasonGet(nodeIdListGiven);
-		if (reason) { this.message = reason; return null; }
-		const givenSet = new Set(nodeIdListGiven.filter(id => this.nodeGet(id)));
-		const idList = this.nodes.map(node => node.id).filter(id => givenSet.has(id) && !this.groupAncestorIdListGet(id).some(groupId => givenSet.has(groupId)));
-		const chainList = idList.map(id => this.groupAncestorIdListGet(id));
-		const parentId = chainList[0].find(groupId => chainList.every(chain => chain.includes(groupId))) ?? null;
-		const groupId = idNext('group', this.nodes);
-		const isChanged = this.changeApply((documentNext) => {
-			const parentOfNext = new Map(this.groupMap);
-			for (const id of idList) parentOfNext.set(id, groupId);
-			if (parentId) parentOfNext.set(groupId, parentId);
-			const goneSet = this.groupMembershipWrite(documentNext, parentOfNext, { groupNewIdSet: new Set([groupId]) });
-			this.nodeDeleteWrite(documentNext, [...goneSet]);
-			const at = Math.max(0, this.nodeIndexIn(documentNext, idList[0]));
-			documentNext.get('nodes').items.splice(at, 0, documentNext.createNode({ id: groupId, renderer: { type: this.groupType }, data: name ? { name } : {}, group: { nodeIdList: idList } }));
-		});
-		if (!isChanged) return null;
-		this.select(groupId);
-		return groupId;
+	// a new group holding nodes, as one step, selected (Ctrl/⌘ + G): holdNew of the group
+	groupCreate(nodeIdListGiven, { name = '', geometry = {} } = {}) {
+		if (!this.groupType) { this.message = 'This diagram has no groups.'; return null; }
+		return this.holdNew(nodeIdListGiven, { type: this.groupType, name, geometry });
 	}
 
 	// a group let go of, as one step: what it held goes into the group it was in (or stands alone), the
@@ -1585,7 +1658,13 @@ export class DiagramEditStore {
 		if (this.isStructureFixed || !this.nodeIsGroup(groupId)) return null;
 		const childList = [...(this.nodeGet(groupId).group?.nodeIdList ?? [])];
 		const parentId = this.groupOfGet(groupId);
+		// in a container: what it held takes its place among what the container holds, where it lies
+		const containerId = this.containerOfGet(groupId);
 		const isChanged = this.changeApply((documentNext) => {
+			if (containerId) {
+				const list = this.nodeGet(containerId).contain.nodeIdList;
+				documentNext.setIn([...this.nodePathGet(containerId), 'contain', 'nodeIdList'], documentNext.createNode(list.flatMap(id => (id === groupId ? childList : [id]))));
+			}
 			const parentOfNext = new Map(this.groupMap);
 			parentOfNext.delete(groupId);
 			for (const id of childList) { if (parentId) parentOfNext.set(id, parentId); else parentOfNext.delete(id); }
@@ -1603,9 +1682,13 @@ export class DiagramEditStore {
 		const groupId = this.groupOfGet(nodeId);
 		if (this.isStructureFixed || !groupId) return false;
 		const parentId = this.groupOfGet(groupId);
+		// a group in a container: the thing joins what the container holds, where it lies
+		const containerId = this.containerOfGet(groupId);
 		return this.changeApply((documentNext) => {
+			if (containerId) documentNext.setIn([...this.nodePathGet(containerId), 'contain', 'nodeIdList'], documentNext.createNode([...this.nodeGet(containerId).contain.nodeIdList, nodeId]));
 			const parentOfNext = new Map(this.groupMap);
 			if (parentId) parentOfNext.set(nodeId, parentId); else parentOfNext.delete(nodeId);
+			// a group around it left with nothing goes (and leaves what held it: nodeDeleteWrite)
 			this.nodeDeleteWrite(documentNext, [...this.groupMembershipWrite(documentNext, parentOfNext)]);
 		});
 	}
@@ -1616,6 +1699,343 @@ export class DiagramEditStore {
 		if (this.isStructureFixed || !this.nodeIsGroup(groupId)) return false;
 		const idList = [...this.groupDescendantIdListGet(groupId).filter(id => !this.nodeIsGroup(id)), ...this.groupDescendantIdListGet(groupId).filter(id => this.nodeIsGroup(id)).reverse(), groupId];
 		return this.stepJoin(() => idList.reduce((isAny, id) => (this.nodeGet(id) ? this.nodeRemove(id, positionGet, { boxGet }) || isAny : isAny), false));
+	}
+
+	// whether a group's frame is drawn while it is read and while it is not selected (hidden by default)
+	groupFrameSet(groupId, isShown) {
+		if (this.isStructureFixed || !this.nodeIsGroup(groupId)) return false;
+		if (Boolean(this.nodeGet(groupId).group?.isFrameShown) === Boolean(isShown)) return true;
+		return this.changeApply((documentNext) => {
+			const path = [...this.nodePathGet(groupId), 'group', 'isFrameShown'];
+			if (isShown) documentNext.setIn(path, true);
+			else if (documentNext.hasIn(path)) documentNext.deleteIn(path);
+		});
+	}
+
+	// ---------- holding things: one tree (card-diagram-impl.md#holding-things) ----------
+	// A node is held by one holding node at most: a container (its own space: what it holds lies in its
+	// body, laid out by it) or a group (no space of its own: what it holds lies where the group lies).
+	// They nest either way (a group stands in a container laying out freely). Things are put together
+	// only side by side: things chosen go under a new holding node, or into one beside them, when they
+	// are all held by the same one (or none: the canvas)
+
+	// the holding node of a node, as written: a container or a group, null for none
+	holdParentGet(nodeId) { return this.containerOfGet(nodeId) ?? this.groupOfGet(nodeId); }
+	nodeIsHold(nodeId) { return this.nodeIsGroup(nodeId) || this.nodeIsContainer(nodeId); }
+	// the holding nodes holding a node, the nearest first (containers and groups)
+	holdAncestorIdListGet(nodeId) {
+		const idList = [];
+		for (let id = this.holdParentGet(nodeId); id && !idList.includes(id) && idList.length < 256; id = this.holdParentGet(id)) idList.push(id);
+		return idList;
+	}
+	// what a holding node holds, in order
+	holdChildIdListGet(nodeId) { const node = this.nodeGet(nodeId); return [...(node?.contain?.nodeIdList ?? node?.group?.nodeIdList ?? [])]; }
+	// what lies directly on the canvas (held by nothing), in the order of the nodes
+	get holdRootIdList() { return this.nodes.filter(node => node.pin === undefined && !this.holdParentGet(node.id)).map(node => node.id); }
+	// the container whose body a node lies in (through the groups holding it), null: the canvas
+	holdSpaceGet(nodeId) {
+		const seen = new Set([nodeId]);
+		for (let id = this.holdParentGet(nodeId); id && !seen.has(id); id = this.holdParentGet(id)) {
+			seen.add(id);
+			if (this.nodeIsContainer(id)) return id;
+		}
+		return null;
+	}
+	// everything under a holding node, at every depth
+	holdDescendantIdSetGet(nodeId) {
+		const idSet = new Set();
+		const visit = (id) => { for (const child of this.holdChildIdListGet(id)) if (!idSet.has(child)) { idSet.add(child); visit(child); } };
+		visit(nodeId);
+		return idSet;
+	}
+	// the kinds a new holding node may be of: the group of the registry, and each container whose kind
+	// says how one is made of things chosen (contract.holdNew: { data (laying out freely), label?,
+	// idPrefix? }). -> [{ type, label, isGroup, data, idPrefix }]
+	get holdKindList() {
+		const list = [];
+		for (const kind of Object.values(this.registry?.kindByType ?? {})) {
+			if (kind.contract?.isGroup === true) list.push({ type: kind.type, label: kind.label ?? 'Group', isGroup: true, data: {}, idPrefix: 'group' });
+			else if (typeof kind.contract?.containLayoutOf === 'function' && kind.contract.holdNew) list.push({ type: kind.type, label: kind.contract.holdNew.label ?? kind.label ?? 'Container', isGroup: false, data: { ...(kind.contract.holdNew.data ?? {}) }, idPrefix: kind.contract.holdNew.idPrefix ?? 'container' });
+		}
+		return list.sort((a, b) => Number(b.isGroup) - Number(a.isGroup));
+	}
+	// the things chosen, as they go: each once, without what a holding node among them holds (it goes
+	// with it), in the order of the nodes
+	holdChosenIdListGet(idList) {
+		const givenSet = new Set((idList ?? []).filter(id => this.nodeGet(id)));
+		const isUnderChosen = (id) => {
+			const seen = new Set([id]);
+			for (let parentId = this.holdParentGet(id); parentId && !seen.has(parentId); parentId = this.holdParentGet(parentId)) {
+				if (givenSet.has(parentId)) return true;
+				seen.add(parentId);
+			}
+			return false;
+		};
+		return this.nodes.map(node => node.id).filter(id => givenSet.has(id) && !isUnderChosen(id));
+	}
+	// the holding nodes beside the things chosen (held where they are held) that they may go into: groups
+	// (isGroup) or containers. -> [id]
+	holdSiblingIdListGet(idList, { isGroup }) {
+		const chosen = this.holdChosenIdListGet(idList);
+		if (!chosen.length) return [];
+		const parentId = this.holdParentGet(chosen[0]);
+		const siblingList = parentId ? this.holdChildIdListGet(parentId) : this.holdRootIdList;
+		return siblingList.filter(id => !chosen.includes(id) && (isGroup ? this.nodeIsGroup(id) : this.nodeIsContainer(id)) && !this.holdReasonGet(chosen, { into: id }));
+	}
+	// why things chosen cannot be put under a new holding node of a type (type), or into one (into); ''
+	// when they can. Only things side by side go together: all held by the same one, or by none
+	holdReasonGet(idList, { type = null, into = null } = {}) {
+		if (this.kind !== 'diagram' || this.isStructureFixed) return 'The structure of this diagram is given here.';
+		const chosen = this.holdChosenIdListGet(idList);
+		if (!chosen.length) return 'Select what to put together first.';
+		const nodeList = chosen.map(id => this.nodeGet(id));
+		if (nodeList.some(node => node.pin !== undefined)) return 'A node pinned to the viewport is on no canvas.';
+		if (nodeList.some(node => node.isDerived)) return 'A node a feature makes is placed by it, and is not held.';
+		const parentSet = new Set(chosen.map(id => this.holdParentGet(id) ?? ''));
+		if (parentSet.size > 1) return 'They are not side by side: only things held where the others are (on the canvas, or in one group or container) are put together.';
+		const parentId = [...parentSet][0];
+		if (into !== null) {
+			if (!this.nodeIsHold(into)) return 'It holds nothing.';
+			if (chosen.includes(into)) return 'It cannot hold itself.';
+			if ((this.holdParentGet(into) ?? '') !== parentId) return 'It is not beside them: things go into a group or a container standing where they are.';
+			if (this.nodeIsContainer(into)) for (const id of chosen) { const reason = this.nodeContainReasonGet(into, id); if (reason) return reason; }
+			return '';
+		}
+		const kindNew = this.holdKindList.find(kind => kind.type === type);
+		if (!kindNew) return 'This diagram makes none of these.';
+		if (kindNew.isGroup && parentId && this.nodeIsContainer(parentId) && !this.containIsFree(parentId)) return 'A group stands only in a container laying out freely (each where it is put): theirs arranges what it holds.';
+		// the new one stands where they are: in a container, as that container's kind takes it
+		if (parentId && this.nodeIsContainer(parentId)) {
+			const container = this.nodeGet(parentId);
+			const contract = this.registry?.kindByType[container?.renderer?.type]?.contract;
+			const reason = typeof contract?.containReasonOf === 'function' ? contract.containReasonOf({ container, node: { id: '', renderer: { type }, data: { ...kindNew.data } }, isGroup: kindNew.isGroup, isContainer: !kindNew.isGroup }) : '';
+			if (reason) return String(reason);
+		}
+		return '';
+	}
+	// the box of things as drawn (geometry.boxGet), their union; null when none is known
+	holdBoxOf(idList, geometry) {
+		const boxList = idList.map(id => geometry?.boxGet?.(id)).filter(Boolean);
+		if (!boxList.length) return null;
+		const x = Math.min(...boxList.map(box => box.x));
+		const y = Math.min(...boxList.map(box => box.y));
+		return { x, y, width: Math.max(...boxList.map(box => box.x + box.width)) - x, height: Math.max(...boxList.map(box => box.y + box.height)) - y };
+	}
+	// where things chosen lie in another space, as they lie to each other: each placed thing among them
+	// (a group around what it holds places nothing of its own: what it holds, at every depth, is placed
+	// in its stead), from where it is drawn (geometry.boxGet) less the corner of their box (from), plus
+	// offset. -> Map id -> position
+	//   isClamped   kept at 0 or more (a body); not on the canvas
+	holdPositionMapOf(chosen, geometry, from, offset = { x: 0, y: 0 }, { isClamped = true } = {}) {
+		const positionById = new Map();
+		if (!from) return positionById;
+		const clamp = value => (isClamped ? Math.max(0, value) : value);
+		const visit = (id) => {
+			const node = this.nodeGet(id);
+			if (!node || positionById.has(id)) return;
+			const isFitGroup = Boolean(node.group) && nodeSizeModeOf(node) === 'fit';
+			const drawn = isFitGroup ? null : geometry.boxGet?.(id);
+			if (drawn) positionById.set(id, { x: clamp(Math.round(drawn.x - from.x + offset.x)), y: clamp(Math.round(drawn.y - from.y + offset.y)) });
+			if (node.group) for (const child of node.group.nodeIdList ?? []) visit(child);
+		};
+		for (const id of chosen) visit(id);
+		return positionById;
+	}
+	// things chosen put under a new holding node of a type, as one step, the new one selected: a group
+	// (each keeps its place) or a container drawn around them, laying them out where they are (its kind's
+	// holdNew data). It stands where they were held (on the canvas, in their group or container), before
+	// the first of them among the nodes, so it is drawn under them.
+	//   geometry   { boxGet(id) -> { x, y, width, height } as drawn, placedGet(containerId) -> as placed }
+	// -> its id, null when refused
+	holdNew(idList, { type, name = '', geometry = {} } = {}) {
+		const reason = this.holdReasonGet(idList, { type });
+		if (reason) { this.message = reason; return null; }
+		const kindNew = this.holdKindList.find(kind => kind.type === type);
+		const chosen = this.holdChosenIdListGet(idList);
+		const parentId = this.holdParentGet(chosen[0]);
+		const parentIsContainer = Boolean(parentId) && this.nodeIsContainer(parentId);
+		const newId = idNext(kindNew.idPrefix, this.nodes);
+		let nodeNew;
+		const positionByChosen = new Map();
+		if (kindNew.isGroup) {
+			nodeNew = { id: newId, renderer: { type }, data: name ? { name } : {}, group: { nodeIdList: chosen } };
+		} else {
+			const contract = this.registry.kindByType[type].contract;
+			const layout = contract.containLayoutOf(kindNew.data);
+			const insetInput = layout.inset ?? 0;
+			const inset = typeof insetInput === 'number' ? { top: insetInput, right: insetInput, bottom: insetInput, left: insetInput } : { top: 0, right: 0, bottom: 0, left: 0, ...insetInput };
+			const box = this.holdBoxOf(chosen, geometry) ?? { x: 0, y: 0, width: contract.sizeDefault?.width ?? 300, height: contract.sizeDefault?.height ?? 140 };
+			const at = { x: Math.round(box.x - inset.left), y: Math.round(box.y - inset.top) };
+			const size = { width: Math.max(contract.sizeMin?.width ?? 0, Math.round(box.width + inset.left + inset.right)), height: Math.max(contract.sizeMin?.height ?? 0, Math.round(box.height + inset.top + inset.bottom)) };
+			// where it stands: on the canvas, in the body of the container its things lay in (laying out
+			// freely), or where a container arranging them puts it
+			const spaceId = this.holdSpaceGet(chosen[0]);
+			const position = !spaceId ? at : this.containIsFree(spaceId) ? containFreePlaceOf(geometry.placedGet?.(spaceId), at, size.width) : null;
+			// each where it was, in its body (what a group among them holds too)
+			for (const [id, position] of this.holdPositionMapOf(chosen, geometry, box)) positionByChosen.set(id, position);
+			nodeNew = { id: newId, renderer: { type }, data: { ...kindNew.data, ...(name ? { title: name } : {}) }, ...(position ? { position } : {}), size, contain: { nodeIdList: chosen }, handles: [] };
+		}
+		const isChanged = this.changeApply((documentNext) => {
+			for (const [id, position] of positionByChosen) documentNext.setIn([...this.nodePathGet(id), 'position'], documentNext.createNode(position));
+			if (parentIsContainer) {
+				// it takes their place among what the container holds (at the first of them)
+				const list = this.nodeGet(parentId).contain.nodeIdList;
+				const at = Math.min(...chosen.map(id => list.indexOf(id)).filter(index => index >= 0));
+				const listNext = list.filter(id => !chosen.includes(id));
+				listNext.splice(Math.max(0, Math.min(listNext.length, at)), 0, newId);
+				documentNext.setIn([...this.nodePathGet(parentId), 'contain', 'nodeIdList'], documentNext.createNode(listNext));
+			}
+			const parentOfNext = new Map(this.groupMap);
+			for (const id of chosen) { if (kindNew.isGroup) parentOfNext.set(id, newId); else parentOfNext.delete(id); }
+			if (parentId && !parentIsContainer) parentOfNext.set(newId, parentId);
+			const goneSet = this.groupMembershipWrite(documentNext, parentOfNext, { groupNewIdSet: new Set([newId]) });
+			this.nodeDeleteWrite(documentNext, [...goneSet]);
+			const at = Math.max(0, this.nodeIndexIn(documentNext, chosen[0]));
+			documentNext.get('nodes').items.splice(at, 0, documentNext.createNode(nodeNew));
+		});
+		if (!isChanged) return null;
+		this.select(newId);
+		return newId;
+	}
+	// things chosen put into a holding node beside them, as one step: a group holds them where they are;
+	// a container laying out freely takes them as they lie to each other, under what it holds, one
+	// arranging them takes them at its end. -> true when done
+	holdPut(idList, into, { geometry = {} } = {}) {
+		const reason = this.holdReasonGet(idList, { into });
+		if (reason) { this.message = reason; return false; }
+		const chosen = this.holdChosenIdListGet(idList);
+		const parentId = this.holdParentGet(chosen[0]);
+		const parentIsContainer = Boolean(parentId) && this.nodeIsContainer(parentId);
+		const isIntoGroup = this.nodeIsGroup(into);
+		const positionByChosen = new Map();
+		// a container of a size given grows to show what goes into it (never shrinks)
+		let sizeNext = null;
+		if (!isIntoGroup && this.containIsFree(into)) {
+			const box = this.holdBoxOf(chosen, geometry);
+			const placed = geometry.placedGet?.(into);
+			const gap = Number(placed?.gap) || 8;
+			const top = this.holdChildIdListGet(into).length && placed ? Math.round(placed.contentHeight + gap) : 0;
+			for (const [id, position] of this.holdPositionMapOf(chosen, geometry, box, { x: 0, y: top })) positionByChosen.set(id, position);
+			const size = this.nodeGet(into)?.size;
+			if (box && size && typeof size.width === 'number' && typeof size.height === 'number') {
+				const insetInput = this.registry?.kindByType[this.nodeGet(into).renderer?.type]?.contract.containLayoutOf(this.nodeGet(into).data ?? {})?.inset ?? 0;
+				const inset = typeof insetInput === 'number' ? { top: insetInput, right: insetInput, bottom: insetInput, left: insetInput } : { top: 0, right: 0, bottom: 0, left: 0, ...insetInput };
+				const width = Math.max(size.width, Math.round(Math.max(placed?.innerWidth ?? 0, box.width) + inset.left + inset.right));
+				const height = Math.max(size.height, Math.round(top + box.height + inset.top + inset.bottom));
+				if (width !== size.width || height !== size.height) sizeNext = { ...size, width, height };
+			}
+		}
+		return this.changeApply((documentNext) => {
+			for (const id of chosen) {
+				const path = [...this.nodePathGet(id), 'position'];
+				if (!positionByChosen.has(id) && !isIntoGroup && !this.nodeGet(id).isPositionLocked && documentNext.hasIn(path)) documentNext.deleteIn(path);
+			}
+			for (const [id, position] of positionByChosen) documentNext.setIn([...this.nodePathGet(id), 'position'], documentNext.createNode(position));
+			if (parentIsContainer) {
+				documentNext.setIn([...this.nodePathGet(parentId), 'contain', 'nodeIdList'], documentNext.createNode(this.nodeGet(parentId).contain.nodeIdList.filter(id => !chosen.includes(id))));
+			}
+			if (!isIntoGroup) {
+				const into_ = this.nodeGet(into);
+				documentNext.setIn([...this.nodePathGet(into), 'contain'], documentNext.createNode({ ...(into_.contain ?? {}), nodeIdList: [...(into_.contain?.nodeIdList ?? []), ...chosen] }));
+				if (sizeNext) documentNext.setIn([...this.nodePathGet(into), 'size'], documentNext.createNode(sizeNext));
+			}
+			const parentOfNext = new Map(this.groupMap);
+			for (const id of chosen) { if (isIntoGroup) parentOfNext.set(id, into); else parentOfNext.delete(id); }
+			this.nodeDeleteWrite(documentNext, [...this.groupMembershipWrite(documentNext, parentOfNext)]);
+		});
+	}
+
+	// why things chosen cannot be moved under a holding node wherever it stands (into: its id; '' the
+	// canvas, held by none), '' when they can. A move of the tree (a row dropped on another): holdPut is
+	// the command of things side by side, this one moves them from wherever they are
+	holdMoveReasonGet(idList, into = '') {
+		if (this.kind !== 'diagram' || this.isStructureFixed) return 'The structure of this diagram is given here.';
+		const chosen = this.holdChosenIdListGet(idList);
+		if (!chosen.length) return 'Select what to move first.';
+		const nodeList = chosen.map(id => this.nodeGet(id));
+		if (nodeList.some(node => node.pin !== undefined)) return 'A node pinned to the viewport is on no canvas.';
+		if (nodeList.some(node => node.isDerived)) return 'A node a feature makes is placed by it, and is not held.';
+		if (!into) return '';
+		if (!this.nodeIsHold(into)) return 'It holds nothing.';
+		if (chosen.includes(into)) return 'It cannot hold itself.';
+		for (let id = this.holdParentGet(into), count = 0; id && count < 256; id = this.holdParentGet(id), count++) if (chosen.includes(id)) return 'It lies inside what is moved.';
+		if (this.nodeIsContainer(into)) for (const id of chosen) { const reason = this.nodeContainReasonGet(into, id); if (reason) return reason; }
+		return '';
+	}
+	// things chosen moved under a holding node wherever they are, as one step (into '' : onto the canvas,
+	// held by none). Onto the canvas each stands where it is drawn; into a container laying out freely they
+	// stand as they lie to each other under what it holds (a size given grows), into one arranging them at
+	// its end (beforeId: before that one of what it holds); into a group, what lies where the group lies
+	// keeps its place, the rest stands under the group as they lie to each other. -> true when done
+	holdMove(idList, into = '', { geometry = {}, beforeId = null } = {}) {
+		const reason = this.holdMoveReasonGet(idList, into);
+		if (reason) { this.message = reason; return false; }
+		const chosen = this.holdChosenIdListGet(idList);
+		const isIntoGroup = Boolean(into) && this.nodeIsGroup(into);
+		const isIntoContainer = Boolean(into) && !isIntoGroup;
+		const isThere = chosen.every(id => (this.holdParentGet(id) ?? '') === (into || ''));
+		if (isThere && !(isIntoContainer && beforeId !== null)) return false;
+		const positionById = new Map();
+		let isPositionDropped = false;
+		let sizeNext = null;
+		const gapBelow = 16;
+		if (!into) {
+			// onto the canvas, where each is drawn (what a group among them holds too)
+			if (!isThere) for (const [id, position] of this.holdPositionMapOf(chosen, geometry, { x: 0, y: 0 }, { x: 0, y: 0 }, { isClamped: false })) positionById.set(id, position);
+		} else if (isIntoContainer) {
+			const movingList = chosen.filter(id => this.holdParentGet(id) !== into);
+			if (this.containIsFree(into) && movingList.length) {
+				const box = this.holdBoxOf(movingList, geometry);
+				const placed = geometry.placedGet?.(into);
+				const gap = Number(placed?.gap) || 8;
+				const heldList = this.holdChildIdListGet(into).filter(id => !chosen.includes(id));
+				const top = heldList.length && placed ? Math.round(placed.contentHeight + gap) : 0;
+				for (const [id, position] of this.holdPositionMapOf(movingList, geometry, box, { x: 0, y: top })) positionById.set(id, position);
+				const size = this.nodeGet(into)?.size;
+				if (box && size && typeof size.width === 'number' && typeof size.height === 'number') {
+					const insetInput = this.registry?.kindByType[this.nodeGet(into).renderer?.type]?.contract.containLayoutOf(this.nodeGet(into).data ?? {})?.inset ?? 0;
+					const inset = typeof insetInput === 'number' ? { top: insetInput, right: insetInput, bottom: insetInput, left: insetInput } : { top: 0, right: 0, bottom: 0, left: 0, ...insetInput };
+					const width = Math.max(size.width, Math.round(Math.max(placed?.innerWidth ?? 0, box.width) + inset.left + inset.right));
+					const height = Math.max(size.height, Math.round(top + box.height + inset.top + inset.bottom));
+					if (width !== size.width || height !== size.height) sizeNext = { ...size, width, height };
+				}
+			} else if (!this.containIsFree(into)) isPositionDropped = true;
+		} else {
+			// into a group: the rest stands under it, in the space it lies in
+			const spaceNew = this.holdSpaceGet(into);
+			const movingList = chosen.filter(id => (this.holdSpaceGet(id) ?? null) !== (spaceNew ?? null));
+			const groupBox = geometry.boxGet?.(into);
+			const box = this.holdBoxOf(movingList, geometry);
+			if (movingList.length && groupBox && box) {
+				const corner = spaceNew ? containFreePlaceOf(geometry.placedGet?.(spaceNew), groupBox) : { x: groupBox.x, y: groupBox.y };
+				if (corner) for (const [id, position] of this.holdPositionMapOf(movingList, geometry, box, { x: corner.x, y: corner.y + groupBox.height + gapBelow }, { isClamped: Boolean(spaceNew) })) positionById.set(id, position);
+			}
+		}
+		return this.changeApply((documentNext) => {
+			for (const [id, position] of positionById) documentNext.setIn([...this.nodePathGet(id), 'position'], documentNext.createNode(position));
+			if (isPositionDropped) {
+				for (const id of chosen) {
+					const path = [...this.nodePathGet(id), 'position'];
+					if (!this.nodeGet(id).isPositionLocked && documentNext.hasIn(path)) documentNext.deleteIn(path);
+				}
+			}
+			// out of the containers holding them; into the one asked, before beforeId (else at its end)
+			for (const node of this.nodes) {
+				if (node.id === into || !node.contain?.nodeIdList?.some(id => chosen.includes(id))) continue;
+				documentNext.setIn([...this.nodePathGet(node.id), 'contain', 'nodeIdList'], documentNext.createNode(node.contain.nodeIdList.filter(id => !chosen.includes(id))));
+			}
+			if (isIntoContainer) {
+				const into_ = this.nodeGet(into);
+				const rest = (into_.contain?.nodeIdList ?? []).filter(id => !chosen.includes(id));
+				const at = beforeId !== null && rest.includes(beforeId) ? rest.indexOf(beforeId) : rest.length;
+				rest.splice(at, 0, ...chosen);
+				documentNext.setIn([...this.nodePathGet(into), 'contain'], documentNext.createNode({ ...(into_.contain ?? {}), nodeIdList: rest }));
+				if (sizeNext) documentNext.setIn([...this.nodePathGet(into), 'size'], documentNext.createNode(sizeNext));
+			}
+			const parentOfNext = new Map(this.groupMap);
+			for (const id of chosen) { if (isIntoGroup) parentOfNext.set(id, into); else parentOfNext.delete(id); }
+			this.nodeDeleteWrite(documentNext, [...this.groupMembershipWrite(documentNext, parentOfNext)]);
+		});
 	}
 
 	// a group as a diagram of its own (a scene made from it: card-diagram-flexible-switch.md#a-scene-from-a-group):

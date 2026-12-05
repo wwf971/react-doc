@@ -27,11 +27,16 @@ import { CARD_ASSET_PENDING_CREATE, cardCompDataShownOf, cardCompHoldOf, cardCom
 
 export const CARD_COMP_TYPE = 'card-comp';
 
+// the place of the block a card holds (config.place of its component, as a document says listItem or
+// inListItem): the whole of a card of a diagram, its box the card's. A component may draw itself for it
+// (Code: no margins of a block, its line numbers by CodeBlockLineNumbersInCard)
+export const CARD_COMP_PLACE = 'card';
+
 // how a card takes its box (contract.sizeModeList, DiagramNodeResize.js), read from its size as
 // written: its component's own size, or a width, a height, or both given, what the component draws
 // beyond an axis given scrolling (CardComp.jsx: its body, by the rule of the box of a node)
 export const CARD_COMP_SIZE_MODE_LIST = [
-	{ id: 'fit', label: 'Its own size', note: 'As large as what it holds: nothing to resize.' },
+	{ id: 'fit', label: 'Its own size', note: 'As large as what it holds; a handle dragged gives it a size.' },
 	{ id: 'wrap', label: 'A width, its height follows', note: 'What it holds takes the width; what is wider scrolls.' },
 	{ id: 'tall', label: 'A height, its width follows', note: 'As wide as what it holds; what is higher scrolls.' },
 	{ id: 'box', label: 'A width and a height', note: 'What does not fit scrolls.' },

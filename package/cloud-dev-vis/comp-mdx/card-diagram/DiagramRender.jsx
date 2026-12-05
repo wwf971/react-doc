@@ -11,13 +11,14 @@ import { AnchoredPopover } from '../../../../main/comp-doc/popup/AnchoredPopover
 import { CARD_FOOTER_ANCHOR } from './TableCardSchema.js';
 import { cardFooterIsShown } from './TableCardData.js';
 import { nodeStyleVarsOf } from './DiagramNodeStyle.js';
-import { DiagramResizeHandles } from './DiagramResizeHandles.jsx';
-import { nodeResizeAxisListOf } from './DiagramNodeResize.js';
+import { DiagramResizeLayer } from './DiagramResizeHandles.jsx';
+import { nodeResizeModeOf, nodeResizePolicyOf } from './DiagramNodeResize.js';
 import { useNodeOverflowWatch } from './DiagramNodeOverflow.js';
 import { nodeTakeMarkText } from './DiagramNodeTake.js';
+import { DiagramNodePendingMark } from './DiagramNodePendingMark.jsx';
 import { DiagramEdgeLabel } from './DiagramEdgeLabel.jsx';
 import { HANDLE_OFFSET_STEP, HANDLE_OFFSET_STEP_FINE, handleListOf, handleOffsetFreeOf, handlePlaceOfPoint } from './DiagramNodeHandle.js';
-import { selectKeyOfConnection, selectKeyOfNode } from './DiagramSelect.js';
+import { SELECT_GESTURE_LIST, selectKeyOfConnection, selectKeyOfNode } from './DiagramSelect.js';
 
 // a click with Shift or Ctrl/⌘ puts a thing in or out of what is selected (card-diagram-impl.md#selecting-many),
 // except in a text being typed, where it is the text's (a range of words)
@@ -108,7 +109,10 @@ export const DiagramNode = observer(function DiagramNode({ id, data }) {
 					const point = handlePointMeasure(target, handle.anchor);
 					const left = (point.x - bounds.left) / scale;
 					const top = (point.y - bounds.top) / scale;
-					return [{ ...handle, left, top, isHidden: top < 0 || top > element.offsetHeight || left < -1 || left > element.offsetWidth + 1 }];
+					// hidden where its part is scrolled out of the box; a pixel spare either way, since the box
+					// is measured to a whole pixel (offsetWidth, offsetHeight) and a handle on its edge stands where
+					// the edge is (230.4 in a box said to be 230 high)
+					return [{ ...handle, left, top, isHidden: top < -1 || top > element.offsetHeight + 1 || left < -1 || left > element.offsetWidth + 1 }];
 				});
 				geometrySet(previous => JSON.stringify(previous) === JSON.stringify({ handles, missing }) ? previous : { handles, missing });
 				measurementSet?.(id, { width: element.offsetWidth, height: element.offsetHeight });
@@ -157,24 +161,38 @@ export const DiagramNode = observer(function DiagramNode({ id, data }) {
 	const connectionSelected = selection?.nodeId === id && selection.connectionId ? editor.store.connectionGet(selection.connectionId) : undefined;
 	// the node is what is selected (not one of its lines): marked on its box, for every kind. A card
 	// that draws its own selection (a table, an operator, a label) keeps its own (DiagramVisualEdit.css)
-	const isSelectedWhole = Boolean(editor) && selection?.nodeId === id && !selection.connectionId;
+	// (a node its holder is making is not selected: DiagramNodePending.js)
+	const isSelectedWhole = Boolean(editor) && selection?.nodeId === id && !selection.connectionId && !node.pending;
 	// one of many selected at once: the same frame, no resize handles (card-diagram-impl.md#selecting-many)
 	const isSelectedMany = Boolean(editor) && editor.store.selectManyHas(selectKeyOfNode(id));
-	const isConnectable = Boolean(editor) && !editor.isLocked;
+	const isConnectable = Boolean(editor) && !editor.isLocked && !node.pending;
 	// something dragged over it that it holds (DiagramNodeTake.js): it takes it, or why not; marked on
 	// its box, for every kind, as the selection is
 	const takeMark = editor?.store.nodeTakeMarkGet?.(id) ?? null;
-	// the node selected is resized by the handles on the frame of its selection, in what its box can
-	// change (DiagramNodeResize.js: the same rule for every node); not where the structure is given
 	const contract = registry?.kindByType[node.renderer?.type]?.contract;
-	// a feature of the editor placing the node may decide a part of its size itself (a session's
-	// nodeResizeAxisListGet: between two lines of a locator), which its handles then leave alone
 	// the mode of its handles (the tab Handles of its card, card-diagram-impl.md#the-handles-of-a-node):
 	// { handleId } of the one open, or null when the mode is not shown. Its handles are then named, a
 	// click opens one, a drag moves it along the edges of its part, a + stands where one may be added,
 	// and nothing else of the node is grabbed: no line starts, no resize handle is drawn
 	const handleMode = editor && !editor.isLocked && !editor.store.isStructureFixed && !node.isDerived ? editor.store.handleModeGet(id) : null;
-	const resizeAxisList = isSelectedWhole && !handleMode && !editor.isLocked && !editor.store.isStructureFixed ? (editor.featureList ?? []).reduce((axisList, session) => session.nodeResizeAxisListGet?.(id, axisList) ?? axisList, nodeResizeAxisListOf(node, contract)) : [];
+	// how the node selected is resized (DiagramNodeResize.js nodeResizePolicyOf, card-diagram-impl.md#resizing):
+	// under the rule of selecting (a node no gesture selects shows no handle) and what may be changed
+	// here (handles greyed out, with the reason, where the diagram is not changed); its axes, less what
+	// a feature placing it decides itself (a session's nodeResizeAxisListGet: between two lines of a
+	// locator). Its handles are drawn while it is selected alone and no other mode of it is open
+	const resizePolicy = isSelectedWhole ? nodeResizePolicyOf(node, contract, {
+		isSelected: true,
+		isSelectable: SELECT_GESTURE_LIST.some(gesture => editor.store.selectGestureIsAllowed(selectKeyOfNode(id), gesture)),
+		isOtherMode: Boolean(handleMode),
+		isEditable: !editor.isLocked && !editor.store.isStructureFixed,
+		editReason: editor.store.isStructureFixed ? 'The structure of this diagram is given here: its nodes keep their size.' : 'Wait: the diagram is being saved.',
+		axisAllowedListOf: axisList => (editor.featureList ?? []).reduce((list, session) => session.nodeResizeAxisListGet?.(id, list) ?? list, axisList),
+	}) : null;
+	// how its box follows a handle dragged: live, or an outline until the pointer is let go (the setting
+	// of whoever edits, DiagramResizeMode, else what the host chooses for the node, config.resizeModeOf)
+	const resizeMode = resizePolicy ? nodeResizeModeOf(node, { setting: config.compConfig?.DiagramResizeMode, modeOf: config.resizeModeOf }) : 'live';
+	// a double click on a bar of a size given lets it go: the mode without that axis, its box as drawn
+	const axisFollow = (axis, mode) => editor.change(() => editor.store.nodeSizeModeSet(id, mode, { ...(editor.nodeSizeGet?.(id) ?? {}), ...(editor.nodePositionGet?.(id) ?? {}) }));
 	// where a handle stands on a part at a side and a place along it, in the box of the node: as
 	// measure() places one (null before the node is drawn)
 	const handlePointLocalOf = (target, side, offset) => {
@@ -195,11 +213,12 @@ export const DiagramNode = observer(function DiagramNode({ id, data }) {
 	// thing selected already, so a click on one of its parts (a row, a cell) still goes where it goes
 	// With Shift or Ctrl/⌘ the click puts the node in or out of what is selected, and its content does
 	// nothing with it. Of many selected, a plain click makes it the one selected
-	const selectByClick = editorContent && !editor.isLocked ? (event) => {
+	const selectByClick = editorContent && !editor.isLocked && !node.pending ? (event) => {
 		// a handle has a click of its own (its lines, its mode); a control of the editor over the node too
 		if (event.target.closest?.('.react-flow__handle, .doc-vis-handle-add, .react-flow__resize-control')) return;
-		// Alt + click: the group it is in, or one group up from the one selected (card-diagram-impl.md#groups),
-		// also from a text being typed in it (Alt + click means nothing to a text)
+		// Alt + click: the group or container it is in, or one up from the one selected, round to the thing
+		// again above the last (card-diagram-impl.md#holding-things), also from a text being typed in it
+		// (Alt + click means nothing to a text)
 		if (event.altKey) {
 			event.stopPropagation();
 			event.preventDefault();
@@ -258,13 +277,15 @@ export const DiagramNode = observer(function DiagramNode({ id, data }) {
 		return point ? { side, offset, ...point } : null;
 	}).filter(Boolean) : [];
 	return (
-		<div ref={root} className={`doc-vis-node${node.isBackground && !editor ? ' is-background' : ''}${node.group ? ' is-group' : ''}${node.size.height === 'auto' ? ' is-height-auto' : ''}${node.isDerived ? ' is-derived' : ''}`} data-search={searchMark.state ?? undefined} data-selected={isSelectedWhole ? '' : isSelectedMany ? 'many' : undefined} data-handle-mode={handleMode ? '' : undefined} data-take={takeMark ? (takeMark.reason ? 'refused' : 'taken') : undefined} style={{ height: node.size.height === 'auto' ? 'auto' : '100%' }} onClickCapture={selectByClick}>
+		<div ref={root} className={`doc-vis-node${node.isBackground && !editor ? ' is-background' : ''}${node.group ? ' is-group' : ''}${node.size.height === 'auto' ? ' is-height-auto' : ''}${node.isDerived ? ' is-derived' : ''}`} data-search={searchMark.state ?? undefined} data-selected={isSelectedWhole ? '' : isSelectedMany ? 'many' : undefined} data-handle-mode={handleMode ? '' : undefined} data-take={takeMark ? (takeMark.reason ? 'refused' : 'taken') : undefined} data-pending={node.pending?.state} style={{ height: node.size.height === 'auto' ? 'auto' : '100%' }} onClickCapture={selectByClick}>
 			{takeMark ? <div className="doc-vis-take-mark nodrag nopan" role="status">{nodeTakeMarkText(takeMark)}</div> : null}
 			<div ref={contentRef} className="doc-vis-node-content not-prose" style={nodeStyleVarsOf(node)}>
 				<DiagramNodeContent id={id} node={node} config={config} registry={registry} editor={editorContent} anchorRef={anchorRef} visualization={visualization} />
 			</div>
 			{geometry.missing.length ? <div className="doc-vis-node-error" role="alert">Missing anchors: {geometry.missing.join(', ')}</div> : null}
-			{resizeAxisList.length ? <DiagramResizeHandles nodeId={id} editor={editor} axisList={resizeAxisList} handleList={node.handles} sizeMin={contract?.sizeMin} cornerMode={config.compConfig?.DiagramResizeCorner} /> : null}
+			{/* a node its holder is making: what it says of itself, what may be done about it (DiagramNodePending.js) */}
+			{node.pending ? <DiagramNodePendingMark pending={node.pending} onAction={config.nodePendingAction ? (actionId) => config.nodePendingAction(id, actionId) : null} /> : null}
+			{resizePolicy?.isShown ? <DiagramResizeLayer nodeId={id} editor={editor} policy={resizePolicy} onAxisFollow={axisFollow} sizeMin={contract?.sizeMin} cornerMode={config.compConfig?.DiagramResizeCorner} mode={resizeMode} /> : null}
 			{handleDrawnList.map(handle => {
 				const isSelected = Boolean(connectionSelected) && ['source', 'target'].some(role => !endpointIsDangling(connectionSelected[role]) && connectionSelected[role].nodeId === id && connectionSelected[role].handleId === handle.id);
 				const count = editor ? editor.store.handleConnectionCountGet(id, handle.id) : 0;
@@ -338,7 +359,8 @@ export const DiagramCreateNode = observer(function DiagramCreateNode({ data }) {
 	const rootRef = useRef(null);
 	if (!editor) return null;
 	// the panel of a thing (a right-click on a node or a line: create.target) lists what can be
-	// done with it, the actions of the host and of the features, and nothing to add
+	// done with it: the actions of the engine and the features built for it, those of the host that
+	// say they are for it (DiagramCreateTarget.js), and nothing to add
 	const target = editor.store.create?.target;
 	const isOfThing = Boolean(target) && target.kind !== 'canvas';
 	// the panel of a line let go there (create.connect): what can take the line, and nothing else to do

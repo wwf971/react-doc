@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { observer } from 'mobx-react-lite';
 import { ArrowDown, ArrowUp, Trash2, X } from '../../../../main/frontend/UICommon.js';
@@ -29,14 +29,29 @@ import { DiagramColorValue } from './DiagramColorValue.jsx';
 // { model, anchorRectGet(), close() }: the same component beside another principal.
 // headActionList: buttons of its head before the close button, [{ id, label, Icon, act }] (a
 // feature of the editor offering to dock the card in a place of its own)
+//
+// Where it stands is followed at every frame (a pan, a label dragged along its line, a card moved)
+// and written on its element, never by drawing it again: drawn again at every frame, all it holds
+// (the PropEditor, its column of names measured) was laid out at every frame, and a pan or a drag
+// with the card open stuttered (card-diagram-impl.md#the-edit-card-follows-without-drawing)
 export const DiagramEditCard = observer(function DiagramEditCard({ editor, onKeyDown, card, headActionList }) {
 	const panelRef = useRef(null);
+	// the element last placed and where; an element made anew (the card shown again) is hidden from
+	// the moment it is attached until the frame places it, so it never shows anywhere else
+	const placedRef = useRef({ panel: null, left: null, top: null, maxHeight: null });
+	const panelRefSet = useCallback((panel) => {
+		panelRef.current = panel;
+		if (panel && panel !== placedRef.current.panel) {
+			placedRef.current = { panel, left: null, top: null, maxHeight: null };
+			panel.style.visibility = 'hidden';
+		}
+	}, []);
 	// the width of an anchor that holds it (the label of a line: holdKey), in units of the canvas
 	const heldRef = useRef(null);
-	const [position, positionSet] = useState(null);
 	const cardRef = useRef(card);
 	cardRef.current = card;
-	useEffect(() => {
+	// placed before the first paint, then at every frame where it has moved
+	useLayoutEffect(() => {
 		let frame;
 		const update = () => {
 			let rect = cardRef.current ? cardRef.current.anchorRectGet() : editor.anchorRectGet();
@@ -50,7 +65,8 @@ export const DiagramEditCard = observer(function DiagramEditCard({ editor, onKey
 				rect = { ...rect, left: center - (widthCanvas * zoom) / 2, right: center + (widthCanvas * zoom) / 2, width: widthCanvas * zoom };
 			} else heldRef.current = null;
 			const panel = panelRef.current;
-			if (rect && panel) {
+			const placed = placedRef.current;
+			if (rect && panel && placed.panel === panel) {
 				const width = panel.offsetWidth;
 				const isRight = rect.right + width + 16 <= innerWidth;
 				const isLeft = !isRight && rect.left - width - 16 >= 0;
@@ -61,7 +77,13 @@ export const DiagramEditCard = observer(function DiagramEditCard({ editor, onKey
 					top: Math.round(Math.max(8, Math.min(innerHeight - 200, top))),
 				};
 				next.maxHeight = innerHeight - next.top - 8;
-				positionSet(previous => previous?.left === next.left && previous?.top === next.top && previous?.maxHeight === next.maxHeight ? previous : next);
+				if (placed.left !== next.left || placed.top !== next.top || placed.maxHeight !== next.maxHeight) {
+					panel.style.left = `${next.left}px`;
+					panel.style.top = `${next.top}px`;
+					panel.style.maxHeight = `${next.maxHeight}px`;
+					if (placed.left === null) panel.style.visibility = 'visible';
+					placedRef.current = { panel, ...next };
+				}
 			}
 			frame = requestAnimationFrame(update);
 		};
@@ -70,9 +92,10 @@ export const DiagramEditCard = observer(function DiagramEditCard({ editor, onKey
 	}, [editor]);
 	const model = card ? card.model : cardModelBuild(editor);
 	if (!model) return null;
-	// a card the host draws may ask for more room than the fields of the editor take (view.width)
-	const width = model.view?.type === 'host' && model.view.width ? { width: model.view.width } : {};
-	return createPortal(<section ref={panelRef} className={`doc-edit-popup doc-edit-panel doc-vis-card-panel not-prose${model.tabList.length ? '' : ' is-values'}`} style={{ ...position, ...width, visibility: position ? 'visible' : 'hidden' }} aria-label="Edit card" onKeyDown={onKeyDown}>
+	// a card the host draws may ask for more room than the fields of the editor take (view.width).
+	// Its place (left, top, maxHeight, visibility) is no part of the style drawn: it is the frame's
+	const style = model.view?.type === 'host' && model.view.width ? { width: model.view.width } : undefined;
+	return createPortal(<section ref={panelRefSet} className={`doc-edit-popup doc-edit-panel doc-vis-card-panel not-prose${model.tabList.length ? '' : ' is-values'}`} style={style} aria-label="Edit card" onKeyDown={onKeyDown}>
 		<DiagramEditCardContent editor={editor} model={model} onClose={card?.close ?? editor.clearSelection} headActionList={headActionList} />
 	</section>, document.body);
 });

@@ -3,7 +3,7 @@ title: Using the Card Diagram Framework
 description: How to draw with card diagrams, by hand or from data, and what to check before calling a diagram done.
 ---
 
-This is the document to read when you want to **draw** with the framework, by hand or from a generator. It says what there is, how to choose, and what makes a diagram good. To change the framework itself, read [card-diagram.md](card-diagram.md) instead.
+This is the document to read when you want to **draw** with the framework, by hand or from a generator. It says what there is, how to choose, and what makes a diagram good. To change the framework itself, read [card-diagram.md](card-diagram.md) instead. To fix or build something seen on a canvas of an application (a card, a component a card holds, a bar of the editor), read [card-diagram-dev.md](card-diagram-dev.md) first: which layer it belongs to (the application, the framework, the component), and how to tell.
 
 A diagram is node cards joined by connection lines on a canvas, written as YAML. The same format is used by all of these:
 
@@ -17,6 +17,35 @@ A diagram is node cards joined by connection lines on a canvas, written as YAML.
 | to try something out | [the playground](card-diagram.playground.md), a document git ignores, under **Playground** in the side panel (a fresh clone has none: the item creates it) | [Playground documents](../../../main/doc_page_impl_test.md#playground-documents) |
 
 Each feature layer has a usage document of its own beside this one, named after it: [card-diagram-usage-animation.md](card-diagram-usage-animation.md) (states), [card-diagram-usage-flexible-switch.md](card-diagram-usage-flexible-switch.md) (scenes), [card-diagram-usage-parametric-canvas.md](card-diagram-usage-parametric-canvas.md) (drawing, groups placed by rules, reference points, locators). This document says when to reach for one; the details are there.
+
+## Read this first: a diagram is a diagram, and what is put in it is a delegate
+
+> **A diagram is a diagram.** It draws things, places them, joins them by lines, and lets a reader choose, move and open them. **What is put into it is a lightweight delegate of whatever application-specific logic stands behind it.** A card shows what it stands for and passes on what the reader does to it; the application behind the card decides and does the work.
+
+This is the recommended way to use the framework in a complex scenario, where a diagram stands for things an application keeps and acts on: records, files, steps that run, things several people or devices change at once.
+
+```text
+the diagram            draws, places, joins, selects, moves              knows no application
+  a card in it         shows what it stands for; passes on what the      thin: drawn by general
+                       reader does to it (a click, a paste, a change)     components where they fit
+the application        keeps the data and writes it, stores and sends    every piece of its own logic,
+(behind the card)      files, applies its rules and permissions,         in its own package or its host
+                       follows what others change, runs what runs        of the diagram
+```
+
+- **What stays behind the card**, in the application: where its data is kept and how it is written, what a click on a thing does, what a reader may do, what happens when someone else changes it.
+- **What the card holds**: what it needs to draw itself, and the requests it sends.
+- **The pattern already exists in the page, and it is the one to follow.** The media components (Image, ImageGrid, FileDownload, FileGrid) never write a file or their own data. They ask whoever holds them (`fileCreateRequest`, `dataReplaceRequest`), and their host gives them the address of a file (`assetUrlGet`). That is why the same component can stand in a block of a document and in a card of a diagram, with each holder answering in its own way.
+
+**Consider it actively; it is not enforced everywhere.** How far to take it depends on the scenario:
+
+- A diagram drawn by hand, whose cards are their own words, needs nothing behind them.
+- A card may keep a little logic of its own where that is the simpler way.
+- The point is that **the application's logic does not move into the diagram**, neither into its cards nor into the framework.
+- **The moment to stop and ask what the card could hand over instead**: when a card starts to know a storage, a network or the rules of an application, or when the framework would have to change for one application.
+- **The same holds for the diagram as a whole.** An application whose things live in a store of its own (each thing its own record, written at once, changed by others meanwhile) need not keep a diagram at all: it makes the diagram from its things, and answers every change a person makes to it by writing them ([A diagram whose holder writes at once](card-diagram-impl.md#a-diagram-whose-holder-writes-at-once)).
+
+The framework keeps every application's meaning out of itself ([card-diagram.md](card-diagram.md#read-this-first-no-applications-meaning-in-the-framework)). Delegates are how an application with complex logic uses the framework without needing to put any of that meaning in.
 
 ## The smallest diagram
 
@@ -59,6 +88,7 @@ Reach for a card that exists before drawing one of your own: each already knows 
 | a database, a store | `card-database` | a cylinder with its name inside, two rings across its body (`isBandHidden: true`: a plain one); its fill and its edge set as a shape's (`style: { fill, stroke }`) |
 | a thing among many, in a graph of what relates to what | `card-icon`, with `card-caption` over a group | a small round mark with its name beside it, a dot for its state; lines end on the mark (`anchor: { target: icon }`). In a narrow place, laid out by the [outline arranger](card-diagram-arrange.md#the-outline-arranger) |
 | which of a set relates to which | `card-matrix` | rows and columns with a mark where they meet; a cell may be a [link](card-diagram-usage-flexible-switch.md#a-link-to-a-scene); rows and columns divided into groups by thick lines (`isGroupStart`), and **a band** (`band: { id, tone }`) shading a row or a column across the matrix, lighter where a row and a column of one band cross: a set of things read as a cross (a cycle of a migration order) |
+| a sheet of a spreadsheet: a file a person fills in, a report a tool writes | `card-sheet` | the window, letters, numbers, grid, cells (a table's heading filled, a cell over several columns or rows, a long list in one cell), the tabs, and **notes** beside it (or below it, `place: 'below'`) on what a cell may hold (small tables: a value and its meaning a row, a ※ line under it), the cell or the whole column framed and a red arrow out of it routed through empty cells ([the sheet card](card-diagram-impl.md#the-sheet-card)); one node a sheet |
 | many things to find and open (hundreds, thousands) | `card-index` | small cards of two names in a grid, in groups, each a link; one node however many ([the index](card-diagram-impl.md#node-registries)) |
 | what the looks of a diagram stand for | `card-legend` | a card or a line as drawn, with words, pinned to a corner of the viewport (`pin: top-right`) so it stays while the reader moves; folds to its title line. **Use it for any legend** ([Legends](#legends)) |
 | a graph of hundreds or thousands of things (what looks up what in a whole database) | `card-graph` | each thing a small square or a label and the lines between them, in one node; a search finds each thing by its names, a pointer on one lights its lines ([Many things in a graph](#many-things-in-a-graph)) |
@@ -77,9 +107,9 @@ A card's background is not a property of its kind: any card that has a surface t
 
 ## A component in a card
 
-Any component a block of a document holds can stand in a diagram as a card of kind `card-comp`, unchanged: in the editor, open the create panel (a double-click on the canvas) and type `/card-comp/`, then what you would type after `/` in a document (`/card-comp/meeting-zoom-instance`), or type its name without `/`. While the diagram is edited, a component that offers it (the Zoom cards) has its values typed **where they stand**: a click on one. Its values are in the edit card too, one field each, under its name, and its text under **Its data as text**. The card selected shows a group over it: the menu of the component it holds, and a button for each other edit mode of the component, which edits it as in a document (its **Save** ends the editing, the diagram's **Save** writes it).
+Any component a block of a document holds can stand in a diagram as a card of kind `card-comp`, unchanged: in the editor, open the create panel (a double-click on the canvas) and type `/card-comp/`, then what you would type after `/` in a document (`/card-comp/meeting-zoom-instance`), or type its name without `/`. While the diagram is edited, a component that offers it (the Zoom cards) has its values typed **where they stand**: a click on one. Its values are in the edit card too, one field each, under its name, and its text under **Its data as text**. The card selected shows a group over it: a button for each other edit mode of the component, which edits it as in a document, and the menu of its views when it has some; a double click on the component opens its default mode. What is typed in a mode is a draft until its **Save**, or until the card is left: then it is written into the diagram, once (the diagram's **Save** writes the diagram). The component of a card is chosen once, in the empty card: a card of another component is a card of its own.
 
-The blocks the slash mode of a document puts are typed the same way, with their views: `/card-comp/code` (a code block, the view of a document by default; `/card-comp/code plain`, `/card-comp/code icon`, or a chip of the row, or Tab to choose), `/card-comp/mdx` (an MDX block, an icon; `/card-comp/mdx card`). Their view is changed later in the menu over the card or in its edit card (**View**); a card drawing an icon is as wide as the icon. A code block's lines are typed in its edit card, or, as an icon, in the dialog its click opens. An MDX block's document is edited in its popup as in a document (entering a block there leaves the editor of the diagram, and each edit is saved into the page at once), or as text in its edit card. A spreadsheet is found by its words (*spreadsheet*, *excel*), as the insert menu of a document finds it: its data is an item of the asset store made for it, the card holds the reference, and its **Sheet** mode saves into the item.
+The blocks the slash mode of a document puts are typed the same way, with their views: `/card-comp/code` (a code block, the view of a document by default; `/card-comp/code plain`, `/card-comp/code icon`, or a chip of the row, or Tab to choose), `/card-comp/mdx` (an MDX block, an icon; `/card-comp/mdx card`). Their view is changed later in the menu over the card or in its edit card (**View**); a card drawing an icon is as wide as the icon. A code block's lines are numbered, and typed where they stand (a double click on them, or the pencil over the card: Save writes them), in a dialog (the other button), or in its edit card; as an icon, in the dialog its click opens. An MDX block's document is edited in its popup as in a document (entering a block there leaves the editor of the diagram, and each edit is saved into the page at once), or as text in its edit card. A spreadsheet is found by its words (*spreadsheet*, *excel*), as the insert menu of a document finds it: its data is an item of the asset store made for it, the card holds the reference, and its **Sheet** mode saves into the item.
 
 ```yaml
 - id: meeting-zoom-reservation-1
@@ -87,7 +117,7 @@ The blocks the slash mode of a document puts are typed the same way, with their 
   data: { comp: MeetingZoomReservation, lang: yaml, raw: "title: Sprint planning\ntime: 2026-11-25 10:00 +09" }
 ```
 
-**Its box.** In the edit card, **Size** › **Box**: *Its own size* (the component's natural size, nothing to resize), *A width, its height follows* (the default of a new card), *A height, its width follows*, or *A width and a height*; the handles on its frame resize what the box gives. What the component draws beyond a width or a height given scrolls: by its scrollbar, or the wheel while there is more to scroll (then the wheel zooms the canvas again).
+**Its box.** In the edit card, **Size** › **Box**: *Its own size* (the component's natural size, nothing to resize), *A width, its height follows* (the default of a new card), *A height, its width follows*, or *A width and a height*; the handles on its frame resize it. On the canvas alone: a corner changes both dimensions (their ratio kept; hold Shift to reshape), the bar outside the middle of an edge one dimension; a card whose height follows is given a height that way; double-click a bar, and that size is let go again (the card follows what it holds). A card follows the handle as it moves, or (setting **DiagramResizeMode** › *drop*, or where the page chooses it for a kind of card) shows an outline of its new box and changes once when the handle is let go. What the component draws beyond a width or a height given scrolls: by its scrollbar, or the wheel while there is more to scroll (then the wheel zooms the canvas again).
 
 A card holds one component, or none. Reach for it when what the card says is already a component (a meeting, a task list); for a short fact, a `card-note` is lighter. How it works: [card-diagram-impl.md](card-diagram-impl.md#a-component-in-a-card).
 

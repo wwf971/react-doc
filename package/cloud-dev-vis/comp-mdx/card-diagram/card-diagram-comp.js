@@ -7,6 +7,7 @@ import { diagramApiListBuild } from './DiagramApiList.js';
 import { cardDiagramNodeRegistry } from './card-diagram-node-registry.js';
 import { CARD_DIAGRAM_ASSET_MANAGE } from './CardCompAssetHome.js';
 import { diagramCanvasPointerDefineList } from './DiagramSelect.js';
+import { NODE_RESIZE_MODE_SETTING_LIST } from './DiagramNodeResize.js';
 
 // What a card diagram and a standalone card expose through their registry
 // definitions (compDefine expose, doc_page_impl_mdx_comp.md#what-a-component-exposes),
@@ -35,7 +36,15 @@ export const cardDiagramMetaShared = {
 // are (DiagramSelect.js: diagramCanvasPointerDefineList)
 export const diagramResizeCornerDefine = {
 	key: 'DiagramResizeCorner', type: 'enum', valueList: ['ratio', 'free'], valueDefault: 'ratio', isUserSettable: true,
-	description: 'Dragging a corner of a node to resize it: ratio keeps the ratio of its box and Shift reshapes it freely; free reshapes it freely and Shift keeps the ratio. An edge always changes one dimension.',
+	description: 'Dragging a corner of a node to resize it: ratio keeps the ratio of its box and Shift reshapes it freely; free reshapes it freely and Shift keeps the ratio. The bar outside the middle of an edge always changes one dimension.',
+};
+
+// how the box of a node follows a handle dragged (DiagramNodeResize.js nodeResizeModeOf): live as the
+// pointer moves, or an outline while it moves and the box written when it is let go; auto leaves it to
+// the host for each node (config.resizeModeOf), else live
+export const diagramResizeModeDefine = {
+	key: 'DiagramResizeMode', type: 'enum', valueList: NODE_RESIZE_MODE_SETTING_LIST, valueDefault: 'auto', isUserSettable: true,
+	description: 'How a node follows a resize handle dragged: live, its box changing as the pointer moves; drop, an outline of the box to be while the pointer moves, the box changed once when it is let go; auto, what the page chooses for each kind of node (live unless it says otherwise).',
 };
 
 // the mode list itself stays in DiagramEditStore.js, which tests load
@@ -52,7 +61,7 @@ export function cardDiagramDefineOptionsBuild({ label, description, icon = Waypo
 		isAssetAware: true,
 		expose: {
 			// the config keys of the features of its registry (node-registry.js: feature.configDefineList)
-			meta: { ...cardDiagramMetaShared, label, description, configDefineList: [diagramResizeCornerDefine, ...diagramCanvasPointerDefineList, ...(registry?.featureList ?? []).flatMap(feature => feature.configDefineList ?? [])] },
+			meta: { ...cardDiagramMetaShared, label, description, configDefineList: [diagramResizeCornerDefine, diagramResizeModeDefine, ...diagramCanvasPointerDefineList, ...(registry?.featureList ?? []).flatMap(feature => feature.configDefineList ?? [])] },
 			icon,
 			editModeList: cardDiagramEditModeList,
 			sourceDefaultCreate,

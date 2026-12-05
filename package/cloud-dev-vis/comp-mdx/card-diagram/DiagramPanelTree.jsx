@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { ChevronDown, ChevronLeft, ChevronRight, Search, Square, X } from '../../../../main/frontend/UICommon.js';
 import { textHighlight } from '../../../../main/comp-doc/object/ObjectSearchPanel.jsx';
@@ -25,6 +25,10 @@ import { TREE_PAGE_SIZE_LIST, treeRangeKeyListOf, treeWordListOf } from './Diagr
 //                    (the removal of the editor, with its question: card-diagram-impl.md#removing-what-is-selected)
 //   dragTypeGet(key) the type of data a row dragged out carries, null when it is not dragged; the
 //                    data is the key
+//   itemDropReasonGet(draggedKey, targetKey), onItemDrop(draggedKey, targetKey)   a row dragged onto
+//                    another of this tree: why it is not taken there ('' : it is; null: the row is no
+//                    place for it, nothing is said), and what the tab does (a move of the tree: the
+//                    thing under another). The row taking it is marked while the pointer is on it
 export const TREE_ROW_HEIGHT = 22;
 // a pager row is two lines: the pages, the range and the page size; the filter of the level
 export const TREE_PAGER_HEIGHT = 46;
@@ -32,8 +36,35 @@ const ROW_OVERSCAN = 8;
 const rowHeightOf = row => (row.type === 'pager' ? TREE_PAGER_HEIGHT : TREE_ROW_HEIGHT);
 const INDENT = 14;
 
-export const DiagramPanelTree = observer(function DiagramPanelTree({ tree, model, selectedKey = null, selectedKeyList = null, markedKey = null, onItemClick, onItemContext, onItemToggle, onItemRange, onCursor, onItemDelete, dragTypeGet, emptyText, ariaLabel }) {
+export const DiagramPanelTree = observer(function DiagramPanelTree({ tree, model, selectedKey = null, selectedKeyList = null, markedKey = null, onItemClick, onItemContext, onItemToggle, onItemRange, onCursor, onItemDelete, dragTypeGet, itemDropReasonGet, onItemDrop, emptyText, ariaLabel }) {
 	const hostRef = useRef(null);
+	// a row of this tree dragged (its key), and the row under the pointer taking it or not
+	const dragKeyRef = useRef(null);
+	const [drop, dropSet] = useState(null);
+	const dropOf = onItemDrop ? {
+		start: (key) => { dragKeyRef.current = key; },
+		end: () => { dragKeyRef.current = null; dropSet(null); },
+		over: (key, event) => {
+			const dragged = dragKeyRef.current;
+			if (!dragged || dragged === key) return;
+			const reason = itemDropReasonGet ? itemDropReasonGet(dragged, key) : '';
+			if (reason === null || reason === undefined) { if (drop?.key === key) dropSet(null); return; }
+			event.preventDefault();
+			event.dataTransfer.dropEffect = reason ? 'none' : 'move';
+			if (drop?.key !== key || drop?.reason !== reason) dropSet({ key, reason });
+		},
+		leave: (key) => { if (drop?.key === key) dropSet(null); },
+		take: (key, event) => {
+			const dragged = dragKeyRef.current;
+			dragKeyRef.current = null;
+			dropSet(null);
+			if (!dragged || dragged === key) return;
+			const reason = itemDropReasonGet ? itemDropReasonGet(dragged, key) : '';
+			if (reason !== '') return;
+			event.preventDefault();
+			onItemDrop(dragged, key);
+		},
+	} : null;
 	const rowList = tree.rowListGet(model, selectedKey);
 	const wordList = tree.wordList;
 	// where each row stands: rows are one height, a pager row two lines
@@ -136,23 +167,28 @@ export const DiagramPanelTree = observer(function DiagramPanelTree({ tree, model
 					const top = topList[first + offset];
 					return row.type === 'pager'
 						? <TreePagerRow key={row.key} tree={tree} row={row} top={top} />
-						: <TreeItemRow key={row.key} tree={tree} model={model} row={row} top={top} wordList={wordList} isSelected={row.key === selectedKey || selectedKeySet.has(row.key)} isMarked={row.key === markedKey} isCursor={row.key === tree.cursorKey && row.key !== selectedKey && !selectedKeySet.has(row.key)} onItemClick={itemClick} onItemContext={onItemContext} dragType={dragTypeGet?.(row.key) ?? null} />;
+						: <TreeItemRow key={row.key} tree={tree} model={model} row={row} top={top} wordList={wordList} isSelected={row.key === selectedKey || selectedKeySet.has(row.key)} isMarked={row.key === markedKey} isCursor={row.key === tree.cursorKey && row.key !== selectedKey && !selectedKeySet.has(row.key)} onItemClick={itemClick} onItemContext={onItemContext} dragType={dragTypeGet?.(row.key) ?? null} dropOf={dropOf} drop={drop?.key === row.key ? drop : null} />;
 				})}
 			</div>
 		</div>
 	);
 });
 
-const TreeItemRow = observer(function TreeItemRow({ tree, model, row, top, wordList, isSelected, isMarked, isCursor, onItemClick, onItemContext, dragType }) {
+const TreeItemRow = observer(function TreeItemRow({ tree, model, row, top, wordList, isSelected, isMarked, isCursor, onItemClick, onItemContext, dragType, dropOf = null, drop = null }) {
 	const item = model.itemGet(row.key) ?? { label: row.key };
 	const Icon = item.Icon ?? Square;
 	const summary = item.summary ?? (row.hasChildren && !row.isExpanded ? String(row.childCount) : '');
 	return (
 		<div role="treeitem" data-key={row.key} aria-selected={isSelected} aria-expanded={row.hasChildren ? row.isExpanded : undefined}
-			className={`doc-vis-tree-item is-${item.kind ?? 'item'}${isSelected ? ' is-selected' : ''}${isMarked ? ' is-marked' : ''}${isCursor ? ' is-cursor' : ''}${item.isDimmed ? ' is-dimmed' : ''}`}
+			className={`doc-vis-tree-item is-${item.kind ?? 'item'}${isSelected ? ' is-selected' : ''}${isMarked ? ' is-marked' : ''}${isCursor ? ' is-cursor' : ''}${item.isDimmed ? ' is-dimmed' : ''}${drop ? (drop.reason ? ' is-drop-refused' : ' is-drop-target') : ''}`}
 			style={{ top, paddingLeft: 6 + row.depth * INDENT }}
+			title={drop?.reason ? `Not here: ${drop.reason}` : undefined}
 			draggable={Boolean(dragType)}
-			onDragStart={dragType ? (event) => { event.dataTransfer.setData(dragType, row.key); event.dataTransfer.setData('text/plain', item.label ?? row.key); event.dataTransfer.effectAllowed = 'copyLink'; } : undefined}
+			onDragStart={dragType ? (event) => { event.dataTransfer.setData(dragType, row.key); event.dataTransfer.setData('text/plain', item.label ?? row.key); event.dataTransfer.effectAllowed = dropOf ? 'copyLinkMove' : 'copyLink'; dropOf?.start(row.key); } : undefined}
+			onDragEnd={dropOf ? () => dropOf.end() : undefined}
+			onDragOver={dropOf ? (event) => dropOf.over(row.key, event) : undefined}
+			onDragLeave={dropOf ? () => dropOf.leave(row.key) : undefined}
+			onDrop={dropOf ? (event) => dropOf.take(row.key, event) : undefined}
 			onClick={(event) => { onItemClick?.(row.key, event); }}
 			onContextMenu={onItemContext ? (event) => { tree.cursorSet(row.key); onItemContext(row.key, event); } : undefined}>
 			<button type="button" className="doc-vis-tree-fold" tabIndex={-1} aria-label={row.isExpanded ? 'Fold' : 'Unfold'} style={{ visibility: row.hasChildren ? 'visible' : 'hidden' }} onClick={(event) => { event.stopPropagation(); tree.toggle(row.key, undefined, model); }}>

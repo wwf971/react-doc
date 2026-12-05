@@ -13,16 +13,23 @@ import { parametricGraphBuild } from './ParametricPanelGraph.js';
 // structure of the scene. The panel is the editor's (DiagramPanel.jsx), with its properties column;
 // this tab brings two parts:
 //
-//   tree         the groups with their members under their direct parents, then the free elements,
+//   tree         the groups with their members under their direct parents, then the free elements
+//                (each under the group or container of the diagram holding it: holding-things),
 //                a paged tree (DiagramPanelTree.jsx): a long level is shown a page at a time; a search
 //                in the head; a click selects, Ctrl/⌘ + click adds or takes out, Shift + click a range
 //                (the things of the canvas among them: card-diagram-impl.md#selecting-many), a
-//                right-click opens what can be done with it (the panel of a right-click on the canvas)
+//                right-click opens what can be done with it (the panel of a right-click on the canvas);
+//                a row of the canvas dragged onto a group or a container of the diagram goes under it,
+//                onto Free elements out of what holds it (a move of the tree: card-diagram-impl.md#holding-things),
+//                with the others selected when it is one of them
 //   relations    what is selected among what it follows and what follows it, as a graph
 //
 // Everything it shows is read from the session (ParametricEditStore): it holds no state of its own.
-// a parametric group, a layout, a node, a group of the diagram (holding things by membership), a line
-const ICON_BY_KIND = { group: Group, layout: Rows3, node: Square, 'node-group': Group, line: Waypoints, free: Layers };
+// a parametric group, a layout, a node, a group of the diagram (holding things by membership), a
+// container of the diagram (holding things in its body), a line
+// what a row of a thing of the canvas carries when it is dragged (only this tree takes it)
+const STRUCTURE_NODE_DRAG_TYPE = 'application/x-doc-vis-structure-node';
+const ICON_BY_KIND = { group: Group, layout: Rows3, node: Square, 'node-group': Group, 'node-container': Rows3, line: Waypoints, free: Layers };
 
 // the tab, as the session registers it in the panel (ParametricFeature.jsx: panelTabGet). editorGet:
 // the editor as it is now (the editor is drawn again; the tab is registered once)
@@ -75,6 +82,22 @@ const StructureBody = observer(function StructureBody({ session, editorGet }) {
 		session.treeItemSelect(key, editor);
 		session.menuOpen({ x: event.clientX, y: event.clientY, target, label: item.label });
 	};
+	// a move of the tree: the things a row stands for (the selected with it), where the row dropped on says
+	const nodeIdOfKey = key => treeModelBase.itemGet(key)?.nodeId ?? null;
+	const isFreeKey = key => key.startsWith('node:');
+	const movedIdListOf = (key) => (selectedKeyList.includes(key) ? selectedKeyList.filter(isFreeKey).map(nodeIdOfKey).filter(Boolean) : [nodeIdOfKey(key)].filter(Boolean));
+	const intoOf = (targetKey) => {
+		if (targetKey === 'free') return '';
+		const item = treeModelBase.itemGet(targetKey);
+		return item && isFreeKey(targetKey) && (item.kind === 'node-group' || item.kind === 'node-container') ? item.nodeId : null;
+	};
+	const itemDropReasonGet = (draggedKey, targetKey) => {
+		const into = intoOf(targetKey);
+		if (into === null || !editor.holdMoveReasonGet) return null;
+		const idList = movedIdListOf(draggedKey);
+		if (!idList.length) return null;
+		return editor.holdMoveReasonGet(idList, into);
+	};
 	const graph = parametricGraphBuild(session);
 	return <>
 		<DiagramPanelTree tree={session.tree} model={model} selectedKey={selectedKey} selectedKeyList={selectedKeyList} ariaLabel="The scene" emptyText="The scene is empty. Pick a tool and click the canvas."
@@ -83,6 +106,9 @@ const StructureBody = observer(function StructureBody({ session, editorGet }) {
 			onItemRange={keyList => session.treeItemRange(keyList, editor)}
 			onCursor={key => { if (key !== 'free') session.treeItemSelect(key, editor); }}
 			onItemContext={menuOpen}
+			dragTypeGet={key => (!editor.isLocked && isFreeKey(key) ? STRUCTURE_NODE_DRAG_TYPE : null)}
+			itemDropReasonGet={itemDropReasonGet}
+			onItemDrop={(draggedKey, targetKey) => { const into = intoOf(targetKey); if (into !== null) editor.holdMoveInto?.(movedIdListOf(draggedKey), into); }}
 			// Delete on a row of many selected takes them all; on another row, that one
 			onItemDelete={(key) => { if (key === 'free') return; if (!selectedKeyList.includes(key)) session.treeItemSelect(key, editor); editor.removeAsk?.(); }} />
 		<DiagramPanelGraph diagram={graph?.diagram ?? null} camera={session.graphCamera} cameraSet={session.graphCameraSet} cameraReset={session.graphCameraReset}

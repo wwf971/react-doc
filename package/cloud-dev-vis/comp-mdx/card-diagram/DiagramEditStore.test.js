@@ -1095,6 +1095,35 @@ test('a container gets a footer, its message written, and loses it', () => {
 	assert.equal(store.isDirty, false);
 });
 
+test('a card put into a stack laid out freely stands where it is put; one put into another stack has no place of its own', () => {
+	const source = { version: 1, nodes: [
+		{ id: 'f', renderer: { type: 'card-stack' }, position: { x: 0, y: 0 }, size: { width: 320, height: 200 }, data: { title: 'Free', direction: 'free' }, contain: { nodeIdList: [] } },
+		{ id: 'g', renderer: { type: 'card-stack' }, position: { x: 0, y: 400 }, size: { width: 320, height: 'auto' }, data: { title: 'Grid', direction: 'grid' }, contain: { nodeIdList: [] } },
+		{ id: 'a', renderer: { type: 'card-note' }, position: { x: 400, y: 0 }, data: { title: 'A' } },
+	], connections: [] };
+	const store = new DiagramEditStore(JSON.stringify(source), 'diagram', undefined, cardDiagramNodeRegistry);
+	assert.equal(store.containIsFree('f'), true);
+	assert.equal(store.containIsFree('g'), false);
+	// put in where it was let go: its position is its place in the body
+	assert.equal(store.nodeContainSet('f', 'a', null, { position: { x: 30.4, y: 12 } }), true);
+	assert.deepEqual(store.nodeGet('a').position, { x: 30, y: 12 });
+	// moved inside it: the same command, a step of its own; the same place again changes nothing
+	assert.equal(store.nodeContainSet('f', 'a', null, { position: { x: 80, y: 40 } }), true);
+	assert.deepEqual(store.nodeGet('a').position, { x: 80, y: 40 });
+	const stepCount = store.history.length;
+	assert.equal(store.nodeContainSet('f', 'a', null, { position: { x: 80, y: 40 } }), true);
+	assert.equal(store.history.length, stepCount);
+	// into a grid: the grid places it, so its place goes
+	assert.equal(store.nodeContainSet('g', 'a'), true);
+	assert.equal(store.nodeGet('a').position, undefined);
+	assert.deepEqual(store.nodeGet('f').contain.nodeIdList, []);
+	// out of it: a node of its own where it was let go
+	assert.equal(store.nodeContainRelease('a', { x: 600, y: 80 }), true);
+	assert.deepEqual(store.nodeGet('a').position, { x: 600, y: 80 });
+	while (store.undo());
+	assert.equal(store.isDirty, false);
+});
+
 test('a card put into a stack, moved among what it holds, taken out, and a stack removed leaving its cards', () => {
 	const source = { version: 1, nodes: [
 		{ id: 's', renderer: { type: 'card-stack' }, position: { x: 0, y: 0 }, size: { width: 320, height: 'auto' }, data: { title: 'Stack' }, contain: { nodeIdList: [] } },

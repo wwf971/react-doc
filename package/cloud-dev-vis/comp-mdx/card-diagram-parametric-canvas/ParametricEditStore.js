@@ -1316,19 +1316,28 @@ export class ParametricEditStore {
 		const connectionFreeList = this.store.connections.filter(connection => !lineIdSet.has(connection.id));
 		if (nodeFreeList.length + connectionFreeList.length > 0) {
 			add({ key: 'free', kind: 'free', label: 'Free elements', kindLabel: '', summary: '' }, '');
-			// a group of the diagram (card-diagram-impl.md#groups) holds its free elements under it, in its
-			// order, groups in groups too; a group comes before what it holds
+			// what holds things (card-diagram-impl.md#holding-things: a group of the diagram, a container)
+			// holds its free elements under it, in its order, at every depth; it comes before what it holds
 			const freeIdSet = new Set(nodeFreeList.map(node => node.id));
-			const groupOfFree = (nodeId) => { const groupId = this.store.groupOfGet?.(nodeId); return groupId && freeIdSet.has(groupId) ? groupId : null; };
+			const holderOfFree = (nodeId) => { const holderId = this.store.holdParentGet?.(nodeId) ?? this.store.groupOfGet?.(nodeId); return holderId && freeIdSet.has(holderId) ? holderId : null; };
 			const nodeAdd = (node) => {
-				if (itemByKey[`node:${node.id}`]) return;
-				const groupId = groupOfFree(node.id);
-				if (groupId) nodeAdd(this.store.nodeGet(groupId));
+				if (!node || itemByKey[`node:${node.id}`]) return;
+				const holderId = holderOfFree(node.id);
+				if (holderId) nodeAdd(this.store.nodeGet(holderId));
 				const isGroup = Boolean(this.store.nodeIsGroup?.(node.id));
+				const isContainer = !isGroup && Boolean(this.store.nodeIsContainer?.(node.id));
 				const label = isGroup ? groupNameOf(this.store.nodeShownGet?.(node.id) ?? node) : null;
-				add({ key: `node:${node.id}`, kind: isGroup ? 'node-group' : 'node', ...(isGroup ? { label: label.name, isNameDefault: label.isNameDefault, kindLabel: 'Group' } : this.nodeLabelOf(node.id)), summary: '', nodeId: node.id }, groupId ? `node:${groupId}` : 'free');
+				add({ key: `node:${node.id}`, kind: isGroup ? 'node-group' : isContainer ? 'node-container' : 'node', ...(isGroup ? { label: label.name, isNameDefault: label.isNameDefault, kindLabel: 'Group' } : this.nodeLabelOf(node.id)), summary: '', nodeId: node.id }, holderId ? `node:${holderId}` : 'free');
 			};
 			for (const node of nodeFreeList) nodeAdd(node);
+			// what a holding node holds in its order (a container's is the order it is read in)
+			for (const node of nodeFreeList) {
+				const orderList = this.store.holdChildIdListGet?.(node.id) ?? [];
+				const childList = childKeyListByKey[`node:${node.id}`];
+				if (!orderList.length || !childList?.length) continue;
+				const rankOf = key => { const index = orderList.indexOf(itemByKey[key]?.nodeId); return index < 0 ? orderList.length : index; };
+				childList.sort((a, b) => rankOf(a) - rankOf(b));
+			}
 			for (const connection of connectionFreeList) add({ key: `line:${connection.id}`, kind: 'line', label: lineLabelOf(connection.id) || connection.id, kindLabel: 'Line', summary: '', connectionId: connection.id }, 'free');
 		}
 		return { itemByKey, childKeyListByKey, parentKeyByKey, rootKeyList };
