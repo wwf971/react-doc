@@ -31,7 +31,7 @@ A person who has just made an account holds a vault and nothing in it. Making a 
 
 ## One concept, three subsystems
 
-A template is not a fourth subsystem. Each of the three keeps the part that is about the thing it keeps, and none learns of the others:
+A template is no subsystem of its own. Each of the three subsystems that keep code, files and deployments keeps the part that is about the thing it keeps, and none learns of the others (the [backend service subsystem](../../service/doc/README.md) keeps no part of it: what a workspace relies on there is written in its files, and copied with them):
 
 | subsystem | what of a template it keeps | why there |
 | --- | --- | --- |

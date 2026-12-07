@@ -1,0 +1,8 @@
+name: Backend service subsystem of this machine
+type: remote-service.service
+description: "the backend service subsystem run on this machine by
+  local_serve.py of aws_oa/_doc_page_service: in memory, for a look at the
+  console"
+metadata:
+  remoteService:
+    url: http://127.0.0.1:45207

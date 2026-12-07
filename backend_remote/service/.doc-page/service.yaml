@@ -1,0 +1,23 @@
+# The service backends of this doc page, and what it relies on
+# (main/doc_page_impl_service_dashboard.md#service-backends-of-a-page). The package brings the
+# backend type remote-service.subsystem itself (../service-backend-type.yaml); its own doc page names
+# one backend of it, the subsystem run on this machine (aws_oa/_doc_page_service: local_serve.py
+# --seed), so the Services tab of the page shows the type at work: the backend, and whether the
+# account holds an instance of a template the page relies on. Nobody signs in to that subsystem, so
+# the backend names no auth provider.
+backendList:
+  - id: desk
+    type: remote-service.subsystem
+    label: Subsystem of this machine
+    config: { url: "http://127.0.0.1:45207" }
+requireList:
+  # a template the seeded subsystem has, with instances of the local account
+  - template: todo-list
+    backend: desk
+    isRequired: false
+    note: the sample app service of the subsystem on this machine
+  # one it has, of which an account holds one instance at most
+  - template: profile
+    backend: desk
+    isRequired: false
+    note: the sample of a service an account has one of

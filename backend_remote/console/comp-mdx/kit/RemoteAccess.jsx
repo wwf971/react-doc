@@ -10,8 +10,10 @@ import { accessRuleListText } from './remote-format.js';
 //
 //   word          the service in a sentence ("code service")
 //   metadataKey   where the entry of the object names it (metadata.{key})
+//   missingText   what is said while no service is named, by a console whose service is not named
+//                 by its object (spec.remoteGet of RemoteConsole.jsx); absent: the words of the metadata
 //   signInReason  what the sign-in dialog of the page says it is for
-export const RemoteAccess = observer(function RemoteAccess({ store, url, providerRef, authStore, onDocOpen, word, metadataKey, signInReason }) {
+export const RemoteAccess = observer(function RemoteAccess({ store, url, providerRef, authStore, onDocOpen, word, metadataKey, missingText, signInReason }) {
 	const { service, access } = store;
 	const ruleList = service.data?.access?.use ?? [];
 	const ruleText = accessRuleListText(ruleList);
@@ -25,10 +27,12 @@ export const RemoteAccess = observer(function RemoteAccess({ store, url, provide
 	);
 	const readAgain = <button key="read" type="button" className="doc-button" onClick={() => void store.load()}>Read again</button>;
 	const docOpen = onDocOpen ? <button key="doc" type="button" className="doc-button" onClick={onDocOpen}>Open the documents</button> : null;
-	if (!url) return frame(`No ${word} is named`, <>The entry of this object says where its service is reached: <code>metadata.{metadataKey}</code> holds <code>url</code>, and <code>authProvider</code> (the auth provider whose session it is used with).</>);
+	if (!url) return frame(`No ${word} is named`, missingText || <>The entry of this object says where its service is reached: <code>metadata.{metadataKey}</code> holds <code>url</code>, and <code>authProvider</code> (the auth provider whose session it is used with).</>);
 	if (service.state === 'error') return frame(`The ${word} was not reached`, <>{service.message}<br />{url}</>, [readAgain], true);
 	if (service.state !== 'ready') return frame(`Reaching the ${word}`, url);
-	const rule = ruleText ? `The service is used by an account holding ${ruleText}.` : 'The service is used by any account signed in.';
+	// a rule without a role and without MFA serves every account: nothing more is to be said of the others
+	const isAnyServed = ruleList.some((one) => !one?.role && !one?.isMfaRequired);
+	const rule = ruleText && !isAnyServed ? `The service is used by an account holding ${ruleText}.` : 'The service is used by any account signed in.';
 	if (access.state === ACCESS_SIGNED_OUT) return frame('Nobody is signed in', rule, [<button key="in" type="button" className="doc-button" data-primary onClick={signIn}>Sign in</button>]);
 	if (access.state === ACCESS_REFUSED) {
 		if (access.reason === 'roleRequired') return frame('The account holds no role this service serves', <>{rule} An account admin gives a role, in the account console. Once it is given, read again: nobody has to sign in again for a role.</>, [readAgain]);

@@ -1,38 +1,49 @@
-<!-- Design of the service layer, the page side: reaching the backend, the Vite plugin, DocServiceStore, dashboards in the registry, the dashboard frame and module, the Services tab, the example. Parent document: doc_page_impl_service.md. -->
+<!-- Design of the service layer, the page side: reaching a backend (the local one, the ones a doc page declares), the Vite plugin, DocServiceStore, the service backends of a page and what a doc page relies on, dashboards in the registry, the dashboard frame and module, the Services tab, the example. Parent document: doc_page_impl_service.md. -->
 
 # Services: Dashboards and the Services Tab
 
-How the page reaches the backend ([Services: The Backend](doc_page_impl_service_backend.md)) and shows its instances: through `DocServiceStore`, the dashboards a document places, and the Services tab of the settings panel.
+How the page reaches a backend ([Services: The Backend](doc_page_impl_service_backend.md)) and shows its instances: through `DocServiceStore`, the dashboards a document places, and the Services tab of the settings panel.
 
 ## Reaching the backend
 
-What the backend offers the page is of two sorts: **dashboards**, components of the registry whose module each instance serves, and **apis**, which an instance answers. The page reaches both by one path, and only one value along it depends on where things run, **the address of the backend** (`config.service.endpoint`). A dashboard, a component or a panel of the page never knows that address, nor whether the page is served by the development server or is a built site, nor whether the backend runs on this machine or elsewhere:
+What a backend offers the page is of two sorts: **dashboards**, components of the registry whose module each instance serves, and **apis**, which an instance answers. A page asks services at **backends**, of two sorts:
+
+| | the local backend | a backend a doc page declares |
+| --- | --- | --- |
+| what it is | the Python program of [Services: The Backend](doc_page_impl_service_backend.md): it reads the service folders of the doc pages and runs their instances | whatever answers the client of its **type**, which a package brings: a backend service subsystem in a cloud, say ([Service backends of a page](#service-backends-of-a-page)) |
+| how many | one, or none | any number, each with an id |
+| where it is said | `config.service.endpoint` of `DocPageMdx`, which the host passes | `.doc-page/service.yaml` of a doc page: `backendList` |
+| reached | on the page's own origin, through the development server | by the page itself, over the network, as the person signed in |
+| in a build | absent | present: a built page reaches it as a development server's page does |
+| it offers | templates, instances, dashboards, the logs, the object registry | templates and instances with their apis, for the account signed in |
+
+Both are reached by one path. A dashboard, a component or a panel of the page never knows an address, nor whether the page is served by the development server or is a built site, nor where a backend runs:
 
 ```text
 a dashboard / a component      onEvent('serviceApiCallRequest' | 'serviceJobGetRequest' | 'serviceResolveRequest', …)
 the Services tab               the store's methods
         ▼  the service route of the event layer
-DocServiceStore                the registry, the dashboard modules, every call; the only owner of the client
-        ▼
-lib/doc-service-api.js         the only code that sends a request to the backend: {endpoint}/registry, /api/call,
-                               /job/get, /instance/dashboard/{serviceId}/{entry}, the icons; every answer { code, data, message }
-        ▲  endpoint
-DocEnvStore.endpointGet('service')   ← config.service.endpoint of DocPageMdx, which the host passes
+DocServiceStore                the registry of every backend, the dashboard modules, every call: the only
+        │                      owner of the clients. a call goes to the backend its target names, holds or
+        │                      a requirement resolved to; else to the local one
+        ├─► lib/doc-service-api.js     the client of the local backend: {endpoint}/registry, /api/call, /job/get,
+        │        ▲  endpoint           /instance/dashboard/{serviceId}/{entry}, the icons
+        │        DocEnvStore.endpointGet('service')   ← config.service.endpoint of DocPageMdx, which the host passes
+        └─► the driver of a type       the client of a declared backend, made by the package that brings its type
+                 ▲  backend            (clientCreate), with the credential of the auth layer
+                 configDoc.serviceDeclared.backendList   ← .doc-page/service.yaml of the loaded doc pages
 ```
 
-The dashboard's module comes the same way: the store asks the client for the url of an instance's remote entry and imports it ([Dashboard module](#dashboard-module)), so a dashboard placed in a document is found under the same address as the calls it makes. Nothing else of the page builds a url of the backend, and nothing reads `docServiceEndpoint` but the host that passes it.
+**The local backend.** A dashboard's module comes the way its calls go: the store asks the client for the url of an instance's remote entry and imports it ([Dashboard module](#dashboard-module)), so a dashboard placed in a document is found under the same address as the calls it makes. Nothing else of the page builds a url of the backend, and nothing reads `docServiceEndpoint` but the host that passes it. The address is a url prefix, and where the page runs only changes which prefix the host passes:
 
-The address is a url prefix like any other, relative or absolute, and the client sends plain http requests to it. Where the page and the backend run only changes which prefix the host passes:
-
-| the page | the backend | the address | who answers it |
+| the page | the local backend | the address | who answers it |
 | --- | --- | --- | --- |
 | the development server | on this machine, launched by it or by hand | `{base}/__doc-service` (the virtual module's `docServiceEndpoint`) | the development server forwards it ([The Vite plugin](#the-vite-plugin)) |
 | a built site | none | `''` | nobody: `backendStatus: 'none'`, every dashboard says so |
-| a built site, or the development server | deployed on a server (**not yet supported**) | its url, passed by the host | the backend, behind a proxy of the site's origin or answering cross-origin itself |
 
-The environment offers `service` whatever the kind of the page ([The environment](doc_page_impl.md#the-environment)): unlike editing or the asset api, the service backend is not the server of the page but a process of its own, so a build reaches it once it is given an address; a build without one has none. Whether the backend answers is the store's `backendStatus`, the same in every case.
+The environment offers `service` whatever the kind of the page ([The environment](doc_page_impl.md#the-environment)): the service backend is not the server of the page but a process of its own. Whether it answers is the store's `backendStatus`.
 
-A deployed backend needs nothing of the page beyond its address. What it needs of itself is left for later ([TODO](doc_page_impl_TODO.md#service-deployed-backend)): being reachable from the page's origin (the backend sends no CORS headers on purpose today, so a reverse proxy on the site's origin is the simple way, and the addresses stay relative), the doc pages it serves listed in its own config (the `registry/docpage/sync` body is filled by the development server; to a backend reached directly it is empty and mounts nothing more), and authorization of the callers ([Authorization](doc_page_impl_service_kernel.md#authorization)), which a backend on localhost does without.
+**A built page and a cloud.** The Python backend is a program of a desk: it sends no CORS headers on purpose, its registry is the folders of one machine, and nobody signs in to it. A page placed in a cloud asks services at a backend it **declares** instead, of a type made for that: one that is reached cross-origin, serves each account its own instances, and decides at every request who is served. The Python backend deployed on a server is what remains open ([TODO](doc_page_impl_TODO.md#service-deployed-backend)).
 
 ## The Vite plugin
 
@@ -49,7 +60,7 @@ service:
 
 **The address is written once**, as `host` and `port` of the backend config ([Backend config](doc_page_impl_service_backend.md#backend-config)): the backend listens there and the plugin forwards there (`http://{host}:{port}`, the loopback for `0.0.0.0`; the backend's defaults `127.0.0.1:45190` when the file has none). `service.backend` overrides it for a backend that does not run with that file; a section needs one of the two. With `launch` (which needs `backendConfigFile`), the development server runs `{python} main/service-backend/server.py --config {backendConfigFile}` as it starts, unless something answers at the address already (a backend started by hand is used as it is). Its output goes to the server's terminal; Ctrl+C reaches it with the server, and the server's exit stops it otherwise; a restart of the server (a change of the vite config) keeps it. A launch that fails (no interpreter, the port taken) is a warning, and the page says "backend down".
 
-The service folders of every loaded doc page (the convention ones, or those of its `.doc-page/service.yaml`) are not documents: the source scan skips them like `.doc-page/`, the asset folders and the component folders, and a change in them (a sqlite journal, a dashboard build) never reloads the page or regenerates the manifest ([Doc page source service layer](doc_page_impl_source.md)). `backendConfigFile` is read for the same reason, for the plain folders the backend config lists outside doc pages. The virtual module exports `docServiceEndpoint`, the url of the forwarded api during `vite`, and the empty string in a build or without a `service` section; the host passes it as `config.service.endpoint` of `DocPageMdx` ([Consumer setup](doc_page_impl_detail.md#consumer-setup)), the one address the page reaches the backend by ([Reaching the backend](#reaching-the-backend)). Without an endpoint `DocServiceStore` has no backend (`backendStatus: 'none'`), and every dashboard says so.
+The service folders of every loaded doc page (the convention ones, or those of its `.doc-page/service.yaml`) are not documents: the source scan skips them like `.doc-page/`, the asset folders and the component folders, and a change in them (a sqlite journal, a dashboard build) never reloads the page or regenerates the manifest ([Doc page source service layer](doc_page_impl_source.md)). The same file says the backends a doc page declares and what it relies on, which the plugin hands to the page in development and in a build alike ([Service backends of a page](#service-backends-of-a-page)). `backendConfigFile` is read for the same reason, for the plain folders the backend config lists outside doc pages. The virtual module exports `docServiceEndpoint`, the url of the forwarded api during `vite`, and the empty string in a build or without a `service` section; the host passes it as `config.service.endpoint` of `DocPageMdx` ([Consumer setup](doc_page_impl_detail.md#consumer-setup)), the one address the page reaches the backend by ([Reaching the backend](#reaching-the-backend)). Without an endpoint `DocServiceStore` has no backend (`backendStatus: 'none'`), and every dashboard says so.
 
 ## DocServiceStore
 
@@ -64,7 +75,8 @@ The service folders of every loaded doc page (the convention ones, or those of i
 - `settings`: the Services tab: the template chosen and the instance chosen (one per area; choosing an instance clears the pending states of the instance writes), the pending states above, the last log query, the state of the config dashboards shown there (in memory: the tab is no document).
 - `objectTypeList`, `objectProviderList`: the types and the object providers of the backend's object registry, read with the registry; `objectCall`, `backendUrlGet`, `moduleExportGet` are what the backend peer provider of the page's object registry (`lib/doc-object-provider-backend.js`) reaches the backend and the modules through; the registry itself reads nothing of this store ([The page and the backend](doc_page_impl_obj.md#the-page-and-the-backend)).
 - `dashboardInsertList`: every dashboard of every template that can be used, then those of instances whose template name no template has any more, for the insert menu ([Creating a dashboard](#creating-a-dashboard)).
-- `ServiceTarget`, what a call names, is `{ serviceId }`, `{ templateId, versionId? }` or **`{ infra: name }`** (the current instance providing an infra name); a dashboard may use any of them as `data.target` of `serviceApiCallRequest` / `serviceResolveRequest` unchanged ([Calls between services](doc_page_impl_service_kernel.md#calls-between-services)).
+- `ServiceTarget`, what a call names, is `{ serviceId }`, `{ templateId, versionId? }`, **`{ infra: name }`** (the current instance providing an infra name) or `{ templateName }` (an instance made of the template of that name); a dashboard may use any of them as `data.target` of `serviceApiCallRequest` / `serviceResolveRequest` unchanged ([Calls between services](doc_page_impl_service_kernel.md#calls-between-services)). A target may name its backend (`backendId`); without it the store finds the backend ([a call finds its backend](#a-call-finds-its-backend)).
+- **The backends a doc page declares** (`backendList`, `requireList`, `backendRefresh`, the writes with a `backendId`) are a part of the same store, beside what it keeps of the local backend: [Service backends of a page](#service-backends-of-a-page).
 
 A dashboard names what it shows by `{ templateName, dashboardId, serviceId }`: the template and the dashboard by its component id, the instance by its data. `dashboardProblemGet(ref)` says why it cannot show, `null` when it can, checking in the order a reader can fix it:
 
@@ -83,6 +95,162 @@ A dashboard names what it shows by `{ templateName, dashboardId, serviceId }`: t
 | `moduleError` | the module failed to load, has no such export, or the dashboard threw while rendering |
 
 Everything after the instance is read from the instance, not from its template: a dashboard shows what the instance's own copy declares and serves. The answer codes a dashboard's call may get are listed in `lib/doc-service-api.js` (0, -1 … -6, and **-7**: an infra service the call depends on is unavailable: nobody provides the name, its instance is not ready, or a required dependency of the called instance is unavailable and its `onUnavailable` is `reject`); the frame's status badge knows `waiting` beside `ready`, `starting`, `disabled`, `error`.
+
+## Service backends of a page
+
+The page has one backend of its own, the local one. Any other is **declared by a doc page**, and is of a **type a package brings**, the way a storage point is of a storage type and an auth provider of an auth kind: the service layer of the page knows no platform and no contract but the client a type hands it.
+
+```text
+a package                          a doc page                              the page
+service-backend-type.yaml          .doc-page/service.yaml                  DocServiceStore
+  a type, and the module             backendList   a backend of a type,      backendList   each with its state:
+  of its driver                                    where it is, who                        up, signed out, refused, …
+        │                                          signs in                  requireList   each met, or why not
+        │                            requireList   a service template        a call        to the backend that holds
+        ▼                                          it relies on                            its target
+  the driver makes a client of each backend, asked with the credential of the auth layer
+```
+
+### A type, brought by a package
+
+A package declares its service backend types in `service-backend-type.yaml` at its top, an optional file like `auth-kind.yaml` ([what a package brings](doc_page_impl_package.md#what-a-package-brings)):
+
+```yaml
+# {package}/service-backend-type.yaml
+serviceBackendTypeList:
+  - id: remote-service.subsystem          # {package name}.{word}: unique in the page
+    label: Backend service subsystem
+    description: …
+    module: { entry: ./comp-mdx/backend/service-backend-subsystem.js, export: serviceBackendSubsystem }   # relative to the file
+```
+
+The module's export is the **driver** of the type. The plugin imports it into the page with the config (`docServiceBackendTypeList` of the virtual module: `[{ id, label, description, driver }]`, a static import bundled into a build like a component's module), and the host passes it as `data.serviceBackendTypeList`:
+
+```js
+export const serviceBackendSubsystem = {
+  // '' when the config of a backend reads, else why not
+  configProblemGet(config),
+  // the client of one backend. credentialGet(): the credential of the session of the auth provider the
+  // backend names, { code, message, data: { token } }; undefined when it names none.
+  // clientInstanceIdGet(): the id this page names itself with
+  clientCreate({ backend, credentialGet, clientInstanceIdGet }) {
+    return {
+      statusGet(),                         // what the backend says of itself, asked without a session
+      registryGet(),                       // { account, templateList, instanceList, infraList, status }
+      instanceCreate({ templateId?, templateName?, name?, description?, config? }),
+      instanceUpdate({ serviceId, name?, description?, config? }),
+      instanceEnableSet(serviceId, isEnabled), instanceDelete(serviceId),
+      instanceResolve(target), apiCall(target, api, params), jobGet(serviceId, jobId),
+    };                                     // every call answers { code, message, data }
+  },
+};
+```
+
+A driver that throws, or answers no result, is a backend that failed (`-1`), never a broken page.
+
+### A backend, and what a doc page relies on
+
+A doc page says both in its service config file, the file that may name its service folders ([Service folders](doc_page_impl_dir.md#service-folders)):
+
+```yaml
+# .doc-page/service.yaml
+backendList:
+  - id: cloud                  # lower-case letters, digits, "-"; "local" is the backend of the development server
+    type: remote-service.subsystem
+    label: Cloud
+    config: { url: https://… } # what the type reads
+    auth: { provider: frontend:w6… }   # optional: the auth provider whose session it is asked with
+requireList:
+  - template: livestream       # the name of a service template (a bare name is enough)
+    backend: cloud             # optional: any backend of the page when absent, the local one first
+    isRequired: true           # optional, true when absent
+    note: the channels of the portal Livestream
+```
+
+- **A doc page names a backend once, and a service by the name of its template.** Where the service runs is the backend's to know: a second service the page relies on is one more line of `requireList`.
+- **Every loaded doc page is read** (root ones, included ones, temporary mounts), in development and in a build. The page gets `configDoc.serviceDeclared: { typeList, backendList, requireList, problemList }`; the first declaration of a backend id is kept, a later one is a problem.
+- **A file that does not read is a problem, never a crash**: an entry that does not read is left out with a message (`problemList`: its file and what is wrong), which the Services tab lists; the rest of the file holds.
+- **A file that names no folder list keeps the convention folders**, so a doc page writes the file for its backends alone.
+- **A package treated as a doc page says both too**, in its `.doc-page/service.yaml`, though it has no service folders of its own ([a package as a doc page](doc_page_impl_package.md#a-package-as-a-doc-page)): served alone, it is worked against a backend of a desk and shows what it relies on. A folder list in that file is a problem, said and passed over; a package only imported by a doc page is no doc page, and nothing of its `.doc-page/` is read.
+- **The Python backend passes over both keys**: they are the page's.
+
+### What the store keeps of them
+
+```text
+backendSetup({ authStore, typeList })      what the page hands the store once its auth layer is there
+backendList     [{ id, type, label, config, auth, docPageAlias, state }]
+backendGet(id), backendTypeGet(typeId), backendProviderRefGet(backend)
+  state         { status, code, reason, message, info, account, templateList, instanceList, infraList }
+    status      loading        being asked, or its session is being read
+                up             it answered its registry for the account signed in
+                down           not reached, or it failed (code, message)
+                signedOut      it asks an account, and nobody is signed in to its auth provider
+                refused        it does not serve the account (reason: roleRequired, mfaSetupRequired, …)
+                typeMissing    no package of the page brings its type
+                configInvalid  its config, or its auth provider, does not read (message)
+    info        what it says of itself (statusGet), known before anyone signs in
+requireList     [{ template, backend, isRequired, note, docPageAlias, state }]
+requireGet(templateName)                   the first requirement of that name
+  state         { status, message, backendId, templateId, instanceList }
+    status      met              the account holds an instance of the template at a backend
+                noInstance       the template is there and may be used: make the first instance
+                notAllowed       the template is there, and the account may not use it
+                templateMissing  the backend is up and shows this account no such template
+                backendMissing   the page has no backend of the id named
+                signedOut, refused, loading, down     the backend cannot say: its own state
+backendRefresh(id?), refreshAll(), isBackendRefreshing, isBackendDeclared, serviceDeclared
+instanceCreate({ backendId, templateId | templateName, name?, description?, config? })
+instanceUpdate({ backendId?, serviceId, name?, description?, config? })
+instanceEnableSet(serviceId, isEnabled, backendId?), instanceDelete(serviceId, backendId?)
+backendRouteGet(target)                    the backend a call of a target goes to: { backendId, message }
+```
+
+- **A backend is asked rarely, never on a timer**: when the page starts, when its declaration or the session of its auth provider changes (signed in, signed out, another account, other roles), after a write, after a call it failed (a session that ended, an instance gone), and when asked (`backendRefresh`, the refresh of the Services tab). Asked while it is being asked, it is asked once more when that ends.
+- **Who is served is the backend's to say.** The store asks its status first (without a session), then its registry with the credential of the auth layer (`authStore.credentialGet(provider, { consumer: { kind: 'serviceBackend', id, label } })`). A refusal for want of a role is asked once more with a credential made anew, which says the roles of the account as they are now. A backend whose status says it signs nobody in (`auth.kind: none`) is asked without a session.
+- **A requirement is resolved from what the backends said**, with no request of its own (`serviceRequireStateBuild`). One that names no backend is looked for at the local backend first, then at the declared ones in their order: the first that holds an instance meets it, and a backend that has the template says more than one that lacks it.
+- **A write goes to the backend named** (`backendId`), or to the one that holds the instance; without either to the local backend, as before there were others. An instance of a declared backend is made **at once**: a name of the backend's own when none is given, the config of its template.
+
+<a id="a-call-finds-its-backend"></a>**A call finds its backend** (`apiCall`, `instanceResolve`, `jobGet`):
+
+| the target | goes to |
+| --- | --- |
+| names a backend (`backendId`: `local`, or a declared id) | that backend |
+| `{ serviceId }` | the declared backend whose instance list holds it; else the local one (a page without one: its one declared backend) |
+| `{ templateName }` | the backend a requirement of that name resolved to, then the one it names; else a backend that has the template |
+| `{ templateId }` of a declared backend's template list | that backend |
+| `{ infra }`, anything else | the local backend, as before |
+
+### What a component is handed
+
+A component of a package works a service its doc page relies on without knowing a backend:
+
+```js
+// the state: observable, read while drawing
+const { serviceStore } = useDocStores();
+const require = serviceStore.requireGet('livestream');     // { state: { status, message, backendId, instanceList } }
+const backend = serviceStore.backendGet(require?.state.backendId);   // its label, its config, its state
+
+// a call, through the event layer (any component, a dashboard or not) or the store
+const result = await onEvent('serviceApiCallRequest', { target: { serviceId }, api: 'channelGet', params: {} });
+await serviceStore.apiCall({ templateName: 'livestream' }, 'channelGet', {});
+await serviceStore.instanceCreate({ backendId: require.state.backendId, templateName: 'livestream' });
+```
+
+- **Any component may call**: `serviceApiCallRequest` and `serviceResolveRequest` are answered to whoever names a target (`data.target`), `serviceJobGetRequest` to whoever names the instance of the job (`data.serviceId`). A dashboard still calls its own instance without one ([Dashboard events](#dashboard-events)); the bind and the state of a dashboard stay a dashboard's.
+- **A component says the one thing to do** from the state of its requirement: sign in (`authStore.signInOpen(serviceStore.backendProviderRefGet(backend))`), ask for the role, make the first instance.
+
+### Two code tables
+
+Every answer is `{ code, message, data }`, from either sort of backend. The numbers are the backend's own:
+
+| | the local backend | a declared backend |
+| --- | --- | --- |
+| its table | [Backend api](doc_page_impl_service_backend.md#backend-api): `0`, `-1` … `-7` | that of its type; for a backend service subsystem of the remote backend: [request rules](../backend_remote/service/doc/remote-service-contract.md#request-rules) |
+| nobody is signed in | (nobody signs in) | `-7` |
+| refused, with `data.reason` | `-2` the caller may not call the api | `-8` |
+| not reached | `-5` (the development server's answer) | `-9` |
+
+The store reads three codes of a declared backend, whatever its type, since they are the page's own (the auth layer and the remote storage read the same): `-7` without a reason (the session ended: the backend is asked again), `-8` (refused: `data.reason` is kept as the reason of the backend) and `-9`. A component written for both sorts reads `data.reason` where an answer has one.
 
 ## Dashboards in the registry
 
@@ -159,12 +327,12 @@ The frame wraps the dashboard's `onEvent`: every report carries `data.dashboard 
 
 | event | data | answer |
 | --- | --- | --- |
-| `serviceApiCallRequest` | `{ api, params, target? }` | a sync api: the call's own result, `{ code: 0, data }` or its failure; an async api: `{ code: 0, data: job }`. without `target`, the dashboard's own instance ([From a dashboard](doc_page_impl_service_kernel.md#from-a-dashboard)) |
+| `serviceApiCallRequest` | `{ api, params, target? }` | a sync api: the call's own result, `{ code: 0, data }` or its failure; an async api: `{ code: 0, data: job }`. without `target`, the dashboard's own instance ([From a dashboard](doc_page_impl_service_kernel.md#from-a-dashboard)). with one, answered to any component ([What a component is handed](#what-a-component-is-handed)) |
 | `serviceJobGetRequest` | `{ jobId, serviceId? }` | `{ code: 0, data: job }` (status, progress, the result once done); `serviceId` names the instance of a job that is not the dashboard's own (`job.serviceId`) |
 | `serviceResolveRequest` | `{ target }` | `{ code: 0, data: instance }`: the instance a call of the target goes to, as listed |
 | `dashboardStateSetRequest` | `{ state }` | the state written into the block's asset item, the instance kept |
 | `serviceBindRequest` | `{ serviceId }` | the block bound to the instance (reported by the frame), the state kept |
-| `serviceRefreshRequest` | | the backend asked again |
+| `serviceRefreshRequest` | | every backend asked again: the local one, and the ones the doc pages declare |
 
 ### Calling the apis
 
@@ -213,17 +381,18 @@ The build is not part of the repository (`dist/` is ignored); an instance whose 
 
 ## The Services tab
 
-The settings panel has a tab **Services** (`comp-doc/settings/ServiceSettings.jsx`). It shows **one view at a time, under a path**: the path bar on top (the `PathBar` of `@wwf971/react-comp-misc`, which the host injects as `config.components.PathBar` beside `ConfigPanel`; without it the segments are plain links), with the refresh of the registry beside it. The overview holds only cards; a card opens the view of what it shows, under the overview; the first segment of the path, `overview`, goes back. A link to a template or an instance anywhere in a view (an instance's template, a template's instances, a consumer in the routing table, an instance chosen in a config dashboard's frame) opens that one's view. The view is kept in memory (`DocServiceStore.settings.view`, with `templateIdSelected` / `serviceIdSelected`): closing and opening the panel comes back to it; a view whose template or instance is gone says so, with the way back.
+The settings panel has a tab **Services** (`comp-doc/settings/ServiceSettings.jsx`; the part of the declared backends: `ServiceBackendSettings.jsx`). It shows **one view at a time, under a path**: the path bar on top (the `PathBar` of `@wwf971/react-comp-misc`, which the host injects as `config.components.PathBar` beside `ConfigPanel`; without it the segments are plain links), with the refresh of the registry beside it. The overview holds only cards; a card opens the view of what it shows, under the overview; the first segment of the path, `overview`, goes back. A link to a template or an instance anywhere in a view (an instance's template, a template's instances, a consumer in the routing table, an instance chosen in a config dashboard's frame) opens that one's view. The view is kept in memory (`DocServiceStore.settings.view`, with `templateIdSelected` / `serviceIdSelected`): closing and opening the panel comes back to it; a view whose template or instance is gone says so, with the way back.
 
 | path | view |
 | --- | --- |
-| `overview` | cards: **System** (Server status, Infra routes, Logs), **App templates**, **Infra templates**, **App instances** (with **+ New**), **Infra instances**; a line linking to the server status when the backend has problems |
+| `overview` | cards: **Backends** and **Relies on** (when a doc page declares a backend or relies on a service), **System** (Server status, Infra routes, Logs), **App templates**, **Infra templates**, **App instances** (with **+ New**), **Infra instances**; a line linking to the server status when the backend has problems |
 | `overview/server-status` | the backend: the registry's counts, when it started, its config file, the kernel's tick, the logging infra service and the kernel's log buffer, the doc pages mounted, the problems of the scan and of the kernel |
 | `overview/infra-routes` | the routing table of the kernel |
 | `overview/logs` | the records of the kernel log |
 | `overview/new-instance` | a new instance: the ready templates as cards (App templates, Infra templates), the one clicked chosen (outlined), then its name, description and **Create** |
 | `overview/service-template-{templateId}` | one template: its head (icon, name, kind, origin), its detail, **New instance from …** |
 | `overview/service-instance-{serviceId}` | one instance: its head (icon, name, kind, status), its detail, its config dashboard |
+| `overview/backend-{id}` | one backend a doc page declares: where it is and who is signed in, why it cannot be asked and the one thing to do, what the doc pages rely on there, its templates and the instances of the account |
 
 ```text
 [overview / service-instance-w55j3ztn3rq                                   ] ↻
@@ -246,7 +415,11 @@ The settings panel has a tab **Services** (`comp-doc/settings/ServiceSettings.js
   Infra instances   [logging (auto) infra auto ● ◎ ready] [sqlite (auto) infra auto ● ◎ ready]
 ```
 
-- **Without a backend** the tab holds only a notice, in the middle of the tab both ways: an error box when the backend is down (the reason the plugin gave, how to start it, **Retry**), a plain remark when the page has none (no `service` section, or a build), a running status while the first answer is awaited. The views need a backend that is up.
+- **Without a backend** the tab holds only a notice, in the middle of the tab both ways: an error box when the backend is down (the reason the plugin gave, how to start it, **Retry**), a plain remark when the page has none (no `service` section, or a build), a running status while the first answer is awaited. The views of the local backend need it up.
+- **Backends** and **Relies on**: the two groups a page has when a doc page declares a backend or relies on a service ([Service backends of a page](#service-backends-of-a-page)); a page whose doc pages declare none shows the tab as before. They stand first in the overview, which is then shown whatever the local backend is in (its own groups only while it is up, and its server status as the card **This machine** of Backends).
+  - **Backends**: a card per backend: this machine (`local`, its state; it opens the server status, or the notice above), then each declared one with its label, the doc page that declares it, its type and its state in a few words (`up`, `signed out`, `refused`, `not reached`, `type missing`, `bad config`). What did not read of a `service.yaml` or a `service-backend-type.yaml` is listed below the cards, with its file.
+  - **Relies on**: a card per requirement: the template, the backend it resolved to (`at Cloud`), `optional` when the doc page works without it, its state (`met`, `no instance`, `not allowed`, `no such template`, `no backend`, or the state of its backend) and under it the one thing to do (`make the first one`, `sign in`, `see the backend`). It opens the view of its backend.
+  - **The view of a declared backend**: its facts as labels with their values at the right (its address and whatever its config says, its type, the doc page that declares it, who signs in, the account, who it serves as its status says); while it cannot be asked, a notice with why and the one action (**Sign in to {provider}**, which opens the sign-in of the auth layer; **Ask again**); the requirements it answers, each with **New** while it has no instance; its **templates** as a table (label, name, kind, the instances the account holds of how many it may, **New**, which makes an instance at once with the name and the config the backend gives; where one cannot be made the cell says why: `one at most`, `limit reached`, `not allowed`, `not ready`); the **instances** of the account as a table (name, template, state, when it was made, **Disable** / **Enable**, **Delete**, which lights the row and asks under the table before the instance is removed). The backend is asked again after each write and by the refresh beside the path.
 - **Server status** (formerly the backend line): its status, the number of templates and instances, how many doc pages the kernel mounted (their alias, source `config` / `page`, default flag and folder as the tooltip, and in a small line below: alias, a `config` / `page` badge, `default`, the folder; the tooltip of each lists its service folders and whether they exist), the kernel's reconcile tick and count (the last reconcile time as tooltip), the state of the logging infra service (`loggingStatus`, with the buffer count when records wait in the kernel's buffer; the flush counts as tooltip), the refresh button; below, the kernel's `problemList` (prefixed `kernel:`), a log flush error, and the problems of the scan, each in the error color.
 - **Service templates** (overview cards, a view each): two groups, **App templates** and **Infra templates**, one card per template (its icon, its name, a kind badge, an origin badge: `built-in` = shipped by the package, `page {alias}` = a doc page's service folder, `folder` = a plain folder of the backend config, the folder as tooltip; an infra template with `provision: auto` has an `auto` badge; its status and how many instances were created from it). Its detail: id and kind, **origin** (badge and folder path), current version id with the `+` that records a new one with a note (`templateVersionNew`; the error, if any, beside it), the versions it had, status and message, description, its script's meta; for an infra template **provides** (the infra name and the provision mode, explained) and **storage** (`expose.infra.storage`: type, versioning, operations, description); the declared **dependencies** (`expose.dependencyList`, with `optional` / `reject when unavailable`), **execution** mode (with the hook timeout), the **hooks** the script implements (`expose.hookList`), its part in the [object registry](doc_page_impl_obj.md#services) (the **types** it defines with their parents, the objects it **provides** with its capabilities, filters and cache time, the **components** of its module and what they draw, and what it **requires**, each with its status, `met`, `provided, but no ready instance serves it`, `only the fallback view draws it` or `nobody provides it`, and who meets it; a script without any says its only objects are the kernel's), the initial config, the apis, and the instances created from it (with the version each recorded when it is not the current one; a click shows the instance). **New instance from {name}** opens the creation in place (a name, a description; the template is fixed); it is disabled with the reason for a template in `error`.
 - **Infra routes**: the routing table of the kernel, one row per `infraList` entry: the name (with its storage type as a badge, the storage described in the tooltip), its status (`available` / `unavailable` / `not provided`, the message as tooltip), the **current instance** (a link opening its view; an `auto` badge when the kernel provisioned it; an `explicit` badge when the route was made current from the tab), the providers count (the providers listed in the tooltip), the consumers (links to their cards, `?` after an optional one; `the kernel` for the kernel's own `logging`), and the templates that provide the name (links, with `(auto)` for `provision: auto`).

@@ -999,7 +999,9 @@ function fileLoad(filePath: string, context: LoadContext, entryOwnerFrom: string
     docPage.packageList = docPackageSpecListRead(content.packageList, path.dirname(filePathResolved), filePathResolved);
     // a package treated as a doc page: its components and templates are the
     // package's (comp-mdx/, service-template-*/ at its top, read as those of a
-    // package), it has no folders of its own of those kinds and no instances
+    // package), it has no folders of its own of those kinds and no instances.
+    // the backends of its page and what it relies on are still read, from the
+    // convention file .doc-page/service.yaml (doc-service-server.ts)
     if (docPage.packageName) {
       for (const key of ['comp', 'service', 'packageList', 'type'] as const) {
         if (content[key] !== undefined) {

@@ -6,6 +6,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readYaml, type EntryFileSection } from './doc-entry.ts';
+import {
+  serviceBackendListRead, serviceRequireListRead, type ServiceBackendDeclared, type ServiceRequireDeclared,
+} from './doc-service-backend-config.ts';
 
 // The service api of the development server (design:
 // doc_page_impl_service_dashboard.md#the-vite-plugin). The services run in a
@@ -47,6 +50,14 @@ import { readYaml, type EntryFileSection } from './doc-entry.ts';
 // (.doc-page/service.yaml beside the entry, or the file the entry names
 // with "service: { file }"; "service: false": none). they are never
 // documents, and a change in them never reloads the page.
+//
+// the same file says the backends of the doc page beside the one of the
+// development server, and the service templates it relies on (backendList,
+// requireList: doc-service-backend-config.ts). a file that names no folder
+// list keeps the convention folders, so a doc page writes it for its
+// backends alone. a package treated as a doc page has no service folders of
+// its own (its templates are the package's, at fixed names, and it holds no
+// instances), and still says its backends and what it relies on in that file.
 
 export const DOC_SERVICE_ENDPOINT_NAME = '__doc-service';
 
@@ -108,6 +119,9 @@ export type ServiceDocPage = {
   configFile: string;
   isConfigFileExists: boolean;
   folderList: ServiceFolder[];
+  // the backends the doc page declares, and the service templates it relies on
+  backendList: ServiceBackendDeclared[];
+  requireList: ServiceRequireDeclared[];
   problemList: string[];
 };
 
@@ -117,6 +131,9 @@ export type ServiceDocPageInput = {
   entryFile: string;
   dirPage: string;
   service: EntryFileSection;
+  // the name of the package, for a package treated as a doc page ('' otherwise): its service
+  // section is false (no service folders of its own)
+  packageName?: string;
 };
 
 // a doc page as the sync route sends it to the backend
@@ -222,6 +239,63 @@ export function serviceConfigOfDocPageListGet(docPageInputList: ServiceDocPageIn
   return { docPageList };
 }
 
+// the doc pages whose service config file may say backends and requirements
+// (doc-service-backend-config.ts): every doc page with service folders, and a
+// package treated as a doc page, which has none of its own and reads only the
+// two declarations from its .doc-page/service.yaml. a doc page whose entry
+// says "service: false" says nothing. a package only IMPORTED by a doc page is
+// no doc page: nothing of its .doc-page/ is read
+export function serviceDeclaredDocPageListGet(docPageInputList: ServiceDocPageInput[]): ServiceDocPage[] {
+  const docPageList = [...serviceConfigOfDocPageListGet(docPageInputList).docPageList];
+  for (const input of docPageInputList) {
+    if (input.service !== false || !input.packageName) continue;
+    const docPage = servicePackageDocPageRead(input);
+    problemListReport('doc-service', docPage.configFile, docPage.problemList);
+    docPageList.push(docPage);
+  }
+  // in the order of the doc pages, whichever way each was read
+  const indexByAlias = new Map(docPageInputList.map((input, index) => [input.alias, index]));
+  return docPageList.sort((a, b) => (indexByAlias.get(a.alias) ?? 0) - (indexByAlias.get(b.alias) ?? 0));
+}
+
+// the service config file of a package treated as a doc page (the convention
+// file beside its entry: its entry names none): its backends and what it
+// relies on. it has no service folders, so a folder list written there is a
+// problem, said and passed over
+export function servicePackageDocPageRead(input: ServiceDocPageInput): ServiceDocPage {
+  const configFile = serviceConfigFileGet(input);
+  const docPage: ServiceDocPage = {
+    alias: input.alias,
+    entryFile: input.entryFile,
+    dirPage: input.dirPage,
+    configFile,
+    isConfigFileExists: fs.existsSync(configFile),
+    folderList: [],
+    backendList: [],
+    requireList: [],
+    problemList: [],
+  };
+  if (!docPage.isConfigFileExists) return docPage;
+  let content: any;
+  try {
+    content = readYaml(configFile) ?? {};
+  } catch (error: any) {
+    docPage.problemList.push(`not valid yaml: ${String(error?.message ?? error)}`);
+    return docPage;
+  }
+  if (typeof content !== 'object' || Array.isArray(content)) {
+    docPage.problemList.push('must be a mapping { backendList, requireList }');
+    return docPage;
+  }
+  for (const key of ['templateFolderList', 'instanceFolderList']) {
+    if (content[key] === undefined || content[key] === null) continue;
+    docPage.problemList.push(`${key}: a package treated as a doc page has no service folders of its own (its templates are the package's, in service-template-app/ and service-template-infra/ at its top, and it holds no instances); the list is passed over`);
+  }
+  docPage.backendList = serviceBackendListRead(content, input.alias, docPage.problemList);
+  docPage.requireList = serviceRequireListRead(content, input.alias, docPage.problemList);
+  return docPage;
+}
+
 // the service folders of one doc page: its file when it exists, the
 // convention folders otherwise (pure: nothing is created)
 export function serviceDocPageRead(input: ServiceDocPageInput): ServiceDocPage {
@@ -233,16 +307,19 @@ export function serviceDocPageRead(input: ServiceDocPageInput): ServiceDocPage {
     configFile,
     isConfigFileExists: fs.existsSync(configFile),
     folderList: [],
+    backendList: [],
+    requireList: [],
     problemList: [],
   };
+  const folderListConvention = () => SERVICE_FOLDER_DEFAULT_LIST.map((item) => ({
+    pathAbs: path.join(input.dirPage, item.path),
+    pathWritten: item.path,
+    role: item.role,
+    kind: item.kind,
+    isDefault: item.isDefault,
+  }));
   if (!docPage.isConfigFileExists) {
-    docPage.folderList = SERVICE_FOLDER_DEFAULT_LIST.map((item) => ({
-      pathAbs: path.join(input.dirPage, item.path),
-      pathWritten: item.path,
-      role: item.role,
-      kind: item.kind,
-      isDefault: item.isDefault,
-    }));
+    docPage.folderList = folderListConvention();
     return docPage;
   }
   let content: any;
@@ -253,7 +330,15 @@ export function serviceDocPageRead(input: ServiceDocPageInput): ServiceDocPage {
     return docPage;
   }
   if (typeof content !== 'object' || Array.isArray(content)) {
-    docPage.problemList.push('must be a mapping { templateFolderList, instanceFolderList }');
+    docPage.problemList.push('must be a mapping { templateFolderList, instanceFolderList, backendList, requireList }');
+    return docPage;
+  }
+  docPage.backendList = serviceBackendListRead(content, input.alias, docPage.problemList);
+  docPage.requireList = serviceRequireListRead(content, input.alias, docPage.problemList);
+  // a file that names no folder list says nothing of the folders: the convention holds
+  if ((content.templateFolderList === undefined || content.templateFolderList === null)
+    && (content.instanceFolderList === undefined || content.instanceFolderList === null)) {
+    docPage.folderList = folderListConvention();
     return docPage;
   }
   const dirBase = path.dirname(configFile);

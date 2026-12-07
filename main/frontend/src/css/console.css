@@ -113,6 +113,12 @@
   min-height: 0;
 }
 
+/* a table as high as its rows (a short list above the table of the place) keeps its height: the
+   table that fills the place takes what is left */
+.doc-console-place > .doc-table.is-rows {
+  flex: none;
+}
+
 .doc-console-head {
   display: flex;
   flex-direction: column;

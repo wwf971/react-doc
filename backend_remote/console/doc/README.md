@@ -21,6 +21,7 @@ This package registers no component. A console imports its modules.
    RemoteAccess        why nothing is shown yet
    RemoteTable         the table of a place, the pieces of its cells
    RemotePlace         the head of a place, the place of the actions
+   RemoteChain         the kinds of things a service holds, as a chain
    RemoteDialog        the menu, a dialog, one field, a question, a log
                      │
                      ▼
@@ -35,11 +36,12 @@ This package registers no component. A console imports its modules.
 | --- | --- | --- |
 | `RemoteApi.js` | the client core: a route asked with the credential of the auth layer (none for a service whose status says it signs nobody in), the zone of the reader, the client instance where the service takes it; what a platform answers itself turned into `{ code, message, data }` by its http status | its routes, as a map (`remoteRouteMapBuild`) |
 | `RemoteConsoleStore.js` | the state every console keeps: the status of the service, whether the session is served (and the one credential made anew before "no role" is said), the overview and its asking again while an action is open, what the last write was told, the reads a draw found missing, the dialog and the menu that are open, the widths of the tables | a class below it: what its service holds, what it read of a place, its writes |
-| `RemoteConsole.jsx` | the frame: `RemoteConsole` (the bar with the path, the note, the place, or why nothing is shown), `RemoteConsoleBlock` (a box of one height in a document), `RemoteConsolePortal` (the whole window, the place in the address) | a `spec`: its store, its places as a tree of paths, what lies at a path, its menus and dialogs |
+| `RemoteConsole.jsx` | the frame: `RemoteConsole` (the bar with the path, the note, the place, or why nothing is shown), `RemoteConsoleBlock` (a box of one height in a document), `RemoteConsolePortal` (the whole window, the place in the address) | a `spec`: its store, its places as a tree of paths, what lies at a path, its menus and dialogs; where its service is reached, when its object does not name it (`remoteGet`) |
 | `RemoteAccess.jsx` | who is served, said from the access rules of the status (`access.use`: a role, with or without MFA): the service not named, not reached, nobody signed in, no role of a rule held, no authenticator app, a session that did not pass MFA, each with the one thing to do | the word of its service |
-| `RemoteTable.jsx` | `RemoteTable` (the table of the page, `DocTable`, filling its place, its columns resized and moved and kept in the store of the console, a click and a menu per row), and the pieces of a cell: `CellTwoLine`, `CellText`, `CellNumber`, `CellIcon`, `StatusBadge`, `Fact`, `FactGrid` | the columns and the rows |
+| `RemoteTable.jsx` | `RemoteTable` (the table of the page, `DocTable`, filling its place, its columns resized and moved and kept in the store of the console, a click and a menu per row; `isFill` false: a short list as high as its rows, above the table of the place), and the pieces of a cell: `CellTwoLine`, `CellText`, `CellNumber`, `CellIcon`, `StatusBadge`, `Fact`, `FactGrid` | the columns and the rows |
 | `RemotePlace.jsx` | `PlaceHead`, `SectionHead`, `AddButton`, `LinkButton`, and the actions: `ActionTable`, `PlaceActionList` | the words of its action kinds |
-| `RemoteDialog.jsx` | `RemoteMenu` (the menu the store says is open), `RemotePopup` (a dialog in the size of a form, or of a log), `FieldForm` (one field), `ConfirmForm` (the question before a removal), `ActionLog` / `ActionLogPopup` | what a menu offers; what a form does |
+| `RemoteChain.jsx` | `RemoteChain`: the kinds of things a service holds as a chain at the top of its console, each kind a tile with how many the account holds, and between two tiles how one comes of the other. It follows the width of the console (a block of a document is narrower than a portal) | the kinds: an icon, a label, a count, what each is, the words to the next |
+| `RemoteDialog.jsx` | `RemoteMenu` (the menu the store says is open), `RowMenuButton` (the ⋯ of a thing, in its head or its row), `RemotePopup` (a dialog in the size of a form, or of a log), `FieldForm` (one field), `ConfirmForm` (the question before a removal), `ActionLog` / `ActionLogPopup` | what a menu offers; what a form does |
 | `remote-format.js` | a size, a count, a duration, the access rules of a level in words (`accessRuleListText`, `accessRoleHeld`), a place read from its path | |
 
 ## Writing a console
@@ -56,11 +58,12 @@ XStore.js     class XStore extends RemoteConsoleStore
 XNav.js       xNavProviderBuild(store, name)
                 -> { root, isFound, labelGet, childListGet }
 XConsole.jsx  X_CONSOLE = { stateKey, metadataKey, word, nameDefault, storeMake,
-                            navProviderBuild, Place, Overlay }
+                            navProviderBuild, Place, Overlay, remoteGet? }
 the mode      <RemoteConsoleBlock spec={X_CONSOLE} {...props} />
 the portal    <RemoteConsolePortal spec={X_CONSOLE} config barLeading barTrailing />
 ```
 
+- **A console of a service a doc page relies on says where it is reached itself.** The service of a console is named by its object (`metadata.{metadataKey}`: `url`, `authProvider`), which is right for a console that manages a service. A console of an app whose doc page only relies on a service (the page names a service backend in its `service.yaml`, and the object knows nothing of where it runs) gives the spec `remoteGet({ stores, service }) -> { url, authProvider, missingText, authMissingText }` instead: the frame calls it while it draws, so it reads the stores of the page (the service layer) as a component does, and `missingText` is what is said while nothing is resolved ("this doc page names no service backend for …").
 - **A store is a class below `RemoteConsoleStore`.** MobX's `makeAutoObservable` takes no class with a superclass, so each class of the chain says what it declares with `storeObservableMake(this, TheClass, annotation)`, which lists it as `makeAutoObservable` would. A method a component calls while it draws is annotated `false` there (a read inside an action is not tracked).
 - **A place asks for what it lacks while it draws, and the read is done after the draw** (`readLater`, `readInto`): a place read once is kept by its key, and shown while it is read again.
 - **A write is one request, then the overview read again** (`write`). A refusal is said on the note line of the console, or, asked from a dialog (`isQuiet`), beside the field that asked.

@@ -82,6 +82,18 @@ test('every key of doc-package.yaml and doc/README.md are required; a cycle and 
   assert.throws(() => docPackageSpecListRead([{ dir: './x', alias: 'y' }], '/', 'test'), /a package is \{ dir \}/);
 });
 
+test('a package reached through a link is the package at its real folder', () => {
+  const dir = fixtureCreate();
+  // a folder of links, as a builder is given one: "vis" names "base" by the folder beside it (../base),
+  // which is read from where vis really lies; base linked a second time is the same package
+  fs.mkdirSync(path.join(dir, 'link'));
+  fs.symlinkSync(path.join(dir, 'package/vis'), path.join(dir, 'link/vis'));
+  fs.symlinkSync(path.join(dir, 'package/base'), path.join(dir, 'link/base'));
+  const packageList = docPackageListLoad(docPackageSpecListRead([{ dir: './link/vis' }, { dir: './link/base' }], dir, 'test'), 'test');
+  assert.deepEqual(packageList.map((item) => item.name), ['base', 'vis']);
+  assert.equal(packageList[1].dir, path.join(dir, 'link/vis'));
+});
+
 test('the components of a package are mounted after those of the doc pages, under {packageName}/{tagName}', () => {
   const dir = fixtureCreate();
   const compConfig = compConfigOfDocPageListGet(

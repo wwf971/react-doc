@@ -77,7 +77,7 @@ import { playgroundApply, playgroundConfigOfDocPageListGet } from './doc-playgro
 import { hotkeyConfigGet } from './doc-hotkey.ts';
 import {
   DOC_SERVICE_ENDPOINT_NAME, docServiceMiddlewareCreate, serviceBackendLaunch, serviceConfigGet, serviceFolderSetGet, servicePathIs,
-  serviceConfigFileGet, serviceConfigOfDocPageListGet, serviceSyncDocPageListBuild, problemListReport, type ServiceFolderSet,
+  serviceConfigFileGet, serviceConfigOfDocPageListGet, serviceDeclaredDocPageListGet, serviceSyncDocPageListBuild, problemListReport, type ServiceFolderSet,
 } from './doc-service-server.ts';
 import {
   compConfigOfDocPageListGet, compConfigurationFileListGet, compDocumentPathIs, compFolderListGet, compManifestPathIs, compPathIs,
@@ -95,6 +95,7 @@ import {
   type AssetStorageConfig,
 } from './doc-asset-storage.ts';
 import { authKindConfigForPage, authKindConfigRead, type AuthKindDeclared } from './doc-auth-config.ts';
+import { serviceBackendTypeConfigRead, serviceDeclaredForPage, type ServiceBackendTypeDeclared } from './doc-service-backend-config.ts';
 import { objectFrontendConfigForPage, objectFrontendConfigOfDocPageListGet, objectFrontendDocFind, objectFrontendFolderOwnedListGet, objectFrontendTypeFileListGet, type ObjectFrontendConfig } from './doc-object-frontend.ts';
 import { TYPE_CONFIG_FILE_NAME, typeDeclaredConfigGet, type TypeDeclaredConfig } from './doc-type-config.ts';
 import { docTargetResolve, sourceIndexBuild } from '../src/lib/doc-target-resolve.js';
@@ -125,6 +126,10 @@ import { textLocalizedGet } from '../src/lib/text-localized.js';
 //   export const assetSnapshot = {...} | null       // the asset service layer, bundled in a build
 //   export const docCompMountList = [{ docPageAlias, tagName, id, export, defineOptionsExport, entryFile, module }]
 //                                                   // the components of the loaded doc pages, their modules imported
+//   export const docStoragePageDriverList, docAuthKindList, docServiceBackendTypeList
+//                                                   // what the packages bring beside components, each with its module
+//                                                   // imported: the page drivers of their storage types, their auth
+//                                                   // kinds, the drivers of their service backend types
 //   export function subscribeDocSource(listener)    // dev: the source data changed
 //   export function subscribeDocAsset(listener)     // dev: an object or the store's folders changed on disk
 //   export function subscribeDocServer(listener)    // dev: { isConnected } when the HMR socket of vite closes / opens
@@ -553,6 +558,7 @@ export function docSourcePlugin(options: DocSourcePluginOptions = {}): Plugin {
         compMountList: compConfigGet(configDoc).mountList,
         storagePageDriverList: assetStoragePageDriverListGet(configDoc.docEntry?.storageTypeDeclared?.typeList ?? []),
         authKindList: configDoc.docEntry?.authKindList ?? [],
+        serviceBackendTypeList: configDoc.docEntry?.serviceBackendTypeList ?? [],
       });
     },
 
@@ -1743,6 +1749,13 @@ export function loadConfigDoc(configFile: string, options: DocSourcePluginOption
   Object.defineProperty(config.docEntry, 'authKindList', { enumerable: false, value: authKindConfig.kindList });
   const storageTypeDeclared = assetStorageTypeDeclaredRead(config.docEntry?.packageList ?? [], configDir);
   Object.defineProperty(config.docEntry, 'storageTypeDeclared', { enumerable: false, value: storageTypeDeclared });
+  // the service backends of the page (doc_page_impl_service_dashboard.md#service-backends-of-a-page):
+  // the types the packages bring, and what every doc page says in its service config file: its
+  // backends beside the one of the development server, the service templates it relies on. a
+  // build has them too: a built page reaches such a backend itself
+  const serviceBackendTypeConfig = serviceBackendTypeConfigRead(config.docEntry?.packageList ?? [], configDir);
+  config.serviceDeclared = serviceDeclaredForPage(serviceBackendTypeConfig, serviceDeclaredDocPageListGet(entryLoaded.docPageList));
+  Object.defineProperty(config.docEntry, 'serviceBackendTypeList', { enumerable: false, value: serviceBackendTypeConfig.typeList });
   Object.defineProperty(config, 'playgroundConfig', { enumerable: false, value: playgroundConfig });
   // page values the workspace or its first doc page supplies when
   // config.yaml does not set them, so that a doc page used in another
@@ -1800,8 +1813,9 @@ export function loadConfigDoc(configFile: string, options: DocSourcePluginOption
   // the service config file of every doc page (the service folders follow
   // it), its comp config file and the manifests of its component folders
   // (the mounts follow them); watched whether they exist or not
+  // (a package treated as a doc page has no service folders, and still says its backends there)
   for (const docPage of entryLoaded.docPageList) {
-    if (docPage.service !== false) fileListConfiguration.push(serviceConfigFileGet(docPage));
+    if (docPage.service !== false || docPage.packageName !== '') fileListConfiguration.push(serviceConfigFileGet(docPage));
   }
   fileListConfiguration.push(...compConfigurationFileListGet(compConfig));
   // the map files of the package and the workspace, the hotkey folders and
@@ -1809,7 +1823,7 @@ export function loadConfigDoc(configFile: string, options: DocSourcePluginOption
   // the new maps / apis
   fileListConfiguration.push(...hotkeyConfig.pathList, ...apiDeclaredConfig.pathList, ...typeDeclaredConfig.pathList, ...playgroundConfig.pathList);
   // a change of a file declaring auth kinds or storage types changes the modules the page imports
-  fileListConfiguration.push(...authKindConfig.pathList, ...storageTypeDeclared.pathList);
+  fileListConfiguration.push(...authKindConfig.pathList, ...storageTypeDeclared.pathList, ...serviceBackendTypeConfig.pathList);
   Object.defineProperty(config, 'fileListConfiguration', { enumerable: false, value: fileListConfiguration });
   return config;
 }
@@ -2613,6 +2627,8 @@ export function generateModuleCode(
     // imports like the components (doc_page_impl_package.md#what-a-package-brings)
     storagePageDriverList?: { typeId: string; entryFile: string; export: string }[];
     authKindList?: AuthKindDeclared[];
+    // the drivers of the service backend types of the packages (doc-service-backend-config.ts)
+    serviceBackendTypeList?: ServiceBackendTypeDeclared[];
     linkIndex?: DocLinkIndex;
   },
 ): string {
@@ -2645,9 +2661,13 @@ export function generateModuleCode(
   const authKindCodeList = (services.authKindList ?? []).map((one) => (
     `  { id: ${JSON.stringify(one.id)}, label: ${JSON.stringify(one.label)}, description: ${JSON.stringify(one.description)}, typeId: ${JSON.stringify(one.typeId)}, kind: ${moduleNameExtraGet(one.entryFile)}[${JSON.stringify(one.export)}] },`
   ));
+  const serviceBackendTypeCodeList = (services.serviceBackendTypeList ?? []).map((one) => (
+    `  { id: ${JSON.stringify(one.id)}, label: ${JSON.stringify(one.label)}, description: ${JSON.stringify(one.description)}, driver: ${moduleNameExtraGet(one.entryFile)}[${JSON.stringify(one.export)}] },`
+  ));
   lines.push(`export let configDoc = ${JSON.stringify(configDoc)};`);
   lines.push('export const docStoragePageDriverList = [', ...storagePageDriverCodeList, '];');
   lines.push('export const docAuthKindList = [', ...authKindCodeList, '];');
+  lines.push('export const docServiceBackendTypeList = [', ...serviceBackendTypeCodeList, '];');
   lines.push('export const docCompMountList = [');
   for (const mount of compMountList) {
     const { manifestFile: _manifestFile, dependencyCollect: _dependencyCollect, ...mountData } = mount;

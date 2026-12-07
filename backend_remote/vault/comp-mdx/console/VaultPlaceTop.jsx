@@ -1,9 +1,9 @@
 import { Fragment } from 'react';
 import { observer } from 'mobx-react-lite';
-import { ChevronDown, Ellipsis, KeyRound, LayoutTemplate, ListChecks } from 'lucide-react';
+import { ChevronDown, KeyRound, LayoutTemplate, ListChecks } from 'lucide-react';
 import { SegmentedControl } from '@wwf971/react-comp-misc';
 import { timeTextDisplay } from '@wwf971/react-doc';
-import { menuPointOf } from '../../../console/comp-mdx/kit/RemoteDialog.jsx';
+import { RowMenuButton, menuPointOf } from '../../../console/comp-mdx/kit/RemoteDialog.jsx';
 import { ActionTable, AddButton, LinkButton, PlaceHead, SectionHead, timeShort } from '../../../console/comp-mdx/kit/RemotePlace.jsx';
 import { PlaceKeyList } from '../../../console/comp-mdx/kit/RemoteKey.jsx';
 import { CellNumber, CellText, CellTwoLine, Fact, FactGrid, RemoteTable, StatusBadge } from '../../../console/comp-mdx/kit/RemoteTable.jsx';
@@ -53,14 +53,6 @@ function vaultHoldText(vault) {
 		[vault.snapshotCount, 'snapshot', 'snapshots', ''], [vault.fileCount, 'file', 'files', ''],
 	].filter(([count]) => count > 0).map(([count, one, many, more]) => `${countText(count, one, many)}${more}`);
 	return partList.length ? `${partList.join(' · ')} · ${sizeText(vault.size)}` : 'holds nothing yet';
-}
-
-function RowMenuButton({ title, onOpen }) {
-	return (
-		<button type="button" className="doc-console-row-menu" title={title} aria-label={title} onClick={(event) => onOpen(menuPointOf(event.currentTarget))}>
-			<Ellipsis size={15} aria-hidden="true" />
-		</button>
-	);
 }
 
 // ----------------------------------------------------------------------------- the top

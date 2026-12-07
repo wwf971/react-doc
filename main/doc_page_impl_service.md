@@ -1,4 +1,4 @@
-<!-- Design of the service layer: the entry document. App and infra services, their templates and instances, and where they come from; the rest is split by topic: doc_page_impl_service_backend.md (the backend, its config, its api, what a script exposes), doc_page_impl_service_kernel.md (the service runtime kernel, the calls between services), doc_page_impl_service_storage.md (the storage infra services: sqlite, local-backup), doc_page_impl_service_dashboard.md (the page: reaching the backend, DocServiceStore, dashboards, the Services tab). Parent document: doc_page_impl.md. The edit layer's part (creating a dashboard block) is in doc_page_impl_edit.md; the folder conventions of a doc page are in doc_page_impl_dir.md. -->
+<!-- Design of the service layer: the entry document. App and infra services, their templates and instances, where they come from and where they run (a backend of a desk, a backend a doc page declares); the rest is split by topic: doc_page_impl_service_backend.md (the backend, its config, its api, what a script exposes), doc_page_impl_service_kernel.md (the service runtime kernel, the calls between services), doc_page_impl_service_storage.md (the storage infra services: sqlite, local-backup), doc_page_impl_service_dashboard.md (the page: reaching a backend, DocServiceStore, the service backends of a page and what a doc page relies on, dashboards, the Services tab). Parent document: doc_page_impl.md. The edit layer's part (creating a dashboard block) is in doc_page_impl_edit.md; the folder conventions of a doc page are in doc_page_impl_dir.md. -->
 
 # Services: Design
 
@@ -23,6 +23,8 @@ The layer is made of a few things, each with one job:
 - The **service registry** is everything the backend knows: the templates and the instances of both kinds, found by scanning the folders it is given ([Where templates and instances come from](#where-templates-and-instances-come-from)), kept up to date on every listing and every tick of the kernel. There is one registry, with a part for templates and a part for instances; the kind is a property of each entry, not a second registry.
 - What an instance keeps can be offered to others as **objects** of the [object registry](doc_page_impl_obj.md): the template defines types and declares the objects its instances provide, the components of its module that draw them, and what it needs others to provide (`expose.typeList`, `objectProvide`, `compList`, `requireList`); the kernel provides every instance, every template and **the config of every instance** as objects itself. The object registry finds and resolves them, never keeps them: the instance stays their truth.
 - The **service runtime kernel** is the part of the backend that is no service: it maintains the registry, runs the instances and their lifecycle hooks, monitors their health and their dependencies, routes every infra name to its current instance, provisions an infra instance from a template when a name is required and nobody provides it, and writes what it does, and what the instances log, into the **logging infra service**.
+- A **service backend** is where templates are listed, instances are held and calls are answered. A page has one of its own, **the local backend**: the Python program this document and its siblings describe, on the machine of the development server. A doc page may declare others, each of a **type a package brings** ([Where services run](#where-services-run)).
+- **What a doc page relies on** is a service template it names (`livestream`), at a backend of the page. The page resolves it to the instances the person holds there, and says what is missing.
 
 ```text
 browser                                    development server (vite)        service backend (python)
@@ -39,8 +41,9 @@ DocServiceStore                            plugin/doc-service-server.ts     serv
   │    serviceBindRequest ─┐                                                     ▲
   │                        │          another instance: context.service_call; an infra: context.infra(name)
   │    dashboardStateSetRequest ─► DocAssetStore.itemUpdate (in place)
-  └─ dashboardProblemGet: why a dashboard cannot show                      the kernel: scan, reconcile (provision, route,
-                                                                            health), hooks, log ──► the logging infra instance
+  ├─ dashboardProblemGet: why a dashboard cannot show                      the kernel: scan, reconcile (provision, route,
+  │                                                                         health), hooks, log ──► the logging infra instance
+  └─ backendList, requireList ── the driver of a type ── https ──────────► a backend a doc page declares (Where services run)
 
 built-in/service-template-app/{group/…/}{templateId}--{name}/    a doc page: service-template-app/, service-template-infra/   (templates)
 built-in/service-template-infra/{group/…/}{templateId}--{name}/              service-app/, service-infra/       (instances)
@@ -55,6 +58,28 @@ document block <!--renderComp=service/todo-list/default--> + ```asset```  (data:
   └─ ServiceDashboardHost (the frame: icon, title, instance select, status, refresh)
        └─ TodoListDashboard (from the instance's federated module) { data, config, onEvent }
 ```
+
+### Where services run
+
+The concepts above hold wherever a service runs; what differs is who keeps the registry and where the script is.
+
+```text
+on a desk                                   in a cloud
+the local backend (python)                  a backend a doc page declares (a backend service subsystem)
+  templates    folders with a script          templates    registered by providers: their declaration,
+  instances    folders: a copy of the                      and where each is asked
+               script, its config, its data   instances    rows of an account: a config, and what its
+  the kernel   runs every instance, one                    provider keeps for it
+               thread each                    the          runs none: it carries a call to the provider
+                                              subsystem
+  who calls    the page (nobody signs in)     who calls    an account, with its roles
+  the page     through the development        the page     itself, over the network, with the credential
+  reaches it   server, on its own origin      reaches it   of the auth layer; a built page too
+```
+
+- **The script is the same.** A class with `expose` and methods marked `@api` ([what a service script exposes](doc_page_impl_service_backend.md#what-a-service-script-exposes)) is loaded from a folder on a desk and deployed as a provider in a cloud. What it is handed in a cloud is one thing more: the account behind the call (`caller.user`, `context.owner`).
+- **The page knows a backend, never a service.** A doc page says its backends and the templates it relies on in its `.doc-page/service.yaml` (`backendList`, `requireList`); a component names a service by its template or its instance, and the store finds the backend ([Service backends of a page](doc_page_impl_service_dashboard.md#service-backends-of-a-page)).
+- **This repository holds no backend of a cloud.** The package of the remote backend brings the type and its contract ([the backend service subsystem](../backend_remote/service/doc/README.md)); a backend that answers it lives outside ([a contract here, a backend elsewhere](../backend_remote/README.md#a-contract-here-a-backend-elsewhere)).
 
 ### App services and infra services
 
@@ -126,7 +151,7 @@ The design is split by topic; this document holds the concepts and the folders, 
 | [The backend](doc_page_impl_service_backend.md) | the Python backend and its scan, the backend config, the template and instance files, creating an instance, the http api, and what a service script exposes (`expose`, `@api`, OpenRPC) |
 | [The service runtime kernel](doc_page_impl_service_kernel.md) | dependencies, using and routing an infra service, provisioning, health, the lifecycle hooks, the logging infra service; the calls between services (targets, the caller, authorization) |
 | [Storage infra services](doc_page_impl_service_storage.md) | what a storage infra exposes, the sqlite infra service, the local-backup infra service |
-| [The page: dashboards and the Services tab](doc_page_impl_service_dashboard.md) | reaching the backend, the Vite plugin, `DocServiceStore`, dashboards in the registry, the dashboard frame and module, the Services tab, the example |
+| [The page: dashboards and the Services tab](doc_page_impl_service_dashboard.md) | reaching a backend, the Vite plugin, `DocServiceStore`, the service backends of a page (the types of a package, `backendList` and `requireList` of a doc page, what a component is handed), dashboards in the registry, the dashboard frame and module, the Services tab, the example |
 | [Objects and Types](doc_page_impl_obj.md) | the object registry of the page and of the backend: the objects and types a template provides, the kernel's objects (instances, templates, configs), the components of a template's module, the calls the kernel makes to an instance's object apis |
 
 ## Files
@@ -158,13 +183,19 @@ built-in/service-template-infra/         w55iiudjrez--logging/, storage/w55iiudk
                                        and its dashboard/), the connections and the authentication provider that serve other services
 frontend/plugin/doc-service-server.ts  the service section of config.yaml, the forwarding middleware (-5 when down), the docpage
                                        sync route, the backend's folders (excluded from the source and from reloads)
+frontend/plugin/doc-service-backend-config.ts  the service backend types of the packages (service-backend-type.yaml), the
+                                       backends and requirements of a doc page (service.yaml: backendList, requireList),
+                                       what the page receives (configDoc.serviceDeclared)
 frontend/plugin/doc-source.ts          docServiceEndpoint export, middleware registration, folder exclusion
 frontend/src/lib/doc-service-api.js    fetch client of the forwarded api; a failed fetch is -5
+frontend/src/lib/doc-service-backend.js  the declared backends, the pure part: the state of a backend, what an answer
+                                       says of it, whether a requirement is met, the backend a target goes to
 frontend/src/lib/doc-service-federation.js  the container contract: share scope, load per url
 frontend/src/store/DocServiceStore.ts  backend status and polling, the registry (templates, instances, infra names, kernel),
                                        docpage sync, creation, template versions, dependencies, enable, delete, routes, logs,
                                        modules per instance, dashboardProblemGet, calls, dashboard state writes,
-                                       eventHandle (the service route)
+                                       eventHandle (the service route); the declared backends (backendSetup, backendList,
+                                       requireList, backendRefresh, the routing of a call and of a write)
 frontend/src/DocPageMdx.jsx            the store, the service route
 comp-doc/registry/comp-definition.js   compDefinitionGet: registered definitions, then dashboards
 comp-doc/service/service-dashboard-define.js  dashboard component ids, the definition of a dashboard
@@ -176,6 +207,8 @@ comp-doc/service/service-comp-define.js, ServiceCompHost.jsx   the components of
 comp-doc/service/DocService.css
 comp-doc/settings/ServiceSettings.jsx  the Services tab: backend line, templates by kind, the infra routing table, instances by kind
                                        (dependencies, hooks, lifecycle, routes, config dashboard), the logs
+comp-doc/settings/ServiceBackendSettings.jsx  the tab's groups Backends and Relies on, the view of a declared backend
+comp-doc/settings/ServiceSettingsParts.jsx    the card, the head and the state words every view of the tab draws
 comp-doc/edit/edit-template.js         the Services entries of the insert menu
 example_doc/.doc-page/service-backend.yaml   the example's backend config (its doc page, the built-in folder found by itself)
 example_doc/.doc-page/service-template-app/      the example's own app template: w55iiudjq5y--todo-list/

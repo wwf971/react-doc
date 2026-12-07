@@ -1,4 +1,4 @@
-<!-- The remote backend of react-doc: what keeps a doc page's code and its documents in a cloud instead of on a desk, and places what is built of them where people open it. This document is the root: its subsystems, where a contract and a backend live, the rules they share. The code subsystem: code/doc/README.md; the vault subsystem: vault/doc/README.md; the deployment subsystem: deploy/doc/README.md. Templates (a workspace published for other accounts, kept by the three together): template/doc/README.md. Products (workspaces placed as an application for other people, with a role and ways in of their own): product/doc/README.md. Versions (a doc page frozen and numbered, pushed from a desk, named by a deployment, upgraded in a product): version/doc/README.md. Keys (what a program asks some routes of a service with, as an account): key/doc/README.md. What a deployment tells all of them alike: config/doc/README.md. The page a person comes in by: center/doc/README.md. Their designs on AWS: aws/remote-code-aws.md, aws/remote-vault-aws.md, aws/remote-deploy-aws.md, aws/remote-config-aws.md. -->
+<!-- The remote backend of react-doc: what keeps a doc page's code and its documents in a cloud instead of on a desk, places what is built of them where people open it, and keeps the services a page relies on. This document is the root: its subsystems, where a contract and a backend live, the rules they share. The code subsystem: code/doc/README.md; the vault subsystem: vault/doc/README.md; the deployment subsystem: deploy/doc/README.md; the service subsystem (the backend service subsystem): service/doc/README.md. Templates (a workspace published for other accounts, kept by the three together): template/doc/README.md. Products (workspaces placed as an application for other people, with a role and ways in of their own): product/doc/README.md. Versions (a doc page frozen and numbered, pushed from a desk, named by a deployment, upgraded in a product): version/doc/README.md. Keys (what a program asks some routes of a service with, as an account): key/doc/README.md. What a deployment tells all of them alike: config/doc/README.md. The page a person comes in by: center/doc/README.md. Their designs on AWS: aws/remote-code-aws.md, aws/remote-vault-aws.md, aws/remote-deploy-aws.md, aws/remote-service-aws.md, aws/remote-config-aws.md. -->
 
 # The Remote Backend
 
@@ -21,6 +21,11 @@ on a desk                              in a cloud: the remote backend
 │ that serves what was built    │ ───► │   a workspace under an environment,│
 │                               │      │   built, placed at targets, seen   │
 │                               │      │   by its audience at an address    │
+├───────────────────────────────┤      ├────────────────────────────────────┤
+│ the service backend of a      │      │ the backend service subsystem      │
+│ page: folders of templates    │ ───► │   service templates registered by  │
+│ and instances, run on the     │      │   providers, the instances each    │
+│ same machine                  │      │   account holds, the calls to them │
 └───────────────────────────────┘      └────────────────────────────────────┘
 ```
 
@@ -38,12 +43,15 @@ So react-doc knows of no platform, and a second backend (another cloud, a server
 | **code** | the code a doc page is built from: git repositories, commits, what they declare, libraries | [`code/`](code/doc/README.md), the package `remote-code` | [`aws/remote-code-aws.md`](aws/remote-code-aws.md), `@aws_oa/_doc_page_code` |
 | **vault** | what a development server reads and writes: doc pages and workspaces as root folders of files, under vaults, with snapshots | [`vault/`](vault/doc/README.md), the package `remote-vault` | [`aws/remote-vault-aws.md`](aws/remote-vault-aws.md), `@aws_oa/_doc_page_vault` |
 | **deploy** | what puts the two together: environments (a choice of libraries), deployments (a workspace under an environment, who sees it), builds, targets, releases, addresses | [`deploy/`](deploy/doc/README.md), the package `remote-deploy` | [`aws/remote-deploy-aws.md`](aws/remote-deploy-aws.md), `@aws_oa/_doc_page_deploy` |
+| **service** | the backend services a page relies on: service templates registered by providers, the instances each account holds of them, every call from a page to the service that answers it | [`service/`](service/doc/README.md), the package `remote-service` | [`aws/remote-service-aws.md`](aws/remote-service-aws.md), `@aws_oa/_doc_page_service` |
 
 **The code service and the vault service do not know each other, nor the deployment service.** The code service keeps what a page is built from, the vault service what it shows. The deployment service stands on both: it reads them, as the account that asks, and they are told nothing. So either is used alone, and a deployment names what it takes from them without holding it ([what names what](deploy/doc/README.md#what-names-what)).
 
-**Templates are kept by the three together.** A workspace an account publishes so that other accounts make their own of it is no fourth subsystem: the vault service keeps the template and its instances, the deployment service which environment an instance is built under, the code service which libraries that environment may name ([Templates and Instances](template/doc/README.md)).
+**The backend service subsystem stands beside the three, and knows none of them.** A page shows documents and data; some pages need something that runs for the person signed in (a queue, a machine started for an hour). On a desk that is an instance of the [service layer](../main/doc_page_impl_service.md), run by a backend on the same machine. In a cloud the kernel stands in its place: it runs no service itself, keeps who offers which service (a **provider**, deployed by whoever runs the backend, registers its template) and which account holds which instance, and carries every call. A doc page names the kernel once and a service by the name of its template, so nothing of a page says where a service runs ([The Backend Service Subsystem](service/doc/README.md)).
 
-**A product is kept where its pieces are.** Workspaces of one account placed as an application for other people, who register and sign in at its own pages and never see a console, are no fourth subsystem either: the deployment service keeps the product (its parts, its entry, its ways in, the target type that shows it), the accounts who holds its permission (a role), and the shared config who may take that role by registering (a sign-up policy) ([Products](product/doc/README.md)).
+**Templates are kept by the three together.** A workspace an account publishes so that other accounts make their own of it is no subsystem of its own: the vault service keeps the template and its instances, the deployment service which environment an instance is built under, the code service which libraries that environment may name ([Templates and Instances](template/doc/README.md)).
+
+**A product is kept where its pieces are.** Workspaces of one account placed as an application for other people, who register and sign in at its own pages and never see a console, are no subsystem either: the deployment service keeps the product (its parts, its entry, its ways in, the target type that shows it), the accounts who holds its permission (a role), and the shared config who may take that role by registering (a sign-up policy) ([Products](product/doc/README.md)).
 
 **A version is kept where its parts are too.** A doc page frozen as a numbered version is the vault's; which version a deployment builds, the version a product shows and its upgrade are the deployment service's; the push from a desk is the command line of react-doc ([Versions](version/doc/README.md)).
 
@@ -87,6 +95,9 @@ backend_remote/
   deploy/                 the deployment subsystem: the package remote-deploy
     doc/                    what it is, its contract
     comp-mdx/               its console, its portal, the way in of a target
+  service/                the backend service subsystem: the package remote-service
+    doc/                    what it is, its contract (to a page, and to a provider)
+    comp-mdx/               the type of backend a doc page declares, its console and its portal
   console/                what the consoles share: the package remote-console
   center/                 the management center: the package remote-center
     doc/                    what it is, a center in a doc page
@@ -105,5 +116,6 @@ backend_remote/
     remote-code-aws.md
     remote-vault-aws.md
     remote-deploy-aws.md
+    remote-service-aws.md
     remote-config-aws.md
 ```

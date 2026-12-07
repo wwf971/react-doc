@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { Check, ChevronRight, Copy, Ellipsis, LoaderCircle } from 'lucide-react';
+import { Check, ChevronRight, Copy, LoaderCircle } from 'lucide-react';
 import { timeTextDisplay } from '@wwf971/react-doc';
-import { menuPointOf } from '../../../console/comp-mdx/kit/RemoteDialog.jsx';
 import { CellTwoLine, StatusBadge } from '../../../console/comp-mdx/kit/RemoteTable.jsx';
 import { BUILD_STATE_BY_ID, buildWhoText, urlShortText } from './deploy-format.js';
 
@@ -10,14 +9,8 @@ import { BUILD_STATE_BY_ID, buildWhoText, urlShortText } from './deploy-format.j
 // its contract gives it, a history of changes, and what a lane is drawn of (the node of a thing,
 // the line from one column to the next): the lanes of the deployments and of the products.
 
-// the ⋯ of a thing, at the end of its head or its row: its menu opens under it
-export function RowMenuButton({ title, onOpen }) {
-	return (
-		<button type="button" className="doc-console-row-menu" title={title} aria-label={title} onClick={(event) => { event.stopPropagation(); onOpen(menuPointOf(event.currentTarget)); }}>
-			<Ellipsis size={15} aria-hidden="true" />
-		</button>
-	);
-}
+// the ⋯ of a thing, at the end of its head or its row: the kit's (remote-console), handed on here
+export { RowMenuButton } from '../../../console/comp-mdx/kit/RemoteDialog.jsx';
 
 // the button copying a value that is pasted elsewhere (an address): a check for a moment once it is copied
 export function CopyButton({ text, label = 'Copy the address' }) {

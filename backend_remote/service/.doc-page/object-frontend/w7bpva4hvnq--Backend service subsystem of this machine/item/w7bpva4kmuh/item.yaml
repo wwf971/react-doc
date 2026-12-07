@@ -1,0 +1,31 @@
+itemId: w7bpva4kmuh
+name: ""
+lang: yaml
+contentType: text/yaml
+fileExt: yaml
+owner:
+  ref: frontend:w7bpva4hvnq
+  role: entry
+versionIdHead: w7bpva4kham
+isDeleted: false
+isLocked: false
+timeCreated: 20261207_04371350+09
+versionList:
+  - versionId: w7bpva4kham
+    versionIdPrevList: []
+    time: 20261207_04371350+09
+    note: the entry of the frontend object Service kernel of this machine
+    size: 289
+    hash: 42abcfb8182380fae2fd23750eb38e354a56ceb2
+    isLocked: false
+    dependencyList: []
+eventList:
+  - eventType: create
+    time: 20261207_04371350+09
+    versionId: w7bpva4kham
+  - eventType: updateInPlace
+    time: 20261207_04371352+09
+    versionId: w7bpva4kham
+  - eventType: updateInPlace
+    time: 20261207_09143090+09
+    versionId: w7bpva4kham

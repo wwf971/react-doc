@@ -16,6 +16,7 @@ the code they describe:
             'infra': {...},              an infra service: the name it provides, its storage type
             'execution': {...},          passive (apis only) or resident (a run() thread of its own)
             'lifecycle': {...},          the timeout of the lifecycle hooks
+            'instance': {...},           whether one holder may have several instances (mode: multiple | single)
             'dashboardList': [...],      the dashboards, keyed by id (optional)
             'compList': [...],           further components of the module: object views (optional)
             'dashboardRemote': {...},    where the federated module of the dashboards is
@@ -62,8 +63,14 @@ API_EXECUTION_LIST = ['sync', 'async']
 # who a call comes from, as the runtime knows it. page: an http request (the
 # page through the development server, or any http client of the backend).
 # service: another service instance, through ServiceContext.service_call.
-# kernel: the service runtime kernel itself (its log records, its checks)
-CALLER_KIND_LIST = ['page', 'service', 'kernel']
+# kernel: the service runtime kernel itself (its log records, its checks).
+# public: anybody, without an account: an api that says so checks what it is
+# handed itself. only a backend with a door for it makes such a caller (the
+# backend service subsystem of a remote backend); the backend of a desk has none, so an
+# api answered to public alone is answered to nobody there
+CALLER_KIND_LIST = ['page', 'service', 'kernel', 'public']
+# what an api is answered to when it does not say: everybody the backend knows, never public
+CALLER_KIND_DEFAULT_LIST = ['page', 'service', 'kernel']
 
 # the two kinds of services (doc_page_impl_service.md#app-services-and-infra-services):
 # app: serves documents and dashboards, keeps its state in infra services.
@@ -78,6 +85,12 @@ DEPENDENCY_POLICY_LIST = ['report', 'reject']
 # passive: the instance only answers apis. resident: it also runs run(stop_event)
 # in a thread of its own, started after start() and stopped before stop()
 EXECUTION_MODE_LIST = ['passive', 'resident']
+
+# whether the holder of instances (the one backend of a desk; one account at a
+# backend service subsystem) may have several instances of a template. multiple: as many
+# as it is allowed, each with its name, its config and its own state. single:
+# one at most
+INSTANCE_MODE_LIST = ['multiple', 'single']
 
 # the lifecycle hooks a script may implement, in the order they are called
 HOOK_NAME_LIST = ['onCreate', 'onStart', 'onStop', 'onDestroy']
@@ -98,7 +111,7 @@ STORAGE_OPERATION_LIST = ['versionCreate', 'versionList', 'checkout', 'versionDe
 # the metadata folder of a doc page (doc_page_impl_dir.md), as service_kernel names it
 DOC_PAGE_META_DIR_NAME = '.doc-page'
 
-EXPOSE_NAME_STANDARD_LIST = ['meta', 'configDefineList', 'dependencyList', 'infra', 'execution', 'lifecycle',
+EXPOSE_NAME_STANDARD_LIST = ['meta', 'configDefineList', 'dependencyList', 'infra', 'execution', 'lifecycle', 'instance',
                              'dashboardList', 'compList', 'dashboardRemote', 'typeList', 'objectProvide', 'requireList']
 
 # ---------- the object registry (doc_page_impl_obj.md) ----------
@@ -135,13 +148,15 @@ class ServiceError(Exception):
 
     -1 bad request or failure, -2 the caller may not call it, -3 something
     the request names is not found, -4 the instance is not ready, -7 an infra
-    service the call depends on is unavailable.
+    service the call depends on is unavailable. data: what the answer carries
+    beside its message (a reason a caller reads), None for nothing.
     """
 
-    def __init__(self, code, message):
+    def __init__(self, code, message, data=None):
         super().__init__(message)
         self.code = code
         self.message = message
+        self.data = data
 
 
 class ServiceDefineError(Exception):
@@ -151,8 +166,9 @@ class ServiceDefineError(Exception):
 class ServiceCaller:
     """Who a call comes from, as the runtime knows it: never what a request says it is.
 
-    kind                  page (an http request), service (another instance) or kernel
-    service_id            the calling instance; '' for page and kernel
+    kind                  page (an http request), service (another instance), kernel,
+                          or public (anybody: a backend with a door for it)
+    service_id            the calling instance; '' for page, kernel and public
     dashboard_service_id  for page: the instance whose dashboard asked, '' for
                           none. a claim of the page, not checked: every
                           dashboard runs in the same page
@@ -160,16 +176,28 @@ class ServiceCaller:
                           included (page -> A -> B: B is called with (A,)).
                           a queued api of an instance already in the chain is
                           refused: its queue waits for this call, a deadlock
+    user                  the account behind the call, where the backend knows
+                          one: { userId, userName, roleList }. None on a desk
+                          (nobody signs in there) and for public. through a
+                          chain of instances it stays the account the chain
+                          began with
+    client_instance_id    the running page that sent the request, where the
+                          backend is told ('' otherwise): a name, never a credential
     """
 
-    def __init__(self, kind, service_id='', dashboard_service_id='', chain=()):
+    def __init__(self, kind, service_id='', dashboard_service_id='', chain=(), user=None, client_instance_id=''):
         self.kind = kind
         self.service_id = service_id
         self.dashboard_service_id = dashboard_service_id
         self.chain = tuple(chain)
+        self.user = dict(user) if user else None
+        self.client_instance_id = client_instance_id
 
     def info_get(self):
-        return {'kind': self.kind, 'serviceId': self.service_id, 'dashboardServiceId': self.dashboard_service_id}
+        info = {'kind': self.kind, 'serviceId': self.service_id, 'dashboardServiceId': self.dashboard_service_id}
+        if self.user is not None:
+            info['user'] = dict(self.user)
+        return info
 
     def principal_get(self):
         """The principal of a log record written by this caller."""
@@ -184,6 +212,8 @@ class ServiceCaller:
             return f'the service {self.service_id}'
         if self.kind == 'kernel':
             return 'the kernel'
+        if self.kind == 'public':
+            return 'a caller without an account'
         if self.dashboard_service_id:
             return f'the page (a dashboard of {self.dashboard_service_id})'
         return 'the page'
@@ -238,6 +268,12 @@ class ServiceContext:
     config              the instance's config, with the defaults of configDefineList
     dependency_list     the infra services the instance uses, normalized
                         [{ name, isRequired, onUnavailable }]
+    owner               the account that holds the instance, where instances are
+                        held per account (a backend service subsystem): { userId, userName }.
+                        None on a desk
+    resource            what the platform hands the script beside its folder (the
+                        adapters of a table, of a machine launcher): a mapping,
+                        {} on a desk
     caller              the ServiceCaller of the api being run in this thread;
                         None outside an api (start, stop, run, a thread of its own)
     infra(name)         an InfraClient of an infra service of dependency_list
@@ -259,6 +295,9 @@ class ServiceContext:
         self.config = config
         self.dependency_list = [dict(item) for item in dependency_list]
         self.is_dependency_dynamic_allowed = is_dependency_dynamic_allowed
+        # set by a backend that holds instances per account and hands a script resources of its platform
+        self.owner = None
+        self.resource = {}
         # the runtime, for the calls of other instances (api_call, job_get, target_resolve)
         self._runtime = runtime
         # the caller and the job of the api being run, per thread: a queued
@@ -528,7 +567,8 @@ def api(kind='query', execution='sync', description='', params=(), result=None,
         callerKindList=None, isQueued=True):
     """Marks a method of a Service class as an api of the service.
 
-    callerKindList  who may call it: page, service, kernel (None: all three).
+    callerKindList  who may call it: page, service, kernel (None: all three), and
+                    public (anybody, without an account: never by default).
                     ['service']: an api for other instances only, never answered
                     to the page (credentials, a principal)
     isQueued        True: run in the instance's queue, one api at a time.
@@ -546,7 +586,7 @@ def api(kind='query', execution='sync', description='', params=(), result=None,
             'description': description,
             'params': list(params),
             'result': result,
-            'callerKindList': list(callerKindList) if callerKindList is not None else list(CALLER_KIND_LIST),
+            'callerKindList': list(callerKindList) if callerKindList is not None else list(CALLER_KIND_DEFAULT_LIST),
             'isQueued': isQueued,
         }
         return method
@@ -632,6 +672,7 @@ def expose_build(service_class, label, dir_path):
         'infra': _infra_normalize(expose.get('infra'), label),
         'execution': _execution_normalize(expose.get('execution'), label),
         'lifecycle': _lifecycle_normalize(expose.get('lifecycle'), label),
+        'instance': _instance_normalize(expose.get('instance'), label),
         # the hooks the script implements (the methods it overrides), for information
         'hookList': hook_list,
         'apiList': api_list,
@@ -786,6 +827,23 @@ def _lifecycle_normalize(lifecycle, label):
     if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or timeout <= 0:
         raise ServiceDefineError(f'{place}.hookTimeoutSecond must be a positive number')
     return {**lifecycle, 'hookTimeoutSecond': float(timeout)}
+
+
+def _instance_normalize(instance, label):
+    """expose.instance: { mode, label? }; multiple when absent. label: what
+    one instance is called in the words of the service (a channel, a board):
+    what a new instance is named after when no name is given."""
+    place = f'{label}: expose.instance'
+    if instance is None:
+        return {'mode': 'multiple'}
+    if not isinstance(instance, dict):
+        raise ServiceDefineError(f'{place} must be a mapping {{ mode, label }}')
+    mode = instance.get('mode', 'multiple')
+    if mode not in INSTANCE_MODE_LIST:
+        raise ServiceDefineError(f'{place}.mode must be one of {", ".join(INSTANCE_MODE_LIST)}')
+    if 'label' in instance and (not isinstance(instance['label'], str) or not instance['label'].strip()):
+        raise ServiceDefineError(f'{place}.label must be a text that is not empty')
+    return {**instance, 'mode': mode}
 
 
 def _api_list_build(service_class, label):

@@ -7,6 +7,19 @@ import {
   serviceBackendApiCreate,
 } from '../lib/doc-service-api.js';
 import { remoteModuleLoad } from '../lib/doc-service-federation.js';
+import {
+  SERVICE_BACKEND_CODE_REFUSED,
+  SERVICE_BACKEND_CODE_SIGN_IN,
+  SERVICE_BACKEND_CODE_UNREACHABLE,
+  SERVICE_BACKEND_ID_LOCAL,
+  serviceBackendIdOfTargetGet,
+  serviceBackendStateBuild,
+  serviceBackendStateOfAnswerGet,
+  serviceInstanceListOfTemplateNameGet,
+  serviceRequireStateBuild,
+  serviceTargetClean,
+} from '../lib/doc-service-backend.js';
+import { clientInstanceIdGet } from '../lib/doc-client-instance.js';
 import { dashboardDataTextBuild } from '../../../comp-doc/service/service-dashboard-data.js';
 
 // The service templates and instances of the page (design:
@@ -60,6 +73,28 @@ import { dashboardDataTextBuild } from '../../../comp-doc/service/service-dashbo
 // template is renamed or removed. dashboardProblemGet says why it cannot
 // show, in the order a reader can fix it.
 //
+// beside that backend (the page's own, "local": the one the development
+// server forwards to), a doc page declares others, each of a type a package
+// brings, and says the service templates it relies on
+// (doc_page_impl_service_dashboard.md#service-backends-of-a-page):
+//
+//   backendList       the backends the doc pages declare (.doc-page/service.yaml: backendList):
+//                     { id, type, label, config, auth, docPageAlias, state }, state being
+//                     { status: loading | up | down | signedOut | refused | typeMissing |
+//                     configInvalid, code, reason, message, info, account, templateList,
+//                     instanceList, infraList } (lib/doc-service-backend.js). asked at start, when
+//                     the session of its auth provider begins, ends or changes, after a write,
+//                     after a call it failed, and when asked (backendRefresh): never on a timer
+//   requireList       the service templates the doc pages rely on (requireList of the same file):
+//                     { template, backend, isRequired, note, docPageAlias, state }, state being
+//                     { status: met | noInstance | templateMissing | notAllowed | backendMissing |
+//                     signedOut | refused | loading | down, message, backendId, templateId,
+//                     instanceList }
+//   a call            apiCall, instanceResolve, jobGet and the writes of an instance go to the
+//                     backend their target names (target.backendId), holds (a serviceId of its
+//                     instance list) or a requirement resolved to (a templateName); everything
+//                     else goes to the local backend, as before there were others
+//
 // the backend's registry reads the service folders of the doc pages it is
 // configured with and of those the page loaded (temporary mounts): whenever
 // the backend turns up, and whenever the workspace changes, the store asks
@@ -96,7 +131,67 @@ export type DashboardRef = { templateName: string; dashboardId: string; serviceI
 // what a call names: an instance, any instance created from a template (at
 // a version), or the current instance providing an infra name; the backend
 // resolves it, never to the asking dashboard's own
-export type ServiceTarget = { serviceId: string } | { templateId: string; versionId?: string } | { infra: string };
+// backendId (optional, any form): the backend itself, named: 'local', or the id of one a doc page
+// declares; { templateName }: an instance of the account made of the template of that name, at the
+// backend a requirement of the doc page resolved to
+export type ServiceTarget = ({ serviceId: string } | { templateId: string; versionId?: string } | { templateName: string } | { infra: string }) & { backendId?: string };
+
+// a backend a doc page declares, with its state
+export type ServiceBackendState = {
+  status: 'loading' | 'up' | 'down' | 'signedOut' | 'refused' | 'typeMissing' | 'configInvalid';
+  code: number;
+  reason: string;
+  message: string;
+  info: any;
+  account: any;
+  templateList: any[];
+  instanceList: any[];
+  infraList: any[];
+};
+export type ServiceBackend = {
+  id: string;
+  type: string;
+  label: string;
+  config: Record<string, any>;
+  auth: { provider?: string };
+  docPageAlias: string;
+  state: ServiceBackendState;
+};
+
+// a service template a doc page relies on, with whether it is met
+export type ServiceRequire = {
+  template: string;
+  backend: string;
+  isRequired: boolean;
+  note: string;
+  docPageAlias: string;
+  state: {
+    status: 'met' | 'noInstance' | 'templateMissing' | 'notAllowed' | 'backendMissing' | 'signedOut' | 'refused' | 'loading' | 'down';
+    message: string;
+    backendId: string;
+    templateId: string;
+    instanceList: any[];
+  };
+};
+
+// a service backend type a package brings (service-backend-type.yaml), its driver imported by the plugin
+export type ServiceBackendType = {
+  id: string;
+  label: string;
+  description: string;
+  driver: {
+    configProblemGet?: (config: Record<string, any>) => string;
+    clientCreate: (input: { backend: any; credentialGet?: () => Promise<ServiceResult>; clientInstanceIdGet: () => string }) => any;
+  };
+};
+
+// the part of DocAuthStore the backends need
+type AuthStoreReader = {
+  providerGet: (ref: string) => { status: string; name: string; message: string };
+  sessionGet: (ref: string) => { status: string; identity?: { subject?: string; userName?: string; roleList?: string[] }; timeSignedIn?: number };
+  sessionIsPending?: (ref: string) => boolean;
+  credentialGet: (ref: string, options: { consumer: { kind: string; id: string; label: string }; isFresh?: boolean }) => Promise<ServiceResult>;
+};
 
 export type ServiceDependency = { name: string; isRequired?: boolean; onUnavailable?: 'report' | 'reject' };
 
@@ -131,7 +226,7 @@ export type ServiceLogQuery = {
 
 // the views of the Services tab, each a path under the overview
 // (overview / service-instance-{id}, overview / server-status, …)
-export type ServiceSettingsView = 'overview' | 'server' | 'infra' | 'log' | 'instanceNew' | 'template' | 'instance';
+export type ServiceSettingsView = 'overview' | 'server' | 'infra' | 'log' | 'instanceNew' | 'template' | 'instance' | 'backend';
 
 // the last log query of the Services tab: its records (newest first), where
 // they came from (the logging infra instance, or the kernel's own buffer
@@ -173,6 +268,8 @@ type AssetStoreWriter = {
 type SourceStoreReader = {
   docPageAliasMain: string;
   docPageList: { alias: string }[];
+  // configDoc.serviceDeclared: what the doc pages declare of their service backends (observable)
+  configDoc?: any;
 };
 
 export type DocServiceStoreOptions = {
@@ -195,12 +292,33 @@ export class DocServiceStore {
   objectProviderList: any[] = [];
   isRefreshing = false;
   moduleByServiceId: Record<string, ModuleState> = {};
+  // ---- the backends the doc pages declare (backendSetup) ----
+  authStore: AuthStoreReader | undefined;
+  backendTypeById = new Map<string, ServiceBackendType>();
+  // the state of each declared backend, by its id; absent until it is first asked
+  backendStateById = new Map<string, ServiceBackendState>();
+  // the client of each, made by the driver of its type, with what it was made of
+  backendClientById = new Map<string, { key: string; client: any }>();
+  backendRefreshPromiseById = new Map<string, Promise<void>>();
+  // the backends asked again while they were being asked: asked once more when that ends, since
+  // what was read may be older than what made the second ask (a session read meanwhile, a write)
+  backendRefreshAgainSet = new Set<string>();
+  // the backends whose next credential is made anew (a refusal for want of a role is asked once more)
+  backendFreshNextSet = new Set<string>();
+  // what of the auth of each decided its last refresh: asked again when it differs
+  backendAuthKeyById = new Map<string, string>();
+  backendRefreshingCount = 0;
+  disposeBackendList: (() => void)[] = [];
   settings = {
     view: 'overview' as ServiceSettingsView,
     templateIdSelected: '',
     serviceIdSelected: '',
+    // the declared backend shown in the tab, and the instance of it whose removal is being asked
+    backendIdSelected: '',
+    serviceIdDeleteAsked: '',
     stateByServiceId: {} as Record<string, any>,
     create: pendingIdle(),
+    update: pendingIdle(),
     versionNew: pendingIdle(),
     dependencySet: pendingIdle(),
     enableSet: pendingIdle(),
@@ -251,6 +369,15 @@ export class DocServiceStore {
       logQuerySeq: false,
       disposeWorkspaceReaction: false,
       isDisposed: false,
+      authStore: false,
+      backendTypeById: false,
+      backendClientById: false,
+      backendRefreshPromiseById: false,
+      backendRefreshAgainSet: false,
+      backendFreshNextSet: false,
+      backendAuthKeyById: false,
+      disposeBackendList: false,
+      backendStateById: observable.shallow,
       moduleByServiceId: observable.shallow,
       templateList: observable.ref,
       instanceList: observable.ref,
@@ -262,6 +389,7 @@ export class DocServiceStore {
   }
 
   init() {
+    this.backendDeclaredInit();
     if (!this.backend) return;
     // the workspace changed (a doc page mounted or removed): the kernel is
     // told which doc pages the page loads now
@@ -283,6 +411,8 @@ export class DocServiceStore {
     this.refreshTimer = undefined;
     this.disposeWorkspaceReaction?.();
     this.disposeWorkspaceReaction = undefined;
+    for (const dispose of this.disposeBackendList) dispose();
+    this.disposeBackendList = [];
   }
 
   // ---------- the backend ----------
@@ -387,6 +517,384 @@ export class DocServiceStore {
   // is created ('' when the page has no source store: the backend decides)
   get docPageAliasMain(): string {
     return this.sourceStore?.docPageAliasMain ?? '';
+  }
+
+  // ---------- the backends the doc pages declare ----------
+  // (doc_page_impl_service_dashboard.md#service-backends-of-a-page)
+
+  // what the page hands the store once its auth layer is there: who signs people in, and the
+  // service backend types the packages bring (data.serviceBackendTypeList), each with its driver
+  backendSetup(input: { authStore?: AuthStoreReader; typeList?: ServiceBackendType[] }) {
+    this.authStore = input.authStore;
+    this.backendTypeById.clear();
+    for (const type of input.typeList ?? []) {
+      if (type?.id && type.driver && typeof type.driver.clientCreate === 'function') this.backendTypeById.set(type.id, type);
+    }
+    this.backendClientById.clear();
+  }
+
+  // what the doc pages declare: { typeList, backendList, requireList, problemList } (configDoc.serviceDeclared)
+  get serviceDeclared(): { typeList: any[]; backendList: any[]; requireList: any[]; problemList: { file: string; message: string }[] } {
+    const declared = this.sourceStore?.configDoc?.serviceDeclared;
+    return {
+      typeList: Array.isArray(declared?.typeList) ? declared.typeList : [],
+      backendList: Array.isArray(declared?.backendList) ? declared.backendList : [],
+      requireList: Array.isArray(declared?.requireList) ? declared.requireList : [],
+      problemList: Array.isArray(declared?.problemList) ? declared.problemList : [],
+    };
+  }
+
+  // whether the doc pages declare anything of the kind: a page that does not is as it was before
+  get isBackendDeclared(): boolean {
+    const declared = this.serviceDeclared;
+    return declared.backendList.length > 0 || declared.requireList.length > 0 || declared.problemList.length > 0;
+  }
+
+  // the declared backends, each with its state
+  get backendList(): ServiceBackend[] {
+    return this.serviceDeclared.backendList.map((backend) => ({
+      id: String(backend.id),
+      type: String(backend.type ?? ''),
+      label: String(backend.label ?? '') || String(backend.id),
+      config: backend.config ?? {},
+      auth: backend.auth ?? {},
+      docPageAlias: String(backend.docPageAlias ?? ''),
+      state: this.backendStateById.get(String(backend.id)) ?? this.backendStateInitialGet(backend),
+    }));
+  }
+
+  backendGet(backendId: string): ServiceBackend | undefined {
+    return this.backendList.find((backend) => backend.id === backendId);
+  }
+
+  // a service backend type as the page knows it: { id, label, description } (its driver stays here)
+  backendTypeGet(typeId: string): { id: string; label: string; description: string } | undefined {
+    const type = this.backendTypeById.get(typeId) ?? this.serviceDeclared.typeList.find((one) => one.id === typeId);
+    return type ? { id: type.id, label: type.label || type.id, description: type.description ?? '' } : undefined;
+  }
+
+  // the auth provider a backend names ('' none)
+  backendProviderRefGet(backend: { auth?: { provider?: string } } | undefined): string {
+    return String(backend?.auth?.provider ?? '');
+  }
+
+  // the state of a backend that was not asked yet: what its declaration alone says
+  private backendStateInitialGet(backend: any): ServiceBackendState {
+    const problem = this.backendDeclareProblemGet(backend);
+    return serviceBackendStateBuild(problem ?? {}) as ServiceBackendState;
+  }
+
+  // why a backend cannot be asked whatever its session: its type, its config, its auth provider
+  private backendDeclareProblemGet(backend: any): { status: 'typeMissing' | 'configInvalid'; message: string } | undefined {
+    const type = this.backendTypeById.get(String(backend.type ?? ''));
+    if (!type) {
+      return { status: 'typeMissing', message: `the page has no service backend type ${backend.type}: the package bringing it (its service-backend-type.yaml) is not part of this page` };
+    }
+    let problem = '';
+    try {
+      problem = String(type.driver.configProblemGet?.(backend.config ?? {}) ?? '');
+    } catch (error: any) {
+      problem = `its type could not read it (${String(error?.message ?? error)})`;
+    }
+    if (problem) return { status: 'configInvalid', message: `the config of the backend ${backend.id} does not read: ${problem}` };
+    const ref = this.backendProviderRefGet(backend);
+    if (ref && !this.authStore) return { status: 'configInvalid', message: `the backend ${backend.id} names the auth provider ${ref}, and the page has no auth layer` };
+    return undefined;
+  }
+
+  // the local backend as one of the backends a requirement is looked for at
+  private get backendLocalAsCandidate(): { id: string; label: string; state: ServiceBackendState } | undefined {
+    if (!this.backend) return undefined;
+    const status = this.backendStatus === 'up' ? 'up' : this.backendStatus === 'down' ? 'down' : 'loading';
+    return {
+      id: SERVICE_BACKEND_ID_LOCAL,
+      label: 'this machine',
+      state: serviceBackendStateBuild({ status, message: this.backendMessage, templateList: this.templateList, instanceList: this.instanceList, infraList: this.infraList }) as ServiceBackendState,
+    };
+  }
+
+  // the service templates the doc pages rely on, each with whether it is met. a requirement that
+  // names no backend is looked for at the local one first, then at the declared ones in their order
+  get requireList(): ServiceRequire[] {
+    const local = this.backendLocalAsCandidate;
+    const candidateList = [...(local ? [local] : []), ...this.backendList];
+    return this.serviceDeclared.requireList.map((require) => ({
+      template: String(require.template),
+      backend: String(require.backend ?? ''),
+      isRequired: require.isRequired !== false,
+      note: String(require.note ?? ''),
+      docPageAlias: String(require.docPageAlias ?? ''),
+      state: serviceRequireStateBuild(require, candidateList) as ServiceRequire['state'],
+    }));
+  }
+
+  // the requirement of a template name: the first the doc pages say
+  requireGet(templateName: string): ServiceRequire | undefined {
+    return this.requireList.find((require) => require.template === templateName);
+  }
+
+  get isBackendRefreshing(): boolean {
+    return this.backendRefreshingCount > 0;
+  }
+
+  // the declared backends asked when the page starts and whenever what they are, or the session
+  // of their auth provider, changes; never on a timer
+  private backendDeclaredInit() {
+    this.disposeBackendList.push(reaction(
+      () => this.serviceDeclared.backendList.map((backend) => `${JSON.stringify(backend)}\n${this.backendAuthKeyGet(backend)}`),
+      () => this.backendChangedRefresh(),
+      { fireImmediately: true, equals: (a, b) => a.length === b.length && a.every((text, index) => text === b[index]) },
+    ));
+  }
+
+  // what of the auth of a backend decides whether and as whom it can be asked: the provider, who
+  // is signed in, the roles (an account given a role is another caller), the time of the sign-in
+  private backendAuthKeyGet(backend: any): string {
+    const ref = this.backendProviderRefGet(backend);
+    const authStore = this.authStore;
+    if (!ref || !authStore) return 'none';
+    const provider = authStore.providerGet(ref);
+    if (provider.status !== 'ready') return provider.status;
+    const session = authStore.sessionGet(ref);
+    return `${authStore.sessionIsPending?.(ref) ? 'pending' : session.status}:${session.identity?.subject ?? ''}:${(session.identity?.roleList ?? []).join(',')}:${session.timeSignedIn ?? 0}`;
+  }
+
+  private backendChangedRefresh() {
+    const idSet = new Set<string>();
+    for (const backend of this.serviceDeclared.backendList) {
+      const id = String(backend.id);
+      idSet.add(id);
+      const key = `${JSON.stringify(backend)}\n${this.backendAuthKeyGet(backend)}`;
+      if (this.backendAuthKeyById.get(id) === key) continue;
+      this.backendAuthKeyById.set(id, key);
+      void this.backendRefresh(id);
+    }
+    // a backend no doc page declares any more
+    for (const id of [...this.backendAuthKeyById.keys()]) {
+      if (idSet.has(id)) continue;
+      this.backendAuthKeyById.delete(id);
+      this.backendClientById.delete(id);
+      runInAction(() => this.backendStateById.delete(id));
+    }
+  }
+
+  // a declared backend asked again (every one without an id): its status, then its registry for
+  // the account signed in. one request at a time per backend; asked while it is being asked, it
+  // is asked once more when that ends
+  backendRefresh(backendId = ''): Promise<void> {
+    if (!backendId) return Promise.all(this.serviceDeclared.backendList.map((backend) => this.backendRefresh(String(backend.id)))).then(() => undefined);
+    const pending = this.backendRefreshPromiseById.get(backendId);
+    if (pending) {
+      this.backendRefreshAgainSet.add(backendId);
+      return pending;
+    }
+    runInAction(() => {
+      this.backendRefreshingCount += 1;
+    });
+    const promise = this.backendRefreshRun(backendId).catch((error: any) => {
+      this.backendStateSet(backendId, { status: 'down', code: -1, message: `the backend could not be asked: ${String(error?.message ?? error)}` });
+    }).then(() => {
+      this.backendRefreshPromiseById.delete(backendId);
+      runInAction(() => {
+        this.backendRefreshingCount -= 1;
+      });
+      if (this.backendRefreshAgainSet.delete(backendId) && !this.isDisposed) return this.backendRefresh(backendId);
+      return undefined;
+    });
+    this.backendRefreshPromiseById.set(backendId, promise);
+    return promise;
+  }
+
+  // the local backend and every declared one asked again
+  refreshAll(): Promise<void> {
+    return Promise.all([this.refresh(), this.backendRefresh()]).then(() => undefined);
+  }
+
+  private backendStateSet(backendId: string, patch: Partial<ServiceBackendState>) {
+    runInAction(() => {
+      this.backendStateById.set(backendId, serviceBackendStateBuild(patch) as ServiceBackendState);
+    });
+  }
+
+  private async backendRefreshRun(backendId: string): Promise<void> {
+    const backend = this.serviceDeclared.backendList.find((one) => String(one.id) === backendId);
+    if (!backend) return;
+    const label = String(backend.label ?? '') || backendId;
+    const problem = this.backendDeclareProblemGet(backend);
+    if (problem) {
+      this.backendStateSet(backendId, problem);
+      return;
+    }
+    const ref = this.backendProviderRefGet(backend);
+    const authStore = this.authStore;
+    let providerName = ref;
+    if (ref && authStore) {
+      const provider = authStore.providerGet(ref);
+      // being read: the reaction on its state asks again once it is there
+      if (provider.status === 'loading') {
+        this.backendStateSet(backendId, { status: 'loading', message: `the auth provider ${ref} is being read` });
+        return;
+      }
+      if (provider.status !== 'ready') {
+        this.backendStateSet(backendId, { status: 'configInvalid', message: `the auth provider ${ref} of the backend ${backendId}: ${provider.message || provider.status}` });
+        return;
+      }
+      providerName = provider.name || ref;
+      if (authStore.sessionIsPending?.(ref)) {
+        this.backendStateSet(backendId, { status: 'loading', message: `the session of ${providerName} is being read` });
+        return;
+      }
+    }
+    const client = this.backendClientGet(backend);
+    if (!client) return;
+    // what it showed stays while it is asked again; one never reached says so
+    const before = this.backendStateById.get(backendId);
+    if (!before || before.status !== 'up') this.backendStateSet(backendId, { status: 'loading', info: before?.info ?? null, message: `asking ${label}…` });
+    const status = await clientCall(() => client.statusGet());
+    if (status.code !== 0) {
+      this.backendStateSet(backendId, { status: 'down', code: status.code, message: status.message || `${label} was not reached` });
+      return;
+    }
+    const info = status.data ?? null;
+    // a backend that signs nobody in is asked without a session
+    const isAccountAsked = info?.auth?.kind !== 'none';
+    if (isAccountAsked) {
+      if (!ref) {
+        this.backendStateSet(backendId, { status: 'configInvalid', info, message: `${label} asks an account, and its declaration names no auth provider (auth: { provider: frontend:{id} })` });
+        return;
+      }
+      if (authStore!.sessionGet(ref).status !== 'signedIn') {
+        this.backendStateSet(backendId, { status: 'signedOut', code: SERVICE_BACKEND_CODE_SIGN_IN, info, message: `sign in to ${providerName} to reach ${label}` });
+        return;
+      }
+    }
+    let registry = await clientCall(() => client.registryGet());
+    // refused for want of a role: asked once more with a credential made anew, which says the
+    // roles of the account as they are now
+    if (registry.code === SERVICE_BACKEND_CODE_REFUSED && registry.data?.reason === 'roleRequired' && ref) {
+      this.backendFreshNextSet.add(backendId);
+      registry = await clientCall(() => client.registryGet());
+    }
+    if (registry.code !== 0) {
+      this.backendStateSet(backendId, { ...serviceBackendStateOfAnswerGet(registry), info } as Partial<ServiceBackendState>);
+      return;
+    }
+    this.backendStateSet(backendId, {
+      status: 'up',
+      info,
+      account: registry.data?.account ?? null,
+      templateList: registry.data?.templateList ?? [],
+      instanceList: registry.data?.instanceList ?? [],
+      infraList: registry.data?.infraList ?? [],
+    });
+  }
+
+  // the client of a declared backend, made by the driver of its type; made again when its
+  // declaration changed. undefined for a backend that cannot be asked (its type, its config)
+  private backendClientGet(backend: any): any | undefined {
+    const backendId = String(backend.id);
+    const type = this.backendTypeById.get(String(backend.type ?? ''));
+    if (!type) return undefined;
+    const key = JSON.stringify([backend.type, backend.config ?? {}, backend.auth ?? {}]);
+    const held = this.backendClientById.get(backendId);
+    if (held && held.key === key) return held.client;
+    const ref = this.backendProviderRefGet(backend);
+    const authStore = this.authStore;
+    const consumer = { kind: 'serviceBackend', id: backendId, label: String(backend.label ?? '') || backendId };
+    let client: any;
+    try {
+      client = type.driver.clientCreate({
+        backend,
+        credentialGet: ref && authStore
+          ? () => {
+            const isFresh = this.backendFreshNextSet.delete(backendId);
+            return authStore.credentialGet(ref, { consumer, isFresh });
+          }
+          : undefined,
+        clientInstanceIdGet,
+      });
+    } catch (error: any) {
+      this.backendStateSet(backendId, { status: 'configInvalid', message: `the type ${backend.type} could not make a client of the backend ${backendId}: ${String(error?.message ?? error)}` });
+      return undefined;
+    }
+    this.backendClientById.set(backendId, { key, client });
+    return client;
+  }
+
+  // one call of a declared backend. what it answers says something of the backend too: a session
+  // that ended, a backend not reached, an instance gone make it be asked again
+  private async backendCall(backendId: string, call: (client: any) => Promise<ServiceResult>): Promise<ServiceResult> {
+    const backend = this.serviceDeclared.backendList.find((one) => String(one.id) === backendId);
+    if (!backend) return { code: SERVICE_CODE_NOT_FOUND, message: `the page has no service backend ${backendId}` };
+    const problem = this.backendDeclareProblemGet(backend);
+    if (problem) return { code: -1, message: problem.message };
+    const client = this.backendClientGet(backend);
+    if (!client) return { code: -1, message: this.backendStateById.get(backendId)?.message || `the backend ${backendId} cannot be asked` };
+    const result = await clientCall(() => call(client));
+    const isSessionEnded = result.code === SERVICE_BACKEND_CODE_SIGN_IN && !result.data?.reason;
+    if (isSessionEnded || result.code === SERVICE_BACKEND_CODE_UNREACHABLE || result.code === SERVICE_CODE_NOT_FOUND || result.code === SERVICE_CODE_NOT_READY) {
+      void this.backendRefresh(backendId);
+    }
+    return result;
+  }
+
+  // the backend a call of a target goes to: its id ('local': the backend of the development
+  // server), or '' with why
+  backendRouteGet(target: any): { backendId: string; message: string } {
+    return serviceBackendIdOfTargetGet(target, {
+      backendList: this.backendList,
+      requireList: this.requireList,
+      local: { isPresent: Boolean(this.backend), instanceList: this.instanceList, templateList: this.templateList },
+    });
+  }
+
+  // a target as the local backend takes it: it knows no template by its name alone
+  private targetLocalBuild(target: any): { target?: any; message: string } {
+    const clean = serviceTargetClean(target);
+    if (typeof clean?.templateName !== 'string') return { target: clean, message: '' };
+    const template = this.templateGetByName(clean.templateName);
+    if (template) return { target: { templateId: template.templateId }, message: '' };
+    const instanceList = serviceInstanceListOfTemplateNameGet(this.instanceList, clean.templateName);
+    const instance = instanceList.find((one: any) => one.status === 'ready') ?? instanceList[0];
+    if (instance) return { target: { serviceId: instance.serviceId }, message: '' };
+    return { message: `no service template is named ${clean.templateName}, and no instance was made of one` };
+  }
+
+  // one write of a declared backend from the tab: its pending state in settings, then that
+  // backend asked again
+  private async backendWrite(key: 'create' | 'update' | 'enableSet' | 'delete', backendId: string, call: (client: any) => Promise<ServiceResult>): Promise<ServiceResult> {
+    runInAction(() => {
+      this.settings[key] = { status: 'submitting', message: '' };
+    });
+    const result = await this.backendCall(backendId, call);
+    runInAction(() => {
+      this.settings[key] = result.code === 0 ? pendingIdle() : { status: 'error', message: result.message };
+    });
+    if (result.code === 0) await this.backendRefresh(backendId);
+    return result;
+  }
+
+  // the declared backend an instance is held at ('' the local one, or none)
+  private backendIdOfInstanceGet(serviceId: string, backendIdGiven = ''): string {
+    if (backendIdGiven) return backendIdGiven === SERVICE_BACKEND_ID_LOCAL ? '' : backendIdGiven;
+    return this.backendList.find((backend) => backend.state.instanceList.some((instance) => instance.serviceId === serviceId))?.id ?? '';
+  }
+
+  // a declared backend shown in the tab ('': back to the overview)
+  settingsBackendSelect(backendId: string) {
+    this.settings.backendIdSelected = backendId;
+    this.settings.serviceIdDeleteAsked = '';
+    this.settings.view = backendId ? 'backend' : 'overview';
+    this.settings.create = pendingIdle();
+    this.settings.update = pendingIdle();
+    this.settings.enableSet = pendingIdle();
+    this.settings.delete = pendingIdle();
+  }
+
+  // the instance of a declared backend whose removal is asked in the tab ('' none)
+  settingsDeleteAskSet(serviceId: string) {
+    this.settings.serviceIdDeleteAsked = serviceId;
+    this.settings.delete = pendingIdle();
   }
 
   // ---------- templates and instances ----------
@@ -496,7 +1004,7 @@ export class DocServiceStore {
 
   // one write of the tab: its pending state in settings, the backend marked
   // down when the call says so, the registry asked again after success
-  private async settingsWrite(key: 'create' | 'versionNew' | 'dependencySet' | 'enableSet' | 'delete' | 'routeSet', call: () => Promise<ServiceResult>): Promise<ServiceResult> {
+  private async settingsWrite(key: 'create' | 'update' | 'versionNew' | 'dependencySet' | 'enableSet' | 'delete' | 'routeSet', call: () => Promise<ServiceResult>): Promise<ServiceResult> {
     if (!this.backend) return { code: -1, message: this.unavailableReason };
     runInAction(() => {
       this.settings[key] = { status: 'submitting', message: '' };
@@ -516,13 +1024,27 @@ export class DocServiceStore {
   // of the template's own doc page, else the backend's default; an instance
   // of a built-in template (shipped by the package, of no doc page) or of a
   // template of a package the workspace imports goes to the page's main doc
-  // page unless told otherwise
-  async instanceCreate(input: { templateId: string; name: string; description?: string; config?: Record<string, any>; docPageAlias?: string }): Promise<ServiceResult> {
+  // page unless told otherwise.
+  // backendId: a backend a doc page declares instead: the instance is made there, of the template
+  // named by its id or its name, with a name of the backend's own when none is given
+  async instanceCreate(input: { backendId?: string; templateId?: string; templateName?: string; name?: string; description?: string; config?: Record<string, any>; docPageAlias?: string }): Promise<ServiceResult> {
+    if (input.backendId && input.backendId !== SERVICE_BACKEND_ID_LOCAL) {
+      const args: Record<string, any> = {};
+      for (const key of ['templateId', 'templateName', 'name', 'description', 'config'] as const) {
+        if (input[key] !== undefined && input[key] !== '') args[key] = input[key];
+      }
+      return this.backendWrite('create', input.backendId, (client) => client.instanceCreate(args));
+    }
+    if (!input.templateId) {
+      const local = this.targetLocalBuild({ templateName: input.templateName ?? '' });
+      if (!local.target?.templateId) return { code: SERVICE_CODE_NOT_FOUND, message: local.message || 'instanceCreate needs templateId' };
+      return this.instanceCreate({ ...input, templateId: local.target.templateId });
+    }
     const template = this.templateGet(input.templateId);
     const docPageAlias = input.docPageAlias ?? (['builtIn', 'package'].includes(template?.origin?.kind) ? this.docPageAliasMain : '');
     const result = await this.settingsWrite('create', () => this.backend!.instanceCreate({
-      templateId: input.templateId,
-      name: input.name,
+      templateId: input.templateId!,
+      name: input.name ?? '',
       description: input.description ?? '',
       config: input.config ?? {},
       docPageAlias,
@@ -548,14 +1070,39 @@ export class DocServiceStore {
     return this.settingsWrite('dependencySet', () => this.backend!.instanceDependencySet(serviceId, dependencyList, isDependencyDynamicAllowed));
   }
 
-  // an instance disabled (stopped, its calls refused) or enabled again
-  instanceEnableSet(serviceId: string, isEnabled: boolean): Promise<ServiceResult> {
+  // the name, the description or the config of an instance of a declared backend changed. an
+  // instance of the local backend is changed in its service.yaml, which the backend reads again
+  instanceUpdate(input: { backendId?: string; serviceId: string; name?: string; description?: string; config?: Record<string, any> }): Promise<ServiceResult> {
+    const backendId = this.backendIdOfInstanceGet(input.serviceId, input.backendId);
+    if (!backendId) {
+      return Promise.resolve({ code: -1, message: 'an instance of the backend of this machine is changed in the service.yaml of its folder (its name, its config): the backend reads the file again' });
+    }
+    const { backendId: _backendId, ...args } = input;
+    return this.backendWrite('update', backendId, (client) => client.instanceUpdate(args));
+  }
+
+  // an instance disabled (stopped, its calls refused) or enabled again. backendId: the declared
+  // backend holding it (found by the instance when absent; the local backend otherwise)
+  instanceEnableSet(serviceId: string, isEnabled: boolean, backendId = ''): Promise<ServiceResult> {
+    const backendIdHeld = this.backendIdOfInstanceGet(serviceId, backendId);
+    if (backendIdHeld) return this.backendWrite('enableSet', backendIdHeld, (client) => client.instanceEnableSet(serviceId, isEnabled));
     return this.settingsWrite('enableSet', () => this.backend!.instanceEnableSet(serviceId, isEnabled));
   }
 
   // an instance deleted: stopped, its onDestroy hook run, its folder renamed
-  // .deleted-{dirName}-{time} (its data is kept on disk)
-  async instanceDelete(serviceId: string): Promise<ServiceResult> {
+  // .deleted-{dirName}-{time} (its data is kept on disk). an instance of a declared backend is
+  // removed there, as its backend removes one
+  async instanceDelete(serviceId: string, backendId = ''): Promise<ServiceResult> {
+    const backendIdHeld = this.backendIdOfInstanceGet(serviceId, backendId);
+    if (backendIdHeld) {
+      const resultHeld = await this.backendWrite('delete', backendIdHeld, (client) => client.instanceDelete(serviceId));
+      if (resultHeld.code === 0) {
+        runInAction(() => {
+          if (this.settings.serviceIdDeleteAsked === serviceId) this.settings.serviceIdDeleteAsked = '';
+        });
+      }
+      return resultHeld;
+    }
     const result = await this.settingsWrite('delete', () => this.backend!.instanceDelete(serviceId));
     if (result.code === 0) {
       runInAction(() => {
@@ -753,21 +1300,41 @@ export class DocServiceStore {
 
   // a call of an api of the instance target names; dashboardServiceId is the
   // instance whose dashboard asks, the caller as the backend records it
+  // the backend is the one the target names (target.backendId), holds (a serviceId of its
+  // instance list) or a requirement resolved to (a templateName); the local one otherwise
   async apiCall(target: ServiceTarget, api: string, params: Record<string, any> | undefined, dashboardServiceId = ''): Promise<ServiceResult> {
+    const route = this.backendRouteGet(target);
+    if (!route.backendId) return { code: this.backend || this.backendList.length > 0 ? SERVICE_CODE_NOT_FOUND : -1, message: route.message || this.unavailableReason };
+    if (route.backendId !== SERVICE_BACKEND_ID_LOCAL) {
+      return this.backendCall(route.backendId, (client) => client.apiCall(serviceTargetClean(target), api, params ?? {}));
+    }
     if (!this.backend) return { code: -1, message: this.unavailableReason };
-    const result = await this.backend.apiCall(target, api, params, dashboardServiceId);
+    const local = this.targetLocalBuild(target);
+    if (!local.target) return { code: SERVICE_CODE_NOT_FOUND, message: local.message };
+    const result = await this.backend.apiCall(local.target, api, params, dashboardServiceId);
     this.callResultAccept(result);
     return result;
   }
 
   async instanceResolve(target: ServiceTarget, dashboardServiceId = ''): Promise<ServiceResult> {
+    const route = this.backendRouteGet(target);
+    if (!route.backendId) return { code: this.backend || this.backendList.length > 0 ? SERVICE_CODE_NOT_FOUND : -1, message: route.message || this.unavailableReason };
+    if (route.backendId !== SERVICE_BACKEND_ID_LOCAL) {
+      return this.backendCall(route.backendId, (client) => client.instanceResolve(serviceTargetClean(target)));
+    }
     if (!this.backend) return { code: -1, message: this.unavailableReason };
-    const result = await this.backend.instanceResolve(target, dashboardServiceId);
+    const local = this.targetLocalBuild(target);
+    if (!local.target) return { code: SERVICE_CODE_NOT_FOUND, message: local.message };
+    const result = await this.backend.instanceResolve(local.target, dashboardServiceId);
     this.callResultAccept(result);
     return result;
   }
 
-  async jobGet(serviceId: string, jobId: string): Promise<ServiceResult> {
+  // backendId: the backend holding the job (found by the instance when absent)
+  async jobGet(serviceId: string, jobId: string, backendId = ''): Promise<ServiceResult> {
+    const route = this.backendRouteGet({ serviceId, ...(backendId ? { backendId } : {}) });
+    if (!route.backendId) return { code: this.backend || this.backendList.length > 0 ? SERVICE_CODE_NOT_FOUND : -1, message: route.message || this.unavailableReason };
+    if (route.backendId !== SERVICE_BACKEND_ID_LOCAL) return this.backendCall(route.backendId, (client) => client.jobGet(serviceId, jobId));
     if (!this.backend) return { code: -1, message: this.unavailableReason };
     const result = await this.backend.jobGet(serviceId, jobId);
     this.callResultAccept(result);
@@ -859,29 +1426,41 @@ export class DocServiceStore {
   // caller. the bind and the state are written into the block's asset item
   // (source.asset); a place that keeps them elsewhere (the Services tab)
   // answers them first, as the local handler.
+  // a call, a resolve and a job are answered to ANY component that names what it means
+  // (data.target; for a job data.serviceId): a component of a package works a service its doc
+  // page relies on this way, without being a dashboard.
   async eventHandle(event: DocEvent): Promise<ServiceResult | undefined> {
     if (!serviceEventTypeList.includes(event.type)) return undefined;
     if (event.type === 'serviceRefreshRequest') {
-      await this.refresh();
+      await this.refreshAll();
       return { code: 0, message: '' };
     }
-    const dashboard = event.data?.dashboard;
-    if (!dashboard || typeof dashboard.templateName !== 'string') {
-      return { code: -1, message: `${event.type} comes from a component that is not a service dashboard` };
-    }
+    const dashboardGiven = event.data?.dashboard;
+    const dashboard = dashboardGiven && typeof dashboardGiven.templateName === 'string' ? dashboardGiven : undefined;
+    const targetGiven = event.data?.target;
+    const isTargetGiven = Boolean(targetGiven) && typeof targetGiven === 'object' && !Array.isArray(targetGiven);
     if (event.type === 'serviceApiCallRequest' || event.type === 'serviceResolveRequest') {
-      const target = event.data.target ?? { serviceId: dashboard.serviceId };
-      if (!target || typeof target !== 'object') {
-        return { code: -1, message: `the target of ${event.type} is { serviceId }, { templateId, versionId? } or { infra }` };
+      if (targetGiven !== undefined && targetGiven !== null && !isTargetGiven) {
+        return { code: -1, message: `the target of ${event.type} is { serviceId }, { templateName }, { templateId, versionId? } or { infra }` };
       }
-      if (!event.data.target && !dashboard.serviceId) return { code: -1, message: 'The dashboard is not bound to an instance.' };
-      if (event.type === 'serviceResolveRequest') return this.instanceResolve(target, dashboard.serviceId);
+      if (!dashboard && !isTargetGiven) {
+        return { code: -1, message: `${event.type} of a component that is not a service dashboard names its target: { serviceId }, { templateName }, { templateId, versionId? } or { infra }` };
+      }
+      if (!isTargetGiven && !dashboard.serviceId) return { code: -1, message: 'The dashboard is not bound to an instance.' };
+      const target = isTargetGiven ? targetGiven : { serviceId: dashboard.serviceId };
+      const dashboardServiceId = dashboard?.serviceId ?? '';
+      if (event.type === 'serviceResolveRequest') return this.instanceResolve(target, dashboardServiceId);
       if (typeof event.data.api !== 'string' || event.data.api === '') return { code: -1, message: 'serviceApiCallRequest needs api' };
-      return this.apiCall(target, event.data.api, event.data.params, dashboard.serviceId);
+      return this.apiCall(target, event.data.api, event.data.params, dashboardServiceId);
     }
     if (event.type === 'serviceJobGetRequest') {
       // a job of another instance names it (the serviceId of the job)
-      return this.jobGet(String(event.data.serviceId || dashboard.serviceId), String(event.data.jobId ?? ''));
+      const serviceId = String(event.data?.serviceId || (isTargetGiven ? targetGiven.serviceId : '') || dashboard?.serviceId || '');
+      if (!serviceId) return { code: -1, message: 'serviceJobGetRequest names the instance of the job (serviceId)' };
+      return this.jobGet(serviceId, String(event.data?.jobId ?? ''), String(event.data?.backendId ?? (isTargetGiven ? targetGiven.backendId ?? '' : '')));
+    }
+    if (!dashboard) {
+      return { code: -1, message: `${event.type} comes from a component that is not a service dashboard` };
     }
     if (event.type === 'serviceBindRequest') {
       return this.dashboardDataWrite(event.source?.asset, { serviceId: String(event.data.serviceId ?? ''), state: dashboard.state ?? {} });
@@ -892,6 +1471,20 @@ export class DocServiceStore {
       return this.dashboardDataWrite(event.source?.asset, { serviceId: dashboard.serviceId, state });
     }
     return undefined;
+  }
+}
+
+// ---------- the client of a declared backend ----------
+
+// one call of the client a driver made: a driver that throws, or answers no result, is a backend
+// that failed
+async function clientCall(call: () => Promise<ServiceResult>): Promise<ServiceResult> {
+  try {
+    const result = await call();
+    if (!result || typeof result.code !== 'number') return { code: -1, message: 'the driver of the backend answered no result' };
+    return { code: result.code, data: result.data, message: String(result.message ?? '') };
+  } catch (error: any) {
+    return { code: -1, message: `the driver of the backend failed: ${String(error?.message ?? error)}` };
   }
 }
 

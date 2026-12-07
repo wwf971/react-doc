@@ -1,0 +1,177 @@
+/* The chain of the kinds of things a service holds, at the top of its console (RemoteChain.jsx):
+   tiles in a row, a straight line with its word between two. The colors are the page's tokens, so
+   it follows the theme. Everything else of a console is the shared css of the page
+   (main/frontend/src/css/console.css). */
+
+/* the chain follows the width of the console, not of the window */
+.doc-console-chain-host {
+  flex: none;
+  container-type: inline-size;
+}
+
+.doc-console-chain {
+  --doc-console-chain-link: 150px;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  padding-top: 6px;
+}
+
+.doc-console-chain-step {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* the last kind has no line after it: it is as wide as the tile of every other */
+.doc-console-chain-step:last-child {
+  flex: 0 1 calc((100% - (var(--doc-console-chain-count, 4) - 1) * var(--doc-console-chain-link)) / var(--doc-console-chain-count, 4));
+}
+
+.doc-console-chain-node {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: "icon name count" "says says says";
+  align-content: start;
+  align-items: center;
+  align-self: stretch;
+  flex: 1 1 0;
+  gap: 4px 8px;
+  min-width: 118px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 10px;
+  background: var(--color-fd-card, var(--color-fd-background));
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.doc-console-chain-node:hover {
+  border-color: var(--color-fd-primary);
+}
+
+.doc-console-chain-icon {
+  display: inline-flex;
+  grid-area: icon;
+  color: var(--doc-tone-busy);
+}
+
+.doc-console-chain-name {
+  grid-area: name;
+  font-weight: 600;
+}
+
+.doc-console-chain-count {
+  grid-area: count;
+  font-size: 1.05rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-console-chain-says {
+  grid-area: says;
+  align-self: start;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.72rem;
+}
+
+/* the line from one kind to the next: straight, its word above it */
+.doc-console-chain-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 var(--doc-console-chain-link);
+  height: 34px;
+  color: var(--color-fd-muted-foreground);
+}
+
+.doc-console-chain-line {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  left: 0;
+  height: 1px;
+  background: var(--color-fd-muted-foreground);
+  opacity: 0.6;
+}
+
+.doc-console-chain-word {
+  position: absolute;
+  right: 0;
+  bottom: calc(50% + 4px);
+  left: 0;
+  font-size: 0.68rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* narrower: the tiles say less */
+@container (max-width: 1180px) {
+  .doc-console-chain-says {
+    display: none;
+  }
+}
+
+/* narrower still: the kinds stand under one another; a chain of a few kinds (data-short) only in
+   a console narrower than that */
+@container (max-width: 860px) {
+  .doc-console-chain:not([data-short]) {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .doc-console-chain:not([data-short]) > .doc-console-chain-step,
+  .doc-console-chain:not([data-short]) > .doc-console-chain-step:last-child {
+    flex: none;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .doc-console-chain:not([data-short]) .doc-console-chain-link {
+    flex: none;
+    justify-content: center;
+    height: 20px;
+  }
+
+  .doc-console-chain:not([data-short]) .doc-console-chain-line,
+  .doc-console-chain:not([data-short]) .doc-console-chain-link > svg {
+    display: none;
+  }
+
+  .doc-console-chain:not([data-short]) .doc-console-chain-word {
+    position: static;
+  }
+}
+
+@container (max-width: 620px) {
+  .doc-console-chain[data-short] {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .doc-console-chain[data-short] > .doc-console-chain-step,
+  .doc-console-chain[data-short] > .doc-console-chain-step:last-child {
+    flex: none;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .doc-console-chain[data-short] .doc-console-chain-link {
+    flex: none;
+    justify-content: center;
+    height: 20px;
+  }
+
+  .doc-console-chain[data-short] .doc-console-chain-line,
+  .doc-console-chain[data-short] .doc-console-chain-link > svg {
+    display: none;
+  }
+
+  .doc-console-chain[data-short] .doc-console-chain-word {
+    position: static;
+  }
+}

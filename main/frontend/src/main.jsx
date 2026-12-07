@@ -44,6 +44,9 @@ createRoot(document.getElementById('root')).render(
       // (doc_page_impl_auth.md), imported by the plugin like the components
       storagePageDriverList: docSource.docStoragePageDriverList,
       authKindList: docSource.docAuthKindList,
+      // the service backend types of the packages (doc_page_impl_service_dashboard.md#service-backends-of-a-page):
+      // the driver of each backend a doc page declares beside the one of the development server
+      serviceBackendTypeList: docSource.docServiceBackendTypeList,
     }}
     config={{
       language: 'en',
@@ -72,7 +75,8 @@ createRoot(document.getElementById('root')).render(
       asset: { endpoint: docSource.docAssetEndpoint, subscribe: docSource.subscribeDocAsset },
       // the service instances (doc_page_impl_service.md): the
       // service backend, reached through the development server; empty in
-      // a build, where every dashboard shows that there is no backend
+      // a build, where every dashboard shows that there is no backend (the
+      // backends a doc page declares are reached by a build as well)
       service: { endpoint: docSource.docServiceEndpoint },
       // the unified api registry reached from outside the page
       // (doc_page_impl_api.md#remote-callers): the development server

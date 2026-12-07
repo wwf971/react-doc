@@ -14,12 +14,15 @@ import { DocTable } from '../../../../main/comp-doc/kit/DocTable.jsx';
 //     onRowClick   what a click on a row does: the main thing of the row (enter it, open it)
 //     onRowMenu    (row, point) the menu of a row: its ⋯ button and a right click
 //     emptyText    what is said when there are no rows
+//     isFill       false: as high as its rows, up to rowCountMax of them (a short list above the
+//                  table of a place: the kinds of things made there), the rest scrolled inside
+//     rowIdChosen  the row lit
 //
 // It fills the height its place gives it (a place of a console is as high as its window or its
 // block allows, and only the rows scroll), measured before the browser paints. Its class
 // doc-console-table is what a console says of its place (its height in a box of its own).
 
-export const RemoteTable = observer(function RemoteTable({ store, tableId, columnList, rowList, rowIdGet = (row) => row.id, onRowClick, onRowMenu, emptyText = '' }) {
+export const RemoteTable = observer(function RemoteTable({ store, tableId, columnList, rowList, rowIdGet = (row) => row.id, onRowClick, onRowMenu, emptyText = '', isFill = true, rowCountMax, rowIdChosen }) {
 	const view = store.tableViewGet(tableId);
 	const onViewChange = (next) => {
 		if (next.widthById !== view.widthById) store.tableWidthSet(tableId, next.widthById);
@@ -28,7 +31,7 @@ export const RemoteTable = observer(function RemoteTable({ store, tableId, colum
 	return (
 		<DocTable
 			tableId={tableId} columnList={columnList} rowList={rowList} rowIdGet={rowIdGet} onRowClick={onRowClick} onRowMenu={onRowMenu} emptyText={emptyText}
-			isFill className="doc-console-table" view={view} onViewChange={onViewChange}
+			isFill={isFill} rowCountMax={rowCountMax} rowIdChosen={rowIdChosen} className="doc-console-table" view={view} onViewChange={onViewChange}
 		/>
 	);
 });

@@ -1,0 +1,106 @@
+/* What the console of a backend service subsystem (ServiceConsole.jsx) draws that no other console does: the
+   settings of an instance as rows changed in place, the two name lists of an audience side by side,
+   the parameters of a call typed as json. Everything else of its look is the shared css of the page
+   (main/frontend/src/css/: console.css, console-override.css, fact.css, text.css) and the kit's
+   (remote-console: RemoteChain.css). The colors are the page's tokens, so it follows the theme. */
+
+/* ---------- the settings of an instance: one key a row, its value at the right ---------- */
+
+.remote-service-setting {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  gap: 8px;
+  min-height: 0;
+}
+
+/* the rows fill what the place leaves and scroll inside it; the buttons stay under them */
+.remote-service-setting-list {
+  flex: 0 1 auto;
+  max-height: none;
+}
+
+/* a key whose value differs from what the instance holds says so beside its name */
+.remote-service-setting-list > .doc-console-list-row[data-changed] .doc-console-cell-main::after {
+  content: " · changed";
+  color: var(--doc-tone-busy);
+  font-size: 0.7rem;
+}
+
+.remote-service-setting-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: none;
+  width: 220px;
+}
+
+.remote-service-setting-text {
+  text-align: right;
+}
+
+.remote-service-setting-act {
+  flex: none;
+}
+
+/* ---------- who may use a template: people and roles side by side ---------- */
+
+/* the dialog is of one size: the two lists take what is left of it, and scroll inside */
+.remote-service-use {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.remote-service-use-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 1 1 0;
+  gap: 16px;
+  min-height: 0;
+}
+
+.remote-service-use-pair .doc-console-name-list {
+  min-height: 0;
+}
+
+.remote-service-use-pair .doc-console-list {
+  flex: 0 1 auto;
+  max-height: none;
+  min-height: 0;
+}
+
+/* the lists are kept, and counted only while Listed is chosen */
+.remote-service-use-pair[data-muted] {
+  opacity: 0.55;
+}
+
+@media (max-width: 560px) {
+  .remote-service-use-pair {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .remote-service-setting-value {
+    width: 150px;
+  }
+}
+
+/* ---------- the parameters of a call, typed as json: code, in the face of code ---------- */
+
+.remote-service-code-input {
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 96px;
+  max-height: 180px;
+  color: inherit;
+  resize: vertical;
+}
+
+.remote-service-code-input:focus {
+  border-color: var(--color-fd-primary);
+  outline: none;
+}
+
+.doc-console-code[data-error] {
+  border-color: color-mix(in srgb, var(--doc-tone-error) 50%, transparent);
+}

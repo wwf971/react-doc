@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
+import { Ellipsis } from 'lucide-react';
 import { DocMenu, PanelPopup, timeTextDisplay } from '@wwf971/react-doc';
 import { durationText } from './remote-format.js';
 import { Fact, FactGrid, StatusBadge } from './RemoteTable.jsx';
@@ -29,6 +30,16 @@ export const RemoteMenu = observer(function RemoteMenu({ store, go, build }) {
 export function menuPointOf(element) {
 	const box = element.getBoundingClientRect();
 	return { x: box.left, y: box.bottom + 2 };
+}
+
+// the ⋯ of a thing, at the end of its head or its row: onOpen(point) opens its menu under it
+// (store.menuOpen). a click on it is not a click on the row it stands in
+export function RowMenuButton({ title, onOpen }) {
+	return (
+		<button type="button" className="doc-console-row-menu" title={title} aria-label={title} onClick={(event) => { event.stopPropagation(); onOpen(menuPointOf(event.currentTarget)); }}>
+			<Ellipsis size={15} aria-hidden="true" />
+		</button>
+	);
 }
 
 // ----------------------------------------------------------------------------- dialogs

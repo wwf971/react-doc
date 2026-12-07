@@ -1,0 +1,15 @@
+# The service backend types of the package "remote-service"
+# (main/doc_page_impl_service_dashboard.md#service-backends-of-a-page): what a doc page names as
+# the type of a backend of its service layer (.doc-page/service.yaml: backendList).
+#
+# remote-service.subsystem: the backend service subsystem of a remote backend, asked over https as the account
+# signed in. The config of a backend of this type:
+#
+#   config: { url: https://… }           the subsystem (GET {url}/status answers what it is)
+#   auth: { provider: frontend:{id} }    the auth provider whose session it is asked with; absent
+#                                        for a subsystem that asks for none
+serviceBackendTypeList:
+  - id: remote-service.subsystem
+    label: Backend service subsystem
+    description: "the backend service subsystem of a remote backend: service templates registered there, the instances of the account signed in"
+    module: { entry: ./comp-mdx/backend/service-backend-subsystem.js, export: serviceBackendSubsystem }

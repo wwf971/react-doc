@@ -20,6 +20,14 @@ import { RemoteAccess } from './RemoteAccess.jsx';
 //                  stateKey          where the page keeps its state across mounts
 //                  metadataKey       where the entry of the object names its service: metadata.{key}
 //                                    holds { url, authProvider }
+//                  remoteGet         ({ stores, service }) -> { url, authProvider, missingText,
+//                                    authMissingText }: a console whose service is NOT named by its
+//                                    object says where it is reached itself (a service the doc page
+//                                    relies on: what the service layer of the page resolved). It is
+//                                    called while the frame draws, so it reads the stores of the page
+//                                    as a component does. missingText: what is said while there is no
+//                                    url; authMissingText: while the service asks for an account and
+//                                    no auth provider is named. Absent: the metadata of the object
 //                  word              the service in a sentence ("code service")
 //                  nameDefault       what the root of the path is called when the object has no name
 //                  storeMake         () -> its store (a class below RemoteConsoleStore)
@@ -42,19 +50,21 @@ export const RemoteConsole = observer(function RemoteConsole({ spec, service, co
 	const { authStore } = stores;
 	const store = useCompStateStore(config, spec.stateKey, spec.storeMake);
 	const navStore = useCompStateStore(config, `${spec.stateKey}Nav`, () => new PathNavStore({ path: place?.at || '/' }));
-	const remote = service.object?.metadata?.[spec.metadataKey] ?? {};
+	// where the service is reached: what the spec resolves, else what the entry of the object names
+	const remote = (spec.remoteGet ? spec.remoteGet({ stores, service }) : service.object?.metadata?.[spec.metadataKey]) ?? {};
 	const url = String(remote.url ?? '');
 	const providerRef = String(remote.authProvider ?? '');
+	const authMissingText = String(remote.authMissingText ?? '');
 	const serviceName = service.object?.name || spec.nameDefault;
 	const signInReason = `The ${spec.word} is used with the session of an account.`;
 	const session = providerRef && authStore ? authStore.sessionGet(providerRef) : undefined;
 	const sessionKey = `${session?.status ?? ''}|${session?.identity?.subject ?? ''}`;
 
 	useEffect(() => {
-		store.connect({ url, providerRef, authStore, clientInstanceIdGet: () => stores.assetRemoteStore?.clientInstanceId ?? '' });
+		store.connect({ url, providerRef, authStore, authMissingText, clientInstanceIdGet: () => stores.assetRemoteStore?.clientInstanceId ?? '' });
 		store.start();
 		return () => store.stop();
-	}, [store, url, providerRef, authStore, stores]);
+	}, [store, url, providerRef, authStore, authMissingText, stores]);
 	// read when the console opens, and again whenever another account is signed in (or none)
 	useEffect(() => { if (url) void store.load(); }, [store, url, providerRef, sessionKey]);
 
@@ -97,7 +107,7 @@ export const RemoteConsole = observer(function RemoteConsole({ spec, service, co
 			<div className="doc-console-body">
 				{store.isServed
 					? <Place store={store} go={go} path={pathCurrent} />
-					: <RemoteAccess store={store} url={url} providerRef={providerRef} authStore={authStore} onDocOpen={onDocOpen} word={spec.word} metadataKey={spec.metadataKey} signInReason={signInReason} />}
+					: <RemoteAccess store={store} url={url} providerRef={providerRef} authStore={authStore} onDocOpen={onDocOpen} word={spec.word} metadataKey={spec.metadataKey} missingText={remote.missingText} signInReason={signInReason} />}
 			</div>
 			<Overlay store={store} go={go} />
 		</div>

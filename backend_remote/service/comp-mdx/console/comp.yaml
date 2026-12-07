@@ -1,0 +1,6 @@
+# The console of a backend service subsystem: a mode of the frontend object remote-service.service
+# (../../type.yaml), drawn in a document by the entry component ObjectFrontend.
+compList:
+  - tagName: RemoteServiceConsole
+    entry: ./remote-service-comp.js
+    export: RemoteServiceConsoleDefine

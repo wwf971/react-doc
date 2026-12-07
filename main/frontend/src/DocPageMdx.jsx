@@ -130,6 +130,9 @@ import './DocPageMdx.css';
 // data.authKindList and data.storagePageDriverList are what the packages bring beside
 // components: the auth kinds (docAuthKindList, doc_page_impl_auth.md) and the page drivers of
 // their storage types (docStoragePageDriverList, doc_page_impl_asset_storage.md#points-of-the-page).
+// data.serviceBackendTypeList are their service backend types (docServiceBackendTypeList,
+// doc_page_impl_service_dashboard.md#service-backends-of-a-page): the driver of each backend a
+// doc page declares in its service.yaml, beside the backend of config.service.endpoint.
 // data.compMountList is the components of the doc pages as the plugin
 // mounted them (docCompMountList, doc_page_impl_mdx_comp.md#components-of-a-doc-page):
 // their definitions join the registry between the package's and the host's
@@ -309,6 +312,9 @@ export function DocPageMdx({ data, config = {}, onEvent }) {
     // objects of the type of an auth kind), handed to whoever must prove who the person is. the
     // kinds come from the packages (data.authKindList)
     const authStore = new DocAuthStore({ objectFrontendStore, objectStore }, { kindList: data.authKindList });
+    // the backends the doc pages declare (their service.yaml) are asked as the person signed in:
+    // the service store is handed who signs people in, and the types the packages bring
+    serviceStore.backendSetup({ authStore, typeList: data.serviceBackendTypeList });
     // the storage points the page drives (doc_page_impl_asset_storage.md#points-of-the-page): the
     // partitions of frontend objects held by a backend the page reaches itself, read through a
     // cache of the browser. the drivers come from the packages (data.storagePageDriverList)

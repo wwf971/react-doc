@@ -14,7 +14,11 @@ import { keyReasonGet } from './remote-format.js';
 //     apiCreate    ({ url, credentialGet, clientInstanceIdGet }) -> the client of the contract: every
 //                  route as a call, with statusGet() and overviewGet()
 //     metadataKey  where the entry of the object names its service (metadata.{key}), for a message
-//   connect({ url, providerRef, authStore })   which service, with the session of which auth provider
+//   connect({ url, providerRef, authStore, authMissingText })
+//                                              which service, with the session of which auth provider;
+//                                              authMissingText: what is said when the service asks for
+//                                              an account and no provider is named, by a console whose
+//                                              service is not named by its object
 //   load()                                     the status, then the overview; says why when not served
 //   overview                                   what GET /overview answered
 //   write(call, { done, isQuiet })             one request, then the overview read again
@@ -85,6 +89,7 @@ export class RemoteConsoleStore {
 	authStore = null;
 	providerRef = '';
 	url = '';
+	authMissingText = '';
 	// what GET /status answered: { state: idle | loading | ready | error, data, message }
 	service = { state: 'idle', data: null, message: '' };
 	// whether the session is served: { state, code, reason, message }
@@ -110,16 +115,17 @@ export class RemoteConsoleStore {
 		this.option = { ...this.option, ...option };
 		storeObservableMake(this, RemoteConsoleStore, {
 			...Object.fromEntries(READ_METHOD_LIST.map((name) => [name, false])),
-			option: false, api: false, authStore: false, pollTimer: false, readAskedSet: false, actionWatchSet: false,
+			option: false, api: false, authStore: false, authMissingText: false, pollTimer: false, readAskedSet: false, actionWatchSet: false,
 			overview: observable.ref, service: observable.ref, access: observable.ref, dialog: observable.ref, menu: observable.ref, keyRead: observable.ref,
 		});
 	}
 
 	// ------------------------------------------------------------------ the service
 
-	connect({ url, providerRef, authStore, clientInstanceIdGet }) {
+	connect({ url, providerRef, authStore, clientInstanceIdGet, authMissingText = '' }) {
 		const urlNext = String(url ?? '');
 		const refNext = String(providerRef ?? '');
+		this.authMissingText = String(authMissingText ?? '');
 		if (this.api && urlNext === this.url && refNext === this.providerRef) return;
 		this.url = urlNext;
 		this.providerRef = refNext;
@@ -192,7 +198,7 @@ export class RemoteConsoleStore {
 		});
 		if (this.isAuthNeeded) {
 			if (!this.providerRef || !this.authStore) {
-				this.accessSet(ACCESS_ERROR, { message: `the service asks for an account, and the object names no auth provider (metadata.${this.option.metadataKey}.authProvider)` });
+				this.accessSet(ACCESS_ERROR, { message: this.authMissingText || `the service asks for an account, and the object names no auth provider (metadata.${this.option.metadataKey}.authProvider)` });
 				return;
 			}
 			if (this.authStore.sessionGet(this.providerRef).status !== 'signedIn') {

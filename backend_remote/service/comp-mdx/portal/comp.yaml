@@ -1,0 +1,5 @@
+# The portal of a backend service subsystem: the console in the whole window (main/doc_page_impl_portal.md).
+compList:
+  - tagName: RemoteServicePortal
+    entry: ./remote-service-portal-comp.js
+    export: RemoteServicePortalDefine

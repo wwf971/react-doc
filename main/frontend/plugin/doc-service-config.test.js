@@ -248,3 +248,190 @@ test('the backend address is the host and port of the backend config file, unles
   assert.throws(() => serviceConfigGet({ service: { backend: 'http://127.0.0.1:2', launch: true } }, dir), /launch needs/);
   assert.throws(() => serviceConfigGet({ service: {} }, dir), /must be/);
 });
+
+// ---------- the backends of a doc page, and what it relies on ----------
+// (doc_page_impl_service_dashboard.md#service-backends-of-a-page)
+
+// a package folder "pkg" bringing a service backend type, beside the fixture's doc pages
+function packageCreate(dir, { typeYaml, name = 'svc-pack' } = {}) {
+  const dirPackage = path.join(dir, 'pkg');
+  fs.mkdirSync(path.join(dirPackage, 'doc'), { recursive: true });
+  fs.mkdirSync(path.join(dirPackage, 'comp-mdx/backend'), { recursive: true });
+  fs.writeFileSync(path.join(dirPackage, 'doc-package.yaml'), `name: ${name}\ndescription: a package of the test\npackageDependList: []\n`);
+  fs.writeFileSync(path.join(dirPackage, 'doc/README.md'), '# pkg\n');
+  fs.writeFileSync(path.join(dirPackage, 'comp-mdx/backend/driver.js'), 'export const driverFake = { clientCreate: () => ({}) };\n');
+  if (typeYaml !== undefined) fs.writeFileSync(path.join(dirPackage, 'service-backend-type.yaml'), typeYaml);
+  return dirPackage;
+}
+
+test('service.yaml says the backends of a doc page and what it relies on; without a folder list the convention folders hold', () => {
+  const dir = fixtureCreate({
+    serviceYamlByPage: {
+      page: [
+        'backendList:',
+        '  - id: cloud',
+        '    type: svc-pack.subsystem',
+        '    label: Cloud',
+        '    config: { url: https://subsystem.example }',
+        '    auth: { provider: frontend:w6abc }',
+        '  - { id: local, type: svc-pack.subsystem }',
+        '  - { id: Bad Id, type: svc-pack.subsystem }',
+        '  - { id: plain }',
+        '  - { id: cloud, type: svc-pack.subsystem }',
+        '  - { id: second, type: svc-pack.subsystem, config: [1], }',
+        'requireList:',
+        '  - template: livestream',
+        '    backend: cloud',
+        '    note: the channels of the portal',
+        '  - todo-list',
+        '  - { template: optional-one, isRequired: false }',
+        '  - { template: Wrong Name }',
+        '  - { template: livestream, backend: cloud }',
+        '',
+      ].join('\n'),
+    },
+  });
+  const docPage = serviceDocPageRead(docPageInputList(dir)[0]);
+  // the file names no folder list: the four convention folders, as without a file
+  assert.equal(docPage.folderList.length, 4);
+  assert.deepEqual(docPage.backendList, [
+    { id: 'cloud', type: 'svc-pack.subsystem', label: 'Cloud', config: { url: 'https://subsystem.example' }, auth: { provider: 'frontend:w6abc' }, docPageAlias: 'page' },
+  ]);
+  assert.deepEqual(docPage.requireList, [
+    { template: 'livestream', backend: 'cloud', isRequired: true, note: 'the channels of the portal', docPageAlias: 'page' },
+    { template: 'todo-list', backend: '', isRequired: true, note: '', docPageAlias: 'page' },
+    { template: 'optional-one', backend: '', isRequired: false, note: '', docPageAlias: 'page' },
+  ]);
+  assert.equal(docPage.problemList.length, 7);
+  assert.match(docPage.problemList[0], /backendList\[1\]: the id "local" is the backend of the development server/);
+  assert.match(docPage.problemList[1], /backendList\[2\]: "id" is lower case letters/);
+  assert.match(docPage.problemList[2], /backendList\[3\]: "type" names a service backend type/);
+  assert.match(docPage.problemList[3], /backendList\[4\]: the backend cloud is declared already/);
+  assert.match(docPage.problemList[4], /backendList\[5\]: "config" is a mapping/);
+  assert.match(docPage.problemList[5], /requireList\[3\]: "template" is the name of a service template/);
+  assert.match(docPage.problemList[6], /requireList\[4\]: the template livestream is listed already/);
+
+  // a file that names a folder list keeps what it names, with its backends beside
+  fs.writeFileSync(path.join(dir, 'page/.doc-page/service.yaml'), 'instanceFolderList: [../run]\nbackendList:\n  - { id: cloud, type: svc-pack.subsystem }\n');
+  const docPageNamed = serviceDocPageRead(docPageInputList(dir)[0]);
+  assert.deepEqual(docPageNamed.folderList.map((folder) => path.relative(dir, folder.pathAbs)), ['page/run']);
+  assert.deepEqual(docPageNamed.backendList.map((backend) => backend.id), ['cloud']);
+});
+
+test('a package brings a service backend type; the page gets what every doc page declares, and the driver with the code', () => {
+  const dir = fixtureCreate({
+    serviceYamlByPage: {
+      page: 'backendList:\n  - { id: cloud, type: svc-pack.subsystem, label: Cloud, config: { url: "https://subsystem.example" } }\nrequireList:\n  - { template: livestream, backend: cloud }\n',
+      // an included doc page declaring the same id: the first is kept, the second is a problem
+      sub: 'backendList:\n  - { id: cloud, type: svc-pack.subsystem }\n  - { id: other, type: none.such }\nrequireList: [queue]\n',
+    },
+    entryLineListByPage: { page: [] },
+  });
+  packageCreate(dir, {
+    typeYaml: [
+      'serviceBackendTypeList:',
+      '  - id: svc-pack.subsystem',
+      '    label: Test subsystem',
+      '    description: a backend type of the test',
+      '    module: { entry: ./comp-mdx/backend/driver.js, export: driverFake }',
+      '  - { id: other-pack.subsystem, module: { entry: ./comp-mdx/backend/driver.js, export: driverFake } }',
+      '  - { id: svc-pack.gone, module: { entry: ./missing.js, export: x } }',
+      '',
+    ].join('\n'),
+  });
+  // the doc page imports the package
+  const entryFile = path.join(dir, 'page/.doc-page/entry.yaml');
+  fs.writeFileSync(entryFile, `${fs.readFileSync(entryFile, 'utf-8')}packageList:\n  - dir: ../../pkg\n`);
+  for (const command of ['serve', 'build']) {
+    const plugin = pluginCreate(dir, command);
+    const code = plugin.load('\0virtual:doc-source');
+    const configDoc = JSON.parse(code.match(/^export let configDoc = (.*);$/m)[1]);
+    const declared = configDoc.serviceDeclared;
+    assert.deepEqual(declared.typeList.map((type) => [type.id, type.label, type.definedBy.name]), [['svc-pack.subsystem', 'Test subsystem', 'svc-pack']]);
+    assert.equal(declared.typeList[0].entryFile, undefined, 'no path of this machine is sent to the page');
+    assert.deepEqual(declared.backendList.map((backend) => [backend.id, backend.docPageAlias, backend.label]), [['cloud', 'page', 'Cloud'], ['other', 'sub', 'other']]);
+    assert.deepEqual(declared.requireList.map((require) => [require.template, require.backend, require.docPageAlias]), [['livestream', 'cloud', 'page'], ['queue', '', 'sub']]);
+    assert.equal(declared.problemList.length, 3);
+    assert.match(declared.problemList[0].message, /"id" is \{package name\}\.\{word\}/);
+    assert.match(declared.problemList[1].message, /the module is not found: \.\/missing\.js/);
+    assert.match(declared.problemList[2].message, /the backend cloud is declared already by the doc page page/);
+    // the driver is imported by the virtual module and handed with its declaration, in a build too
+    assert.match(code, /export const docServiceBackendTypeList = \[\n  \{ id: "svc-pack\.subsystem", label: "Test subsystem", description: "a backend type of the test", driver: docExtraModule\d+\["driverFake"\] \},\n\];/);
+    assert.match(code, /import \* as docExtraModule\d+ from ".*pkg\/comp-mdx\/backend\/driver\.js";/);
+  }
+});
+
+test('a page without packages or declarations gets empty lists, and its service file may be anything', () => {
+  const dir = fixtureCreate({ serviceYamlByPage: { page: '- not a mapping\n' } });
+  const plugin = pluginCreate(dir);
+  const code = plugin.load('\0virtual:doc-source');
+  const configDoc = JSON.parse(code.match(/^export let configDoc = (.*);$/m)[1]);
+  assert.deepEqual(configDoc.serviceDeclared.typeList, []);
+  assert.deepEqual(configDoc.serviceDeclared.backendList, []);
+  assert.deepEqual(configDoc.serviceDeclared.requireList, []);
+  assert.equal(configDoc.serviceDeclared.problemList.length, 1);
+  assert.match(configDoc.serviceDeclared.problemList[0].message, /must be a mapping \{ templateFolderList, instanceFolderList, backendList, requireList \}/);
+  assert.match(code, /export const docServiceBackendTypeList = \[\n\];/);
+});
+
+test('a package served as a doc page says its backends and what it relies on; its service folders stay the package\'s', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doc-service-config-'));
+  const dirPackage = packageCreate(dir, {
+    typeYaml: 'serviceBackendTypeList:\n  - { id: svc-pack.subsystem, label: Test subsystem, module: { entry: ./comp-mdx/backend/driver.js, export: driverFake } }\n',
+  });
+  fs.mkdirSync(path.join(dirPackage, '.doc-page'), { recursive: true });
+  fs.writeFileSync(path.join(dirPackage, '.doc-page/entry.yaml'), [
+    'docEntry:',
+    '  title: svc-pack',
+    '  homeDoc: ~svc-pack/doc/README.md',
+    'source:',
+    '  - action: addFolder',
+    '    alias: svc-pack',
+    '    path: ..',
+    '    collect: recursive',
+    '    exclude: [doc-package.yaml, service-backend-type.yaml]',
+    'sidePanelById:',
+    '  main:',
+    '    tree:',
+    '      - doc: ~svc-pack/doc/README.md',
+    '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(dirPackage, '.doc-page/service.yaml'), [
+    'backendList:',
+    '  - { id: desk, type: svc-pack.subsystem, label: A subsystem of this desk, config: { url: "http://127.0.0.1:45207" } }',
+    'requireList:',
+    '  - { template: livestream, backend: desk }',
+    '# a package has no service folders of its own: said, and passed over',
+    'instanceFolderList: [../run]',
+    '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(dir, 'config.yaml'), ['docEntry:', '  dir: ./pkg', ''].join('\n'));
+
+  // served alone: the package is the doc page
+  const input = { alias: 'pkg', entryFile: path.join(dirPackage, '.doc-page/entry.yaml'), dirPage: dirPackage, service: false, packageName: 'svc-pack' };
+  // no service folders, and nothing of it told to the backend, as before
+  assert.deepEqual(serviceConfigOfDocPageListGet([input]).docPageList, []);
+  assert.deepEqual(serviceSyncDocPageListBuild([input]), []);
+  assert.deepEqual(serviceFolderSetGet(undefined, [input]), { fileList: [], folderList: [] });
+  const plugin = pluginCreate(dir);
+  const code = plugin.load('\0virtual:doc-source');
+  const declared = JSON.parse(code.match(/^export let configDoc = (.*);$/m)[1]).serviceDeclared;
+  assert.deepEqual(declared.typeList.map((type) => type.id), ['svc-pack.subsystem']);
+  assert.equal(declared.backendList.length, 1);
+  assert.deepEqual([declared.backendList[0].id, declared.backendList[0].label, declared.backendList[0].config.url], ['desk', 'A subsystem of this desk', 'http://127.0.0.1:45207']);
+  assert.deepEqual(declared.requireList.map((require) => [require.template, require.backend, require.docPageAlias]), [['livestream', 'desk', declared.backendList[0].docPageAlias]]);
+  assert.equal(declared.problemList.length, 1);
+  assert.match(declared.problemList[0].file, /^doc page .*: \.doc-page\/service\.yaml$/);
+  assert.match(declared.problemList[0].message, /instanceFolderList: a package treated as a doc page has no service folders of its own/);
+
+  // imported by another doc page, the package is no doc page: nothing of its .doc-page/ is read
+  const dirHost = fixtureCreate();
+  const entryFile = path.join(dirHost, 'page/.doc-page/entry.yaml');
+  fs.writeFileSync(entryFile, `${fs.readFileSync(entryFile, 'utf-8')}packageList:\n  - dir: ${JSON.stringify(dirPackage)}\n`);
+  const codeHost = pluginCreate(dirHost).load('\0virtual:doc-source');
+  const declaredHost = JSON.parse(codeHost.match(/^export let configDoc = (.*);$/m)[1]).serviceDeclared;
+  assert.deepEqual(declaredHost.typeList.map((type) => type.id), ['svc-pack.subsystem'], 'the type it brings is still brought');
+  assert.deepEqual(declaredHost.backendList, []);
+  assert.deepEqual(declaredHost.requireList, []);
+  assert.deepEqual(declaredHost.problemList, []);
+});

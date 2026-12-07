@@ -1,7 +1,8 @@
 import { observer } from 'mobx-react-lite';
-import { ChevronRight, File, FileSymlink, Folder, FolderGit2, GitBranch, GitCommitHorizontal, Library, ListChecks, ScanSearch, Tag } from 'lucide-react';
+import { File, FileSymlink, Folder, FolderGit2, GitBranch, GitCommitHorizontal, Library, ListChecks, ScanSearch, Tag } from 'lucide-react';
 import { SegmentedControl } from '@wwf971/react-comp-misc';
 import { timeTextDisplay } from '@wwf971/react-doc';
+import { RemoteChain } from '../../../console/comp-mdx/kit/RemoteChain.jsx';
 import { ActionTable, AddButton, PlaceHead, timeShort } from '../../../console/comp-mdx/kit/RemotePlace.jsx';
 import { CellNumber, CellText, CellTwoLine, Fact, RemoteTable, StatusBadge } from '../../../console/comp-mdx/kit/RemoteTable.jsx';
 import { countByKindText, countText, placeBuild, shaShort, sizeText } from './code-format.js';
@@ -25,31 +26,18 @@ const CHAIN_LIST = [
 	{ id: 'library', Icon: Library, says: 'the entries of one kind a deployment takes, by name', next: '' },
 ];
 
-// the top of the console: the four kinds of resources as a chain, each with how many the account
-// holds, and what happened last. It says how things hold together before any list is read.
+// the top of the console: the four kinds of resources as a chain (the kit's RemoteChain), each with
+// how many the account holds, and what happened last. It says how things hold together before any
+// list is read.
 export const PlaceRoot = observer(function PlaceRoot({ store, go }) {
 	const countBySection = { repo: store.repoList.length, commit: store.commitList.length, parse: store.parseList.length, library: store.libraryList.length };
 	return (
-		<div className="doc-console-place remote-code-root">
-			<div className="remote-code-chain" role="list" aria-label="The resources of the service">
-				{CHAIN_LIST.map((link) => (
-					<div key={link.id} className="remote-code-chain-step" role="listitem">
-						<button type="button" className="remote-code-chain-node" onClick={() => go(placeBuild(link.id))}>
-							<span className="remote-code-chain-icon"><link.Icon size={18} aria-hidden="true" /></span>
-							<span className="remote-code-chain-name">{SECTION_BY_ID[link.id].label}</span>
-							<span className="remote-code-chain-count">{countBySection[link.id]}</span>
-							<span className="remote-code-chain-says">{link.says}</span>
-						</button>
-						{link.next ? (
-							<span className="remote-code-chain-link">
-								<span className="remote-code-chain-line" aria-hidden="true" />
-								<span className="remote-code-chain-word">{link.next}</span>
-								<ChevronRight size={14} aria-hidden="true" />
-							</span>
-						) : null}
-					</div>
-				))}
-			</div>
+		<div className="doc-console-place">
+			<RemoteChain
+				label="The resources of the service"
+				linkList={CHAIN_LIST.map((link) => ({ ...link, label: SECTION_BY_ID[link.id].label, count: countBySection[link.id] }))}
+				onOpen={(id) => go(placeBuild(id))}
+			/>
 			<div className="doc-console-says">
 				A repository is fetched anew or removed at any time: a commit taken out of it stands alone and only remembers where it came from. A parse holds its commit, and a library the parses it imports.
 			</div>

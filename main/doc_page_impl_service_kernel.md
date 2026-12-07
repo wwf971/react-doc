@@ -110,6 +110,8 @@ caller: who calls, set by the backend               target: what the call names 
             + dashboardServiceId: whose dashboard      { templateId }              ──►  an instance created from that template,
   service   an instance: self.context.service_call     { templateId, versionId }  ──►  (at that version), never the caller itself
   kernel    the kernel (its log records)               { infra: name }             ──►  the instance the name is routed to
+  public    anybody, without an account: only a
+            backend with a door for it makes one
 ```
 
 ### Targets
@@ -132,8 +134,11 @@ The backend sets the caller; a request never says who it is:
 - **`page`**: every http request, from the page through the development server or from any other http client. The page adds `dashboardServiceId`, the instance whose dashboard asks; it is kept, not verified (every dashboard runs in the one page).
 - **`service`**: a call made by an instance with `self.context.service_call` or through `self.context.infra(name)`; its `service_id` is that instance's.
 - **`kernel`**: the kernel, writing its log records into the logging instance.
+- **`public`**: anybody, without an account. The backend of a desk makes no such caller (it has no door for one, so an api answered to `public` alone is answered to nobody there); a backend service subsystem of a cloud has a route for it, for an api that checks what it is handed itself: a viewer with a link, a machine of the service reporting in.
 
-The callee reads it as `self.context.caller` (`kind`, `service_id`, `dashboard_service_id`, `principal_get()`) while its api runs: a connection answers the consumers it allows by the id the backend gives, never by an id in the params, and the sqlite infra keys the databases by it. `caller` is `None` outside an api (the hooks, `run()`, a thread of the service's own).
+**The account behind a call** is `caller.user`, `{ userId, userName, roleList }`, where the backend knows one: a backend service subsystem sets it from the session of the request, and through a chain of instances it stays the account the chain began with. On a desk nobody signs in, and it is `None` (as for `public` everywhere); `caller.client_instance_id` is the running page that sent the request, where the backend is told. A script reads who calls from there, never from `params`.
+
+The callee reads it as `self.context.caller` (`kind`, `service_id`, `dashboard_service_id`, `user`, `client_instance_id`, `principal_get()`) while its api runs: a connection answers the consumers it allows by the id the backend gives, never by an id in the params, and the sqlite infra keys the databases by it. `caller` is `None` outside an api (the hooks, `run()`, a thread of the service's own).
 
 ### From a service
 
@@ -171,7 +176,7 @@ api_call(target, api, params, caller)
 
 Two options of `@api`, checked when the script is loaded like the others:
 
-- **`callerKindList`**: who may call it, `['page', 'service', 'kernel']` by default. `['service']` is an api for other instances only, never answered to the page, for what must not reach a browser: credentials, a verified user. `['page', 'kernel']` is one for the Services tab (the consumers of a sqlite instance). A caller of another kind is refused with -2.
+- **`callerKindList`**: who may call it, `['page', 'service', 'kernel']` by default. `['service']` is an api for other instances only, never answered to the page, for what must not reach a browser: credentials, a verified user. `['page', 'kernel']` is one for the Services tab (the consumers of a sqlite instance). `public` is never the default: an api answered to anybody says so (`['public']`, or with the others). A caller of another kind is refused with -2.
 - **`isQueued`**: `True` by default. `False` runs the api at once in the caller's thread (the http request's, or the calling instance's), beside whatever the queue runs: for an api many callers use and that must not wait behind a long one (a sign-in that waits for the user, a long statement). The method guards what it touches with locks; `context.caller` and the current job are per thread, so two calls running at once do not see each other's. An async api is always queued (it is a job of the queue), and an unqueued api is never refused as a cycle, since it waits for no queue.
 
 The built-in infra services meant to serve others use them this way; each decides by itself which callers it serves:
@@ -206,6 +211,6 @@ The page sends the dashboard's instance as `dashboardServiceId`, so a template t
 What is checked today is what an api declares (`callerKindList`), what a service calling an infra name declared (its dependency list), and what a service checks by itself (the consumer lists of the connection templates). Every call, from the page, from instances and from the kernel alike, passes one function after its target is resolved and before it is queued, **`ServiceRuntime.call_authorize(caller, instance, api_define, target)`**, which answers -2 when it refuses; it is where a policy of the backend goes. **TODO**:
 
 - **A policy of the backend**: which caller may call which instance and api, and which infra names an instance may add at runtime, kept in the backend config or declared by the callee's script and recorded per instance, so the consumer lists the templates keep by themselves and the `isDependencyDynamicAllowed` switch become one mechanism, shown in one place of the Services tab.
-- **The end user behind a call**: a page request is the page, not a user. A credential (a session of `cognito-auth`) would be taken by the backend from the http request, never from params, and carried by the caller to every instance the call passes through, so a service can ask who the user is without being handed a session id by its caller; the principal of a log record would then be the user.
+- **The end user behind a call, on a desk**: a page request of this backend is the page, not a user. The caller has the place for one (`caller.user`, which a backend service subsystem of a cloud fills from the session of the request); here a credential (a session of `cognito-auth`) would be taken by the backend from the http request, never from params, and carried by the caller to every instance the call passes through, so a service can ask who the user is without being handed a session id by its caller; the principal of a log record would then be the user.
 - **The dashboards' identity**: `dashboardServiceId` is a claim of the page; all dashboards share one page, so a dashboard calling as another cannot be told apart until the page signs what each dashboard sends.
 - **Resolution and jobs**: a target by template would skip the instances that refuse the caller, and a job would be read by its caller only (today, by anyone who knows its id).

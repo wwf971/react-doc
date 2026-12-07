@@ -1,0 +1,15 @@
+# What this doc page relies on (main/doc_page_impl_service_dashboard.md#service-backends-of-a-page).
+# Its service folders are the convention's (service-template-app/, service-app/, … beside this
+# file), so none is named here. The two templates below are looked for at the service backend of
+# this machine (no backend is named): the Services tab of the page lists them under "Relies on",
+# each with whether an instance is there, and what to do when none is.
+# A backend in a cloud would be named under backendList, with the type a package brings for it
+# (backend_remote/service: its own doc page shows one, the backend service subsystem run on a desk).
+requireList:
+  # the todos of "App Services, Infra Services and the Kernel" (service-kernel.md)
+  - template: todo-list
+    note: the todo list of the document service-kernel.md
+  # the notes of "Service Instances" (service-instance.md); the page reads without it
+  - template: note-db
+    isRequired: false
+    note: the notes of the document service-instance.md

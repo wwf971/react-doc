@@ -1,0 +1,37 @@
+# The types of the package "remote-service" (main/doc_page_impl_type.md).
+#
+# remote-service.service: a backend service subsystem a doc page manages. The object keeps nothing of the
+# subsystem itself: where it is reached and with which session, in the metadata of its entry
+# (doc/README.md#a-service-subsystem-in-a-doc-page):
+#
+#   metadata:
+#     remoteService:
+#       url: https://…                    the subsystem (GET {url}/status answers what it is)
+#       authProvider: frontend:{id}       the auth provider whose session it is used with;
+#                                         absent for a subsystem that asks for none (one run on
+#                                         a person's own machine)
+#
+# A doc page that only RELIES on a service of a subsystem needs no such object: it names the subsystem as
+# a service backend of its service layer (.doc-page/service.yaml; the type remote-service.subsystem of
+# service-backend-type.yaml).
+typeList:
+  - id: remote-service.service
+    label: Backend service subsystem
+    description: the service templates registered at a backend service subsystem and the instances the account holds of them, managed from the page
+    icon: blocks
+    partitionList:
+      - { id: main, label: Main, isDefault: true }
+    modeList:
+      - id: console
+        label: Console
+        description: the templates the account may use, its instances and what they are set to, walked by their places
+        comp: RemoteServiceConsole
+        category: edit
+        isDefault: true
+    portalList:
+      - id: manage
+        label: Services
+        description: the backend service subsystem as an app of its own, templates, instances, their settings and their apis
+        color: "#7a4f9a"
+        comp: RemoteServicePortal
+        deviceList: [browser, desktop]

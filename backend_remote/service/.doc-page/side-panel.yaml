@@ -1,0 +1,10 @@
+# The side panel of the package's doc page.
+sidePanelById:
+  main:
+    tree:
+      - doc: ~remote-service/doc/README.md
+        text: remote-service
+      - doc: ~remote-service/doc/remote-service-contract.md
+        text: Contract
+      - doc: ~remote-service/doc/console.md
+        text: Console (this machine)

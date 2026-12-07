@@ -12,9 +12,10 @@ import {
   ServiceHealthDot,
   ServiceIcon,
   ServiceProblemNotice,
-  ServiceRefreshButton,
   ServiceStatusDot,
 } from '../service/ServiceParts.jsx';
+import { BackendGroup, BackendView, RequireGroup } from './ServiceBackendSettings.jsx';
+import { ServiceCard, ViewHead, countText } from './ServiceSettingsParts.jsx';
 import '../edit/DocEdit.css';
 import '../service/DocService.css';
 import './DocSettings.css';
@@ -25,6 +26,8 @@ import './DocSettings.css';
 // first segment goes back to the overview:
 //
 //   overview/                          [path ↻]
+//     Backends          [this machine] [a backend a doc page declares] …      only when a doc page
+//     Relies on         [a service template the doc page relies on] …         declares any (below)
 //     System            [server status] [infra routes] [logs]
 //     App templates     [card] …        Infra templates   [card] …
 //     App instances     [card] … [+ New] Infra instances  [card] …
@@ -38,6 +41,15 @@ import './DocSettings.css';
 //   overview/service-instance-{id}/    the template it was created from, origin, health,
 //                                      execution, Dependencies (an editor), Hooks,
 //                                      Lifecycle, its apis, its config dashboard
+//   overview/backend-{id}/             a backend a doc page declares: where it is, who is signed
+//                                      in, its templates and the instances of the account
+//                                      (ServiceBackendSettings.jsx)
+//
+// The page has one backend of its own (the one the development server forwards to), which the
+// views above are of. A doc page may declare others and say which service templates it relies on
+// (doc_page_impl_service_dashboard.md#service-backends-of-a-page): the overview then starts with
+// the groups Backends and Relies on, and is shown whatever the state of the local backend. A page
+// whose doc pages declare none shows the tab as it was before there were any.
 //
 // A template is the initial state of a service and is never run; an
 // instance is always created from one and owns a copy of it; both come in
@@ -52,7 +64,7 @@ import './DocSettings.css';
 // custom full-width item; it reads the stores itself.
 export const ServiceSettings = observer(function ServiceSettings() {
   const { serviceStore } = useDocStores();
-  if (serviceStore.backendStatus !== 'up') {
+  if (serviceStore.backendStatus !== 'up' && !serviceStore.isBackendDeclared) {
     return (
       <div className="doc-service-settings" data-centered="">
         <BackendNotice />
@@ -77,6 +89,7 @@ function servicePathSegmentListGet(settings) {
     instanceNew: 'new-instance',
     template: `service-template-${settings.templateIdSelected}`,
     instance: `service-instance-${settings.serviceIdSelected}`,
+    backend: `backend-${settings.backendIdSelected}`,
   };
   if (nameByView[settings.view]) segmentList.push({ name: nameByView[settings.view] });
   return segmentList;
@@ -114,8 +127,26 @@ const ServicePathRow = observer(function ServicePathRow() {
           </span>
         )}
       </div>
-      <ServiceRefreshButton />
+      <TabRefreshButton />
     </div>
+  );
+});
+
+// everything the tab shows asked again: the local backend, and the backends the doc pages declare
+const TabRefreshButton = observer(function TabRefreshButton() {
+  const { serviceStore } = useDocStores();
+  const isRefreshing = serviceStore.isRefreshing || serviceStore.isBackendRefreshing;
+  const Icon = isRefreshing ? LoaderCircle : RotateCw;
+  return (
+    <button
+      type="button"
+      className="doc-service-icon-button"
+      title={serviceStore.backendList.length > 0 ? 'ask every service backend again' : 'ask the service backend again'}
+      disabled={isRefreshing || (serviceStore.backendStatus === 'none' && serviceStore.backendList.length === 0)}
+      onClick={() => void serviceStore.refreshAll()}
+    >
+      <Icon size={12} aria-hidden="true" className={isRefreshing ? 'doc-spin' : undefined} />
+    </button>
   );
 });
 
@@ -123,6 +154,20 @@ const ServicePathRow = observer(function ServicePathRow() {
 const ServiceView = observer(function ServiceView() {
   const { serviceStore } = useDocStores();
   const { settings } = serviceStore;
+  if (settings.view === 'backend') {
+    const backend = serviceStore.backendGet(settings.backendIdSelected);
+    if (!backend) return <ViewGone text={`No doc page declares the backend ${settings.backendIdSelected} any more.`} />;
+    return <BackendView key={backend.id} backend={backend} />;
+  }
+  // the views below are of the local backend: without it, what it is in instead
+  if (serviceStore.backendStatus !== 'up') {
+    if (settings.view === 'overview') return <OverviewView />;
+    return (
+      <div className="doc-service-area">
+        <BackendNotice />
+      </div>
+    );
+  }
   if (settings.view === 'server') return <ServerStatusView />;
   if (settings.view === 'infra') return <InfraArea />;
   if (settings.view === 'log') return <LogArea />;
@@ -170,19 +215,6 @@ const ServiceView = observer(function ServiceView() {
   }
   return <OverviewView />;
 });
-
-// the head of a view of one thing: its icon (a service's own, or Icon), its
-// name, what it is
-function ViewHead({ iconUrl, Icon, name, note, children }) {
-  return (
-    <div className="doc-service-view-head">
-      {Icon ? <span className="doc-service-card-icon"><Icon size={24} aria-hidden="true" /></span> : <ServiceIcon iconUrl={iconUrl} size={26} />}
-      <span className="doc-service-view-name">{name}</span>
-      <span className="doc-service-settings-muted">{note}</span>
-      {children}
-    </div>
-  );
-}
 
 // a view whose object is gone (deleted, its folder moved away)
 const ViewGone = observer(function ViewGone({ text }) {
@@ -246,8 +278,6 @@ const backendStatusTextByStatus = {
   down: 'backend down',
 };
 
-const countText = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
-
 // a time of the backend (20261029_05400577+09) or of a log record
 // (2026-10-29T05:39:47.966+09:00) as a short local text
 function timeShortText(text) {
@@ -294,6 +324,17 @@ function OriginBadge({ origin }) {
 // in a group; a card opens its view
 const OverviewView = observer(function OverviewView() {
   const { serviceStore } = useDocStores();
+  const isDeclared = serviceStore.isBackendDeclared;
+  // a page whose doc pages declare backends shows them whatever the local one is in; the groups
+  // of the local backend only while it is up
+  if (serviceStore.backendStatus !== 'up') {
+    return (
+      <div className="doc-service-overview">
+        <BackendGroup />
+        <RequireGroup />
+      </div>
+    );
+  }
   const problemCount = (serviceStore.backendInfo?.scanProblemList ?? []).length
     + (serviceStore.kernel?.problemList ?? []).length
     + (serviceStore.kernel?.log?.flushError ? 1 : 0);
@@ -312,17 +353,22 @@ const OverviewView = observer(function OverviewView() {
           {countText(problemCount, 'problem')} of the backend: see the server status
         </button>
       ) : null}
+      {isDeclared ? <BackendGroup /> : null}
+      {isDeclared ? <RequireGroup /> : null}
       <div className="doc-service-group">
         <div className="doc-service-settings-subtitle">System</div>
         <div className="doc-service-card-list">
-          <SystemCard
-            Icon={Server}
-            name="Server status"
-            title="the service backend, its kernel, the doc pages it mounted, the problems of its scan"
-            onSelect={() => serviceStore.settingsViewSet('server')}
-          >
-            <ServiceStatusDot status="ready" /> up
-          </SystemCard>
+          {/* with declared backends the server status is the card "This machine" of the group Backends */}
+          {isDeclared ? null : (
+            <SystemCard
+              Icon={Server}
+              name="Server status"
+              title="the service backend, its kernel, the doc pages it mounted, the problems of its scan"
+              onSelect={() => serviceStore.settingsViewSet('server')}
+            >
+              <ServiceStatusDot status="ready" /> up
+            </SystemCard>
+          )}
           <SystemCard
             Icon={Waypoints}
             name="Infra routes"
@@ -388,29 +434,6 @@ const OverviewView = observer(function OverviewView() {
     </div>
   );
 });
-
-// every card of the tab: the same five slots in the same order (icon, name,
-// group, badges, status), each one row of the card list's grid (a subgrid,
-// DocService.css), so the slots of the cards of one row line up whatever a
-// card leaves empty and however many lines its name takes. isPressed:
-// undefined for a card that opens a view, a boolean for one that is chosen
-function ServiceCard({ icon, name, group, badgeList, status, statusData, title, isPressed, isNew, onSelect }) {
-  return (
-    <button
-      type="button"
-      className={isNew ? 'doc-service-card doc-service-card-new' : 'doc-service-card'}
-      title={title}
-      aria-pressed={isPressed}
-      onClick={onSelect}
-    >
-      <span className="doc-service-card-icon">{icon}</span>
-      <span className="doc-service-card-name">{name}</span>
-      <span className="doc-service-card-group">{group}</span>
-      <span className="doc-service-card-badge-list">{badgeList}</span>
-      <span className="doc-service-card-type" data-status={statusData}>{status}</span>
-    </button>
-  );
-}
 
 // a card of the system group: an icon of its own, a name, a short state
 function SystemCard({ Icon, name, title, onSelect, children }) {

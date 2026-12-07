@@ -119,28 +119,60 @@ export function docPackageNameOfFolderGet(dir: string): string {
 // every package the workspace needs, each once: the ones it names and,
 // before each, the ones that one needs (depth first), so a package comes
 // after the packages it depends on. two folders with one name, a cycle, or
-// a package that breaks the rules: an error
+// a package that breaks the rules: an error.
+// a package is its real folder: one reached through a link (a folder of links
+// given as --package-dir) is the package the link points at, so the same
+// package reached two ways is one, and the { dir } it names are read from where
+// it really lies. its dir stays the path it was first reached by
 export function docPackageListLoad(specList: DocPackageSpec[], place: string, searchDirList: string[] = []): DocPackageLoaded[] {
   const result: DocPackageLoaded[] = [];
   const packageByDir = new Map<string, DocPackageLoaded>();
   const packageByName = new Map<string, DocPackageLoaded>();
   const visit = (dir: string, placeNamed: string, chain: string[]) => {
-    if (packageByDir.has(dir)) return;
-    if (chain.includes(dir)) {
-      throw new Error(`[doc-package] the packages depend on each other in a cycle: ${[...chain, dir].map((item) => path.basename(item)).join(' -> ')}`);
+    const key = dirRealGet(dir);
+    if (packageByDir.has(key)) return;
+    if (chain.includes(key)) {
+      throw new Error(`[doc-package] the packages depend on each other in a cycle: ${[...chain, key].map((item) => path.basename(item)).join(' -> ')}`);
     }
     const loaded = docPackageRead(dir, placeNamed, searchDirList);
-    for (const dependDir of loaded.dependDirList) visit(dependDir, loaded.configFile, [...chain, dir]);
+    for (const dependDir of loaded.dependDirList) visit(dependDir, loaded.configFile, [...chain, key]);
     const samePackage = packageByName.get(loaded.name);
     if (samePackage) {
       throw new Error(`[doc-package] two packages are named "${loaded.name}": ${samePackage.dir} and ${loaded.dir}`);
     }
-    packageByDir.set(dir, loaded);
+    packageByDir.set(key, loaded);
     packageByName.set(loaded.name, loaded);
     result.push(loaded);
   };
   for (const spec of specList) visit(docPackageSpecDirGet(spec, searchDirList, place), place, []);
   return result;
+}
+
+// the folder a path really is (every link on the way followed): what tells two packages apart;
+// the path itself when there is none
+function dirRealGet(dir: string): string {
+  try {
+    return fs.realpathSync(dir);
+  } catch {
+    return dir;
+  }
+}
+
+// the folder a link to a package points at (links of the folder itself followed, the rest of the
+// path kept as written): where the paths the package writes are read from
+function dirLinkFollow(dir: string): string {
+  let dirNow = dir;
+  for (let count = 0; count < 40; count++) {
+    let stat: fs.Stats;
+    try {
+      stat = fs.lstatSync(dirNow);
+    } catch {
+      return dirNow;
+    }
+    if (!stat.isSymbolicLink()) return dirNow;
+    dirNow = path.resolve(path.dirname(dirNow), fs.readlinkSync(dirNow));
+  }
+  return dirNow;
 }
 
 // one package folder, its config checked
@@ -168,7 +200,8 @@ export function docPackageRead(dir: string, place: string, searchDirList: string
     throw new Error(`[doc-package] ${configFile}: name is lower-case letters, digits and "-", starting with a letter (got ${JSON.stringify(content.name)})`);
   }
   if (typeof content.description !== 'string') throw new Error(`[doc-package] ${configFile}: description is a text`);
-  const dependSpecList = docPackageSpecListRead(content.packageDependList, dir, configFile);
+  // a { dir } it names is read from where the package lies, not from a link to it
+  const dependSpecList = docPackageSpecListRead(content.packageDependList, dirLinkFollow(dir), configFile);
   const docRootFile = path.join(dir, PACKAGE_DOC_ROOT_FILE);
   if (!fs.existsSync(docRootFile)) throw new Error(`[doc-package] ${dir}: the root document ${PACKAGE_DOC_ROOT_FILE} is required`);
   return {

@@ -164,21 +164,31 @@ def doc_page_service_folder_list_read(dir_page, service_file=''):
           - { path: ./service-app, kind: app, isDefault: true }
           - { path: ./service-infra, kind: infra, isDefault: true }
     paths relative to the file; kind app when absent; a list may be absent
-    (no folders of that role).
+    (no folders of that role). A file that names neither list says nothing
+    of the folders, and the convention folders hold: the same file is where
+    a doc page says the backends of its page and the service templates it
+    relies on (backendList, requireList), which are the page's to read
+    (doc_page_impl_service_dashboard.md#service-backends-of-a-page) and
+    are passed over here.
     """
     if service_file == '':
         service_file = os.path.join(dir_page, DOC_PAGE_META_DIR_NAME, DOC_PAGE_SERVICE_CONFIG_FILE)
-    if not os.path.isfile(service_file):
+    def folder_list_convention():
         return [
             {**item, 'path': os.path.normpath(os.path.join(dir_page, item['path'])), 'isDefault': bool(item.get('isDefault', False))}
             for item in DOC_PAGE_FOLDER_DEFAULT_LIST
         ]
+
+    if not os.path.isfile(service_file):
+        return folder_list_convention()
     try:
         raw = yaml_read(service_file) or {}
     except Exception as error:
         raise ValueError(f'{service_file} is not valid yaml: {error}')
     if not isinstance(raw, dict):
-        raise ValueError(f'{service_file} must be a mapping {{ templateFolderList, instanceFolderList }}')
+        raise ValueError(f'{service_file} must be a mapping {{ templateFolderList, instanceFolderList, backendList, requireList }}')
+    if raw.get('templateFolderList') is None and raw.get('instanceFolderList') is None:
+        return folder_list_convention()
     dir_base = os.path.dirname(service_file)
     result = []
     for key, role in [('templateFolderList', 'template'), ('instanceFolderList', 'instance')]:

@@ -745,7 +745,8 @@ def api_run(implementation, context, api_name, param_dict, caller, job):
         json.dumps(data)
         return {'code': 0, 'data': data}
     except ServiceError as error:
-        return {'code': error.code, 'message': error.message}
+        # the data of a refusal (a reason its caller reads) goes with it, when the api gave some
+        return {'code': error.code, 'message': error.message, **({'data': error.data} if error.data is not None else {})}
     except Exception as error:
         traceback.print_exc()
         return {'code': -1, 'message': f'{api_name} failed: {type(error).__name__}: {error}'}
@@ -1794,6 +1795,13 @@ class ServiceRuntime:
                 raise ServiceError(-1, f'the service template {template.name} cannot be used: {template.message}')
             if any(instance.service_config.get('name') == name for instance in self.instance_by_id.values()):
                 raise ServiceError(-1, f'a service instance is already named {name}')
+            # a template whose script says single has one instance at most (expose.instance.mode)
+            if template.script.expose['instance']['mode'] == 'single':
+                instance_same = next((instance for instance in self.instance_by_id.values()
+                                      if (instance.service_config.get('template') or {}).get('templateId') == template.template_id), None)
+                if instance_same is not None:
+                    raise ServiceError(-1, f'the service template {template.name} has one instance at most (its script says '
+                                           f'instance.mode single), and {instance_same.label_get()} is one')
             alias = doc_page_alias or (template.folder['origin']['alias'] if template.folder['origin']['kind'] == 'docPage' else '')
             folder = self._instance_folder_default_get(template.kind, alias)
             if folder is None:

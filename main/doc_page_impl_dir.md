@@ -132,6 +132,22 @@ instanceFolderList:
 
 The templates of a template folder may be grouped by function, a group inside another; the instance folders stay flat ([Groups](#groups-in-a-component-or-template-folder)).
 
+The same file is where a doc page says **the backends of its page** beside the one of the development server, and **the service templates it relies on** ([Service backends of a page](doc_page_impl_service_dashboard.md#service-backends-of-a-page)):
+
+```yaml
+# .doc-page/service.yaml
+backendList:                         # where services are asked beside this machine
+  - id: cloud                        # lower-case letters, digits, "-"; "local" is reserved
+    type: remote-service.subsystem      # a service backend type a package brings
+    label: Cloud
+    config: { url: https://… }
+    auth: { provider: frontend:w6… } # optional: who signs in
+requireList:                         # what the doc page relies on, by the name of a template
+  - { template: livestream, backend: cloud, note: the channels of the portal }
+```
+
+Both keys are the page's: the plugin reads them for every loaded doc page, in development and in a build, and the service backend passes over them. **A file that names neither folder list keeps the convention folders**, so a doc page that only declares a backend writes nothing else.
+
 The service backend reads the same file (or the same convention) when it mounts the doc page: the backend config names the doc page it is started for (`service-backend.yaml`, `docPageList`), and the page tells the backend about every other doc page it loaded, so a doc page included by another brings its services along the way it brings its asset folders. The instances of a doc page are **state**: an instance folder is a copy of a template with the instance's config, and for an infra service its data; an example doc page tracks the instances it demonstrates on purpose (an ignore file in `.doc-page/service-app/` listing them) and ignores what a run creates, in particular everything the kernel provisions into `.doc-page/service-infra/` ([Provisioning](doc_page_impl_service_kernel.md#provisioning)).
 
 ### Groups in a component or template folder

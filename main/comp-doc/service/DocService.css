@@ -429,6 +429,15 @@
   color: var(--color-fd-muted-foreground);
 }
 
+/* the status slot of a requirement card (the group Relies on): its state, and
+   under it the one thing to do */
+.doc-service-require-state {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+}
+
 .doc-service-detail {
   display: flex;
   flex-direction: column;
@@ -590,6 +599,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
+}
+
+/* the buttons of a row of a table: on one line, each in its slot */
+.doc-service-inline[data-nowrap] {
+  flex-wrap: nowrap;
 }
 
 /* the level of a log record */

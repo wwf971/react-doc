@@ -132,6 +132,37 @@ The registry reads service folders of three origins, and every template and inst
 
 The convention folders of a doc page need no declaration: the backend reads them for every doc page its config names (`docPageList` of `example_doc/.doc-page/service-backend.yaml`), and for every doc page the page has loaded, which it tells the backend as it loads them. A doc page that keeps its services elsewhere names its folders in `.doc-page/service.yaml`, with the kind of each; one with none says `service: false` in its entry. An instance is created in the instance folder of its template's kind, of the doc page named in the creation, or else of the default doc page; the kernel provisions into the default doc page as well. The example doc has both of its own: `todo-list` in `example_doc/.doc-page/service-template-app/`, its instance in `example_doc/.doc-page/service-app/`, and the two note-db instances there too, created from the built-in template.
 
+## What a doc page relies on
+
+A doc page says which services it relies on, by the name of a template, and the page checks it. This doc page says two (`example_doc/.doc-page/service.yaml`):
+
+```yaml
+requireList:
+  - template: todo-list            # the todo list above
+    note: the todo list of the document service-kernel.md
+  - template: note-db              # the notes of "Service Instances"
+    isRequired: false              # the page reads without it
+```
+
+The Services tab lists them under **Relies on**: each with the backend it was found at and whether an instance of the template is there, or the one thing to do when none is (make one, start the backend). Neither names a backend, so both are looked for at the service backend of this machine.
+
+A backend is not always on the desk. A doc page placed in a cloud names the **backend service subsystem** of its backend the same way a storage point is named, and relies on templates registered there; nothing of the page says where a service runs:
+
+<!--renderComp=DiagramText-->
+```text
+.doc-page/service.yaml
+  backendList:   - id: cloud                         one address for every service
+                   type: remote-service.subsystem      the type a package brings
+                   config: { url: https://… }
+                   auth: { provider: frontend:… }
+  requireList:   - { template: livestream, backend: cloud }
+
+the page ─► the backend service subsystem ─► the provider of the template, as the instance
+                                             of the account signed in
+```
+
+The package that brings that type shows it at work on a desk (`backend_remote/service`: its own doc page names the backend service subsystem of this machine), and the design is `main/doc_page_impl_service_dashboard.md#service-backends-of-a-page`.
+
 ## The log
 
 Everything the kernel does, and everything a script logs (`self.context.log(level, feature, message, data)`), is a record of the **logging** infra service, with the **principal** that produced it (`{ kind: 'kernel' | 'service', id }`) and a **feature** the record belongs to (`schema`, `storage`, `provision`, `hook`, …). The log is queried like any infra service, by its name, from the page or over http:

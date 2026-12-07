@@ -67,6 +67,8 @@ A doc page's own list merges into the workspace's, as does every package listed 
 
 and counts only when its `doc-package.yaml` says that name. A name found nowhere stops the page with where it looked. This is what lets a doc page lying anywhere name a package without a path to where react-doc is ([where things are found](doc_page_impl_cli.md#where-things-are-found)).
 
+**A package is its real folder.** A folder of links to packages (what a builder is given as `--package-dir`) holds links named after their packages; a `{ dir }` a linked package writes is read from where the package lies, not from the link, and one package reached two ways (through a link and through the folder beside another) is loaded once.
+
 ```text
 load the workspace
   -> read packageList ({ dir } each)
@@ -98,18 +100,20 @@ A package's components are described by `comp.yaml` manifests in its `comp-mdx/`
 
 <a id="what-a-package-brings"></a>
 
-## Storage types and auth kinds of a package
+## Storage types, auth kinds and service backend types of a package
 
-A package may bring two more things, each declared in a file at its top the way `type.yaml` declares types, and each naming a **module the page imports**, as a manifest names a component's:
+A package may bring three more things, each declared in a file at its top the way `type.yaml` declares types, and each naming a **module the page imports**, as a manifest names a component's:
 
 ```text
 asset-storage-type.yaml    storage types below remote, each with the module of its page driver
                            (doc_page_impl_asset_storage.md#storage-types-of-a-package)
 auth-kind.yaml             auth kinds, each with the type of its providers and its module
                            (doc_page_impl_auth.md#auth-kinds-of-a-package)
+service-backend-type.yaml  service backend types, each with the module of its driver
+                           (doc_page_impl_service_dashboard.md#a-type-brought-by-a-package)
 ```
 
-Every doc page of a workspace importing the package can then declare a storage point of such a type, and keep an auth provider of such a kind. The plugin reads both files with the config, imports the modules into the page (`docStoragePageDriverList`, `docAuthKindList` of the virtual module, bundled into a build like the components), and a change of either file reloads the page. Unlike `doc-package.yaml`, both files are optional: a package without them brings none. The package `aws-utils` brings one of each ([its root document](../package/aws-utils/doc/README.md)).
+Every doc page of a workspace importing the package can then declare a storage point of such a type, keep an auth provider of such a kind, and declare a service backend of such a type (`backendList` of its `.doc-page/service.yaml`). The plugin reads the files with the config, imports the modules into the page (`docStoragePageDriverList`, `docAuthKindList`, `docServiceBackendTypeList` of the virtual module, bundled into a build like the components), and a change of any of them reloads the page. Unlike `doc-package.yaml`, the three files are optional: a package without them brings none. The package `aws-utils` brings a storage type and an auth kind ([its root document](../package/aws-utils/doc/README.md)); the package `remote-service` of the remote backend brings the type of a backend service subsystem ([its root document](../backend_remote/service/doc/README.md)).
 
 ## Service templates of a package
 
@@ -165,7 +169,7 @@ The one exception there is the document of a [playground](doc_page_impl_test.md#
 
 The page asks too, to say so before it is refused: `DocSourceStore.docPageReadOnlyReasonGet(alias)` and `pathReadOnlyReasonGet(path)`; `DocEditStore.docIsEditable` answers no for its documents, a config layer of it is not writable, and a read-only asset folder has a badge. It is **annotated as a package** where it shows: the `package` badge of its side panel section (its tooltip says whether it is read-only, from `docPageSection.isReadOnly`), its node in the Workspace tab (`package`, and `read-only` in its detail when it is), and the package node above the workspace remains what it is, the import.
 
-It has no components of a doc page and no services of a doc page (`comp: false`, `service: false`, an entry naming either is refused): what it has of those it has as a package. It may have assets (`.doc-page/asset/`) and frontend objects: data its documents show, read, and written only while the package is served alone.
+It has no components of a doc page and no services of a doc page (`comp: false`, `service: false`, an entry naming either is refused): what it has of those it has as a package. The backends of its page and the service templates it relies on are still its own to say, in `.doc-page/service.yaml` (`backendList`, `requireList`), so a package served alone is worked against a backend and shows what it relies on; a folder list written there is a problem, said and passed over ([Service backends of a page](doc_page_impl_service_dashboard.md#service-backends-of-a-page)). A package only imported by a doc page is no doc page: nothing of its `.doc-page/` is read. It may have assets (`.doc-page/asset/`) and frontend objects: data its documents show, read, and written only while the package is served alone.
 
 ## In the Workspace tab
 
@@ -186,7 +190,7 @@ A package of components usually groups them in **series**, one folder each under
 | `store/DocSourceStore.ts`, `store/DocEditStore.ts`, `store/doc-config-layer.ts`, `comp-doc/settings/WorkspaceSettings.jsx`, `comp-doc/side-panel/DocSidePanelSection.jsx` | what the page says of it |
 | `plugin/doc-comp-config.ts` | `compPackageRead`: the component folder of a package, read after the doc pages' |
 | `plugin/doc-asset-storage.ts`, `plugin/doc-auth-config.ts` | `assetStorageTypeDeclaredRead`, `authKindConfigRead`: the storage types and the auth kinds of the packages; `plugin/doc-source.ts` imports their modules into the virtual module |
-| `plugin/doc-service-server.ts` | `ServiceSyncPackage`, the `packageList` of the sync route |
+| `plugin/doc-service-server.ts` | `ServiceSyncPackage`, the `packageList` of the sync route; `servicePackageDocPageRead`: the backends and requirements of a package treated as a doc page |
 | `service-backend/service_runtime.py` | `docpage_sync` keeps the packages; `folder_list_get` reads their template folders (origin `package`) |
 | `src/lib/doc-workspace-graph.js`, `comp-doc/settings/WorkspaceSettings.jsx` | the packages in the graph of the Workspace tab |
 | `package/` | the packages of the project; `package/cloud-dev-vis/` the one the demonstration imports, itself a doc page; `package/aws-utils/` the one bringing a storage type and an auth kind |
