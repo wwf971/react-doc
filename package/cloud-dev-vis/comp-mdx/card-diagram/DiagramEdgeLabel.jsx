@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { EdgeLabelRenderer, useReactFlow } from '@xyflow/react';
+import { legendKeyClassOf } from './CardLegendData.js';
 import { Lock, LockOpen, Plus, Trash2 } from '../../../../main/frontend/UICommon.js';
 import { StoreContext } from '../../../../main/frontend/src/store/context.js';
 import { useCell } from '../../../../main/comp-doc/cell/use-cell.js';
@@ -42,10 +43,12 @@ export const DiagramEdgeLabel = observer(function DiagramEdgeLabel({ connectionI
 	const raw = isEditable ? store.connectionGet(connectionId) : null;
 	const hasLabel = isEditable ? raw?.label != null : connection.hasLabel;
 	const text = isEditable ? String(raw?.label?.text ?? '') : connection.label?.text ?? '';
+	// a line of a kind a legend shows or hides (legendKey): its label hidden with it
+	const legendClass = legendKeyClassOf(connection?.legendKey);
 	if (!point) return null;
-	if (!isEditable) return text ? <EdgeLabelRenderer><DiagramEdgeLabelRead connectionId={connectionId} text={text} point={point} config={config} searchState={searchState} isSelected={isSelected} /></EdgeLabelRenderer> : null;
+	if (!isEditable) return text ? <EdgeLabelRenderer><DiagramEdgeLabelRead connectionId={connectionId} text={text} point={point} config={config} searchState={searchState} isSelected={isSelected} legendClass={legendClass} /></EdgeLabelRenderer> : null;
 	if (!hasLabel && !isSelected) return null;
-	return <EdgeLabelRenderer><DiagramEdgeLabelEdit connectionId={connectionId} hasLabel={hasLabel} isPositionSet={raw?.label?.isPositionSet === true} text={text} point={point} editor={editor} config={config} isSelected={isSelected} searchState={searchState} labelPartGet={labelPartGet} labelPlaceOf={labelPlaceOf} /></EdgeLabelRenderer>;
+	return <EdgeLabelRenderer><DiagramEdgeLabelEdit connectionId={connectionId} legendClass={legendClass} hasLabel={hasLabel} isPositionSet={raw?.label?.isPositionSet === true} text={text} point={point} editor={editor} config={config} isSelected={isSelected} searchState={searchState} labelPartGet={labelPartGet} labelPlaceOf={labelPlaceOf} /></EdgeLabelRenderer>;
 });
 
 const placeStyleOf = point => ({ transform: `translate(${point.x}px, ${point.y}px)` });
@@ -57,16 +60,16 @@ function useLabelCell(config) {
 	return useCell({ tokenList: [cardIconToken], tokenIdList: [], isStyled: false, config });
 }
 
-const DiagramEdgeLabelRead = observer(function DiagramEdgeLabelRead({ connectionId, text, point, config, searchState, isSelected }) {
+const DiagramEdgeLabelRead = observer(function DiagramEdgeLabelRead({ connectionId, text, point, config, searchState, isSelected, legendClass = '' }) {
 	const cell = useLabelCell(config);
-	return <div className="doc-vis-edge-label-at" style={placeStyleOf(point)}>
+	return <div className={`doc-vis-edge-label-at${legendClass ? ` ${legendClass}` : ''}`} style={placeStyleOf(point)}>
 		<div className={`doc-vis-edge-label${isSelected ? ' is-selected' : ''}`} data-edge-id={connectionId} data-search={searchState ?? undefined}>
 			<span className="doc-vis-edge-label-text"><CellValue cell={cell} text={text} /></span>
 		</div>
 	</div>;
 });
 
-const DiagramEdgeLabelEdit = observer(function DiagramEdgeLabelEdit({ connectionId, hasLabel, isPositionSet, text, point, editor, config, isSelected, searchState, labelPartGet, labelPlaceOf }) {
+const DiagramEdgeLabelEdit = observer(function DiagramEdgeLabelEdit({ connectionId, legendClass = '', hasLabel, isPositionSet, text, point, editor, config, isSelected, searchState, labelPartGet, labelPlaceOf }) {
 	const cell = useLabelCell(config);
 	const cellStore = useContext(StoreContext)?.cellStore;
 	const { screenToFlowPosition } = useReactFlow();
@@ -90,7 +93,7 @@ const DiagramEdgeLabelEdit = observer(function DiagramEdgeLabelEdit({ connection
 		if (editor.contextOpen?.({ kind: 'line', connectionId, position: screenToFlowPosition({ x: event.clientX, y: event.clientY }) })) { event.preventDefault(); event.stopPropagation(); }
 	};
 	if (!hasLabel) {
-		return <div className="doc-vis-edge-label-at is-selected" style={placeStyleOf(point)}>
+		return <div className={`doc-vis-edge-label-at is-selected${legendClass ? ` ${legendClass}` : ''}`} style={placeStyleOf(point)}>
 			<button type="button" className="doc-vis-edge-label-add nodrag nopan" title="Add a label to the line, its words typed here" aria-label="Add a label"
 				onPointerDown={event => event.stopPropagation()}
 				onClick={(event) => { event.stopPropagation(); if (editor.lineLabelAdd) editor.lineLabelAdd(connectionId); else { editor.change(() => store.connectionLabelAdd(connectionId)); cellStore?.fieldOpen(fieldKey, ''); } }}>
@@ -146,7 +149,7 @@ const DiagramEdgeLabelEdit = observer(function DiagramEdgeLabelEdit({ connection
 		? { id: 'position', Icon: Lock, isPressed: true, title: 'Its position is set: arrangers leave it. Click to free it (an arranger may place it)', act: () => editor.change(() => store.connectionLabelPositionFree(connectionId)) }
 		: { id: 'position', Icon: LockOpen, isPressed: false, title: 'Its position is free: an arranger may place it. Click to set it where it stands (or drag the label along the line)', act: () => editor.change(() => store.connectionLabelPositionSet(connectionId, labelPartGet?.() ?? 0.5)) };
 	const pointDrawn = drag ? drag.point : point;
-	return <div className={`doc-vis-edge-label-at${isSelected || drag ? ' is-selected' : ''}`} style={placeStyleOf(pointDrawn)}>
+	return <div className={`doc-vis-edge-label-at${isSelected || drag ? ' is-selected' : ''}${legendClass ? ` ${legendClass}` : ''}`} style={placeStyleOf(pointDrawn)}>
 		<div className={`doc-vis-edge-label is-editable nodrag nopan${text ? '' : ' is-empty'}${isSelected ? ' is-selected' : ''}${drag && !drag.isDropped ? ' is-dragged' : ''}`} data-edge-id={connectionId} data-search={searchState ?? undefined}
 			title={isOpen ? undefined : 'Click to type its words; drag it along the line to set its position'}
 			onClickCapture={clickCapture} onContextMenu={contextOpen} {...pressHandlers}>

@@ -129,8 +129,11 @@ export class SwitchStore {
 		this.pathScroll = new ScrollHorizontalStore();
 		// back and forward over the scenes visited: the history of a path-based view (PathNav.js)
 		this.history = new PathNavHistory();
+		// what the host of the viewport answers of the links that are no scene (config.linkOpen: another figure, a page
+		// of its own): set by the component, read on a click (linkOpenOutside)
+		this.hostLinkOpen = null;
 		makeAutoObservable(this, {
-			cameraLive: false, animationStore: false, searchStore: false, pathScroll: false, history: false, isSeekBusy: false, seek: false, seekEnd: false, showAt: false, planRun: false, stepEnter: false, stepExit: false, pathSet: false, stepRun: false, registry: false, resolve: false, scope: false, entryByPath: false, sceneDescByPath: false, viewChosenByKey: false, cameraByPath: false, titleNodeByText: false, embedBodyByKey: false, stackElementByKey: false, stackScrollByKey: false, stackAreaByKey: false, stackItemByKey: false, itemInitial: false, maskElement: false, maskWorldElement: false, styleElement: false, viewportApi: false,
+			cameraLive: false, animationStore: false, searchStore: false, pathScroll: false, history: false, isSeekBusy: false, seek: false, seekEnd: false, showAt: false, planRun: false, stepEnter: false, stepExit: false, pathSet: false, stepRun: false, registry: false, resolve: false, scope: false, entryByPath: false, sceneDescByPath: false, viewChosenByKey: false, cameraByPath: false, titleNodeByText: false, embedBodyByKey: false, stackElementByKey: false, stackScrollByKey: false, stackAreaByKey: false, stackItemByKey: false, itemInitial: false, maskElement: false, maskWorldElement: false, styleElement: false, viewportApi: false, hostLinkOpen: false,
 			captureHintTimer: false, flowWaiterList: false, measureWaiterList: false, morph: false, step: false, providerVersion: false, sceneEditToken: false, runToken: false, stackScrollKeyByKey: false, stackHeightFullByKey: false, stackFullKeySet: false,
 			provider: observable.ref, nodeListFlow: observable.shallow, edgeListFlow: observable.shallow, plan: observable.ref, mask: observable.ref, box: observable.ref, embedHeld: observable.ref,
 			measurePathList: observable.ref, captureHint: observable.ref, command: observable.ref, sceneEdit: observable.ref,
@@ -700,7 +703,7 @@ export class SwitchStore {
 			draggable: isBox && this.isBoxAdjust,
 			selectable: false,
 			zIndex: isBox ? 900 : node.zIndex,
-			className: link ? 'is-linked' : undefined,
+			className: [link ? 'is-linked' : '', node.className ?? ''].filter(Boolean).join(' ') || undefined,
 			initialWidth: measured?.width,
 			initialHeight: measured?.height,
 			position: this.entryPositionsGet(entry).get(node.id) ?? node.position,
@@ -1146,6 +1149,12 @@ export class SwitchStore {
 	// ---------- switching ----------
 
 	// a click on a card, a line's label, a tab, a segment of the path
+	// a link that is no scene, taken by whoever has the scenes (provider.linkOpen) or by the host of the viewport
+	// (config.linkOpen): true when one took it (card-diagram-flexible-switch.md#links-that-leave-the-viewport)
+	linkOpenOutside(link) {
+		return this.provider?.linkOpen?.(link) === true || this.hostLinkOpen?.(link) === true;
+	}
+
 	async pathSet(pathInput, { isHistory = true, cameraTo = null } = {}) {
 		this.commandClose();
 		// a scene being edited is left by its Save or its Cancel; an edit that changed nothing is just left

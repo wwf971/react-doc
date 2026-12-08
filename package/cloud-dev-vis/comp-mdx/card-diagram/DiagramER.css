@@ -1094,6 +1094,11 @@
 .doc-card-legend-fold:hover { background: color-mix(in srgb, var(--color-fd-foreground) 8%, transparent); }
 .doc-card-legend.is-folded .doc-card-legend-title { height: auto; }
 .doc-card-legend-tool { display: inline-flex; gap: 0.1rem; }
+/* an entry a reader shows or hides (toggleKey): its check box before its sample; hidden, the entry dimmed */
+.doc-card-legend-title-words { display: inline-flex; align-items: center; gap: 0.3rem; }
+.doc-card-legend-check { width: 11px; height: 11px; margin: 0; flex: none; cursor: pointer; accent-color: var(--color-fd-primary, #2563eb); }
+.doc-card-legend-item.is-toggle { cursor: pointer; }
+.doc-card-legend-item.is-hidden .doc-card-legend-label, .doc-card-legend-item.is-hidden .doc-card-legend-line, .doc-card-legend-item.is-hidden .doc-card-legend-swatch { opacity: 0.4; }
 /* see-through: the panel alone fades (its words and samples stay whole), a light blur under it keeps them read over lines */
 .doc-card-legend.is-translucent {
 	background: color-mix(in srgb, var(--color-fd-background) calc(var(--doc-card-legend-opacity, 1) * 100%), transparent);

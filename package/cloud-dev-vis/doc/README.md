@@ -103,7 +103,7 @@ More in [Node Registries](card-diagram-impl.md#node-registries) and [History](ca
 | Place | Role |
 | --- | --- |
 | `comp-mdx/card-diagram/node-registry.js` | `nodeRegistryBuild`, `nodeRegistrySearch`: the registry mechanism, with the features of a registry |
-| `comp-mdx/card-diagram/card-diagram-node-registry.js`, `CompactCard.jsx`, `CardIcon.jsx`, `CardIconData.js`, `CardIndex.jsx`, `CardLegend.jsx` | the generic kinds (`table`, `operator`, `card-note`, `card-brief`, `card-database`, `card-icon`, `card-caption`, `card-matrix`, `card-sheet`, `card-index`, `card-legend`, `card-comp`, `scene-box`) and the registry of `CardDiagram` |
+| `comp-mdx/card-diagram/card-diagram-node-registry.js`, `CompactCard.jsx`, `CardIcon.jsx`, `CardIconData.js`, `CardIndex.jsx`, `CardLegend.jsx`, `CardSheet.jsx`, `CardSheetSwitch.jsx`, `CardSheetCallout.jsx`, `CardImage.jsx` | the generic kinds (`table`, `operator`, `card-note`, `card-brief`, `card-database`, `card-icon`, `card-caption`, `card-matrix`, `card-sheet`, `card-sheet-switch`, `card-sheet-callout`, `card-image`, `card-index`, `card-legend`, `card-comp`, `scene-box`) and the registry of `CardDiagram` |
 | `comp-mdx/card-diagram/CardSheet.jsx`, `CardSheetData.js`, `CardSheet.css` | the sheet card: a sheet of a spreadsheet as it is shown, its cells, tabs and notes ([the sheet card](card-diagram-impl.md#the-sheet-card)) |
 | `comp-mdx/card-diagram-animation/` | the animation: [card-diagram-animation.md](card-diagram-animation.md#implementation) |
 | `comp-mdx/card-diagram-switch/` | scenes by path: [card-diagram-flexible-switch.md](card-diagram-flexible-switch.md#implementation) |

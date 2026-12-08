@@ -9,7 +9,7 @@ import { layoutTypeBadge, layoutTypeCaption, layoutTypeGrid } from './Parametric
 import { ParametricEditStore } from './ParametricEditStore.js';
 import { parametricCanvasFeature } from './ParametricFeature.jsx';
 import { parametricToolMapDefault } from './ParametricTool.js';
-import { shapeOutlineOf, shapePathOf, shapePointListOf } from './ParametricShapeData.js';
+import { shapeCornerListOf, shapeOutlineOf, shapePathOf, shapePointListOf } from './ParametricShapeData.js';
 
 // the kinds it draws with, the layouts and patterns it ships, and words typed in the panel of the
 // empty canvas (card-diagram-parametric-canvas.md#drawing-kinds, #patterns)
@@ -51,6 +51,17 @@ test('a shape and a text are read, and refused with what is wrong', () => {
 	assert.equal(shapePathOf('stored-data'), 'M 16.6667 0 L 100 0 A 16.6667 50 0 0 0 100 100 L 16.6667 100 A 16.6667 50 0 0 1 16.6667 0 Z');
 	assert.equal(shapePathOf('rect'), null);
 	assert.equal(shapeOutlineOf({ data: { shape: 'stored-data' } }).kind, 'polygon');
+	// a polygon of its own corners (a callout widening from a point onto a card), its side back to the first corner open
+	const wedge = { shape: 'triangle', pointList: [[40, 100], [0, 0], [100, 100]], isOutlineOpen: true, strokeWidth: 1 };
+	assert.doesNotThrow(() => diagramNormalize(JSON.parse(sourceOf({ nodes: [shapeOf(wedge)] })), registry));
+	assert.deepEqual(shapeCornerListOf(wedge), wedge.pointList);
+	assert.deepEqual(shapeCornerListOf({ shape: 'triangle' }), [[50, 0], [100, 100], [0, 100]]);
+	assert.equal(shapeCornerListOf({ shape: 'rect', pointList: [[0, 0], [1, 1], [2, 2]] }), null);
+	assert.deepEqual(shapeOutlineOf({ data: wedge }).pointList, [[0.4, 1], [0, 0], [1, 1]]);
+	assert.throws(() => diagramNormalize(JSON.parse(sourceOf({ nodes: [shapeOf({ shape: 'rect', pointList: [[0, 0], [100, 0], [0, 100]] })] })), registry), /Only a polygon/);
+	assert.throws(() => diagramNormalize(JSON.parse(sourceOf({ nodes: [shapeOf({ shape: 'triangle', pointList: [[0, 0], [100, 0]] })] })), registry), /three or more/);
+	assert.throws(() => diagramNormalize(JSON.parse(sourceOf({ nodes: [shapeOf({ shape: 'triangle', pointList: [[0, 0], [100, 0], [50, 120]] })] })), registry), /three or more/);
+	assert.throws(() => diagramNormalize(JSON.parse(sourceOf({ nodes: [shapeOf({ shape: 'ellipse', isOutlineOpen: true })] })), registry), /leaves a side of its outline open/);
 });
 
 test('a grid puts its children in rows of its columns, each column as wide as its widest', () => {

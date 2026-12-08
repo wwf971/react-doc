@@ -4,13 +4,19 @@ import { cardIconTextStrip } from '../card-diagram/CardIconTokenData.js';
 // shape and a text. Pure: their data read, the outline of a shape, what a search finds.
 //
 //   shape   { shape: rect | rounded | ellipse | diamond | triangle | hexagon | parallelogram | stored-data,
-//             text?, textSize?: s | m | l, strokeWidth?, isDashed?, dashLength?, radius?, sideList? }
+//             text?, textSize?: s | m | l, strokeWidth?, isDashed?, dashLength?, radius?, sideList?,
+//             pointList?, isOutlineOpen? }
 //           stored-data is a flowchart's file: its left side bulging out, its right side bowed in, each
 //           half an ellipse a sixth of its width deep (shapePathOf)
 //           a dashed rectangle may say how long its dashes are (dashLength, px: dash and gap alike)
 //           a rectangle (rect, rounded) may say its corner radius in px (radius, 0: square) and which of
 //           its sides are edged (sideList: top, right, bottom, left; absent: every side), so that bands
 //           and dividers stand flush in a box drawn of shapes
+//           a polygon (diamond, triangle, hexagon, parallelogram) may give its own corners (pointList:
+//           [x, y] in its box of 100 × 100, at least three), drawn in the place of its kind's: a triangle
+//           of any form, such as a callout widening from a point onto a card. isOutlineOpen edges it
+//           from its first corner to its last and leaves the side back to the first unedged: the side
+//           that lies on what it opens onto, where its fill (that card's color) covers the card's edge
 //           drawn to the size of its node; filled and edged by the style of the node (style.fill,
 //           style.stroke: DiagramNodeStyle.js), the words in its middle
 //   text    { text, textSize?: s | m | l | xl, weight?: normal | bold, align?: left | center | right, tone? }
@@ -37,6 +43,13 @@ export function shapeNormalize(data) {
 	if (data.dashLength !== undefined && !(Number.isFinite(data.dashLength) && data.dashLength >= 1 && data.dashLength <= DASH_LENGTH_MAX)) throw new Error(`The dashes of a shape are 1 to ${DASH_LENGTH_MAX} long (dashLength).`);
 	if (data.radius !== undefined && !(Number.isFinite(data.radius) && data.radius >= 0 && data.radius <= RADIUS_MAX)) throw new Error(`The corner radius of a shape is 0 to ${RADIUS_MAX} (radius).`);
 	if (data.sideList !== undefined && !(Array.isArray(data.sideList) && data.sideList.every((side) => SIDE_LIST.includes(side)))) throw new Error(`The edged sides of a shape are some of ${SIDE_LIST.join(', ')} (sideList).`);
+	if (data.pointList !== undefined) {
+		if (!shapePointListOf(data.shape)) throw new Error(`Only a polygon (${SHAPE_POLYGON_LIST.join(', ')}) gives its own corners (pointList).`);
+		const isCorner = (point) => Array.isArray(point) && point.length === 2 && point.every((value) => Number.isFinite(value) && value >= 0 && value <= 100);
+		if (!(Array.isArray(data.pointList) && data.pointList.length >= 3 && data.pointList.every(isCorner))) throw new Error('The corners of a shape are three or more [x, y], each 0 to 100 of its box (pointList).');
+	}
+	if (data.isOutlineOpen !== undefined && typeof data.isOutlineOpen !== 'boolean') throw new Error('isOutlineOpen of a shape is true or false.');
+	if (data.isOutlineOpen && !shapePointListOf(data.shape)) throw new Error(`Only a polygon (${SHAPE_POLYGON_LIST.join(', ')}) leaves a side of its outline open (isOutlineOpen).`);
 	return data;
 }
 
@@ -60,6 +73,14 @@ export function shapePointListOf(shape) {
 		default: return null;
 	}
 }
+const SHAPE_POLYGON_LIST = SHAPE_LIST.filter((shape) => shapePointListOf(shape));
+
+// the corners a shape is drawn with: its own (pointList), else its kind's; null for a shape drawn
+// otherwise
+export function shapeCornerListOf(data) {
+	const pointList = shapePointListOf(data?.shape);
+	return pointList ? (data.pointList ?? pointList) : null;
+}
 
 // the outline of a shape node, for whoever needs the shape of its boundary (the reference points of
 // the parametric canvas: an ellipse offers directions, a polygon its corners): a round shape, a
@@ -79,7 +100,7 @@ export function shapeOutlineOf(node) {
 	if (shape === 'ellipse') return { kind: 'ellipse' };
 	// a file: its corners and the two points of its sides furthest out and furthest in
 	if (shape === 'stored-data') return { kind: 'polygon', pointList: [[1 / 6, 0], [1, 0], [5 / 6, 0.5], [1, 1], [1 / 6, 1], [0, 0.5]] };
-	const pointList = shapePointListOf(shape);
+	const pointList = shapeCornerListOf(node?.data);
 	return pointList ? { kind: 'polygon', pointList: pointList.map(point => [point[0] / 100, point[1] / 100]) } : { kind: 'rect' };
 }
 

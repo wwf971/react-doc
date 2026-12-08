@@ -2,6 +2,7 @@ import { applyNodeChanges, MarkerType } from '@xyflow/react';
 import { yamlParse } from '../../../../main/frontend/src/lib/yaml.js';
 import { comparer, computed, makeAutoObservable, observable } from 'mobx';
 import { WHEEL_GESTURE_MS } from './CanvasWheelGuard.js';
+import { legendKeyClassOf } from './CardLegendData.js';
 import { containClipStyleOf, diagramContainerMapGet, diagramGroupMapGet, diagramNormalize, diagramPlacesGet, viewportNormalize, endpointIsDangling, pointNodeIdBuild } from './DiagramERData.js';
 import { depthKeyOfConnection, depthKeyOfNode, depthZIndexTopGet, diagramDepthZIndexMapGet } from './DiagramDepth.js';
 
@@ -158,6 +159,8 @@ class DiagramERStore {
 					style: connection.style, animated: connection.isAnimated,
 					markerStart: marker(connection.markerStart, connection.style, connection.markerScale), markerEnd: marker(connection.markerEnd, connection.style, connection.markerScale),
 					interactionWidth: 24,
+					// a line of a kind a legend shows or hides (CardLegendData.js legendKeyClassOf)
+					...(connection.legendKey ? { className: legendKeyClassOf(connection.legendKey) } : {}),
 					...(zIndexByKey.get(depthKeyOfConnection(connection.id)) ? { zIndex: zIndexByKey.get(depthKeyOfConnection(connection.id)) } : {}),
 					data: { connection },
 				};
@@ -183,6 +186,8 @@ class DiagramERStore {
 						id: node.id, type: 'visualizationNode', position: before && !isPositionAuthoredChanged && !isPlaced ? before.position : positions.get(node.id),
 						zIndex: zIndexByKey.get(depthKeyOfNode(node.id)) ?? 0,
 						style: nodeStyleOf(node, sizeById.get(node.id), clipById.get(node.id)),
+						// a node of a kind a legend shows or hides
+						...(node.legendKey ? { className: legendKeyClassOf(node.legendKey) } : {}),
 						// a node its holder is making is not moved meanwhile (DiagramNodePending.js)
 						...(node.around || node.isDerived || node.pending ? { draggable: false } : {}),
 						data: { node },

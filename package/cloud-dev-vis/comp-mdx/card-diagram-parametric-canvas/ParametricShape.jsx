@@ -7,7 +7,7 @@ import { CellValue } from '../../../../main/comp-doc/cell/CellValue.jsx';
 import { DiagramRenderContext } from '../card-diagram/DiagramRender.jsx';
 import { cardIconToken } from '../card-diagram/CardIconToken.jsx';
 import { nodeSizeModeOf } from '../card-diagram/DiagramNodeResize.js';
-import { shapeNormalize, shapeOutlineOf, shapePathOf, shapePointListOf, shapePropertyList, shapeTextSearchMatch, textNodeNormalize, textNodePropertyList } from './ParametricShapeData.js';
+import { shapeCornerListOf, shapeNormalize, shapeOutlineOf, shapePathOf, shapePropertyList, shapeTextSearchMatch, textNodeNormalize, textNodePropertyList } from './ParametricShapeData.js';
 
 // The kinds the parametric canvas brings to every registry listing it (node-registry.js: a feature's
 // kindList; ParametricShapeData.js for their data): a shape, drawn to the size of its node, and a
@@ -29,8 +29,10 @@ function useWordsOf(node, editor, nodeId, isRemovedWhenEmpty) {
 	};
 	const render = (className, placeholder) => (isEditable
 		? <CellField as="span" className={`${className} nodrag nopan`} cell={cell} value={content.text ?? ''} isEditable onCommit={commit} fieldKey={`diagram-words:${nodeId}`} ariaLabel="The words" placeholder={placeholder} />
-		// read: its words may be selected and copied (a drag on them selects, never pans: nopan)
-		: <span className={`${className} doc-vis-words-read nopan`}><CellValue cell={cell} text={content.text ?? ''} /></span>);
+		// read: its words may be selected and copied (a drag on them selects, never pans: nopan). Only the words
+		// themselves, an inline run: the box around them (as wide as the longest line, or as the node when it
+		// wraps) is not, so a drag beside a short line pans the canvas as a drag beside the node does
+		: <span className={className}><CellValue cell={cell} text={content.text ?? ''} className="doc-vis-words-read nopan" /></span>);
 	return { content, isEditable, render };
 }
 
@@ -59,14 +61,19 @@ function shapeBoxStyleOf(content, strokeWidth) {
 
 export const ShapeCard = observer(function ShapeCard({ node, editor, nodeId }) {
 	const { content, render } = useWordsOf(node, editor, nodeId, false);
-	const pointList = shapePointListOf(content.shape);
+	const pointList = shapeCornerListOf(content);
 	const pathText = shapePathOf(content.shape);
 	const strokeWidth = content.strokeWidth ?? 1.5;
 	const outlineProps = { className: 'doc-param-shape-outline', vectorEffect: 'non-scaling-stroke', strokeWidth, strokeDasharray: content.isDashed ? `${Math.max(4, strokeWidth * 3)} ${Math.max(3, strokeWidth * 2)}` : undefined };
 	return (
 		<div data-node-id={nodeId} className="doc-param-shape" data-shape={content.shape} data-text-size={content.textSize ?? 'm'} onClick={editor ? (event) => { event.stopPropagation(); editor.select(nodeId); } : undefined}>
 			<svg className="doc-param-shape-drawing" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-				{pointList ? <polygon points={pointList.map(point => point.join(',')).join(' ')} {...outlineProps} />
+				{/* an open outline (isOutlineOpen): the polygon filled, unedged, and its edge from its first corner to its last */}
+				{pointList && content.isOutlineOpen ? <>
+					<polygon points={pointList.map(point => point.join(',')).join(' ')} className="doc-param-shape-outline" style={{ stroke: 'none' }} />
+					<polyline points={pointList.map(point => point.join(',')).join(' ')} {...outlineProps} style={{ fill: 'none' }} />
+				</>
+				: pointList ? <polygon points={pointList.map(point => point.join(',')).join(' ')} {...outlineProps} />
 					: pathText ? <path d={pathText} {...outlineProps} />
 						: content.shape === 'ellipse' ? <ellipse cx="50" cy="50" rx={50} ry={50} {...outlineProps} />
 							: null}

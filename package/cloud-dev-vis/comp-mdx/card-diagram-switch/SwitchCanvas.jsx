@@ -1,4 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { legendKeyClassOf } from '../card-diagram/CardLegendData.js';
 import { observer } from 'mobx-react-lite';
 import { reaction } from 'mobx';
 import { Controls, EdgeLabelRenderer, ReactFlow, ReactFlowProvider, useNodesInitialized, useReactFlow, useStoreApi } from '@xyflow/react';
@@ -88,6 +89,8 @@ const SwitchEdge = observer(function SwitchEdge(props) {
 	const labelZIndex = zIndexTop ? zIndexTop + 1 : undefined;
 	const hoverStyle = isHovered ? switchEdgeHoverStyleBuild(connection.style) : null;
 	const labelHoverClass = isHovered ? ' is-line-hovered' : '';
+	// a line of a kind a legend shows or hides (legendKey): its label hidden with it
+	const legendClass = connection?.legendKey ? ` ${legendKeyClassOf(connection.legendKey)}` : '';
 	// React Flow marks a line as not panning the canvas, for dragging its ends; here it takes the
 	// pointer only to answer a hover, and a drag starting on it pans as anywhere else
 	const lineRef = useRef(null);
@@ -101,7 +104,7 @@ const SwitchEdge = observer(function SwitchEdge(props) {
 				{connection.link ? (
 					<button
 						type="button"
-						className={`doc-switch-edge-label is-link nodrag nopan${labelHoverClass}`}
+						className={`doc-switch-edge-label is-link nodrag nopan${labelHoverClass}${legendClass}`}
 						data-edge-id={props.id}
 						data-search={searchState}
 						title={connection.linkTitle}
@@ -111,15 +114,15 @@ const SwitchEdge = observer(function SwitchEdge(props) {
 						onClick={(event) => {
 							event.stopPropagation();
 							isPointerOnSet(false);
-							// a link the provider answers itself is not a scene, as for a card (linkOpen)
-							if (store?.provider?.linkOpen?.(connection.link) === true) return;
+							// a link the provider or the host answers itself is not a scene, as for a card (linkOpen)
+							if (store?.linkOpenOutside(connection.link)) return;
 							void store?.pathSet(connection.link);
 						}}
 					>
 						{connection.label.text}
 					</button>
 				) : (
-					<div className={`doc-switch-edge-label is-hoverable nodrag nopan${labelHoverClass}`} data-edge-id={props.id} data-search={searchState} {...hoverProps} onContextMenu={commandOpen} onClick={() => { if (store) switchEditStartAt(store, { connectionId: connection.id }); }} style={{ transform: `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`, zIndex: labelZIndex }}>{connection.label.text}</div>
+					<div className={`doc-switch-edge-label is-hoverable nodrag nopan${labelHoverClass}${legendClass}`} data-edge-id={props.id} data-search={searchState} {...hoverProps} onContextMenu={commandOpen} onClick={() => { if (store) switchEditStartAt(store, { connectionId: connection.id }); }} style={{ transform: `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`, zIndex: labelZIndex }}>{connection.label.text}</div>
 				)}
 			</EdgeLabelRenderer>
 		) : null}
@@ -210,8 +213,9 @@ const SwitchFlow = observer(function SwitchFlow({ store, children }) {
 					if (actionId) switchCommandOpenAt(store, rf, event, { kind: 'canvas', actionId });
 					return;
 				}
-				// a link the provider answers itself leaves the viewport (a page of the host): it is not a scene
-				if (store.provider?.linkOpen?.(link) === true) return;
+				// a link the provider or the host answers itself leaves the viewport (a page of the host, another figure):
+				// it is not a scene
+				if (store.linkOpenOutside(link)) return;
 				void store.pathSet(link);
 			}}
 			onNodeDragStop={(_event, node) => { if (node.data?.node?.renderer.type === 'scene-box') store.boxCommit(node.id); }}

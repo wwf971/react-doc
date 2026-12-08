@@ -1,0 +1,36 @@
+/* the callout (CardSheetCallout.jsx): its outline is the drawing, the box of its node draws nothing; the pointer stands
+   outside that box. Its fill and edge: the style of the node, else the spreadsheet's white and grey */
+.doc-vis-node-content:has(> .doc-card-sheet-callout) { overflow: visible; border: 0; background: none; box-shadow: none; }
+
+.doc-card-sheet-callout {
+	position: relative;
+	width: 100%;
+	height: 100%;
+	color: #262626;
+	font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+.doc-card-sheet-callout-shape {
+	position: absolute;
+	inset: 0;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.doc-card-sheet-callout-shape path {
+	fill: var(--doc-node-fill, #ffffff);
+	stroke: var(--doc-node-stroke, #8a8a8a);
+	stroke-linejoin: round;
+}
+
+.doc-card-sheet-callout-words {
+	position: relative;
+	padding: 6px 8px;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+	line-height: 1.35;
+}
+
+.doc-card-sheet-callout[data-text-size='s'] .doc-card-sheet-callout-words { font-size: 0.68rem; }
+.doc-card-sheet-callout[data-text-size='m'] .doc-card-sheet-callout-words { font-size: 0.8rem; }
+.doc-card-sheet-callout[data-text-size='l'] .doc-card-sheet-callout-words { font-size: 1rem; font-weight: 700; }

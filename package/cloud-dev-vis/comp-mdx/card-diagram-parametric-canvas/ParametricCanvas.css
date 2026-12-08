@@ -766,6 +766,9 @@ button.doc-param-ref-mark:hover { background: color-mix(in srgb, var(--doc-param
 .doc-param-shape-box { position: absolute; inset: 0; box-sizing: border-box; border-color: var(--doc-param-shape-edge); border-radius: 3px; background: var(--doc-param-shape-fill); pointer-events: none; }
 .doc-param-shape[data-shape='rounded'] .doc-param-shape-box { border-radius: 14px; }
 .doc-param-shape-words { position: relative; max-width: 86%; max-height: 100%; overflow: hidden; text-align: center; overflow-wrap: anywhere; }
+/* where the words of a shape without any would go is said on the shape picked or under the pointer alone: a figure drawn of
+   many shapes, its words nodes of their own over them, would read "Words" on every box while it is edited */
+.doc-vis-node:not([data-selected]):not(:hover) .doc-param-shape-words .doc-cell-field-placeholder { visibility: hidden; }
 /* a triangle has room in its lower part */
 .doc-param-shape[data-shape='triangle'] .doc-param-shape-words { max-width: 56%; margin-top: 22%; }
 .doc-param-shape[data-shape='diamond'] .doc-param-shape-words { max-width: 60%; }
@@ -815,5 +818,6 @@ button.doc-param-ref-mark:hover { background: color-mix(in srgb, var(--doc-param
 .doc-param-origin.is-yielding .doc-param-origin-mark { pointer-events: none; }
 
 /* the words of a shape or a text, read: selected and copied as any words of a page (a drag on them
-   selects; one beside them still pans the canvas) */
+   selects; one beside them still pans the canvas). An inline run inside the box of the words: only
+   where the words are drawn, never the empty end of a short line (ParametricShape.jsx) */
 .doc-vis-words-read { user-select: text; -webkit-user-select: text; cursor: text; pointer-events: auto; }

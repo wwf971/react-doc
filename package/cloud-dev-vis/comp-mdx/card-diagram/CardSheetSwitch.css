@@ -1,0 +1,58 @@
+/* the sheet switcher (CardSheetSwitch.jsx): a workbook and its sheets, in the spreadsheet's own light colors whatever the
+   theme of the page, its bar the sheet card's (CardSheet.css). Its measures are those of CardSheetSwitchData.js */
+.doc-card-sheet-switch {
+	--doc-card-sheet-accent: #217346;
+	min-width: 200px;
+	width: max-content;
+	border: 1px solid #a3a3a3;
+	background: #ffffff;
+	color: #262626;
+	font-size: 0.72rem;
+	box-sizing: border-box;
+}
+
+.doc-card-sheet-switch *, .doc-card-sheet-switch *::before, .doc-card-sheet-switch *::after { box-sizing: border-box; }
+
+.doc-card-sheet-switch-title {
+	height: 26px;
+	padding: 0 8px;
+	border-bottom: 1px solid #d9d9d9;
+	font-size: 0.8rem;
+	font-weight: 700;
+	line-height: 26px;
+	white-space: nowrap;
+}
+
+.doc-card-sheet-switch-list {
+	margin: 0;
+	padding: 6px 0;
+	list-style: none;
+	background: #f3f3f3;
+}
+
+/* a sheet: a row as a tab of the spreadsheet is */
+.doc-card-sheet-switch-sheet {
+	height: 26px;
+	padding: 0 12px 0 14px;
+	border-left: 3px solid transparent;
+	line-height: 26px;
+	color: #404040;
+	white-space: nowrap;
+}
+
+.doc-card-sheet-switch-sheet.is-link { cursor: pointer; }
+.doc-card-sheet-switch-sheet.is-link:hover { background: #e6e6e6; color: #262626; }
+
+.doc-card-sheet-switch-sheet.is-active {
+	border-left-color: var(--doc-card-sheet-accent);
+	background: #ffffff;
+	color: var(--doc-card-sheet-accent);
+	font-weight: 700;
+	cursor: default;
+}
+
+/* only in the file: nothing of the canvas opens for it (its tooltip says so) */
+.doc-card-sheet-switch-sheet.is-off { color: #a3a3a3; cursor: help; }
+
+/* the bar is as wide as the name of the file here (in the sheet card the grid sets the window's width) */
+.doc-card-sheet-switch .doc-card-sheet-bar { width: auto; min-width: 0; }

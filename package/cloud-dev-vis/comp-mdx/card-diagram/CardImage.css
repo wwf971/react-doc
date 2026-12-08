@@ -1,0 +1,4 @@
+/* an image (CardImage.jsx): the picture alone, no box round it */
+.doc-vis-node-content:has(> .doc-card-image) { overflow: visible; border: 0; background: none; box-shadow: none; }
+.doc-card-image { width: 100%; height: 100%; }
+.doc-card-image img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }

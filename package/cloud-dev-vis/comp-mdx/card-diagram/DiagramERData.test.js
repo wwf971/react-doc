@@ -77,9 +77,9 @@ test('a component type draws and creates the kinds of its own registry only', ()
 	const base = yamlParse(cardDiagramSourceDefaultCreate().raw);
 	assert.equal(diagramNormalize(base, cardDiagramNodeRegistry).nodes.length, 3);
 	// the base series does not know the Dataverse kinds, and says what it knows
-	assert.throws(() => diagramNormalize(diagramCreate(), cardDiagramNodeRegistry), /unknown node type "dataverse-table" \(this diagram knows: table, operator, card-note, card-brief, card-label, card-three-dots, card-database, card-icon, card-caption, card-matrix, scene-box, color-block, card-index, card-legend, card-graph, card-sheet, card-comp, card-stack, group, shape, text\)/);
-	assert.deepEqual(cardDiagramNodeRegistry.createEntryList.map(entry => entry.id), ['table', 'operator', 'card-note', 'card-brief', 'card-label', 'card-database', 'card-icon', 'card-matrix', 'scene-box', 'color-block', 'card-comp', 'card-stack', 'shape', 'text', 'connection']);
-	assert.deepEqual(registry.createEntryList.map(entry => entry.id), ['table', 'operator', 'card-note', 'card-brief', 'card-label', 'card-database', 'card-icon', 'card-matrix', 'scene-box', 'color-block', 'card-comp', 'card-stack', 'operator-abandon', 'operator-text', 'operator-mapping', 'dataverse-table', 'dataverse-choice', 'power-automate', 'business-rule', 'shape', 'text', 'connection']);
+	assert.throws(() => diagramNormalize(diagramCreate(), cardDiagramNodeRegistry), /unknown node type "dataverse-table" \(this diagram knows: table, operator, card-note, card-brief, card-label, card-three-dots, card-database, card-icon, card-caption, card-matrix, scene-box, color-block, card-index, card-legend, card-graph, card-sheet, card-sheet-switch, card-sheet-callout, card-image, card-comp, card-stack, group, shape, text\)/);
+	assert.deepEqual(cardDiagramNodeRegistry.createEntryList.map(entry => entry.id), ['table', 'operator', 'card-note', 'card-brief', 'card-label', 'card-database', 'card-icon', 'card-matrix', 'scene-box', 'color-block', 'card-sheet-callout', 'card-comp', 'card-stack', 'shape', 'text', 'connection']);
+	assert.deepEqual(registry.createEntryList.map(entry => entry.id), ['table', 'operator', 'card-note', 'card-brief', 'card-label', 'card-database', 'card-icon', 'card-matrix', 'scene-box', 'color-block', 'card-sheet-callout', 'card-comp', 'card-stack', 'operator-abandon', 'operator-text', 'operator-mapping', 'dataverse-table', 'dataverse-choice', 'power-automate', 'business-rule', 'shape', 'text', 'connection']);
 	// the standalone Dataverse card takes a Dataverse table alone, and its older form
 	assert.throws(() => cardStandaloneNormalize({ version: 1, node: { id: 'x', renderer: { type: 'table' }, data: {} } }, dataverseEntityNodeRegistry), /unknown node type "table"/);
 	assert.equal(cardStandaloneNormalize({ entity: { id: 'customer', name: 'Customer', columns: [] } }, dataverseEntityNodeRegistry).id, 'customer');
@@ -553,3 +553,14 @@ test('a node its holder is making: its pending state read and checked, kept on t
 	assert.throws(() => diagramNormalize({ ...graph, nodes: [{ ...graph.nodes[1], pending: { state: 'later' } }] }, cardDiagramNodeRegistry), /pending.state is one of making, unconfirmed, failed/);
 	assert.throws(() => nodePendingRead({ state: 'making', actionList: [{ label: 'x' }] }, 'n'), /actionList\[0\]/);
 });
+
+test('a legend entry with a toggleKey shows or hides its kind: the keys in order, the class of a kind, its words checked', async () => {
+	const { cardLegendNormalize, cardLegendToggleKeyList, legendKeyClassOf } = await import('./CardLegendData.js');
+	const data = { groupList: [{ id: 'g', itemList: [{ id: 'a', label: 'A', line: { color: '#000' }, toggleKey: 'rule' }, { id: 'b', label: 'B', line: { color: '#111' }, toggleKey: 'key line' }, { id: 'c', label: 'C', swatch: { tone: 'blue' } }, { id: 'd', label: 'D', line: { color: '#222' }, toggleKey: 'rule' }] }] };
+	assert.deepEqual(cardLegendToggleKeyList(cardLegendNormalize(data)), ['rule', 'key line']);
+	assert.equal(legendKeyClassOf('rule'), 'doc-legend-key-rule');
+	assert.equal(legendKeyClassOf('key line'), 'doc-legend-key-key_line');
+	assert.equal(legendKeyClassOf(''), '');
+	assert.throws(() => cardLegendNormalize({ groupList: [{ id: 'g', itemList: [{ id: 'a', label: 'A', line: { color: '#000' }, toggleKey: 3 }] }] }), /toggleKey/);
+});
+

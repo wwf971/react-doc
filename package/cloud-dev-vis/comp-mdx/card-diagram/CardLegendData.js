@@ -4,8 +4,12 @@
 // diagram may have one: a generator writes it rather than drawing its own; pinned to a corner of the
 // viewport (node.pin) it stays there while the camera moves, and folds to its title line.
 //
-//   data { title?, isFolded?, opacity?, groupList: [{ id, title?, itemList: [{ id, label, swatch?: { tone, variant? }, line?: { color, dash?, width?, opacity?, isArrow? } }] }] }
+//   data { title?, isFolded?, opacity?, groupList: [{ id, title?, itemList: [{ id, label, swatch?: { tone, variant? }, line?: { color, dash?, width?, opacity?, isArrow? }, toggleKey? }] }] }
 //   title: the words of its title line (Legend by default)
+//   toggleKey: the entry has a check box showing or hiding what the diagram draws of that kind: every node and
+//     line whose legendKey is it (legendKeyClassOf: a class of its own on the canvas), the lines and their labels,
+//     the nodes; a box in the title line shows or hides every kind at once. Hidden is the reader's, for the
+//     canvas the legend stands on, never written into the diagram
 //   opacity: of its panel, 0.1 to 1 (1 by default): below 1 the diagram shows through it, its words
 //     and its samples staying whole. A reader turns it either way with the button of its title
 //     line; that choice is remembered for every legend (cardLegendTranslucentRead), and goes first
@@ -38,6 +42,17 @@ const PAD = 6;
 const TITLE_HEIGHT = 18;
 const GROUP_GAP = 2;
 
+// the class a node or a line of a kind a legend shows or hides is drawn with (legendKey: words of its own)
+export function legendKeyClassOf(legendKey) {
+	if (legendKey === undefined || legendKey === null || legendKey === '') return '';
+	return `doc-legend-key-${String(legendKey).replace(/[^A-Za-z0-9_-]/g, '_')}`;
+}
+
+// the entries a reader may show or hide, in their order: their toggleKey, once each
+export function cardLegendToggleKeyList(data) {
+	return [...new Set((data.groupList ?? []).flatMap((group) => (group.itemList ?? []).map((item) => item.toggleKey)).filter((key) => typeof key === 'string' && key))];
+}
+
 export function cardLegendNormalize(data) {
 	if (!Array.isArray(data.groupList)) throw new Error('A legend needs groupList.');
 	if (data.opacity !== undefined && !(typeof data.opacity === 'number' && data.opacity >= 0.1 && data.opacity <= 1)) throw new Error('The opacity of a legend is a number from 0.1 to 1.');
@@ -51,6 +66,7 @@ export function cardLegendNormalize(data) {
 			if (Boolean(item.swatch) === Boolean(item.line)) throw new Error(`The entry ${item.id} of a legend shows a swatch or a line.`);
 			if (item.swatch && !CARD_LEGEND_TONE_LIST.includes(item.swatch.tone)) throw new Error(`The swatch of ${item.id} needs a tone: one of ${CARD_LEGEND_TONE_LIST.join(', ')}.`);
 			if (item.line && typeof item.line.color !== 'string') throw new Error(`The line of ${item.id} needs a color.`);
+			if (item.toggleKey !== undefined && !(typeof item.toggleKey === 'string' && item.toggleKey)) throw new Error(`The toggleKey of ${item.id} is words: the legendKey of what it shows or hides.`);
 		}
 	}
 	return data;

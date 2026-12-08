@@ -1,4 +1,4 @@
-import { Boxes, Rows3, SquareDashedMousePointer, Table2 } from '../../../../main/frontend/UICommon.js';
+import { Boxes, MessageSquare, Rows3, SquareDashedMousePointer, Table2 } from '../../../../main/frontend/UICommon.js';
 import { nodeRegistryBuild } from './node-registry.js';
 import { cardNoteHeightEstimate, tableCardNormalize, tableCardAnchorListGet } from './TableCardData.js';
 import { tableCardSchema } from './TableCardSchema.js';
@@ -24,6 +24,12 @@ import { cardLegendHeightGet, cardLegendNormalize } from './CardLegendData.js';
 import { CardGraph } from './CardGraph.jsx';
 import { CardSheet } from './CardSheet.jsx';
 import { cardSheetNormalize, cardSheetSearchMatch, cardSheetSizeEstimate } from './CardSheetData.js';
+import { CardSheetSwitch } from './CardSheetSwitch.jsx';
+import { CardSheetCallout } from './CardSheetCallout.jsx';
+import { cardSheetCalloutNormalize, cardSheetCalloutSearchMatch } from './CardSheetCalloutData.js';
+import { CardImage } from './CardImage.jsx';
+import { cardImageNormalize, cardImageSearchMatch } from './CardImageData.js';
+import { cardSheetSwitchNormalize, cardSheetSwitchSearchMatch, cardSheetSwitchSizeEstimate } from './CardSheetSwitchData.js';
 import { cardGraphNormalize, cardGraphSearchMatch, cardGraphSizeGet } from './CardGraphData.js';
 import { parametricCanvasFeature } from '../card-diagram-parametric-canvas/ParametricFeature.jsx';
 import { CardComp } from './CardComp.jsx';
@@ -360,7 +366,50 @@ export const cardSheetNodeKind = {
 	Card: CardSheet,
 };
 
-export const cardDiagramNodeKindList = [tableNodeKind, operatorNodeKind, cardNoteNodeKind, cardBriefNodeKind, cardLabelNodeKind, cardThreeDotsNodeKind, cardDatabaseNodeKind, cardIconNodeKind, cardCaptionNodeKind, cardMatrixNodeKind, sceneBoxNodeKind, colorBlockNodeKind, cardIndexNodeKind, cardLegendNodeKind, cardGraphNodeKind, cardSheetNodeKind, cardCompNodeKind, cardStackNodeKind, groupNodeKind];
+// a workbook as a list of its sheets, the one shown marked, each opening what stands for it (CardSheetSwitchData.js):
+// beside a figure that stands for a sheet. As wide as what it holds; written by a generator, not offered by the editor
+export const cardSheetSwitchNodeKind = {
+	type: 'card-sheet-switch',
+	label: 'Sheet switcher',
+	contract: {
+		dataNormalize: cardSheetSwitchNormalize, anchorListGet: () => [{ id: 'body', sideList: sideAllList }], searchMatch: cardSheetSwitchSearchMatch,
+		isWidthFit: true, resizeAxisList: [], sizeDefault: { width: 220, height: 200 }, sizeEstimate: (node) => cardSheetSwitchSizeEstimate(node.data),
+	},
+	schema: null,
+	Card: CardSheetSwitch,
+};
+
+// a callout as a spreadsheet draws one (CardSheetCalloutData.js): a box and its pointer to a point, one outline, filled
+// and edged by the style of its node; what it explains stands over it as other nodes, or its words in it
+export const cardSheetCalloutNodeKind = {
+	type: 'card-sheet-callout',
+	label: 'Callout',
+	contract: {
+		dataNormalize: cardSheetCalloutNormalize, anchorListGet: () => [{ id: 'body', sideList: sideAllList }], searchMatch: cardSheetCalloutSearchMatch,
+		styleList: ['fill', 'stroke'], sizeDefault: { width: 240, height: 120 }, sizeMin: { width: 24, height: 24 },
+	},
+	schema: null,
+	Card: CardSheetCallout,
+	create: {
+		description: 'A box with a pointer to what it explains, as a spreadsheet draws a callout.', icon: MessageSquare, keywordList: ['callout', 'balloon', 'pointer', 'explain', 'excel'],
+		nodeCreate: idNext => ({ id: idNext('callout'), renderer: { type: 'card-sheet-callout' }, size: { width: 240, height: 120 }, data: { tip: { x: 40, y: 170 }, text: 'Callout' }, handles: [] }),
+	},
+};
+
+// an image drawn to the size of its node, kept whole (CardImageData.js): an official icon beside a name; written by a
+// generator (its picture is data), not offered by the editor
+export const cardImageNodeKind = {
+	type: 'card-image',
+	label: 'Image',
+	contract: {
+		dataNormalize: cardImageNormalize, anchorListGet: () => [{ id: 'body', sideList: sideAllList }], searchMatch: cardImageSearchMatch,
+		sizeDefault: { width: 32, height: 32 }, sizeMin: { width: 8, height: 8 },
+	},
+	schema: null,
+	Card: CardImage,
+};
+
+export const cardDiagramNodeKindList = [tableNodeKind, operatorNodeKind, cardNoteNodeKind, cardBriefNodeKind, cardLabelNodeKind, cardThreeDotsNodeKind, cardDatabaseNodeKind, cardIconNodeKind, cardCaptionNodeKind, cardMatrixNodeKind, sceneBoxNodeKind, colorBlockNodeKind, cardIndexNodeKind, cardLegendNodeKind, cardGraphNodeKind, cardSheetNodeKind, cardSheetSwitchNodeKind, cardSheetCalloutNodeKind, cardImageNodeKind, cardCompNodeKind, cardStackNodeKind, groupNodeKind];
 
 // the features of the diagrams of the base series: the parametric canvas (card-diagram-parametric-canvas.md).
 // a series lists the ones its diagrams have in its own registry

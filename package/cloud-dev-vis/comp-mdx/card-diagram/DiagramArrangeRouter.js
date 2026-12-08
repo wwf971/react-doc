@@ -14,7 +14,13 @@ import { endpointKeyOf } from './DiagramERData.js';
 //   lane     a vertical track in a gap, kept for one line
 //   track    a horizontal stretch across columns, between their cards
 //   level    a horizontal stretch just above or below a card with a handle on top or bottom
+//   strip    the lanes of a gap nearest one of its columns, for the lines leaving that column only to
+//            come down (or up) to a card standing in or under the gap (level lines): they turn first,
+//            before the band of labels and the other lanes, whose stretches they would cover otherwise
 //
+// A card whose lines all meet it at its top or bottom (a node standing under a gap, lines coming down to
+// it) stands in no column: the lines between the columns pass it by, as they pass the room under a card;
+// it is still a card the tracks and the levels keep off. A card with no line at all stands in a column.
 // Lines are placed one after the other, each checked against those placed: the preferred
 // place first, then others, so what a simple order cannot foresee (two rows at one height
 // in different columns) is found and avoided rather than assumed away.
@@ -25,7 +31,10 @@ const CARD_MARGIN = 8;
 export const LEVEL_FIRST = 14;
 export const LEVEL_STEP = 9;
 const CANDIDATE_MAX = 150;
+// the lanes of a strip apart: level lines are often drawn thick (a key, a path through the cards)
+export const STRIP_STEP = 16;
 const isVertical = (end) => end.side === 'top' || end.side === 'bottom';
+const FLOAT = -1;
 
 export function diagramColumnListGet(rectList) {
 	const sorted = rectList.filter((rect) => !rect.isBackground).sort((a, b) => a.x - b.x);
@@ -125,9 +134,20 @@ export function diagramLaneWidthOf(laneCount, laneMargin) {
 // line without one not in a band). A caller sizes the gap for its bands and its lanes
 // labelFixedIdList: lines whose label the author set (label.isPositionSet): no band holds them
 export function diagramLinesRoute({ rectList, lineList, placedList = [], measureType, laneMargin, labelBand = 0, labelWidthById = {}, labelFixedIdList = [] }) {
-	const columnList = diagramColumnListGet(rectList);
+	// a card met by its lines only at its top or bottom stands in no column (FLOAT: it has no gaps)
+	const sideIdSet = new Set();
+	const endIdSet = new Set();
+	for (const line of lineList) {
+		for (const [end, nodeId] of [[line.source, line.sourceNodeId], [line.target, line.targetNodeId]]) {
+			endIdSet.add(nodeId);
+			if (!isVertical(end)) sideIdSet.add(nodeId);
+		}
+	}
+	const floatIdSet = new Set([...endIdSet].filter((id) => !sideIdSet.has(id)));
+	const columnList = diagramColumnListGet(rectList.filter((rect) => !floatIdSet.has(rect.id)));
 	const columnOf = new Map();
 	columnList.forEach((column, index) => column.idList.forEach((id) => columnOf.set(id, index)));
+	for (const id of floatIdSet) if (rectList.some((rect) => rect.id === id)) columnOf.set(id, FLOAT);
 	const obstacleList = rectList.filter((rect) => !rect.isBackground);
 	const reportList = [];
 	const routeById = {};
@@ -156,8 +176,34 @@ export function diagramLinesRoute({ rectList, lineList, placedList = [], measure
 			}
 		}
 	}
+	// the strips of a gap between two columns: its level lines, each at the side of the column it leaves
+	// or reaches, nearest that column (with a margin: from the margin on), STRIP_STEP apart; the others
+	// between the strips. A gap too narrow for its strips and the others keeps none
+	const stripByGap = new Map();
+	const sideOfGap = (gap) => {
+		const edge = edgeByGap.get(gap);
+		return { from: Math.max(columnList[gap - 1].right, edge?.from ?? -Infinity), to: Math.min(columnList[gap].left, edge?.to ?? Infinity) };
+	};
+	for (const [gap, list] of demandByGap) {
+		if (gap === 0 || gap === columnList.length) continue;
+		const isLevel = (demand) => demand.plan.kind === 'level-target' || demand.plan.kind === 'level-source';
+		const isLeftOf = (demand) => columnOf.get(demand.role === 'target' ? demand.plan.line.targetNodeId : demand.plan.line.sourceNodeId) < gap;
+		const leftList = list.filter((demand) => isLevel(demand) && isLeftOf(demand));
+		const rightList = list.filter((demand) => isLevel(demand) && !isLeftOf(demand));
+		if (!leftList.length && !rightList.length) continue;
+		const middleList = list.filter((demand) => !isLevel(demand));
+		const { from, to } = sideOfGap(gap);
+		// a strip stands clear of its column: half a step past the margin
+		const margin = Math.max(laneMargin ?? 0, LANE_SPACING_OUTER) + STRIP_STEP / 2;
+		const need = 2 * margin + STRIP_STEP * (Math.max(0, leftList.length - 1) + Math.max(0, rightList.length - 1)) + (leftList.length && rightList.length ? STRIP_STEP : 0) + LANE_SPACING_MIN * (middleList.length + 1);
+		if (to - from < need) continue;
+		const leftX = leftList.map((_, index) => from + margin + STRIP_STEP * index);
+		const rightX = rightList.map((_, index) => to - margin - STRIP_STEP * (rightList.length - 1 - index));
+		stripByGap.set(gap, { leftList, rightList, leftX, rightX, from: leftX.length ? leftX[leftX.length - 1] + STRIP_STEP / 2 : from, to: rightX.length ? rightX[0] - STRIP_STEP / 2 : to });
+		demandByGap.set(gap, [...leftList, ...middleList, ...rightList]);
+	}
 	// the bands of the labels: a side of a gap the lines of a column leave into, from the farther of
-	// the column and of their ends
+	// the column, of their ends and of its strip
 	const bandByGap = new Map();
 	const labelDistanceById = {};
 	const bandWidthOf = (lineId) => (labelBand === true ? labelWidthById[lineId] ?? 0 : Number(labelBand) || 0);
@@ -168,14 +214,17 @@ export function diagramLinesRoute({ rectList, lineList, placedList = [], measure
 		const isFrom = end.side === 'right';
 		const gap = columnOf.get(line.sourceNodeId) + (isFrom ? 1 : 0);
 		if (gap === 0 || gap === columnList.length) continue;
-		const band = bandByGap.get(gap) ?? { from: columnList[gap - 1].right, to: columnList[gap].left, widthFrom: 0, widthTo: 0 };
+		const strip = stripByGap.get(gap);
+		const band = bandByGap.get(gap) ?? { from: Math.max(columnList[gap - 1].right, strip?.leftX.length ? strip.from : -Infinity), to: Math.min(columnList[gap].left, strip?.rightX.length ? strip.to : Infinity), widthFrom: 0, widthTo: 0 };
 		if (isFrom) { band.from = Math.max(band.from, end.x); band.widthFrom = Math.max(band.widthFrom, bandWidthOf(line.id)); } else { band.to = Math.min(band.to, end.x); band.widthTo = Math.max(band.widthTo, bandWidthOf(line.id)); }
 		bandByGap.set(gap, band);
 	}
 	// a gap too narrow for its bands and its lanes 12 px apart keeps no band: its labels are placed as ever
 	for (const [gap, band] of [...bandByGap]) {
 		const room = band.to - band.from - band.widthFrom - band.widthTo;
-		if (room >= LANE_SPACING_MIN * ((demandByGap.get(gap)?.length ?? 0) + 1)) continue;
+		const strip = stripByGap.get(gap);
+		const middleCount = (demandByGap.get(gap)?.length ?? 0) - (strip ? strip.leftList.length + strip.rightList.length : 0);
+		if (room >= LANE_SPACING_MIN * (middleCount + 1)) continue;
 		bandByGap.delete(gap);
 		reportList.push({ kind: 'narrow', message: `a gap of ${Math.round(band.to - band.from)} px has no room for its bands of labels (${Math.round(band.widthFrom + band.widthTo)} px) and its lanes` });
 	}
@@ -200,18 +249,23 @@ export function diagramLinesRoute({ rectList, lineList, placedList = [], measure
 		else {
 			const edge = edgeByGap.get(gap);
 			const band = bandByGap.get(gap);
-			const from = Math.max(columnList[gap - 1].right, edge?.from ?? -Infinity, band?.widthFrom ? band.from + band.widthFrom : -Infinity);
-			const width = Math.min(columnList[gap].left, edge?.to ?? Infinity, band?.widthTo ? band.to - band.widthTo : Infinity) - from;
-			const spacing = width / (count + 1);
+			const strip = stripByGap.get(gap);
+			// the lanes other than the strips' between them: a strip stands for the margin of its side
+			const middleCount = count - (strip ? strip.leftList.length + strip.rightList.length : 0);
+			const marginFrom = strip?.leftX.length ? 0 : laneMargin;
+			const marginTo = strip?.rightX.length ? 0 : laneMargin;
+			const from = Math.max(columnList[gap - 1].right, edge?.from ?? -Infinity, band?.widthFrom ? band.from + band.widthFrom : -Infinity, strip?.leftX.length ? strip.from : -Infinity);
+			const width = Math.min(columnList[gap].left, edge?.to ?? Infinity, band?.widthTo ? band.to - band.widthTo : Infinity, strip?.rightX.length ? strip.to : Infinity) - from;
+			const spacing = width / (middleCount + 1);
 			// with a margin: count + 2 places evenly from one margin to the other, the first and the last outer
-			const step = laneMargin > 0 ? (width - 2 * laneMargin) / (count + 1) : 0;
-			if (step >= LANE_SPACING_MIN) {
-				slotList = list.map((_, index) => from + laneMargin + step * (index + 1));
-				outerByGap.set(gap, [from + laneMargin, from + width - laneMargin]);
-			} else slotList = list.map((_, index) => from + spacing * (index + 1));
+			const step = laneMargin > 0 ? (width - marginFrom - marginTo) / (middleCount + 1) : 0;
+			const middleList = step >= LANE_SPACING_MIN ? Array.from({ length: middleCount }, (_, index) => from + marginFrom + step * (index + 1)) : Array.from({ length: middleCount }, (_, index) => from + spacing * (index + 1));
+			if (step >= LANE_SPACING_MIN) outerByGap.set(gap, [from + marginFrom, from + width - marginTo]);
+			slotList = strip ? [...strip.leftX, ...middleList, ...strip.rightX] : middleList;
 			// the places beyond the outermost lanes stay out of a band too
-			if (band && !outerByGap.has(gap)) outerByGap.set(gap, [(from + slotList[0]) / 2, (slotList[slotList.length - 1] + from + width) / 2]);
-			if (spacing < LANE_SPACING_MIN) reportList.push({ kind: 'narrow', message: `${count} lines cross a gap of ${Math.round(columnList[gap].left - from)} px: their lanes are ${Math.round(spacing)} px apart` });
+			const innerList = middleList.length ? middleList : [from + width / 2];
+			if (band && !outerByGap.has(gap)) outerByGap.set(gap, [(from + innerList[0]) / 2, (innerList[innerList.length - 1] + from + width) / 2]);
+			if (middleCount && spacing < LANE_SPACING_MIN) reportList.push({ kind: 'narrow', message: `${count} lines cross a gap of ${Math.round(columnList[gap].left - from)} px: their lanes are ${Math.round(spacing)} px apart` });
 		}
 		slotListByGap.set(gap, { slotList, usedSet: new Set() });
 		list.forEach((demand, index) => preferredOf.set(`${demand.plan.line.id}/${demand.role}`, { gap, index }));
