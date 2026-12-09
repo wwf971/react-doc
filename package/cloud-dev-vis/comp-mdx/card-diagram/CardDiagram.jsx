@@ -429,6 +429,67 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 		if (x !== view.x || y !== view.y) void setViewport({ ...view, x, y });
 	}
 
+	// the handlers given to React Flow keep one identity while the canvas lives: it hands them to every node and line,
+	// and a new function at each render (every change of the draft renders this canvas) drew every card again. They
+	// read what they need when called
+	const latestRef = useRef(null);
+	latestRef.current = { editor, screenToFlowPosition, pointerFlowOf, pointerIsOverCanvasOf };
+	const handler = useMemo(() => {
+		const at = () => latestRef.current;
+		const flowAt = event => at().screenToFlowPosition({ x: event.clientX, y: event.clientY });
+		return {
+			onNodeDragStart: (_event, node) => at().editor.nodeDragStart(node),
+			onNodeDrag: (event, node) => at().editor.nodeDrag?.(node, event.clientX !== undefined ? flowAt(event) : null),
+			onNodeDragStop: (event, node, nodeDraggedList) => at().editor.nodeDragStop(node, event.clientX !== undefined ? flowAt(event) : null, nodeDraggedList),
+			onNodeClick: (event, node) => {
+				const { editor } = at();
+				if (node.type !== 'visualizationNode') return;
+				// a node a feature derives (a copy) stands for its source; Shift or Ctrl/⌘ puts it in or out of
+				// what is selected (a node of its own does that itself: DiagramNode)
+				const derived = node.data.node.derived;
+				const isToggle = event.shiftKey || event.ctrlKey || event.metaKey;
+				if (derived) { if (isToggle) editor.selectToggle(selectKeyOfNode(derived.nodeIdSource)); else editor.select(derived.nodeIdSource); }
+				else if (!event.target.closest('.doc-card, .doc-vis-operator')) { if (isToggle) editor.selectToggle(selectKeyOfNode(node.id)); else editor.select(node.id); }
+			},
+			onEdgeClick: (event, edge) => {
+				const { editor } = at();
+				if (event.shiftKey || event.ctrlKey || event.metaKey) editor.selectToggle(selectKeyOfConnection(edge.id));
+				else if (editor.store.selection?.connectionId !== edge.id) editor.selectConnection(edge.id);
+			},
+			onEdgeDoubleClick: (event, edge) => {
+				// the browser takes a double-click for selecting the word nearest to it
+				window.getSelection()?.removeAllRanges();
+				at().editor.change(() => at().editor.anchorAdd(edge.id, flowAt(event)));
+			},
+			onPaneClick: (event) => {
+				const { editor } = at();
+				// a feature may take the click (a tool armed puts its thing there)
+				if (editor.paneClick?.(flowAt(event))) return;
+				editor.clearSelection();
+				editor.createClose();
+			},
+			onNodeContextMenu: (event, node) => {
+				if (node.type !== 'visualizationNode') return;
+				const nodeId = node.data.node.derived?.nodeIdSource ?? node.id;
+				if (at().editor.contextOpen?.({ kind: 'node', nodeId, position: flowAt(event) })) event.preventDefault();
+			},
+			onEdgeContextMenu: (event, edge) => {
+				if (at().editor.contextOpen?.({ kind: 'line', connectionId: edge.id, position: flowAt(event) })) event.preventDefault();
+			},
+			onPaneContextMenu: (event) => {
+				if (at().editor.contextOpen?.({ kind: 'canvas', position: flowAt(event) })) event.preventDefault();
+			},
+			onDoubleClick: (event) => { if (event.target.classList?.contains('react-flow__pane')) at().editor.createOpen(flowAt(event)); },
+			onConnectStart: (_event, params) => at().editor.connectStart(params.nodeId, params.handleId),
+			onConnect: connection => at().editor.connect(connection),
+			onConnectEnd: (event, state) => at().editor.connectEnd(state, at().pointerFlowOf(event), { isOutside: !at().pointerIsOverCanvasOf(event) }),
+			isValidConnection: connection => at().editor.connectionIsValid(connection),
+			onReconnectStart: (_event, edge, handleType) => at().editor.reconnectStart(edge, handleType),
+			onReconnect: (edge, connection) => at().editor.reconnect(edge, connection),
+			onReconnectEnd: (event, edge, handleType, state) => at().editor.reconnectEnd(edge, handleType, state, at().pointerFlowOf(event)),
+		};
+	}, []);
+
 	if (store.loadState.status === 'error') {
 		return (
 			<div className="doc-er-diagram-message is-error" role="alert">
@@ -481,58 +542,30 @@ const DiagramERCanvas = observer(function DiagramERCanvas({ store, viewState, is
 			selectionKeyCode={null}
 			multiSelectionKeyCode={null}
 			onNodesChange={store.nodeListChange}
-			onNodeDragStart={isEditing ? (_event, node) => editor.nodeDragStart(node) : undefined}
-			onNodeDrag={isEditing ? (event, node) => editor.nodeDrag?.(node, event.clientX !== undefined ? screenToFlowPosition({ x: event.clientX, y: event.clientY }) : null) : undefined}
-			onNodeDragStop={isEditing ? (event, node, nodeDraggedList) => editor.nodeDragStop(node, event.clientX !== undefined ? screenToFlowPosition({ x: event.clientX, y: event.clientY }) : null, nodeDraggedList) : undefined}
+			onNodeDragStart={isEditing ? handler.onNodeDragStart : undefined}
+			onNodeDrag={isEditing ? handler.onNodeDrag : undefined}
+			onNodeDragStop={isEditing ? handler.onNodeDragStop : undefined}
 			// React Flow turns the pointer off on a node that takes no interaction
 			// at all; a mouse-enter handler keeps it on, so the text of a card
 			// stays selectable while reading and a drag on its title line pans
 			onNodeMouseEnter={nodeMouseEnterNoop}
-			onNodeClick={isEditing ? (event, node) => {
-				if (node.type !== 'visualizationNode') return;
-				// a node a feature derives (a copy) stands for its source; Shift or Ctrl/⌘ puts it in or out of
-				// what is selected (a node of its own does that itself: DiagramNode)
-				const derived = node.data.node.derived;
-				const isToggle = event.shiftKey || event.ctrlKey || event.metaKey;
-				if (derived) { if (isToggle) editor.selectToggle(selectKeyOfNode(derived.nodeIdSource)); else editor.select(derived.nodeIdSource); }
-				else if (!event.target.closest('.doc-card, .doc-vis-operator')) { if (isToggle) editor.selectToggle(selectKeyOfNode(node.id)); else editor.select(node.id); }
-			} : undefined}
-			onEdgeClick={isEditing ? (event, edge) => {
-				if (event.shiftKey || event.ctrlKey || event.metaKey) editor.selectToggle(selectKeyOfConnection(edge.id));
-				else if (editor.store.selection?.connectionId !== edge.id) editor.selectConnection(edge.id);
-			} : undefined}
-			onEdgeDoubleClick={isEditing && !isLocked && !isFixed ? (event, edge) => {
-				// the browser takes a double-click for selecting the word nearest to it
-				window.getSelection()?.removeAllRanges();
-				editor.change(() => editor.anchorAdd(edge.id, screenToFlowPosition({ x: event.clientX, y: event.clientY })));
-			} : undefined}
-			onPaneClick={isEditing ? (event) => {
-				// a feature may take the click (a tool armed puts its thing there)
-				if (editor.paneClick?.(screenToFlowPosition({ x: event.clientX, y: event.clientY }))) return;
-				editor.clearSelection();
-				editor.createClose();
-			} : undefined}
+			onNodeClick={isEditing ? handler.onNodeClick : undefined}
+			onEdgeClick={isEditing ? handler.onEdgeClick : undefined}
+			onEdgeDoubleClick={isEditing && !isLocked && !isFixed ? handler.onEdgeDoubleClick : undefined}
+			onPaneClick={isEditing ? handler.onPaneClick : undefined}
 			// a right-click on a thing, or on the empty canvas: what can be done there, in the panel of a
 			// double-click, when a feature or the host offers something; else the browser's own menu
-			onNodeContextMenu={isEditing && !isLocked ? (event, node) => {
-				if (node.type !== 'visualizationNode') return;
-				const nodeId = node.data.node.derived?.nodeIdSource ?? node.id;
-				if (editor.contextOpen?.({ kind: 'node', nodeId, position: screenToFlowPosition({ x: event.clientX, y: event.clientY }) })) event.preventDefault();
-			} : undefined}
-			onEdgeContextMenu={isEditing && !isLocked ? (event, edge) => {
-				if (editor.contextOpen?.({ kind: 'line', connectionId: edge.id, position: screenToFlowPosition({ x: event.clientX, y: event.clientY }) })) event.preventDefault();
-			} : undefined}
-			onPaneContextMenu={isEditing && !isLocked ? (event) => {
-				if (editor.contextOpen?.({ kind: 'canvas', position: screenToFlowPosition({ x: event.clientX, y: event.clientY }) })) event.preventDefault();
-			} : undefined}
-			onDoubleClick={isEditing ? event => { if (event.target.classList?.contains('react-flow__pane')) editor.createOpen(screenToFlowPosition({ x: event.clientX, y: event.clientY })); } : undefined}
-			onConnectStart={isEditing ? (_event, params) => editor.connectStart(params.nodeId, params.handleId) : undefined}
-			onConnect={isEditing ? connection => editor.connect(connection) : undefined}
-			onConnectEnd={isEditing ? (event, state) => editor.connectEnd(state, pointerFlowOf(event), { isOutside: !pointerIsOverCanvasOf(event) }) : undefined}
-			isValidConnection={isEditing ? connection => editor.connectionIsValid(connection) : undefined}
-			onReconnectStart={isEditing ? (_event, edge, handleType) => editor.reconnectStart(edge, handleType) : undefined}
-			onReconnect={isEditing ? (edge, connection) => editor.reconnect(edge, connection) : undefined}
-			onReconnectEnd={isEditing ? (event, edge, handleType, state) => editor.reconnectEnd(edge, handleType, state, pointerFlowOf(event)) : undefined}
+			onNodeContextMenu={isEditing && !isLocked ? handler.onNodeContextMenu : undefined}
+			onEdgeContextMenu={isEditing && !isLocked ? handler.onEdgeContextMenu : undefined}
+			onPaneContextMenu={isEditing && !isLocked ? handler.onPaneContextMenu : undefined}
+			onDoubleClick={isEditing ? handler.onDoubleClick : undefined}
+			onConnectStart={isEditing ? handler.onConnectStart : undefined}
+			onConnect={isEditing ? handler.onConnect : undefined}
+			onConnectEnd={isEditing ? handler.onConnectEnd : undefined}
+			isValidConnection={isEditing ? handler.isValidConnection : undefined}
+			onReconnectStart={isEditing ? handler.onReconnectStart : undefined}
+			onReconnect={isEditing ? handler.onReconnect : undefined}
+			onReconnectEnd={isEditing ? handler.onReconnectEnd : undefined}
 		>
 			<CanvasDots gap={18} size={1} />
 			<Controls showInteractive={false}><DiagramSearchControl search={search} /></Controls>

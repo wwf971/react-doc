@@ -1,3 +1,4 @@
+import { switchWordsFromRead } from './SwitchWords.js';
 import { yamlParse } from '../../../../main/frontend/src/lib/yaml.js';
 
 // The pure part of the switching layer (card-diagram-flexible-switch.md): paths,
@@ -410,7 +411,9 @@ export function switchDocNormalize(input) {
 	// the feature layers offered while a scene of the document is edited (viewport.featureList of a
 	// diagram, for every scene at once: card-diagram-flexible-switch.md#editing-a-block-of-scenes)
 	if (value.featureList !== undefined && !(Array.isArray(value.featureList) && value.featureList.every((id) => typeof id === 'string'))) throw new Error('featureList is a list of the ids of features (parametric-canvas).');
-	return { title: String(value.title ?? ''), root, height: value.height, depthMax: value.depthMax, transition: value.transition ?? {}, defaults: value.defaults, featureList: value.featureList ?? [], sceneByPath, mountList };
+	// the item holding the words of the document (SwitchWords.js), when they are kept apart
+	const wordsFrom = switchWordsFromRead(value.wordsFrom);
+	return { title: String(value.title ?? ''), root, height: value.height, depthMax: value.depthMax, transition: value.transition ?? {}, defaults: value.defaults, featureList: value.featureList ?? [], sceneByPath, mountList, wordsFrom };
 }
 
 // the scenes of a document, as the layer asks for them. onBoxSave: what a box the

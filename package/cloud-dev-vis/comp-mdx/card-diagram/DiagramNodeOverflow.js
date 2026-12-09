@@ -12,7 +12,9 @@
 //
 // The CSS reads the attribute: a box cuts what exceeds it (overflow: hidden) and scrolls with it
 // (overflow: auto). What it holds is measured again whenever its size, the size of what it holds or
-// its words change (typing in a cell), once a frame.
+// its words change (typing in a cell), once a frame. Every box asking in a frame is measured in one pass,
+// all read before any is written: a read after another box's write lays the page out again, and a scene of
+// many cards entering the canvas at once did that for each of them.
 import { useLayoutEffect } from 'react';
 
 export const NODE_OVERFLOW_SCROLL_MIN = 8;
@@ -22,16 +24,27 @@ export function nodeOverflowIsScroll(box, min = NODE_OVERFLOW_SCROLL_MIN) {
 	return box.scrollWidth - box.clientWidth > min || box.scrollHeight - box.clientHeight > min;
 }
 
+// the boxes to measure in the next frame, and that frame
+const overflowPendingSet = new Set();
+let overflowFrame = 0;
+
+function overflowFlush() {
+	overflowFrame = 0;
+	const list = [...overflowPendingSet].filter((element) => element.isConnected);
+	overflowPendingSet.clear();
+	const scrollList = list.map((element) => nodeOverflowIsScroll(element));
+	list.forEach((element, index) => {
+		if (scrollList[index] && element.dataset.overflow !== 'scroll') element.dataset.overflow = 'scroll';
+		else if (!scrollList[index] && element.dataset.overflow) delete element.dataset.overflow;
+	});
+}
+
 export function nodeOverflowWatch(element) {
 	if (!element || typeof ResizeObserver === 'undefined') return () => {};
-	let frame = 0;
-	const measure = () => {
-		frame = 0;
-		const isScroll = nodeOverflowIsScroll(element);
-		if (isScroll && element.dataset.overflow !== 'scroll') element.dataset.overflow = 'scroll';
-		else if (!isScroll && element.dataset.overflow) delete element.dataset.overflow;
+	const schedule = () => {
+		overflowPendingSet.add(element);
+		if (!overflowFrame) overflowFrame = requestAnimationFrame(overflowFlush);
 	};
-	const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
 	const resize = new ResizeObserver(schedule);
 	const observe = () => {
 		resize.disconnect();
@@ -43,7 +56,7 @@ export function nodeOverflowWatch(element) {
 	mutation?.observe(element, { childList: true, subtree: true, characterData: true });
 	schedule();
 	return () => {
-		cancelAnimationFrame(frame);
+		overflowPendingSet.delete(element);
 		resize.disconnect();
 		mutation?.disconnect();
 	};

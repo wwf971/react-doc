@@ -1,5 +1,8 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
+import { useCell } from '../../../../main/comp-doc/cell/use-cell.js';
+import { CellField } from '../../../../main/comp-doc/cell/CellField.jsx';
+import { DiagramRenderContext } from './DiagramRender.jsx';
 import {
 	CARD_SHEET_BELOW_GAP, CARD_SHEET_BELOW_INSET, CARD_SHEET_BELOW_LEAVE, CARD_SHEET_HEAD_HEIGHT, CARD_SHEET_NOTE_GAP, CARD_SHEET_NOTE_HEAD, CARD_SHEET_NOTE_ROW, CARD_SHEET_NUMBER_WIDTH, CARD_SHEET_ROW_HEIGHT,
 	cardSheetLayout, cardSheetLetterOf, cardSheetNoteArrowPath, cardSheetNoteGroupList, cardSheetNoteRouteList, cardSheetNoteRowCount,
@@ -43,8 +46,14 @@ function rectIn(element, root) {
 	return { x, y, width: element.offsetWidth, height: element.offsetHeight };
 }
 
-export const CardSheet = observer(function CardSheet({ node, nodeId }) {
-	const { data } = node;
+export const CardSheet = observer(function CardSheet({ node, nodeId, editor }) {
+	// while the diagram is edited, the words of a cell are typed where they stand (a click on them; Enter or a click
+	// elsewhere keeps them, Escape puts them back), each a step of the history; the rest of the sheet is its generator's
+	const { config } = useContext(DiagramRenderContext);
+	const cellKit = useCell({ tokenList: [], tokenIdList: [], isStyled: false, config });
+	const isEditable = Boolean(editor) && !editor.isLocked && !editor.store.isStructureFixed && !node.isDerived;
+	const data = (isEditable ? editor.store.nodeGet(nodeId)?.data : null) ?? node.data;
+	const wordsCommit = (cell, text) => editor.change(() => editor.store.nodeDataSet(nodeId, ['rowList', cell.row, 'cellList', cell.cellIndex, ...(cell.isObject ? ['text'] : [])], text));
 	const layout = useMemo(() => cardSheetLayout(data), [data]);
 	const arrowId = `doc-card-sheet-arrow-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 	const rootRef = useRef(null);
@@ -234,7 +243,10 @@ export const CardSheet = observer(function CardSheet({ node, nodeId }) {
 								className={className} style={cellStyle}>
 								{/* words running on over the empty cells after them widen no column; a cell with a link opens it
 								    (the canvas reads data-switch-link: a scene, or box:{region} of this scene) */}
-								<span className={`doc-card-sheet-words${isFree ? ' is-free' : ''}${cell.link ? ' is-link' : ''}`} {...(cell.link ? { 'data-switch-link': cell.link } : {})}>{cell.text}</span>
+								{isEditable
+									? <CellField as="span" className={`doc-card-sheet-words${isFree ? ' is-free' : ''} nodrag nopan`} cell={cellKit} value={cell.text} isEditable
+										onCommit={(text) => wordsCommit(cell, text)} fieldKey={`sheet-words:${nodeId}:${cell.row}:${cell.column}`} ariaLabel="The words of the cell" />
+									: <span className={`doc-card-sheet-words${isFree ? ' is-free' : ''}${cell.link ? ' is-link' : ''}`} {...(cell.link ? { 'data-switch-link': cell.link } : {})}>{cell.text}</span>}
 							</div>
 						);
 					})}

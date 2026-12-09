@@ -158,6 +158,43 @@ const SwitchFlow = observer(function SwitchFlow({ store, children }) {
 		const frameId = requestAnimationFrame(() => store.flowFirstReady());
 		return () => cancelAnimationFrame(frameId);
 	}, [store, isInitialized, store.box]);
+	// the handlers of the canvas, one identity for its life: React Flow hands them to every node and line, so a new
+	// function at each render (this one renders whenever the nodes change: a measurement, a frame of a morph) drew every
+	// card again, many times in one transition (the user, 2026-12-09: Back and Forward stalled, Chrome crashed). They
+	// read the store when called
+	const handler = useMemo(() => ({
+		onMove: (event, camera) => store.cameraReport(camera, Boolean(event)),
+		onDoubleClick: (event) => { if (!store.plan && event.target.classList?.contains('react-flow__pane')) switchCommandOpenAt(store, rf, event, { kind: 'canvas' }); },
+		onPaneContextMenu: (event) => { if (!store.plan) switchCommandOpenAt(store, rf, event, { kind: 'canvas' }); },
+		onNodeContextMenu: (event, node) => { if (!store.plan && node.data?.node) switchCommandOpenAt(store, rf, event, { kind: 'node', node: node.data.node }); },
+		onEdgeContextMenu: (event, edge) => { if (!store.plan && edge.data?.connection) switchCommandOpenAt(store, rf, event, { kind: 'line', connection: edge.data.connection }); },
+		onEdgeClick: (_event, edge) => { if (!store.plan && !store.isBoxAdjust && edge.data?.connection && !edge.data.connection.link) switchEditStartAt(store, { connectionId: edge.id }); },
+		onNodeClick: (event, node) => {
+			if (store.plan || store.isBoxAdjust) return;
+			const nodeGraph = node.data?.node;
+			// a part of a card may open something of its own (data-switch-link); so may a node with a link in a
+			// scene embedded in this one (its data-link)
+			const link = event.target.closest?.('[data-switch-link]')?.dataset.switchLink ?? event.target.closest?.('.doc-switch-static-node[data-link]')?.dataset.link ?? nodeGraph?.link ?? (nodeGraph?.renderer.type === 'scene-embed' && !nodeGraph.data.isFrameHidden ? nodeGraph.data.scene : undefined);
+			if (event.target.closest?.('button')) return;
+			// no link: in a scene edited in place, the click starts the edit on what was clicked
+			if (!link) { switchEditStartAt(store, switchEditTargetOf(event, node.id)); return; }
+			// box:{region}: that region of this scene shown (the camera fits it; a cell of a sheet leading to
+			// another sheet of its workbook drawn beside it)
+			if (link.startsWith('box:')) { void store.boxShow(link.slice('box:'.length)); return; }
+			// command:{id}: that command of the scene, in its state (a dashed row making something: New
+			// action). A click never opens what can be done with a thing: that is a right-click
+			if (link.startsWith('command:')) {
+				const actionId = link.slice('command:'.length);
+				if (actionId) switchCommandOpenAt(store, rf, event, { kind: 'canvas', actionId });
+				return;
+			}
+			// a link the provider or the host answers itself leaves the viewport (a page of the host, another figure):
+			// it is not a scene
+			if (store.linkOpenOutside(link)) return;
+			void store.pathSet(link);
+		},
+		onNodeDragStop: (_event, node) => { if (node.data?.node?.renderer.type === 'scene-box') store.boxCommit(node.id); },
+	}), [store, rf]);
 	const isMoving = Boolean(store.plan);
 	return (
 		<ReactFlow
@@ -188,37 +225,7 @@ const SwitchFlow = observer(function SwitchFlow({ store, children }) {
 			onError={errorNoop}
 			onNodesChange={store.nodeListChange}
 			onNodeMouseEnter={nodeMouseEnterNoop}
-			onMove={(event, camera) => store.cameraReport(camera, Boolean(event))}
-			onDoubleClick={(event) => { if (!isMoving && event.target.classList?.contains('react-flow__pane')) switchCommandOpenAt(store, rf, event, { kind: 'canvas' }); }}
-			onPaneContextMenu={(event) => { if (!isMoving) switchCommandOpenAt(store, rf, event, { kind: 'canvas' }); }}
-			onNodeContextMenu={(event, node) => { if (!isMoving && node.data?.node) switchCommandOpenAt(store, rf, event, { kind: 'node', node: node.data.node }); }}
-			onEdgeContextMenu={(event, edge) => { if (!isMoving && edge.data?.connection) switchCommandOpenAt(store, rf, event, { kind: 'line', connection: edge.data.connection }); }}
-			onEdgeClick={(_event, edge) => { if (!isMoving && !store.isBoxAdjust && edge.data?.connection && !edge.data.connection.link) switchEditStartAt(store, { connectionId: edge.id }); }}
-			onNodeClick={(event, node) => {
-				if (isMoving || store.isBoxAdjust) return;
-				const nodeGraph = node.data?.node;
-				// a part of a card may open something of its own (data-switch-link); so may a node with a link in a
-				// scene embedded in this one (its data-link)
-				const link = event.target.closest?.('[data-switch-link]')?.dataset.switchLink ?? event.target.closest?.('.doc-switch-static-node[data-link]')?.dataset.link ?? nodeGraph?.link ?? (nodeGraph?.renderer.type === 'scene-embed' && !nodeGraph.data.isFrameHidden ? nodeGraph.data.scene : undefined);
-				if (event.target.closest?.('button')) return;
-				// no link: in a scene edited in place, the click starts the edit on what was clicked
-				if (!link) { switchEditStartAt(store, switchEditTargetOf(event, node.id)); return; }
-				// box:{region}: that region of this scene shown (the camera fits it; a cell of a sheet leading to
-				// another sheet of its workbook drawn beside it)
-				if (link.startsWith('box:')) { void store.boxShow(link.slice('box:'.length)); return; }
-				// command:{id}: that command of the scene, in its state (a dashed row making something: New
-				// action). A click never opens what can be done with a thing: that is a right-click
-				if (link.startsWith('command:')) {
-					const actionId = link.slice('command:'.length);
-					if (actionId) switchCommandOpenAt(store, rf, event, { kind: 'canvas', actionId });
-					return;
-				}
-				// a link the provider or the host answers itself leaves the viewport (a page of the host, another figure):
-				// it is not a scene
-				if (store.linkOpenOutside(link)) return;
-				void store.pathSet(link);
-			}}
-			onNodeDragStop={(_event, node) => { if (node.data?.node?.renderer.type === 'scene-box') store.boxCommit(node.id); }}
+			{...handler}
 		>
 			<CanvasDots gap={18} size={1} />
 			<Controls showInteractive={false} />

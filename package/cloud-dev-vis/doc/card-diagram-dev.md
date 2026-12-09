@@ -59,6 +59,12 @@ An application holding a card diagram as its board (its things written by it at 
 
 The application's own document only says what it uses: its cards hold a code block, typed in place.
 
+## A canvas draws only what changed
+
+**What is handed to React Flow keeps one identity** (the user, 2026-12-09: Back and Forward of a viewport of scenes stalled for seconds, once until Chrome crashed). React Flow gives its handlers (`onNodeClick`, `onNodeContextMenu`, `onEdgeClick`, …) to every node and line, whose wrappers are memoized on them: a handler written inline, a new function at each render of the canvas, draws every card again each time the canvas renders, and a canvas renders at every change of its nodes (a measurement, a frame of a morph, a step of a transition). A scene of 180 cards switched to was drawn dozens of times over: about 2.7 s of work for one transition, 1.5 s in one frame. So the canvas of a viewport (`SwitchFlow`) and of a diagram (`DiagramERCanvas`) give React Flow handlers made once (`useMemo`), which read the store, the editor and what else they need when they are called; one that is offered only while editing is that same function or `undefined`. A handler added to a canvas follows the rule; an object or an array given as a prop is made once too.
+
+**What reads the layout reads it in one pass.** A box watching whether what it holds overflows it (`DiagramNodeOverflow.js`) is measured with every other box asking in the same frame, all read before any is written, so a scene of many cards entering at once lays the page out once, not once a card.
+
 ## Before calling it done
 
 | | |

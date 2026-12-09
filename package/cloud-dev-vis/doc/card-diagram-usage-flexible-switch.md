@@ -620,3 +620,26 @@ mountList:
 The item may also hold a single diagram (the usual format, without `sceneList`): it is one scene at `path`, labelled by `label`. `versionId` (beside `itemId`) shows that version of the item instead of its head.
 
 An own scene may not stand inside a mount, nor two mounts inside each other. A mount that cannot be read is a scene at its path saying why ([Sources of scenes](card-diagram-flexible-switch.md#sources-of-scenes)).
+
+## Words held elsewhere
+
+The words of a document may be held by an asset item of their own, so a generator writes the layout of its scenes and people type its words on the canvas, each kept in one place ([Words kept apart](card-diagram-flexible-switch.md#words-kept-apart)):
+
+```yaml
+wordsFrom: { asset: { store: local, itemId: w7gddmrdy4m } }   # the item: words: { step.1: 初期処理, … }
+sceneList:
+  - path: /flow
+    diagram:
+      nodes:
+        - { id: step1-words, renderer: { type: text }, position: { x: 0, y: 0 }, data: { text: 初期処理, textKey: step.1 } }
+        - id: pair-words                                       # a value in the words: the item holds pair.1: 移行元の「{source}」が…
+          renderer: { type: text }
+          position: { x: 0, y: 40 }
+          data: { text: 移行元の「状態」が…, textKey: pair.1, textValues: { source: 状態 } }
+        - id: report-sheet                                     # a part of a node: any object in data naming a key
+          renderer: { type: card-sheet }
+          position: { x: 0, y: 80 }
+          data: { rowList: [{ cellList: [{ text: 状態, textKey: sheet.r0c0 }] }] }
+```
+
+A place naming a key shows the item's words (the text in the document is the copy shown without it), its values filled in for `{name}`; a word typed on it in the visual session is written into the item on Save, the values written back as `{name}`. `titleKey` (`titleValues`) does the same for `data.title`. A place without a key keeps its words in the document.

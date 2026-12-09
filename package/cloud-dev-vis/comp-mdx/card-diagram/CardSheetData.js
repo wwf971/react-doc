@@ -72,6 +72,8 @@ export const CARD_SHEET_ALIGN_LIST = ['left', 'center', 'right'];
 
 const isCount = (value) => Number.isInteger(value) && value >= 1;
 
+const isMappingCell = (cell) => cell !== null && typeof cell === 'object';
+
 function cellRead(cell, where) {
 	if (typeof cell === 'string' || typeof cell === 'number') return { text: String(cell) };
 	if (!cell || typeof cell !== 'object') throw new Error(`A cell of a sheet is words or { text, … }: ${where}.`);
@@ -84,8 +86,8 @@ function cellRead(cell, where) {
 	return { ...cell, text: cell.text === undefined ? '' : String(cell.text) };
 }
 
-// the cells placed: each { text, row, column, span, down, align, isBold, fill, kind }, the number of columns; a cell
-// over another is refused
+// the cells placed: each { text, row, column, span, down, align, isBold, fill, kind, cellIndex, isObject }, the number of
+// columns; a cell over another is refused
 export function cardSheetLayout(data) {
 	const taken = new Set();
 	const placedList = [];
@@ -95,7 +97,7 @@ export function cardSheetLayout(data) {
 		const kind = row.kind ?? 'body';
 		if (kind === 'title' || kind === 'section') {
 			const cell = cellRead(row.cellList?.[0] ?? '', `row ${rowIndex + 1}`);
-			placedList.push({ ...cell, row: rowIndex, column: 0, span: 'rest', down: 1, kind });
+			placedList.push({ ...cell, row: rowIndex, column: 0, span: 'rest', down: 1, kind, cellIndex: 0, isObject: isMappingCell(row.cellList?.[0]) });
 			return;
 		}
 		let next = 0;
@@ -112,7 +114,8 @@ export function cardSheetLayout(data) {
 					taken.add(`${r}|${c}`);
 				}
 			}
-			placedList.push({ ...cell, row: rowIndex, column, span, down, kind });
+			// where it is written (cellIndex in its row; isObject: written { text, … }, not words alone), to type its words
+			placedList.push({ ...cell, row: rowIndex, column, span, down, kind, cellIndex, isObject: isMappingCell(value) });
 			next = column + width;
 			columnCount = Math.max(columnCount, column + width);
 		});
