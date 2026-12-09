@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { ChevronRight } from '../../../../main/frontend/UICommon.js';
+import { DocEditBlockFloatContext } from '../../../../main/comp-doc/edit/DocEditDocContext.js';
 import { DiagramVisualEdit } from '../card-diagram/DiagramVisualEdit.jsx';
 import { DiagramERView } from '../card-diagram/CardDiagram.jsx';
 import { DiagramPanel } from '../card-diagram/DiagramPanel.jsx';
@@ -27,8 +28,12 @@ import { SwitchSceneFloatingCard, switchSceneCardSourceBuild, switchScenePanelTa
 // moves nothing; a scene shown from a mount is not edited here, and the session opens on the first.
 // Where the reader is in the session is told back (config.edit.onAt { path, camera }), so the viewport
 // drawn again when it ends opens there (config.at of the block).
-export const SwitchSceneEdit = observer(function SwitchSceneEdit({ data, config, onEvent, registry, isInPopup, mounted }) {
+export const SwitchSceneEdit = observer(function SwitchSceneEdit({ data, config, onEvent, registry, isInPopup, mounted, barEnd }) {
 	const at = config.edit?.at;
+	// the bar of the editor (Save, Cancel, …): where the host floats it (a document: over the gap above the block; the
+	// popup: its header), else at the end of the bar of the scene edited, so it takes no room of its own
+	const floatOuter = useContext(DocEditBlockFloatContext);
+	const [floatSlot, floatSlotSet] = useState(null);
 	const [store] = useState(() => new SwitchSceneEditStore(data.source || data.raw || ''));
 	// the camera handed over is the first editor's alone: another scene opened later is fitted as before
 	const [cameraAt] = useState(() => (at?.path && store.targetAtSet(at.path) && at.camera ? { token: store.editToken, camera: at.camera } : null));
@@ -68,9 +73,11 @@ export const SwitchSceneEdit = observer(function SwitchSceneEdit({ data, config,
 	};
 	return (
 		<div className={`doc-switch-scene-edit doc-vis-panel-host${isInPopup ? ' is-popup' : ''}`}>
-			<SceneEditBar store={store} />
+			<SceneEditBar store={store} end={barEnd} floatSlotSet={floatOuter ? null : floatSlotSet} />
+			<DocEditBlockFloatContext.Provider value={floatOuter ?? floatSlot}>
 			<DiagramVisualEdit key={store.editToken} data={{ ...data, source: raw, raw }} config={configScene} onEvent={onEventScene} kind="diagram" registry={registry} isInPopup={isInPopup}
 				renderContent={(props) => <DiagramERView {...props} config={{ ...configScene, stateKey: config.stateKey ? `${config.stateKey}|scene:${target.key}` : undefined }} onEvent={onEvent} registry={registry} isInPopup={isInPopup} />} />
+			</DocEditBlockFloatContext.Provider>
 			<DiagramPanel panel={store.panel} isInPopup={isInPopup} />
 			<SwitchSceneFloatingCard store={store} />
 		</div>
@@ -79,7 +86,9 @@ export const SwitchSceneEdit = observer(function SwitchSceneEdit({ data, config,
 
 // what is on the canvas, as a path: each segment a scene opens it (the panel is where to go anywhere
 // else); the view of a scene of views, with a menu of its views
-const SceneEditBar = observer(function SceneEditBar({ store }) {
+// end: what the host puts at its end (the button opening the block in the popup); floatSlotSet: the place of the bar
+// of the editor, when the host floats it nowhere
+const SceneEditBar = observer(function SceneEditBar({ store, end, floatSlotSet }) {
 	const { target } = store;
 	if (!target) return null;
 	const model = store.treeModel;
@@ -102,6 +111,12 @@ const SceneEditBar = observer(function SceneEditBar({ store }) {
 			</span>
 			{target.view ? <ValueMenu label="View edited" value={target.view} values={viewIdList} valueLabels={Object.fromEntries(viewIdList.map(id => [id, `@${model.itemGet(`view:${target.path}@${id}`)?.label ?? id}`]))} onChange={id => store.targetSet(`${target.path}@${id}`)} /> : null}
 			{store.message ? <span className="doc-error doc-switch-scene-edit-note" role="alert">{store.message}</span> : <span className="doc-switch-scene-edit-note">{store.isDirty ? 'Every scene keeps what was done; Save writes them all.' : ''}</span>}
+			{floatSlotSet || end ? (
+				<span className="doc-switch-scene-edit-end">
+					{floatSlotSet ? <span ref={floatSlotSet} className="doc-switch-scene-edit-float" /> : null}
+					{end}
+				</span>
+			) : null}
 		</div>
 	);
 });

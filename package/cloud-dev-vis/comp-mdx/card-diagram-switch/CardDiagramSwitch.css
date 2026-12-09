@@ -213,9 +213,12 @@ button.doc-switch-edge-label:hover, button.doc-switch-edge-label.is-line-hovered
 .doc-switch-tab-words > span { grid-area: 1 / 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .doc-switch-tab-words > span[aria-hidden] { font-weight: 700; visibility: hidden; user-select: none; }
 
-/* the actions of the block stand on it, over no button of the bar */
-.doc-switch-shell { margin-top: calc(var(--doc-edit-toolbar-height, 1.75rem) + 0.25rem); }
-.doc-switch-shell > .doc-block-toolbar { top: auto; right: 0; bottom: 100%; }
+/* the block's actions stand in its own bar (BlockPopupSurface isToolbarOwn: SwitchPopupButton at the end of the path
+   bar, of the bar of a scene edited), in sight the whole time, so no room is kept over it */
+.doc-switch-scene-edit-end { margin-left: auto; display: inline-flex; flex: none; align-items: center; gap: 0.35rem; }
+/* the bar of the editor, at the end of the bar of the scene edited when the host floats it nowhere: one row there */
+.doc-switch-scene-edit-float { display: inline-flex; align-items: center; }
+.doc-switch-scene-edit-float > .doc-edit-panel { position: static; box-shadow: none; }
 
 /* under the animation layer: the player holds the canvas */
 .doc-switch-player { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }

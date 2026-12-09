@@ -36,11 +36,16 @@ import { COMP_EDIT_MODE_SOURCE_ID } from '../../../comp-doc/registry/comp-expose
 //   isSurfaceReloading  surfaceReload is looking for the block again
 //   slotElement    where the popup puts the active surface (its content)
 //   floatElement   where the floating bar of the block's editor goes (its header)
+//   surfaceEditByToken  the edit a host gives a surface outside the documents
+//                  (BlockPopupSurface config.popupEdit), by the surface's token
 //
 // the mode is not stored: it is Edit while the edit layer has the block open
 // in one of its component's edit modes (DocEditStore.session), View
 // otherwise. Edit opens the block's session, View leaves it (the draft is
-// saved), Cancel drops it; persistence is the edit layer's.
+// saved), Cancel drops it; persistence is the edit layer's. A component a
+// host draws outside the documents (a figure of a frontend object, held in
+// a page of its own) is edited by that host: the surface hands the popup the
+// host's edit (BlockPopupHostEdit), and the switch works on it instead.
 export type BlockPopupTransition = 'idle' | 'entering' | 'leaving' | 'canceling';
 
 export type BlockPopupSurfaceInfo = { path?: string; compId?: string; title?: string; sourceLine?: number };
@@ -74,6 +79,22 @@ export type BlockPopupOpenRequest = {
   heightInline?: number;
 };
 
+// the edit of a component drawn outside the documents, given by its host
+// (BlockPopupSurface config.popupEdit): whether it is offered and open, and
+// how to enter, leave (saving) and cancel it. each answers { code, message? }
+export type BlockPopupHostEdit = {
+  isOffered?: boolean;
+  isEditing: boolean;
+  isEnabled: boolean;
+  // why Edit cannot be chosen
+  reason?: string;
+  // a save of the host's running
+  isBusy?: boolean;
+  enter: () => Promise<{ code: number; message?: string }>;
+  leave: () => Promise<{ code: number; message?: string }>;
+  cancel?: () => Promise<{ code: number; message?: string }>;
+};
+
 export type BlockPopupEditState = {
   // the View / Edit switch is shown: the page can edit documents
   isOffered: boolean;
@@ -104,6 +125,7 @@ export class DocBlockPopupStore {
   isSurfaceReloading = false;
   slotElement: HTMLElement | null = null;
   floatElement: HTMLElement | null = null;
+  surfaceEditByToken = new Map<number, BlockPopupHostEdit>();
   stores: BlockPopupStores;
   generationLast = 0;
   surfaceTokenLast = 0;
@@ -118,6 +140,7 @@ export class DocBlockPopupStore {
       reactionDispose: false,
       slotElement: observable.ref,
       floatElement: observable.ref,
+      surfaceEditByToken: observable.shallow,
     });
   }
 
@@ -193,6 +216,19 @@ export class DocBlockPopupStore {
 
   surfaceUnregister(token: number) {
     this.surfaceList = this.surfaceList.filter((surface) => surface.token !== token);
+    this.surfaceEditByToken.delete(token);
+  }
+
+  // the edit a host gives its surface (undefined: none, the block's own edit applies)
+  surfaceEditSet(token: number, edit: BlockPopupHostEdit | undefined) {
+    if (edit) this.surfaceEditByToken.set(token, edit);
+    else this.surfaceEditByToken.delete(token);
+  }
+
+  // the host's edit of the surface the popup shows, if it has one
+  get hostEdit(): BlockPopupHostEdit | undefined {
+    const token = this.surfaceActiveToken;
+    return token === undefined ? undefined : this.surfaceEditByToken.get(token);
   }
 
   // the surface that the popup shows: the last one registered under its key
@@ -276,6 +312,8 @@ export class DocBlockPopupStore {
 
   get mode(): 'view' | 'edit' {
     const popup = this.popup;
+    const hostEdit = this.hostEdit;
+    if (popup && hostEdit) return hostEdit.isEditing ? 'edit' : 'view';
     const session = this.stores.editStore.session;
     if (!popup || !session || session.type !== 'block' || session.path !== popup.path) return 'view';
     if (session.editModeId === COMP_EDIT_MODE_SOURCE_ID) return 'view';
@@ -286,6 +324,7 @@ export class DocBlockPopupStore {
   get isBusy(): boolean {
     if (!this.popup) return false;
     if (this.popup.transition !== 'idle') return true;
+    if (this.hostEdit) return Boolean(this.hostEdit.isBusy);
     return this.mode === 'edit' && this.stores.editStore.session?.status === 'submitting';
   }
 
@@ -294,6 +333,11 @@ export class DocBlockPopupStore {
   // it comes from; entering Edit checks the block's edit modes again.
   get editState(): BlockPopupEditState {
     const popup = this.popup;
+    const hostEdit = this.hostEdit;
+    if (popup && hostEdit) {
+      if (hostEdit.isOffered === false) return { isOffered: false, isEnabled: false, reason: '' };
+      return { isOffered: true, isEnabled: hostEdit.isEnabled, reason: hostEdit.isEnabled ? '' : hostEdit.reason || 'It cannot be edited here.' };
+    }
     const editStore = this.stores.editStore;
     if (!popup || !popup.isDocBlock || !editStore.isAvailable) return { isOffered: false, isEnabled: false, reason: '' };
     if (popup.path !== this.stores.docStore.docCurrentPath || !editStore.docIsEditable(popup.path)) {
@@ -328,6 +372,7 @@ export class DocBlockPopupStore {
   async editEnter(): Promise<boolean> {
     const popup = this.popup;
     if (!popup || this.isBusy || this.mode === 'edit' || !this.editState.isEnabled) return false;
+    if (this.hostEdit) return this.hostEditRun('entering', this.hostEdit.enter, 'It could not be opened for editing.');
     const { editStore } = this.stores;
     const generation = popup.generation;
     const isCurrent = () => this.popup?.generation === generation;
@@ -364,6 +409,7 @@ export class DocBlockPopupStore {
   async viewEnter(): Promise<boolean> {
     const popup = this.popup;
     if (!popup || this.isBusy || this.mode !== 'edit') return false;
+    if (this.hostEdit) return this.hostEditRun('leaving', this.hostEdit.leave, 'The edit could not be saved.');
     const generation = popup.generation;
     this.transitionSet('leaving', '');
     const isLeft = await this.stores.editStore.sessionLeave();
@@ -376,12 +422,31 @@ export class DocBlockPopupStore {
   async editCancel(): Promise<boolean> {
     const popup = this.popup;
     if (!popup || this.isBusy || this.mode !== 'edit') return false;
+    if (this.hostEdit?.cancel) return this.hostEditRun('canceling', this.hostEdit.cancel, 'The edit could not be dropped.');
     const generation = popup.generation;
     this.transitionSet('canceling', '');
     const isCanceled = await this.stores.editStore.sessionCancel();
     if (this.popup?.generation !== generation) return isCanceled;
     this.transitionSet('idle', '');
     return isCanceled;
+  }
+
+  // a change of mode the host does: its answer's message shown when it fails
+  private async hostEditRun(transition: BlockPopupTransition, act: () => Promise<{ code: number; message?: string }>, messageDefault: string): Promise<boolean> {
+    const generation = this.popup!.generation;
+    this.transitionSet(transition, '');
+    let answer: { code: number; message?: string };
+    try {
+      answer = await act();
+    } catch (error) {
+      answer = { code: -1, message: String((error as Error)?.message ?? error) };
+    }
+    if (this.popup?.generation !== generation) return answer?.code === 0;
+    if (answer?.code === 0) {
+      this.transitionSet('idle', '');
+      return true;
+    }
+    return this.transitionFail(answer?.message || messageDefault);
   }
 
   private transitionSet(transition: BlockPopupTransition, message: string) {

@@ -79,8 +79,8 @@ const CardDiagramAnimationBase = observer(function CardDiagramAnimationBase({ da
 	const heightWritten = Number(data.height ?? config.height);
 	const height = Number.isFinite(heightWritten) ? Math.max(200, Math.min(1200, heightWritten)) : store.spec?.diagram.viewport?.size?.height ?? 480;
 	return (
-		<BlockPopupSurface config={config} title={data.title || store.spec?.title || 'Animation'} className="doc-anim-shell not-prose" actionList={actionList}>
-			{({ isInPopup }) => (
+		<BlockPopupSurface config={config} title={data.title || store.spec?.title || 'Animation'} className="doc-anim-shell not-prose" actionList={actionList} isToolbarOwn>
+			{({ isInPopup, toolbar }) => (
 				store.loadState.status === 'error' ? (
 					<div className="doc-er-diagram-message is-error" role="alert">
 						<strong>The animation could not be read.</strong>
@@ -88,7 +88,7 @@ const CardDiagramAnimationBase = observer(function CardDiagramAnimationBase({ da
 					</div>
 				) : store.spec ? (
 					<figure ref={rootRef} className={`doc-anim doc-anim-${instanceId}${isInPopup ? ' is-popup' : ''}`} aria-label={data.title || store.spec.title || 'Animation'} style={{ '--doc-anim-height': `${height}px` }}>
-						<AnimationControl store={store} playerRef={playerRef} />
+						<AnimationControl store={store} playerRef={playerRef} barEnd={toolbar} />
 						<AnimationCanvas store={store} config={config} registry={registry} playerRefOut={playerRef} scope={scope} />
 					</figure>
 				) : null

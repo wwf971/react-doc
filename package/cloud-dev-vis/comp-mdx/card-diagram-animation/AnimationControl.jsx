@@ -146,7 +146,8 @@ const AnimationStateGraph = observer(function AnimationStateGraph({ store }) {
 	);
 });
 
-export const AnimationControl = observer(function AnimationControl({ store, playerRef }) {
+// barEnd: what the host puts at the end of the bar (the block's toolbar: a picture, a copy, the popup)
+export const AnimationControl = observer(function AnimationControl({ store, playerRef, barEnd }) {
 	const stateTarget = store.spec.stateList.find((state) => state.id === store.stateIdTarget);
 	const isActionable = store.isPlanActive || store.spec.stateList.length > 1;
 	return (
@@ -164,6 +165,7 @@ export const AnimationControl = observer(function AnimationControl({ store, play
 						<button key={rate} type="button" aria-pressed={store.playbackRate === rate} onClick={() => store.playbackRateSet(rate)}>{rate}×</button>
 					))}
 				</div>
+				{barEnd ? <span className="doc-anim-control-end">{barEnd}</span> : null}
 			</div>
 			<div className="doc-anim-states">
 				{store.isLinear ? <AnimationStateChain store={store} /> : <AnimationStateGraph store={store} />}

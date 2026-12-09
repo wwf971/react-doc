@@ -1,6 +1,6 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { Copy, Download, ImageDown } from '../../../../main/frontend/UICommon.js';
+import { Copy, Download, Expand, ImageDown } from '../../../../main/frontend/UICommon.js';
 import { BlockPopupSurface } from '../../../../main/comp-doc/popup/BlockPopupSurface.jsx';
 import { useDocStores } from '../../../../main/frontend/src/store/context.js';
 import { useCompStateStore } from '../../../../main/comp-doc/registry/use-comp-state.js';
@@ -17,6 +17,7 @@ import { SwitchSceneEdit } from './SwitchSceneEdit.jsx';
 import { switchRegistryBuild } from './SwitchNodeKinds.jsx';
 import { switchDocNormalize, switchPathNormalize, switchPathViewRead, switchProviderFromDoc } from './SwitchData.js';
 import { switchMountProviderBuild, switchProviderCompose } from './SwitchMount.js';
+import { switchDocWordsApply, switchWordsChangedOf, switchWordsFromOfText, switchWordsRead, switchWordsText } from './SwitchWords.js';
 import '../card-diagram-animation/CardDiagramAnimation.css';
 import './CardDiagramSwitch.css';
 
@@ -68,17 +69,80 @@ export function useSwitchMounts(load) {
 	const isReading = resultList.some(result => result.status === 'loading');
 	// what each mount stands on: its text when read, the reason when not
 	const key = resultList.map((result, index) => (result.status === 'done' ? `${refList[index].store}/${result.item?.itemId}@${result.versionId}` : `${result.status}:${result.message}`)).join('|');
+	// a document mounted keeps its words apart too (SwitchWords.js): its words item read, its nodes showing them
+	const wordsRefList = useMemo(() => resultList.map(result => (result.status === 'done' && result.version?.isText ? switchWordsFromOfText(result.version.text)?.asset ?? null : null)), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+	useEffect(() => { for (const ref of wordsRefList) if (ref) void assetStore?.refLoad?.(ref); }, [assetStore, wordsRefList]);
+	const wordsResultList = wordsRefList.map(ref => (ref && assetStore?.refQuery ? assetStore.refQuery(ref) : null));
+	const isWordsReading = wordsResultList.some(result => result?.status === 'loading');
+	const wordsKey = wordsResultList.map(result => (result?.status === 'done' ? `${result.item?.itemId}@${result.versionId}` : result?.status ?? '')).join('|');
 	return useMemo(() => {
 		if (!mountList.length || !load.provider) return { isReading: false, provider: load.provider, entryList: [] };
-		if (isReading) return { isReading: true, provider: null, entryList: [] };
+		if (isReading || isWordsReading) return { isReading: true, provider: null, entryList: [] };
 		const entryList = mountList.map((mount, index) => {
 			const result = resultList[index];
 			if (result.status !== 'done') return { mount, message: `The scenes of ${mount.path} cannot be read: ${result.message || 'the asset item is not there.'}` };
 			if (!result.version?.isText) return { mount, message: `The scenes of ${mount.path} cannot be read: the asset item holds no text.` };
-			return { mount, ...switchMountProviderBuild(mount, result.version.text) };
+			return { mount, ...switchMountProviderBuild(mount, switchSourceWordsApply(result.version.text, wordsOfResult(wordsResultList[index]).words)) };
 		});
-		return { isReading: false, entryList, provider: switchProviderCompose({ own: load.provider, mountList: entryList, signature: `${load.provider.signature ?? ''}\u0000${key}` }) };
-	}, [load, key, isReading]); // eslint-disable-line react-hooks/exhaustive-deps
+		return { isReading: false, entryList, provider: switchProviderCompose({ own: load.provider, mountList: entryList, signature: `${load.provider.signature ?? ''}\u0000${key}\u0000${wordsKey}` }) };
+	}, [load, key, wordsKey, isReading, isWordsReading]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+// the words of a words item read (SwitchWords.js): { words, message }; words null while there are none to show
+function wordsOfResult(result) {
+	if (!result) return { words: null, message: '' };
+	if (result.status !== 'done') return { words: null, message: result.status === 'loading' ? '' : `The words of the scenes cannot be read: ${result.message || 'the asset item is not there.'}` };
+	if (!result.version?.isText) return { words: null, message: 'The words of the scenes cannot be read: the asset item holds no text.' };
+	try {
+		return { words: switchWordsRead(result.version.text), message: '' };
+	} catch (error) {
+		return { words: null, message: `The words of the scenes cannot be read: ${String(error?.message ?? error)}` };
+	}
+}
+
+// a document's text with the words of its item shown by the nodes naming them (the text as it is without them)
+function switchSourceWordsApply(text, words) {
+	if (!words) return text;
+	try {
+		return yamlStringify(switchDocWordsApply(yamlParse(text), words), { aliasDuplicateObjects: false });
+	} catch {
+		return text;
+	}
+}
+
+// The words item of a document (wordsFrom: SwitchWords.js), read as a mount is: { ref, itemId, words, isReading,
+// message, key }. The words are made once per version of the item, so what is built of them stays the same between
+// renderings
+export function useSwitchWords(text) {
+	const { assetStore } = useDocStores();
+	const from = useMemo(() => switchWordsFromOfText(text), [text]);
+	const ref = from?.asset ?? null;
+	const refKey = ref ? `${ref.store}/${ref.itemId || ref.name}` : '';
+	useEffect(() => { if (ref) void assetStore?.refLoad?.(ref); }, [assetStore, refKey]); // eslint-disable-line react-hooks/exhaustive-deps
+	const result = ref ? (assetStore?.refQuery ? assetStore.refQuery(ref) : { status: 'error', message: 'This page has no asset store to read the words from.' }) : null;
+	const versionKey = result?.status === 'done' ? `${result.item?.itemId}@${result.versionId}@${result.version?.hash ?? ''}` : result?.status ?? '';
+	return useMemo(() => {
+		if (!ref) return { ref: null, itemId: '', words: null, isReading: false, message: '', key: '' };
+		const read = wordsOfResult(result);
+		return { ref, itemId: result?.item?.itemId ?? ref.itemId, words: read.words, isReading: result?.status === 'loading', message: read.message, key: versionKey };
+	}, [refKey, versionKey]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+// the words typed on nodes naming a key, written into the words item before the document is: { code, message }
+async function switchWordsSave(assetStore, wordsLoad, sourceBefore, rawAfter) {
+	let changed;
+	try {
+		changed = switchWordsChangedOf(yamlParse(sourceBefore), yamlParse(rawAfter), wordsLoad.words ?? {});
+	} catch {
+		return { code: 0 };
+	}
+	const keyList = Object.keys(changed);
+	if (!keyList.length) return { code: 0 };
+	if (!wordsLoad.words) return { code: -1, message: wordsLoad.message || 'The words item of the scenes is not read: the words typed are not written.' };
+	if (!assetStore?.itemUpdate) return { code: -1, message: 'This page cannot write the words item of the scenes.' };
+	const text = switchWordsText({ ...wordsLoad.words, ...changed }, wordsLoad.words);
+	const written = await assetStore.itemUpdate(wordsLoad.ref.store, wordsLoad.itemId, { text }, undefined, `words typed on the canvas: ${keyList.join(', ')}`);
+	return written?.code === 0 ? { code: 0 } : { code: -1, message: `The words were not written: ${written?.message || 'the words item could not be written.'}` };
 }
 
 function switchScrollFreeze(element) {
@@ -166,7 +230,12 @@ function switchDocLoadBuild(source, { sourceRef, onEvent, config }) {
 }
 
 const CardDiagramSwitchBase = observer(function CardDiagramSwitchBase({ data = {}, config = {}, onEvent, registry, loadBuild = switchDocLoadBuild }) {
-	const source = data.source || data.raw || '';
+	const { assetStore } = useDocStores();
+	const sourceWritten = data.source || data.raw || '';
+	// the words kept apart (wordsFrom: SwitchWords.js) shown by the nodes naming them: what is drawn and edited. While
+	// the item is read (or when it cannot be), the copies the document holds are shown
+	const wordsLoad = useSwitchWords(sourceWritten);
+	const source = useMemo(() => switchSourceWordsApply(sourceWritten, wordsLoad.words), [sourceWritten, wordsLoad.key]); // eslint-disable-line react-hooks/exhaustive-deps
 	const instanceId = useId().replace(/[^a-zA-Z0-9]/g, '');
 	const rootRef = useRef(null);
 	const [copyStore] = useState(() => new DiagramCopyStore());
@@ -184,11 +253,50 @@ const CardDiagramSwitchBase = observer(function CardDiagramSwitchBase({ data = {
 	const title = data.title || load.spec?.title || 'Scenes';
 	// the scenes mounted from elsewhere, read before the viewport is drawn
 	const mounted = useSwitchMounts(load);
-	// the visual edit mode: one scene of the document at a time, in the editor of the framework
+	// the visual edit mode: one scene of the document at a time, in the editor of the framework, on the document as
+	// drawn (its words of the item); on Save the words typed on nodes naming a key are written into the item first
 	const isVisualEdit = config.isEdit && config.edit?.modeId === 'visual';
+	// what the words typed are found against: the document as the edit began (or as last saved), never the source
+	// handed in while editing, which a host may give as the draft (a typed cell whose key the item does not hold
+	// would read as unchanged). Taken again once the words are read, if the edit began before
+	const editBaseRef = useRef(null);
+	if (!isVisualEdit) editBaseRef.current = null;
+	else if (!editBaseRef.current || (!editBaseRef.current.isWordsRead && wordsLoad.words)) editBaseRef.current = { source, isWordsRead: !!wordsLoad.words };
+	// the draft last reported, and the words read, for a leave that saves without Save
+	const draftRef = useRef(null);
+	const wordsLoadRef = useRef(wordsLoad);
+	wordsLoadRef.current = wordsLoad;
+	if (!isVisualEdit) draftRef.current = null;
+	const onEventVisual = async (type, payload) => {
+		if (type === 'editDraftChange' && typeof payload?.raw === 'string') draftRef.current = payload.raw;
+		if (type === 'editSubmitRequest' && wordsLoad.ref && typeof payload?.raw === 'string') {
+			const written = await switchWordsSave(assetStore, wordsLoad, editBaseRef.current?.source ?? source, payload.raw);
+			if (written.code !== 0) return written;
+		}
+		const answer = await onEvent?.(type, payload);
+		if (type === 'editSubmitRequest' && typeof payload?.raw === 'string' && (answer?.code ?? 0) === 0) editBaseRef.current = { source: payload.raw, isWordsRead: true };
+		return answer;
+	};
+	// a leave of the session that saves without Save (a click elsewhere in a document, View of the popup): the host asks
+	// the editor to complete its draft (config.edit.submitPrepareSet), then writes the draft itself; the words typed are
+	// written into their item there, as Save writes them
+	const submitPrepareSetOuter = config.edit?.submitPrepareSet;
+	const submitPrepareSet = useCallback((handler) => submitPrepareSetOuter?.(async () => {
+		const prepared = await handler?.();
+		if (prepared && prepared.code !== 0) return prepared;
+		const words = wordsLoadRef.current;
+		const draft = draftRef.current;
+		if (words.ref && typeof draft === 'string' && editBaseRef.current) {
+			const written = await switchWordsSave(assetStore, words, editBaseRef.current.source, draft);
+			if (written.code !== 0) return written;
+			editBaseRef.current = { source: draft, isWordsRead: true };
+		}
+		return prepared ?? { code: 0 };
+	}) ?? (() => {}), [submitPrepareSetOuter, assetStore]);
+	const configVisual = isVisualEdit && submitPrepareSetOuter ? { ...config, edit: { ...config.edit, submitPrepareSet } } : config;
 	return (
-		<BlockPopupSurface config={config} title={title} className="doc-switch-shell not-prose">
-			{({ isInPopup }) => (isVisualEdit ? <SwitchSceneEdit data={data} config={config} onEvent={onEvent} registry={registry} isInPopup={isInPopup} mounted={mounted} /> : load.message ? (
+		<BlockPopupSurface config={config} title={title} className="doc-switch-shell not-prose" isToolbarOwn>
+			{({ isInPopup, popupOpen }) => (isVisualEdit ? <SwitchSceneEdit data={{ ...data, source, raw: source }} config={configVisual} onEvent={onEventVisual} registry={registry} isInPopup={isInPopup} mounted={mounted} barEnd={<SwitchPopupButton popupOpen={popupOpen} />} /> : load.message ? (
 				<div className="doc-er-diagram-message is-error" role="alert">
 					<strong>The scenes could not be read.</strong>
 					<span>{load.message}</span>
@@ -196,7 +304,7 @@ const CardDiagramSwitchBase = observer(function CardDiagramSwitchBase({ data = {
 			) : mounted.isReading ? (
 				<div className="doc-er-diagram-message" role="status"><span>Reading the scenes mounted from elsewhere…</span></div>
 			) : (
-				<CardDiagramSwitchBody load={{ ...load, provider: mounted.provider }} data={data} config={config} registry={registry} scope={`.doc-switch-${instanceId}`} isInPopup={isInPopup} rootRef={rootRef} title={title} copyStore={copyStore} source={source} onEvent={onEvent} />
+				<CardDiagramSwitchBody load={{ ...load, provider: mounted.provider }} data={data} config={config} registry={registry} scope={`.doc-switch-${instanceId}`} isInPopup={isInPopup} rootRef={rootRef} title={title} copyStore={copyStore} source={source} onEvent={onEvent} popupOpen={popupOpen} />
 			))}
 		</BlockPopupSurface>
 	);
@@ -205,11 +313,15 @@ const CardDiagramSwitchBase = observer(function CardDiagramSwitchBase({ data = {
 // config.at { path, camera }: where the block opens (the scene, and its camera), for a host drawing it
 // again where the reader was (its editor ended: card-diagram-flexible-switch.md#editing-a-block-of-scenes);
 // config.onSwitchStore(store): the store of the viewport, for a host asking where the reader is
-// (pathCurrent, viewportApi.viewportGet()) as the editor opens
-const CardDiagramSwitchBody = observer(function CardDiagramSwitchBody({ load, data, config, registry, scope, isInPopup, rootRef, title, copyStore, source, onEvent }) {
+// (pathCurrent, viewportApi.viewportGet()) as the editor opens;
+// config.linkOpen(link): a link of a node or a line that is no scene the host takes itself (true: taken), as a
+// provider's linkOpen: another figure of the host, a page of its own
+const CardDiagramSwitchBody = observer(function CardDiagramSwitchBody({ load, data, config, registry, scope, isInPopup, rootRef, title, copyStore, source, onEvent, popupOpen }) {
 	const store = useSwitchStore({ provider: load.provider, registry, pathInitial: data.path ?? config.at?.path ?? load.spec.root, scope, config, depthMax: data.depthMax ?? load.spec.depthMax, cameraInitial: config.at?.camera });
 	const onSwitchStore = config.onSwitchStore;
 	useEffect(() => { onSwitchStore?.(store); }, [onSwitchStore, store]);
+	const linkOpen = config.linkOpen;
+	useEffect(() => { store.hostLinkOpen = typeof linkOpen === 'function' ? linkOpen : null; }, [linkOpen, store]);
 	const capture = switchCaptureActionBuild({ store, rootRef, titleGet: () => title });
 	const heightWritten = Number(data.height ?? config.height ?? load.spec.height);
 	const height = Number.isFinite(heightWritten) ? Math.max(240, Math.min(1400, heightWritten)) : 620;
@@ -220,9 +332,22 @@ const CardDiagramSwitchBody = observer(function CardDiagramSwitchBody({ load, da
 				<SwitchBarMenu action={capture} />
 				<button type="button" className="doc-button-icon is-panel doc-switch-bar-button" title={copyStore.label} aria-label={copyStore.label} onClick={() => copyStore.copy(source, onEvent)}><Copy size={16} aria-hidden="true" /></button>
 			</>}
+			barEnd={<SwitchPopupButton popupOpen={popupOpen} />}
 		/>
 	);
 });
+
+// the button opening the block in the popup, at the end of the bar of the viewport (BlockPopupSurface isToolbarOwn:
+// in sight the whole time, in the look of the bar's buttons, taking no room over the canvas); nothing where the popup
+// is not offered, and in the popup
+export function SwitchPopupButton({ popupOpen }) {
+	if (!popupOpen) return null;
+	return (
+		<button ref={popupOpen.buttonRef} type="button" className="doc-button-icon is-panel doc-switch-bar-button" title="Open in a popup" aria-label={popupOpen.label} onClick={popupOpen.open}>
+			<Expand size={16} aria-hidden="true" />
+		</button>
+	);
+}
 
 // the picture menu, in the bar of the viewport so it stands beside what it pictures
 export const SwitchBarMenu = observer(function SwitchBarMenu({ action }) {

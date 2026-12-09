@@ -90,6 +90,7 @@ export { EditFloatingPanel } from '../../comp-doc/edit/EditFloatingPanel.jsx';
 export { DocEditBlockFloatContext } from '../../comp-doc/edit/DocEditDocContext.js';
 export { EditSourceSurface } from '../../comp-doc/edit/EditSourceSurface.jsx';
 export { EditButtonGroup, editReorderInsertionOf } from '../../comp-doc/edit/EditButtonGroup.jsx';
+export { EditViewSwitch } from '../../comp-doc/edit/EditViewSwitch.jsx';
 export { EditValueInline } from '../../comp-doc/edit/EditValueInline.jsx';
 // the menus of the page in one look (a right click, a list of actions): the host's Menu as the edit
 // layer draws it, its entries an icon and words (comp-doc/edit/DocMenu.jsx)

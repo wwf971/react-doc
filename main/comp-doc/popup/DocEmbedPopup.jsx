@@ -1,10 +1,11 @@
 import { observer } from 'mobx-react-lite';
-import { Check, Copy, DocsBody, Eye, Pencil } from '../../frontend/UICommon.js';
+import { Check, Copy, DocsBody } from '../../frontend/UICommon.js';
 import { useDocStores } from '../../frontend/src/store/context.js';
 import { PanelPopup } from './PanelPopup.jsx';
 import { DocPopupBody } from '../edit/DocPopupBody.jsx';
 import { DocHistoryButtons } from '../edit/DocHistoryButtons.jsx';
 import { EditValueInline } from '../edit/EditValueInline.jsx';
+import { EditViewSwitch } from '../edit/EditViewSwitch.jsx';
 import { EDIT_POPUP_CLASS } from '../edit/use-edit-outside-pointer.js';
 
 // The popup of an MDX block (doc_page_impl_mdx_embed.md#the-popup), drawn by
@@ -65,20 +66,9 @@ export const DocEmbedPopup = observer(function DocEmbedPopup() {
         {store.isCopied ? <Check aria-hidden="true" size={12} strokeWidth={2.2} /> : <Copy aria-hidden="true" size={12} strokeWidth={2.2} />}
         <span>{store.isCopied ? 'Copied' : 'Copy'}</span>
       </button>
-      <span className="doc-edit-segment" role="group" aria-label="Mode">
-        <button type="button" className={isEditShown ? undefined : 'is-active'} aria-pressed={!isEditShown}
-          title="View the document" onClick={() => void store.modeSet('view')}>
-          <Eye aria-hidden="true" size={12} strokeWidth={2.2} />
-          <span>View</span>
-        </button>
-        <button type="button" className={isEditShown ? 'is-active' : undefined} aria-pressed={isEditShown}
-          disabled={editReason !== ''}
-          title={editReason || (editStore?.isEditMode ? 'Edit the document and its title' : 'Edit the document and its title: the page goes into edit mode')}
-          onClick={() => void store.modeSet('edit')}>
-          <Pencil aria-hidden="true" size={12} strokeWidth={2.2} />
-          <span>Edit</span>
-        </button>
-      </span>
+      <EditViewSwitch mode={isEditShown ? 'edit' : 'view'} editReason={editReason} viewTitle="View the document"
+        editTitle={editStore?.isEditMode ? 'Edit the document and its title' : 'Edit the document and its title: the page goes into edit mode'}
+        onView={() => void store.modeSet('view')} onEdit={() => void store.modeSet('edit')} />
     </span>
   );
 

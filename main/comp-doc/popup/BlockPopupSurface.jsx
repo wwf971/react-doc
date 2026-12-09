@@ -17,12 +17,18 @@ import './DocBlockPopup.css';
 //   </BlockPopupSurface>
 //
 //   config      the component's config: the block is known by sourcePath,
-//               sourceLine (DocComp, the edit session's editor) and compId
+//               sourceLine (DocComp, the edit session's editor) and compId;
+//               config.popupEdit, given by a host drawing the component
+//               outside the documents, is the edit the popup's View / Edit
+//               switch works on (BlockPopupHostEdit of DocBlockPopupStore:
+//               { isOffered?, isEditing, isEnabled, reason?, isBusy?, enter(),
+//               leave(), cancel?() }); without it, the block's own session
 //   title       the title of the popup
 //   className   the outer box of the block in the page; it carries the
 //               block's margins (the component's own root has none, so it
 //               sits flush in the popup)
-//   children    a render function: isInPopup tells it to fill the popup
+//   children    a render function: isInPopup tells it to fill the popup;
+//               with isToolbarOwn also popupOpen and toolbar (below)
 //   popupKey    optional: makes a surface outside the documents (a canvas of
 //               the settings panel) open in the popup too, under this id;
 //               it is only shown there, without View / Edit, and config
@@ -36,6 +42,15 @@ import './DocBlockPopup.css';
 //               component never draws a floating button group of its own
 //               next to the surface's (which is how two such groups ended
 //               up with different sizes and hand-tuned offsets)
+//   isToolbarOwn  optional: the component has a bar of its own (a path bar,
+//               the controls of a player) and the toolbar stands in it, in
+//               sight the whole time, taking no room over the component; the
+//               surface then draws no toolbar itself and hands the component
+//               popupOpen: { open, buttonRef, label }, the open button to draw
+//               in its own look (null where the popup is not offered, and in
+//               the popup), and toolbar: the toolbar of the surface as one
+//               element (the actions, then the open button outside the popup),
+//               for a bar whose buttons look like the toolbar's
 //
 // the children are rendered once, into a container element of their own,
 // and that element is moved between the page and the popup: the component
@@ -47,7 +62,7 @@ import './DocBlockPopup.css';
 // the popup is offered for a block of the document that the host can show
 // a panel for (compConfigHost.panelComponent); elsewhere the surface renders
 // its children in place.
-export const BlockPopupSurface = observer(function BlockPopupSurface({ config = {}, title = '', className = '', actionList = [], popupKey = '', children }) {
+export const BlockPopupSurface = observer(function BlockPopupSurface({ config = {}, title = '', className = '', actionList = [], popupKey = '', isToolbarOwn = false, children }) {
   const { blockPopupStore, compConfigHost } = useDocStores();
   const floatElementOuter = useContext(DocEditBlockFloatContext);
   const shellRef = useRef(null);
@@ -72,6 +87,13 @@ export const BlockPopupSurface = observer(function BlockPopupSurface({ config = 
       tokenSet(0);
     };
   }, [blockPopupStore, key, config.sourcePath, config.compId, config.sourceLine, title]);
+
+  // the host's edit, for the popup's View / Edit switch
+  const popupEdit = config.popupEdit;
+  useLayoutEffect(() => {
+    if (!token) return;
+    blockPopupStore.surfaceEditSet(token, popupEdit);
+  }, [blockPopupStore, token, popupEdit]);
 
   const isInPopup = token !== 0 && blockPopupStore.surfaceIsInPopup(token);
   const slotElement = isInPopup ? blockPopupStore.slotElement : null;
@@ -104,9 +126,16 @@ export const BlockPopupSurface = observer(function BlockPopupSurface({ config = 
     });
   };
 
+  const openLabel = title ? `Open ${title} in a popup` : 'Open in a popup';
+  const popupOpen = isToolbarOwn && isOffered && !isInPopup ? { open, buttonRef, label: openLabel } : null;
+  const toolbar = isToolbarOwn && (popupOpen || actionList.length > 0) ? (
+    <BlockToolbar actionList={actionList} isInline>
+      {popupOpen ? <BlockPopupOpenButton popupOpen={popupOpen} /> : null}
+    </BlockToolbar>
+  ) : null;
   const content = (
     <DocEditBlockFloatContext.Provider value={isInPopup ? blockPopupStore.floatElement : floatElementOuter}>
-      {children({ isInPopup })}
+      {children({ isInPopup, ...(isToolbarOwn ? { popupOpen, toolbar } : {}) })}
     </DocEditBlockFloatContext.Provider>
   );
   const heightInline = isInPopup ? blockPopupStore.popup?.heightInline : undefined;
@@ -117,22 +146,12 @@ export const BlockPopupSurface = observer(function BlockPopupSurface({ config = 
       data-in-popup={isInPopup ? '' : undefined}
       style={heightInline ? { height: `${heightInline}px` } : undefined}
     >
-      {!isInPopup && (isOffered || actionList.length > 0) ? (
+      {!isToolbarOwn && !isInPopup && (isOffered || actionList.length > 0) ? (
         <BlockToolbar actionList={actionList}>
-          {isOffered ? (
-            <button
-              ref={buttonRef}
-              type="button"
-              title="Open in a popup"
-              aria-label={title ? `Open ${title} in a popup` : 'Open in a popup'}
-              onClick={open}
-            >
-              <Expand size={BLOCK_TOOLBAR_ICON_SIZE} aria-hidden="true" />
-            </button>
-          ) : null}
+          {isOffered ? <BlockPopupOpenButton popupOpen={{ open, buttonRef, label: openLabel }} /> : null}
         </BlockToolbar>
       ) : null}
-      {isInPopup && slotElement && actionList.length > 0 ? createPortal(<BlockToolbar actionList={actionList} />, slotElement) : null}
+      {!isToolbarOwn && isInPopup && slotElement && actionList.length > 0 ? createPortal(<BlockToolbar actionList={actionList} />, slotElement) : null}
       {isInPopup ? <p className="doc-block-popup-away not-prose">Shown in the popup.</p> : null}
       <div ref={inlineSlotRef} className="doc-block-popup-inline" />
       {container ? createPortal(content, container) : content}
@@ -144,9 +163,19 @@ export const BlockPopupSurface = observer(function BlockPopupSurface({ config = 
 // .doc-button-group, the actions of the component and the open button alike
 const BLOCK_TOOLBAR_ICON_SIZE = 14;
 
-function BlockToolbar({ actionList, children = null }) {
+// the open button, in the toolbar's look (a component drawing it in its own bar draws its own)
+function BlockPopupOpenButton({ popupOpen }) {
   return (
-    <div className="doc-block-toolbar doc-button-group not-prose">
+    <button ref={popupOpen.buttonRef} type="button" title="Open in a popup" aria-label={popupOpen.label} onClick={popupOpen.open}>
+      <Expand size={BLOCK_TOOLBAR_ICON_SIZE} aria-hidden="true" />
+    </button>
+  );
+}
+
+// isInline: in a bar of the component (isToolbarOwn), in sight the whole time, not over it
+function BlockToolbar({ actionList, isInline = false, children = null }) {
+  return (
+    <div className={`doc-block-toolbar doc-button-group not-prose${isInline ? ' is-inline' : ''}`}>
       {actionList.map(({ id, label, Icon, onClick, menuItemList }) => (
         menuItemList ? <BlockToolbarMenu key={id} label={label} Icon={Icon} menuItemList={menuItemList} /> : (
           <button key={id} type="button" title={label} aria-label={label} onClick={onClick}>

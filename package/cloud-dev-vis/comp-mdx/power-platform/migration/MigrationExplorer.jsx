@@ -3,7 +3,7 @@ import { observer } from 'mobx-react-lite';
 import { LoaderCircle } from '../../../../../main/frontend/UICommon.js';
 import { BlockPopupSurface } from '../../../../../main/comp-doc/popup/BlockPopupSurface.jsx';
 import { useObjectFrontendDrawTurn } from '../../../../../main/comp-doc/object-frontend/use-object-frontend-draw-turn.js';
-import { SwitchViewport, switchCaptureActionBuild, SwitchBarMenu, useSwitchStore } from '../../card-diagram-switch/CardDiagramSwitch.jsx';
+import { SwitchViewport, switchCaptureActionBuild, SwitchBarMenu, SwitchPopupButton, useSwitchStore } from '../../card-diagram-switch/CardDiagramSwitch.jsx';
 import { switchRegistryBuild } from '../../card-diagram-switch/SwitchNodeKinds.jsx';
 import { SwitchAnimation } from '../../card-diagram-switch/SwitchAnimation.jsx';
 import { switchAnimationNormalize } from '../../card-diagram-switch/SwitchAnimationStore.js';
@@ -101,10 +101,10 @@ const MigrationExplorerBody = observer(function MigrationExplorerBody({ service,
 	const heightWritten = Number(param.height);
 	const height = Number.isFinite(heightWritten) ? Math.max(240, Math.min(1400, heightWritten)) : 640;
 	return (
-		<BlockPopupSurface config={config} title={title} popupKey={`migration:${config.instanceId ?? instanceId}`} className="doc-switch-shell not-prose">
-			{({ isInPopup }) => (
+		<BlockPopupSurface config={config} title={title} popupKey={`migration:${config.instanceId ?? instanceId}`} className="doc-switch-shell not-prose" isToolbarOwn>
+			{({ isInPopup, popupOpen }) => (
 				<>
-					<SwitchViewport store={store} config={config} registry={migrationSwitchRegistry} height={height} isInPopup={isInPopup} rootRef={rootRef} barTrailing={<SwitchBarMenu action={capture} />} />
+					<SwitchViewport store={store} config={config} registry={migrationSwitchRegistry} height={height} isInPopup={isInPopup} rootRef={rootRef} barTrailing={<SwitchBarMenu action={capture} />} barEnd={<SwitchPopupButton popupOpen={popupOpen} />} />
 					{problemList.length > 0 ? (
 						<ul className="doc-migration-problem" role="status">
 							{problemList.map((problem) => <li key={problem}>{problem}</li>)}
@@ -151,8 +151,8 @@ const MigrationTourBody = observer(function MigrationTourBody({ service, model, 
 	const heightWritten = Number(param.height);
 	const height = Number.isFinite(heightWritten) ? Math.max(240, Math.min(1400, heightWritten)) : 640;
 	return (
-		<BlockPopupSurface config={config} title={load.spec.title || 'Migration'} popupKey={`migration-tour:${instanceId}`} className="doc-switch-shell not-prose">
-			{({ isInPopup }) => <SwitchAnimation spec={load.spec} switchStore={store} config={config} registry={migrationSwitchRegistry} height={height} isInPopup={isInPopup} rootRef={rootRef} barTrailing={<SwitchBarMenu action={capture} />} />}
+		<BlockPopupSurface config={config} title={load.spec.title || 'Migration'} popupKey={`migration-tour:${instanceId}`} className="doc-switch-shell not-prose" isToolbarOwn>
+			{({ isInPopup, popupOpen }) => <SwitchAnimation spec={load.spec} switchStore={store} config={config} registry={migrationSwitchRegistry} height={height} isInPopup={isInPopup} rootRef={rootRef} barTrailing={<SwitchBarMenu action={capture} />} barEnd={<SwitchPopupButton popupOpen={popupOpen} />} />}
 		</BlockPopupSurface>
 	);
 });

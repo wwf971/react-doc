@@ -48,7 +48,7 @@ function switchAnimationStoreOf(switchStore, spec) {
 	return switchStore.animationStore;
 }
 
-export const SwitchAnimation = observer(function SwitchAnimation({ spec, switchStore, config, registry, height, isInPopup, rootRef, barTrailing }) {
+export const SwitchAnimation = observer(function SwitchAnimation({ spec, switchStore, config, registry, height, isInPopup, rootRef, barTrailing, barEnd }) {
 	const store = useMemo(() => switchAnimationStoreOf(switchStore, spec),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[switchStore]);
@@ -115,7 +115,7 @@ export const SwitchAnimation = observer(function SwitchAnimation({ spec, switchS
 	return (
 		<figure ref={rootRef} className={`doc-switch doc-switch-${switchStore.scope.replace(/^\.doc-switch-/, '')}${isInPopup ? ' is-popup' : ''}`} style={{ '--doc-switch-height': `${height}px` }}>
 			<AnimationControl store={store} playerRef={playerRef} />
-			<SwitchPathBar store={switchStore} trailing={barTrailing} />
+			<SwitchPathBar store={switchStore} trailing={barTrailing} end={barEnd} />
 			<div ref={boxRef} className="doc-switch-player">
 				<CanvasStill still={still} />
 				{box ? (

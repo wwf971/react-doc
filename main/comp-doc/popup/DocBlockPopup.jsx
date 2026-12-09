@@ -1,8 +1,9 @@
 import { useCallback, useEffect } from 'react';
 import { observer } from 'mobx-react-lite';
-import { Eye, LoaderCircle, Pencil, RefreshCw } from '../../frontend/UICommon.js';
+import { LoaderCircle, RefreshCw } from '../../frontend/UICommon.js';
 import { useDocStores } from '../../frontend/src/store/context.js';
 import { EDIT_POPUP_CLASS } from '../edit/use-edit-outside-pointer.js';
+import { EditViewSwitch } from '../edit/EditViewSwitch.jsx';
 import '../edit/DocEdit.css';
 import './DocBlockPopup.css';
 
@@ -46,7 +47,6 @@ export const DocBlockPopup = observer(function DocBlockPopup() {
   const editState = blockPopupStore.editState;
   const isBusy = blockPopupStore.isBusy;
   const isSurfaceShown = blockPopupStore.surfaceActiveToken !== undefined;
-  const isEditDisabled = isBusy || (mode !== 'edit' && !editState.isEnabled);
 
   const headerRightContent = (
     <span className="doc-block-popup-head not-prose">
@@ -54,30 +54,9 @@ export const DocBlockPopup = observer(function DocBlockPopup() {
       {popup.message ? <span className="doc-block-popup-message" role="alert">{popup.message}</span> : null}
       {isBusy ? <LoaderCircle aria-hidden="true" size={12} strokeWidth={2.2} className="doc-spin" /> : null}
       {editState.isOffered ? (
-        <span className="doc-edit-segment" role="group" aria-label="Mode">
-          <button
-            type="button"
-            className={mode === 'view' ? 'is-active' : undefined}
-            aria-pressed={mode === 'view'}
-            disabled={isBusy}
-            title="View: save the edit and show the block"
-            onClick={() => void blockPopupStore.viewEnter()}
-          >
-            <Eye aria-hidden="true" size={12} strokeWidth={2.2} />
-            <span>View</span>
-          </button>
-          <button
-            type="button"
-            className={mode === 'edit' ? 'is-active' : undefined}
-            aria-pressed={mode === 'edit'}
-            disabled={isEditDisabled}
-            title={editState.reason || 'Edit: edit the block here'}
-            onClick={() => void blockPopupStore.editEnter()}
-          >
-            <Pencil aria-hidden="true" size={12} strokeWidth={2.2} />
-            <span>Edit</span>
-          </button>
-        </span>
+        <EditViewSwitch mode={mode} isBusy={isBusy} editReason={editState.isEnabled ? '' : (editState.reason || 'The block cannot be edited here.')}
+          viewTitle="View: save the edit and show the block" editTitle="Edit: edit the block here"
+          onView={() => void blockPopupStore.viewEnter()} onEdit={() => void blockPopupStore.editEnter()} />
       ) : null}
     </span>
   );

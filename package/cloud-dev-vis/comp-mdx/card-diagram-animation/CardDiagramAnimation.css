@@ -205,5 +205,6 @@
 
 /* the actions of the block stand on it, over no state of the control area: their
    bottom edge is the top edge of the block, whatever their height */
-.doc-anim-shell { margin-top: calc(var(--doc-edit-toolbar-height, 1.75rem) + 0.25rem); }
-.doc-anim-shell > .doc-block-toolbar { top: auto; right: 0; bottom: 100%; }
+/* the block's toolbar stands at the end of the bar of the player (BlockPopupSurface isToolbarOwn), in sight the whole
+   time, so no room is kept over it */
+.doc-anim-control-end { margin-left: auto; display: inline-flex; align-items: center; }

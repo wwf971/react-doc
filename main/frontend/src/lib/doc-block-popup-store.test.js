@@ -226,3 +226,45 @@ test('a surface of the same block does not pull a dialog by itself, and a block 
   assert.match(popupStore.popup.message, /could not be found/);
   assert.equal(popupStore.isSurfaceReloading, false);
 });
+
+test('a host editing a component outside the documents: the switch works on its edit', async () => {
+  const { editStore, popupStore } = storesCreate({ isDocEditable: false });
+  const host = makeAutoObservable({ isEditing: false, isEnabled: false, reason: 'Turn Edit on first.', leaveAnswer: { code: 0 } });
+  const edit = {
+    get isEditing() { return host.isEditing; },
+    get isEnabled() { return host.isEnabled; },
+    get reason() { return host.reason; },
+    async enter() { runInAction(() => { host.isEditing = true; }); return { code: 0 }; },
+    async leave() {
+      if (host.leaveAnswer.code !== 0) return host.leaveAnswer;
+      runInAction(() => { host.isEditing = false; });
+      return { code: 0 };
+    },
+  };
+  const token = popupStore.surfaceRegister('__figure/a#0#Comp', { path: '__figure/a', compId: 'Comp', title: 'A', sourceLine: 0 });
+  popupStore.surfaceEditSet(token, edit);
+  popupStore.open({ path: '__figure/a', sourceLine: 0, compId: 'Comp', title: 'A' });
+  popupStore.slotElementSet({});
+  // the host's reason, not the documents'
+  assert.deepEqual(popupStore.editState, { isOffered: true, isEnabled: false, reason: 'Turn Edit on first.' });
+  assert.equal(await popupStore.editEnter(), false);
+  runInAction(() => { host.isEnabled = true; });
+  assert.equal(popupStore.editState.isEnabled, true);
+  assert.equal(await popupStore.editEnter(), true);
+  assert.equal(popupStore.mode, 'edit');
+  // the edit layer of the documents is never asked
+  assert.equal(editStore.isEditMode, false);
+  assert.equal(editStore.session, undefined);
+  // a failed save stays in Edit, its message shown
+  runInAction(() => { host.leaveAnswer = { code: -1, message: 'not written' }; });
+  assert.equal(await popupStore.viewEnter(), false);
+  assert.equal(popupStore.mode, 'edit');
+  assert.equal(popupStore.popup.message, 'not written');
+  runInAction(() => { host.leaveAnswer = { code: 0 }; });
+  assert.equal(await popupStore.viewEnter(), true);
+  assert.equal(popupStore.mode, 'view');
+  assert.equal(popupStore.popup.message, '');
+  // the surface gone, its edit goes with it
+  popupStore.surfaceUnregister(token);
+  assert.equal(popupStore.hostEdit, undefined);
+});

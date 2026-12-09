@@ -34,6 +34,16 @@
   box-sizing: border-box;
 }
 
+/* the toolbar standing in a bar of the component (BlockPopupSurface isToolbarOwn): a part of that bar, in
+   sight the whole time, taking no room over the component */
+.doc-block-toolbar.is-inline {
+  --doc-button-group-height: 1.55rem;
+  position: static;
+  flex: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+
 /* the menu of a button of the toolbar */
 .doc-block-toolbar-menu {
   padding: 0;
