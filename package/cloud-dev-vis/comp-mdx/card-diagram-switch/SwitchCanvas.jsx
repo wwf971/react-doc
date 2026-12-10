@@ -44,25 +44,19 @@ function switchCommandOpenAt(store, rf, event, target) {
 	return isOpen;
 }
 
-// what a click on a card of the scene shown is on, in the terms of a draft of it: the card, its
-// row and the cell of it (data-row-id, data-field: TableCard.jsx), or a value of the card itself
-function switchEditTargetOf(event, nodeId) {
-	const rowId = event.target.closest?.('[data-row-id]')?.dataset.rowId;
-	const field = event.target.closest?.('[data-field]')?.dataset.field;
-	return { nodeId, ...(rowId ? { rowId, ...(field ? { fieldId: field } : {}) } : field ? { propId: field } : {}) };
-}
-
-// a scene edited in place starts its edit from a click on a thing of it, that thing focused
-// (card-diagram-flexible-switch.md#a-scene-edited-in-place). Not at the end of a drag that
-// selected words. Answers whether it started
-function switchEditStartAt(store, target) {
-	if (!store.sceneEditDesc || window.getSelection?.()?.toString()) return false;
-	const select = store.sceneEditSelectOf(target);
-	return select ? store.sceneEditStart(select) : false;
+// a click on a line, or on its label, with a link: the scene it leads to, or what the provider or the
+// host answers itself (linkOpen), as for a card. A click on anything never starts an edit: a scene
+// edited in place is edited once the pencil of the bar starts it (card-diagram-flexible-switch.md#a-scene-edited-in-place)
+function switchLineLinkOpen(store, link) {
+	// a command is reached from a card drawn to make something, never from a line
+	if (!store || !link || String(link).startsWith('command:')) return;
+	if (store.linkOpenOutside(link)) return;
+	void store.pathSet(link);
 }
 
 // a line of a scene: the line of the framework, with its label as html, which a
-// link makes a button (the label of a table mapping opens the mapping of that column)
+// link makes a button (the label of a table mapping opens the mapping of that column; the label of a
+// column compared opens the scene saying how it is compared)
 const SwitchEdge = observer(function SwitchEdge(props) {
 	const { connection } = props.data;
 	const store = useContext(SwitchContext)?.store;
@@ -114,15 +108,13 @@ const SwitchEdge = observer(function SwitchEdge(props) {
 						onClick={(event) => {
 							event.stopPropagation();
 							isPointerOnSet(false);
-							// a link the provider or the host answers itself is not a scene, as for a card (linkOpen)
-							if (store?.linkOpenOutside(connection.link)) return;
-							void store?.pathSet(connection.link);
+							switchLineLinkOpen(store, connection.link);
 						}}
 					>
 						{connection.label.text}
 					</button>
 				) : (
-					<div className={`doc-switch-edge-label is-hoverable nodrag nopan${labelHoverClass}${legendClass}`} data-edge-id={props.id} data-search={searchState} {...hoverProps} onContextMenu={commandOpen} onClick={() => { if (store) switchEditStartAt(store, { connectionId: connection.id }); }} style={{ transform: `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`, zIndex: labelZIndex }}>{connection.label.text}</div>
+					<div className={`doc-switch-edge-label is-hoverable nodrag nopan${labelHoverClass}${legendClass}`} data-edge-id={props.id} data-search={searchState} {...hoverProps} onContextMenu={commandOpen} style={{ transform: `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`, zIndex: labelZIndex }}>{connection.label.text}</div>
 				)}
 			</EdgeLabelRenderer>
 		) : null}
@@ -168,16 +160,16 @@ const SwitchFlow = observer(function SwitchFlow({ store, children }) {
 		onPaneContextMenu: (event) => { if (!store.plan) switchCommandOpenAt(store, rf, event, { kind: 'canvas' }); },
 		onNodeContextMenu: (event, node) => { if (!store.plan && node.data?.node) switchCommandOpenAt(store, rf, event, { kind: 'node', node: node.data.node }); },
 		onEdgeContextMenu: (event, edge) => { if (!store.plan && edge.data?.connection) switchCommandOpenAt(store, rf, event, { kind: 'line', connection: edge.data.connection }); },
-		onEdgeClick: (_event, edge) => { if (!store.plan && !store.isBoxAdjust && edge.data?.connection && !edge.data.connection.link) switchEditStartAt(store, { connectionId: edge.id }); },
+		// a line with a link leads where its label does
+		onEdgeClick: (_event, edge) => { if (!store.plan && !store.isBoxAdjust) switchLineLinkOpen(store, edge.data?.connection?.link); },
 		onNodeClick: (event, node) => {
 			if (store.plan || store.isBoxAdjust) return;
 			const nodeGraph = node.data?.node;
 			// a part of a card may open something of its own (data-switch-link); so may a node with a link in a
 			// scene embedded in this one (its data-link)
 			const link = event.target.closest?.('[data-switch-link]')?.dataset.switchLink ?? event.target.closest?.('.doc-switch-static-node[data-link]')?.dataset.link ?? nodeGraph?.link ?? (nodeGraph?.renderer.type === 'scene-embed' && !nodeGraph.data.isFrameHidden ? nodeGraph.data.scene : undefined);
-			if (event.target.closest?.('button')) return;
-			// no link: in a scene edited in place, the click starts the edit on what was clicked
-			if (!link) { switchEditStartAt(store, switchEditTargetOf(event, node.id)); return; }
+			// no link: nothing. A scene edited in place starts its edit from the pencil of the bar alone
+			if (!link || event.target.closest?.('button')) return;
 			// box:{region}: that region of this scene shown (the camera fits it; a cell of a sheet leading to
 			// another sheet of its workbook drawn beside it)
 			if (link.startsWith('box:')) { void store.boxShow(link.slice('box:'.length)); return; }

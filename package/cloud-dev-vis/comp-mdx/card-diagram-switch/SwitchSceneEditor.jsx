@@ -17,8 +17,9 @@ import { switchRegistryBuild } from './SwitchNodeKinds.jsx';
 // which follows the editor's from then on, and the canvas stays under it until the editor has
 // drawn. Its bar (undo, redo, Save, Cancel) floats over the top of the canvas and takes no room.
 // Save hands the draft to the scene (edit.save(raw, { title })), whose writes make the provider
-// anew; a failure is said in the bar and the draft stays. An edit that changed nothing ends by
-// itself when nothing is focused any more.
+// anew; a failure is said in the bar and the draft stays. It is entered by the pencil of the bar
+// alone, and left by it again (nothing changed), Save or Cancel: a click on a thing of the scene
+// starts no edit, and stepping out of everything in the editor ends none.
 const registryWithTitleByRegistry = new WeakMap();
 
 // the kinds a draft may hold: those the scene names (edit.registry), with the title of a scene
@@ -59,8 +60,7 @@ export const SwitchSceneEditor = observer(function SwitchSceneEditor({ store, co
 	} : null), [edit, session]);
 	const configEdit = useMemo(() => ({
 		...config, isEdit: true, edit: { modeId: 'visual', session: { status: sceneEdit?.status ?? 'editing', message: sceneEdit?.message ?? '' } },
-		editScope, editLabel: edit?.label ?? 'Scene', editSelect: sceneEdit?.select ?? null,
-		onEditRest: () => store.sceneEditRest(),
+		editScope, editLabel: edit?.label ?? 'Scene',
 		viewInitial: session?.camera ?? undefined, onViewChange: (view) => store.sceneEditCameraSet(view),
 		createSourceList: edit?.createSourceList, createActionList: edit?.createActionList, sourcePath: key, blockIndex: 0, instanceId: key, height: store.box?.height ?? 600,
 		// the card of a line drawn by the scene's host, and a line let go where nothing takes it (card-diagram-impl.md)
@@ -68,7 +68,7 @@ export const SwitchSceneEditor = observer(function SwitchSceneEditor({ store, co
 		// the feature layers the scene offers while it is edited (edit.featureList: a scene only partly
 		// made from data may offer the parametric canvas; one made again from data at each change does not)
 		featureList: edit?.featureList ?? [],
-	}), [config, edit, editScope, session, sceneEdit?.status, sceneEdit?.message, sceneEdit?.select, key, store]);
+	}), [config, edit, editScope, session, sceneEdit?.status, sceneEdit?.message, key, store]);
 	const onEvent = useCallback(async (name, payload) => {
 		if (name === 'editDraftChange') store.sceneEditDirtySet(payload?.isDirty);
 		else if (name === 'editCancelRequest') store.sceneEditEnd();

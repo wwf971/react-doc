@@ -47,7 +47,7 @@ const isMotionReduced = () => typeof window !== 'undefined' && window.matchMedia
 // guessed from its words until it is measured
 export const SWITCH_TITLE_ID = '~title';
 export { SWITCH_TITLE_EDIT_ID };
-// the draft of an edit descriptor read once: { source, nodeIdSet, connectionIdSet }
+// the draft of an edit descriptor read once: { source, nodeIdSet }
 const sceneEditSourceByDesc = new WeakMap();
 const SWITCH_TITLE_GAP = 28;
 const SWITCH_TITLE_CHAR_WIDTH = 30;
@@ -78,8 +78,8 @@ export class SwitchStore {
 	embedHeld = null;
 	// the commands open (commandOpen): { path, target, point, list }, or none
 	command = null;
-	// the scene being edited in place (sceneEditStart): { path, status: editing | submitting | error,
-	// message, isDirty, select (what is focused as it opens), token (one per session) }
+	// the scene being edited in place (sceneEditStart, the pencil of the bar): { path, status: editing |
+	// submitting | error, message, isDirty, token (one per session) }
 	sceneEdit = null;
 
 	// cameraInitial: the camera of the scene it opens on (pathInitial), where a host had it last (the
@@ -875,36 +875,26 @@ export class SwitchStore {
 		return switchViewDescGet(descScene, view)?.edit ?? descScene.edit ?? null;
 	}
 
-	// the draft of the scene shown, as data, and what it holds: a click on a thing of the scene
-	// starts the edit there only when the draft has that thing
+	// the draft of the scene shown, as data, and what it holds
 	get sceneEditSource() {
 		const edit = this.sceneEditDesc;
 		if (!edit) return null;
 		if (!sceneEditSourceByDesc.has(edit)) {
 			let source = null;
 			try { source = typeof edit.source === 'string' ? yamlParse(edit.source) : edit.source; } catch { source = null; }
-			sceneEditSourceByDesc.set(edit, source ? { source, nodeIdSet: new Set((source.nodes ?? []).map((node) => node.id)), connectionIdSet: new Set((source.connections ?? []).map((connection) => connection.id)) } : null);
+			sceneEditSourceByDesc.set(edit, source ? { source, nodeIdSet: new Set((source.nodes ?? []).map((node) => node.id)) } : null);
 		}
 		return sceneEditSourceByDesc.get(edit);
 	}
 
-	// what a click on a thing of the scene shown focuses in its draft, or null where the draft
-	// has no such thing: target { nodeId, rowId?, fieldId?, propId? } | { connectionId }. The
-	// title of the scene is the title of the draft where the scene lets it be typed
-	sceneEditSelectOf(target) {
-		const held = this.sceneEditSource;
-		if (!held || this.plan || this.isBoxAdjust) return null;
-		if (target.connectionId) return held.connectionIdSet.has(target.connectionId) ? { connectionId: target.connectionId } : null;
-		if (target.nodeId === SWITCH_TITLE_ID) return this.sceneEditDesc.isTitleEditable ? { nodeId: SWITCH_TITLE_EDIT_ID, propId: 'text', isCell: true } : null;
-		return held.nodeIdSet.has(target.nodeId) ? { ...target, isCell: Boolean(target.fieldId || target.propId) } : null;
-	}
-
-	// select: what is focused as the editor opens (sceneEditSelectOf), or nothing
-	sceneEditStart(select = null) {
+	// the edit of the scene shown begins: from the pencil of the bar alone, or a command editing the
+	// scene it made (editor.scene.edit). A click on a thing of the scene never starts it: a reader
+	// enters the edit, and leaves it with the pencil again, Save or Cancel
+	sceneEditStart() {
 		if (!this.sceneEditDesc || this.plan || this.sceneEdit) return false;
 		this.commandClose();
 		this.sceneEditToken += 1;
-		this.sceneEdit = { path: this.pathCurrent, status: 'editing', message: '', isDirty: false, select: select ?? null, token: this.sceneEditToken };
+		this.sceneEdit = { path: this.pathCurrent, status: 'editing', message: '', isDirty: false, token: this.sceneEditToken };
 		return true;
 	}
 
@@ -914,12 +904,6 @@ export class SwitchStore {
 
 	sceneEditDirtySet(isDirty) {
 		if (this.sceneEdit && this.sceneEdit.isDirty !== Boolean(isDirty)) this.sceneEdit = { ...this.sceneEdit, isDirty: Boolean(isDirty) };
-	}
-
-	// nothing is focused any more in the editor: an edit that changed nothing ends by itself, so
-	// looking at what a thing holds costs no Cancel
-	sceneEditRest() {
-		if (this.sceneEdit && !this.sceneEdit.isDirty && this.sceneEdit.status === 'editing') this.sceneEdit = null;
 	}
 
 	// the camera of the editor, kept as the reader's own for the canvas under it: the scene is

@@ -59,8 +59,12 @@ export function textNodeNormalize(data) {
 	if (data.weight !== undefined && !['normal', 'bold'].includes(data.weight)) throw new Error('The weight of a text is normal or bold.');
 	if (data.align !== undefined && !['left', 'center', 'right'].includes(data.align)) throw new Error('A text is aligned left, center or right.');
 	if (data.tone !== undefined && !TEXT_TONE_LIST.includes(data.tone)) throw new Error(`The tone of a text is one of ${TEXT_TONE_LIST.filter(Boolean).join(', ')}.`);
+	if (data.font !== undefined && !TEXT_FONT_LIST.includes(data.font)) throw new Error(`The font of a text is one of ${TEXT_FONT_LIST.join(', ')}.`);
 	return data;
 }
+
+// the face of a text: the page's (sans), or mono for words that are code (a line of a file, a key and its value)
+export const TEXT_FONT_LIST = ['sans', 'mono'];
 
 // the outline of a shape in a box of 100 × 100 (an SVG drawn without keeping its aspect): the points
 // of a polygon, or null for a shape drawn otherwise (a rectangle, an ellipse)
@@ -122,5 +126,6 @@ export const textNodePropertyList = [
 	{ id: 'textSize', label: 'Size', kind: 'enum', valueDefault: 'm', values: TEXT_SIZE_LIST, valueLabels: TEXT_SIZE_LABEL },
 	{ id: 'weight', label: 'Weight', kind: 'enum', valueDefault: 'normal', values: ['normal', 'bold'], valueLabels: { normal: 'Normal', bold: 'Bold' } },
 	{ id: 'align', label: 'Align', kind: 'enum', valueDefault: 'left', values: ['left', 'center', 'right'], valueLabels: { left: 'Left', center: 'Center', right: 'Right' } },
+	{ id: 'font', label: 'Font', kind: 'enum', valueDefault: 'sans', values: TEXT_FONT_LIST, valueLabels: { sans: 'Of the page', mono: 'Code (monospace)' } },
 	{ id: 'tone', label: 'Color', kind: 'enum', valueDefault: '', values: TEXT_TONE_LIST, valueLabels: { '': 'Of the page', slate: 'Slate', blue: 'Blue', teal: 'Teal', green: 'Green', amber: 'Amber', red: 'Red', violet: 'Violet' } },
 ];

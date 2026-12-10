@@ -88,7 +88,7 @@ export const ShapeCard = observer(function ShapeCard({ node, editor, nodeId }) {
 export const TextNodeCard = observer(function TextNodeCard({ node, editor, nodeId }) {
 	const { content, render } = useWordsOf(node, editor, nodeId, true);
 	return (
-		<div data-node-id={nodeId} className="doc-param-text" data-size-mode={nodeSizeModeOf(node)} data-text-size={content.textSize ?? 'm'} data-weight={content.weight ?? 'normal'} data-align={content.align ?? 'left'} data-tone={content.tone || undefined} onClick={editor ? (event) => { event.stopPropagation(); editor.select(nodeId); } : undefined}>
+		<div data-node-id={nodeId} className="doc-param-text" data-size-mode={nodeSizeModeOf(node)} data-text-size={content.textSize ?? 'm'} data-weight={content.weight ?? 'normal'} data-align={content.align ?? 'left'} data-font={content.font === 'mono' ? 'mono' : undefined} data-tone={content.tone || undefined} onClick={editor ? (event) => { event.stopPropagation(); editor.select(nodeId); } : undefined}>
 			{render('doc-param-text-words', 'Text')}
 		</div>
 	);

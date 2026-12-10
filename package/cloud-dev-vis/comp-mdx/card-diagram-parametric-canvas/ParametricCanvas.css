@@ -801,6 +801,8 @@ button.doc-param-ref-mark:hover { background: color-mix(in srgb, var(--doc-param
 .doc-param-text[data-text-size='l'] { font-size: 1.05rem; }
 .doc-param-text[data-text-size='xl'] { font-size: 1.5rem; line-height: 1.2; letter-spacing: -0.01em; }
 .doc-param-text[data-weight='bold'] { font-weight: 700; }
+/* code: a line of a file, its indents and its columns kept */
+.doc-param-text[data-font='mono'] { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, 'Hiragino Kaku Gothic ProN', 'MS Gothic', monospace; }
 .doc-param-text[data-align='center'] { text-align: center; }
 .doc-param-text[data-align='right'] { text-align: right; }
 .doc-param-text[data-tone='slate'] { color: var(--doc-vis-stroke-slate); }

@@ -70,12 +70,6 @@
 .doc-switch-scene-editor-float:empty { display: none; }
 .doc-switch-scene-editor-float .doc-edit-panel { position: static; }
 .doc-switch-bar-note { color: var(--color-fd-muted-foreground); font-size: 0.75rem; white-space: nowrap; }
-/* a scene edited in place: a click on a thing of it starts the edit there (SwitchCanvas.jsx) */
-.doc-switch.is-scene-editable .doc-switch-flow .react-flow__node .doc-card-row,
-.doc-switch.is-scene-editable .doc-switch-flow .react-flow__node .doc-card-title,
-.doc-switch.is-scene-editable .doc-switch-flow .react-flow__node .doc-operator,
-.doc-switch.is-scene-editable .doc-switch-flow .doc-switch-edge-label { cursor: pointer; }
-.doc-switch.is-scene-editable .doc-switch-flow .react-flow__node .doc-card-row:hover { background: color-mix(in srgb, var(--color-fd-primary) 4%, transparent); }
 /* the panel of the commands of a scene (SwitchCanvas.jsx SwitchCommandPanel): over the canvas, where the pointer was */
 /* the point a command panel is opened at; the panel stands in the top layer with a corner on it */
 .doc-switch-command { position: absolute; z-index: 30; width: 1px; height: 1px; }
@@ -370,12 +364,10 @@ button.doc-switch-edge-label:hover, button.doc-switch-edge-label.is-line-hovered
 	letter-spacing: -0.01em;
 	white-space: nowrap;
 }
-/* it takes no pointer, but where its words may be typed: in the editor of a scene edited in
-   place, and on the canvas of a scene that lets its title be typed (a click starts the edit) */
+/* it takes no pointer, but where its words may be typed: in the editor of a scene edited in place
+   that lets its title be typed (the canvas being read starts no edit: the pencil of the bar does) */
 .react-flow__node:has(> .doc-vis-node .doc-switch-scene-title), .doc-switch-static-node:has(.doc-switch-scene-title) { pointer-events: none; }
-.doc-switch.is-title-editable .doc-switch-flow .react-flow__node:has(> .doc-vis-node .doc-switch-scene-title) { pointer-events: all; cursor: text; }
 .doc-switch.is-title-editable .doc-switch-scene-editor .react-flow__node:has(> .doc-vis-node .doc-switch-scene-title) { pointer-events: all; }
-.doc-switch.is-title-editable .doc-switch-flow .doc-switch-scene-title:hover { text-decoration: underline dotted color-mix(in srgb, var(--color-fd-foreground) 35%, transparent); text-underline-offset: 0.2em; }
 /* typed where it stands, it keeps the box it has when read: one line, as wide as its words (its node
    fits them), so the value of its cell does not reach past it for the room of its hover, as a cell
    of a table does, and what is typed does not wrap */
