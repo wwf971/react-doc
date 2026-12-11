@@ -17,10 +17,14 @@
        .doc-console-detail        a thing shown in a dialog: its head, its facts, its log or its data
        .doc-console-log           lines with their times; .doc-console-code: data shown as it is
 
+       a list beside the place: PanelSide of react-comp-misc, a drawer over it on a phone (below)
+
    the table of a place (FolderView) and what else restyles a part with an
    unlayered stylesheet of its own is in console-override.css, outside the
    layer. one face throughout, the page's: a path, an id, a time and a size
-   are words of the page, their digits one under the other (tabular-nums). */
+   are words of the page, their digits one under the other (tabular-nums).
+   on a phone (a window under 640px, what the page calls the device mobile)
+   the bar keeps its controls and lets their words give way (below). */
 .doc-console {
   --doc-console-pad: 20px;
   display: flex;
@@ -62,6 +66,17 @@
   min-height: 42px;
   padding: 4px var(--doc-console-pad);
   border-bottom: 1px solid var(--color-fd-border);
+}
+
+/* a title standing in the bar (the name of what the console shows) gives way to the controls: cut,
+   its end … */
+.doc-console-bar > .doc-console-section-title {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* a pill of the bar: something is at work (actions running) */
@@ -496,4 +511,81 @@
 
 .doc-console-cell-icon[data-kind="dir"] > svg {
   color: var(--doc-tone-busy);
+}
+
+/* ---------- a list beside the place: PanelSide of react-comp-misc ----------
+   the things of a console beside the one shown (the chats of an app beside the chat open): side by
+   side where there is room, a drawer over the place where there is not, opened by its toggle in the
+   bar (a .doc-button-icon.is-panel). the component sets none of its variables: the console gives
+   them here, in the colors of the page */
+.doc-console {
+  --panel-side-gap: 16px;
+  --panel-side-drawer-padding: 10px var(--doc-console-pad) max(14px, env(safe-area-inset-bottom));
+  --panel-side-drawer-background: var(--color-fd-background);
+  --panel-side-drawer-border: var(--color-fd-border);
+  --panel-side-drawer-shadow: 0 10px 30px rgb(0 0 0 / 0.2);
+  --panel-side-backdrop: color-mix(in srgb, var(--color-fd-foreground) 26%, transparent);
+}
+
+/* ---------- in the whole window: off the edges a phone keeps for itself ----------
+   the notch and the home indicator (the safe areas; nothing where the page does not reach them) */
+.doc-console-portal .doc-console-bar {
+  padding-top: max(4px, env(safe-area-inset-top));
+}
+
+.doc-console-portal .doc-console-bar,
+.doc-console-portal .doc-console-note,
+.doc-console-portal .doc-console-body {
+  padding-right: max(var(--doc-console-pad), env(safe-area-inset-right));
+  padding-left: max(var(--doc-console-pad), env(safe-area-inset-left));
+}
+
+.doc-console-portal .doc-console-body {
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+}
+
+/* ---------- a phone ----------
+   less room at the sides; the bar keeps every control and lets words give way: a button of the bar
+   holding an icon shows its icon, its words hidden but still read (and said by its title), the
+   switcher of portals its icon (Portal.css), the account its initial (account.css). in the whole
+   window the place is in the address, so Back and Forward of a path bar are the browser's (a
+   phone's own gesture): the bar keeps Up and the path */
+@media (max-width: 640px) {
+  .doc-console {
+    --doc-console-pad: 12px;
+  }
+
+  .doc-console-bar {
+    gap: 6px;
+  }
+
+  .doc-console-bar .doc-button > svg ~ span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .doc-console-bar .doc-button:has(> svg ~ span) {
+    position: relative;
+  }
+
+  .doc-console-portal .doc-console-bar .doc-switch-bar-button:is(.is-back, .is-forward) {
+    display: none;
+  }
+}
+
+/* a finger, not a pointer: the buttons of the bar are big enough to be hit */
+@media (pointer: coarse) {
+  .doc-console-bar .doc-button {
+    height: 2rem;
+    padding: 0 0.6rem;
+  }
+
+  .doc-console-bar .doc-button-icon.is-panel {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
 }

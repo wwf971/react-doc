@@ -25,6 +25,12 @@
   font-size: 0.75rem;
 }
 
+/* the account of the person signed in (Account… of the session line): the account mode of the provider */
+.doc-panel-popup.doc-auth-account-popup {
+  width: min(36rem, 94vw);
+  height: min(38rem, 88vh);
+}
+
 /* ---------- the session line ---------- */
 
 .doc-auth-line {
@@ -49,6 +55,11 @@
 
 .doc-auth-line-text[data-muted] {
   color: var(--color-fd-muted-foreground);
+}
+
+/* the tag of a tab that uses an account through a link: one piece, never cut in two lines */
+.doc-auth-line-link {
+  white-space: nowrap;
 }
 
 /* ---------- the pieces of a form ---------- */
@@ -224,4 +235,13 @@
   align-items: center;
   gap: 0.25rem 0.9rem;
   min-height: 1.1rem;
+}
+
+/* a finger, not a pointer (a phone): a field is at least 16px, so a phone does not zoom the page to
+   it, and as high as a finger hits */
+@media (pointer: coarse) {
+  .doc-auth-input {
+    height: 2.25rem;
+    font-size: max(16px, 0.78rem);
+  }
 }

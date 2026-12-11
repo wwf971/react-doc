@@ -90,3 +90,15 @@
   background: color-mix(in srgb, var(--color-fd-primary) 25%, transparent);
   color: inherit;
 }
+
+/* a finger, not a pointer (a phone): the text typed is at least 16px, so a phone does not zoom the
+   page to the field */
+@media (pointer: coarse) {
+  .doc-search-field {
+    height: 2rem;
+  }
+
+  .doc-search-field-input {
+    font-size: max(16px, 1em);
+  }
+}

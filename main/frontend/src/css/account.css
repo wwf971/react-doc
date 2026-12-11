@@ -1,0 +1,53 @@
+/* .doc-account: who is signed in (comp-doc/auth/AuthSessionLine.jsx), the AccountMenu of
+   react-comp-misc in the look of the page: a .doc-button holding the initial, the name and a
+   chevron (Sign in when nobody is), its menu the page's (DocMenu). Every place showing a session
+   takes this look by drawing AuthSessionLine: nothing restyles AccountMenu again. style.css imports
+   this file outside the layer of the shared classes, as it does table.css: AccountMenu brings an
+   unlayered stylesheet of its own (doc_page_impl.md#shared-styles). */
+
+.doc-account {
+  --account-menu-accent: var(--color-fd-primary);
+  --account-menu-muted: var(--color-fd-muted-foreground);
+  --account-menu-rule: var(--color-fd-border);
+}
+
+/* the .doc-button it is, with the room of the name: the height and the type of every button of a bar */
+.doc-account .account-menu-button {
+  max-width: 14rem;
+  gap: 0.3rem;
+}
+
+.doc-account .account-menu-avatar {
+  width: 0.95rem;
+  height: 0.95rem;
+  margin-left: -0.2rem;
+  font-size: 0.58rem;
+}
+
+.doc-account .account-menu-chevron {
+  width: 0.7rem;
+  height: 0.7rem;
+}
+
+/* the head of its menu, in the scale of the menu */
+.doc-account-menu .account-menu-head {
+  padding: 0.05rem 0 0.1rem;
+  line-height: 1.25;
+}
+
+/* in the bar of a console on a phone: the initial alone, the name still read (and said by the
+   button's tooltip and the head of its menu), so the bar keeps its room (console.css#a-phone) */
+@media (max-width: 640px) {
+  .doc-console-bar .doc-account .account-menu-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .doc-console-bar .doc-account .account-menu-button {
+    position: relative;
+  }
+}

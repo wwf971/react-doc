@@ -43,13 +43,13 @@ export const PathNavBar = observer(function PathNavBar({ nav, noun, isHeld = fal
 	const labelUp = nav.pathUp ? nav.labelGet(nav.pathUp) : '';
 	return (
 		<div className={`doc-switch-bar not-prose${isHeld ? ' is-editing' : ''}${className ? ` ${className}` : ''}`}>
-			<button type="button" className="doc-button-icon is-panel doc-switch-bar-button" title={word.back} aria-label={word.back} disabled={isHeld || !nav.isBackPossible} onClick={nav.back}>
+			<button type="button" className="doc-button-icon is-panel doc-switch-bar-button is-back" title={word.back} aria-label={word.back} disabled={isHeld || !nav.isBackPossible} onClick={nav.back}>
 				<ArrowLeft size={16} aria-hidden="true" />
 			</button>
-			<button type="button" className="doc-button-icon is-panel doc-switch-bar-button" title={word.forward} aria-label={word.forward} disabled={isHeld || !nav.isForwardPossible} onClick={nav.forward}>
+			<button type="button" className="doc-button-icon is-panel doc-switch-bar-button is-forward" title={word.forward} aria-label={word.forward} disabled={isHeld || !nav.isForwardPossible} onClick={nav.forward}>
 				<ArrowRight size={16} aria-hidden="true" />
 			</button>
-			<button type="button" className="doc-button-icon is-panel doc-switch-bar-button" title={labelUp ? `Up to ${labelUp}` : 'Up one level'} aria-label="Up one level" disabled={isHeld || !nav.pathUp} onClick={nav.up}>
+			<button type="button" className="doc-button-icon is-panel doc-switch-bar-button is-up" title={labelUp ? `Up to ${labelUp}` : 'Up one level'} aria-label="Up one level" disabled={isHeld || !nav.pathUp} onClick={nav.up}>
 				<ArrowUp size={16} aria-hidden="true" />
 			</button>
 			<ScrollHorizontal store={scroll} className="doc-switch-path" innerClassName="doc-switch-path-list" innerRef={stripRef} innerProps={{ role: 'navigation', 'aria-label': label }}>

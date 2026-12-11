@@ -137,10 +137,12 @@ config.objectFrontend                    the api of the object providing it, as 
 
 - **Where it stands.** In the documents, in the place of the title of the site, at the top left of the side panel (`variant="title"`: the title of the site, as it always stood there, with a small chevron saying it opens; the documents need no icon there). In a portal of its own, where its component puts it: `switcherPlace: 'own'` says the component draws `<PortalSwitcher />` in a bar of its own (recommended: at its top left); `'floating'`, the default, has the host draw it over the app at the top left (`variant="floating"`), so a portal that says nothing has it; `'none'` has none. A portal without a switcher is still left by the address, by the command palette (`portal/open`, `portal/docOpen`) and by what its component offers (`config.portal.docOpen`).
 - **A page with one portal shows none**: its title is as it always was. The switcher appears with the second portal, and `PortalSwitcherIsOn: false` takes it away for a page.
+- **Documents shown from an app on a page with no switcher** (a deployment of one app that hides the rest, its documents opened by the app's own button or a link in it) **have the way back in the place of the title**: `PortalBack`, a chevron, the icon and the name of the app they were opened from in this tab (at the place it was left), else of `PortalDefault`. A reader is never trapped in them.
 - **A row is a link** (`portalStore.hrefGet`): a click opens the portal in place, a click with a modifier in a tab of its own. ↑ ↓ move, Enter opens, Esc and a pointer going down elsewhere close.
 - **The field finds by name**: every word typed, in any order, in the label, the description, the provider or the doc page (`portalSearch`). It is shown from `PortalSearchCountMin` portals on; below that the list is short enough to read.
 - **Order.** By doc page, in the order the workspace has them; in a doc page the documents first, then the ranked portals (`PortalRankById`, [ranks](doc_page_impl_config.md#ranks)), then the others as provided.
 - **A portal made for another device** than the window is marked with what it is made for, and opens all the same.
+- **On a phone** (a window under 640px, what the page calls the device `mobile`) the switcher in a bar or floating shows its icon alone: its name is still read, and said by its tooltip and its panel (`Portal.css`). The bar of a console (`.doc-console-bar`, `css/console.css`) does the same with the rest: a button holding an icon shows the icon, the account its initial, and in the whole window a path bar drops Back and Forward, which are the browser's there.
 
 ### The icon
 
@@ -239,7 +241,7 @@ frontend/src/store/DocPortalStore.ts       the registry of the page, the portal 
                                            address, the switcher's state, config.portal of a component
 frontend/src/store/DocStore.ts             routeOfDocPageGet, compFind; the address of a document names no portal
 frontend/src/DocPageMdx.jsx                the store among the stores; DocsShell: the documents or the host
-comp-doc/portal/PortalSwitcher.jsx         the switcher: the button, the panel, the keys
+comp-doc/portal/PortalSwitcher.jsx         the switcher: the button, the panel, the keys; PortalBack, the way back from the documents
 comp-doc/portal/PortalHost.jsx             the host: the component of the portal, the notes, the floating switcher
 comp-doc/portal/PortalIcon.jsx             the icon at any size
 comp-doc/portal/Portal.css

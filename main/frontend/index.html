@@ -2,7 +2,9 @@
 <html lang="en" suppressHydrationWarning>
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- interactive-widget: the keyboard of a phone (Chrome on Android) makes the page shorter, so an app in
+         the whole window (100dvh) keeps its box above the keyboard instead of under it -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
     <!-- replaced by the site of the page (plugin/doc-source.ts transformIndexHtml), then by the page
          with the document shown (main/doc_page_impl.md#the-tab-title); this one when none is set -->
     <title>react-doc</title>
