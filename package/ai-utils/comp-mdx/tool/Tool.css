@@ -1,0 +1,111 @@
+/* The calls of the drawing tools in a conversation (../../doc/README.md#drawing-a-component). The
+   rows, notes, states, buttons and code are the shared classes of the page and of the chat
+   (doc-button, doc-status, doc-note, ai-chat-tool*, ai-chat-code); what is here is a drawing's own:
+   a quiet head over it, the drawing as wide as the answer, an error said plainly. */
+
+.ai-draw {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	min-width: 0;
+}
+
+.ai-draw-head {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-width: 0;
+	min-height: 1.6rem;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.76rem;
+}
+
+.ai-draw-icon {
+	flex: none;
+}
+
+.ai-draw-title {
+	overflow: hidden;
+	color: var(--color-fd-foreground);
+	font-weight: 550;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ai-draw-uses {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.2rem;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ai-draw-grow {
+	flex: 1 1 0;
+}
+
+.ai-draw-button {
+	flex: none;
+	font-size: 0.72rem;
+}
+
+.ai-draw-error {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.35rem;
+	margin: 0;
+	color: var(--color-fd-destructive, #dc2626);
+	font-size: 0.8rem;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.ai-draw-error > svg {
+	flex: none;
+	margin-top: 0.2em;
+}
+
+.ai-draw-note {
+	margin: 0;
+}
+
+.ai-draw-code {
+	margin: 0;
+	max-height: 22rem;
+	overflow: auto;
+	overscroll-behavior: contain;
+	font-size: 0.76rem;
+}
+
+/* the place of a drawing not made yet (far out of sight) */
+.ai-draw-frame-later {
+	height: 3rem;
+}
+
+/* a component registered: a row like a tool's, what it draws after its name */
+.ai-draw-register-says {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.76rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ai-draw-register-error {
+	padding: 0 0.6rem 0.45rem 1.65rem;
+}
+
+.doc-panel-popup.ai-draw-dialog {
+	width: min(72rem, 94vw);
+	height: min(48rem, 88vh);
+}
+
+.ai-draw-dialog-body {
+	padding: 0.9rem 1rem;
+	overflow: auto;
+	overscroll-behavior: contain;
+}

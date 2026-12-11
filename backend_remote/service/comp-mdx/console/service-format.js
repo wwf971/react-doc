@@ -49,10 +49,45 @@ export function usageText(template) {
 	return `${usage.instanceCount ?? 0} of ${usage.instanceCountMax ?? 0}`;
 }
 
+// the state of a template, set by whoever runs the backend (an account served at the level
+// system): active, or paused. paused, every call of its instances is refused, for every account,
+// and no instance is made of it; nothing is removed
+export const TEMPLATE_STATE_ACTIVE = 'active';
+export const TEMPLATE_STATE_PAUSED = 'paused';
+export const TEMPLATE_STATE_LIST = [
+	{ id: TEMPLATE_STATE_ACTIVE, label: 'Active', says: 'The calls of its instances are answered, and instances are made of it.' },
+	{ id: TEMPLATE_STATE_PAUSED, label: 'Paused', says: 'Every call of an instance of it is refused, for every account, and no instance is made of it. Nothing is removed: an account still disables and removes what it holds.' },
+];
+export const TEMPLATE_STATE_BY_ID = Object.fromEntries(TEMPLATE_STATE_LIST.map((one) => [one.id, one]));
+// what a pause means, in the one line under the name of a paused template
+export const TEMPLATE_PAUSE_MEANS = 'Every call of its instances is refused meanwhile, and no instance is made of it.';
+
+export function templateIsPaused(template) {
+	return template?.state === TEMPLATE_STATE_PAUSED;
+}
+
+// the state a template is in, as its control marks it: a template that says none is active
+export function templateStateGet(template) {
+	return templateIsPaused(template) ? TEMPLATE_STATE_PAUSED : TEMPLATE_STATE_ACTIVE;
+}
+
+// what is said of a template that is paused, with why when whoever paused it said so ('' : it is active)
+export function templatePauseSays(template) {
+	if (!templateIsPaused(template)) return '';
+	const note = String(template.stateNote ?? '').trim();
+	return `Paused by whoever runs the backend${note ? `: ${note}` : ''}`;
+}
+
+// what a template is called in a list: its label, and that it is paused when it is
+export function templateNameSays(label, template) {
+	return templateIsPaused(template) ? `${label} · paused` : label;
+}
+
 // why no instance of a template is made now, in words ('' : one is)
 export function templateNewReasonGet(template) {
 	if (!template) return 'The template is not there';
 	if (template.status && template.status !== 'ready') return template.message || 'The template is not ready';
+	if (templateIsPaused(template)) return 'The template is paused by whoever runs the backend: no instance is made of it until it is active again';
 	const usage = template.usage ?? {};
 	if (usage.isAllowed === false) return 'This account may not make an instance of this template: an account admin or whoever runs the backend lets it';
 	const count = Number(usage.instanceCount) || 0;
@@ -126,14 +161,36 @@ export function instanceStateGet(instance) {
 	if (instance.status === 'disabled' || instance.isEnabled === false) return { status: 'disabled', label: 'disabled', tone: 'plain', title: 'Its calls are refused until it is enabled' };
 	if (instance.status === 'error') return { status: 'error', label: 'error', tone: 'error', title: instance.message ?? '' };
 	if (instance.templateState === 'gone') return { status: 'error', label: 'no template', tone: 'error', title: 'Its template is no longer registered: its calls are refused' };
+	// enabled and well, and not answered all the same: the state of its template, not its own
+	if (instance.isTemplatePaused) return { status: 'paused', label: 'template paused', tone: 'plain', title: INSTANCE_PAUSE_SAYS };
 	return { status: 'ready', label: 'ready', tone: 'ok', title: instance.message ?? '' };
+}
+
+const INSTANCE_PAUSE_SAYS = 'Its template is paused by whoever runs the backend: its calls are refused until the template is active again';
+
+// what is said of an instance whose template is paused, with why when the template says so
+// ('' : it is not). template: the template as it is listed, when it is
+export function instancePauseSays(instance, template) {
+	if (!instance?.isTemplatePaused) return '';
+	const note = String(template?.stateNote ?? '').trim();
+	return `${INSTANCE_PAUSE_SAYS}${note ? ` (${note})` : ''}.`;
 }
 
 // how the template an instance was made of stands now, in words
 export function templateStateText(instance) {
-	if (instance?.templateState === 'gone') return 'no longer registered';
-	if (instance?.templateState === 'newer') return 'has a newer version now';
-	return 'the version it was made of';
+	const version = instance?.templateState === 'gone'
+		? 'no longer registered'
+		: instance?.templateState === 'newer' ? 'has a newer version now' : 'the version it was made of';
+	return instance?.isTemplatePaused ? `paused · ${version}` : version;
+}
+
+// why an api of an instance is not called from the console now, in words ('' : it is). api: its
+// declaration; isCallable false: the caller found before that a page is not answered
+export function apiCallReasonGet(instance, api, isCallable = true) {
+	if (isCallable === false) return `This api is answered to ${callerText(api?.callerKindList)}, not to a page: the subsystem would refuse the call`;
+	if (instance?.isEnabled === false) return 'The instance is disabled: its calls are refused';
+	if (instance?.isTemplatePaused) return 'Its template is paused by whoever runs the backend: its calls are refused';
+	return '';
 }
 
 export const HEALTH_TONE_BY_ID = { healthy: 'ok', degraded: 'busy', unhealthy: 'error' };

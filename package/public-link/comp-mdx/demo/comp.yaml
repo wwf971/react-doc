@@ -1,0 +1,8 @@
+# The demonstration of the public links (../link/): the panel of the links of a made-up document,
+# and the Share button opening it in a dialog, over the link api kept in memory
+# (../link/public-link-api-memory.js), so it runs with no network and no backend. doc/demo.md holds
+# its blocks. It is written by hand only: it has no default source, so no menu offers it.
+compList:
+  - tagName: PublicLinkDemo
+    entry: ./demo-comp.js
+    export: publicLinkDemoDefine

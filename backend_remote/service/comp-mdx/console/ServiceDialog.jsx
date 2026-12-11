@@ -1,23 +1,29 @@
 import { useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { CirclePlay, FolderOpen, Pencil, Plus, Power, PowerOff, Route, Trash2, Undo2, Users } from 'lucide-react';
+import { CirclePause, CirclePlay, FolderOpen, Pencil, Plus, Power, PowerOff, Route, Trash2, Undo2, Users } from 'lucide-react';
 import { NumValue, SegmentedControl } from '@wwf971/react-comp-misc';
 import { docMenuEntryBuild, docMenuSeparatorBuild } from '@wwf971/react-doc';
 import { ActionLogPopup, ConfirmForm, FieldForm, RemoteMenu, RemotePopup } from '../../../console/comp-mdx/kit/RemoteDialog.jsx';
 import { RemoteNameList } from '../../../console/comp-mdx/kit/RemoteNameList.jsx';
 import { Fact, FactGrid } from '../../../console/comp-mdx/kit/RemoteTable.jsx';
-import { AUDIENCE_BY_ID, AUDIENCE_LIST, callerText, paramStartBuild, paramText, paramTextRead, placeBuild, templateNewReasonGet } from './service-format.js';
+import {
+	AUDIENCE_BY_ID, AUDIENCE_LIST, TEMPLATE_STATE_ACTIVE, TEMPLATE_STATE_BY_ID, TEMPLATE_STATE_PAUSED, apiCallReasonGet, callerText, paramStartBuild, paramText,
+	paramTextRead, placeBuild, templateIsPaused, templateNewReasonGet,
+} from './service-format.js';
 import { templateLabelGet } from './ServiceNav.js';
 
 // What opens over the console: the menu of a thing (its ⋯ and a right click), and the dialogs: the
 // one field an instance is renamed with, the question before it is removed, enabled or disabled,
-// what an api declares, a call of an api with its answer, who may use a template, the log of a job.
+// what an api declares, a call of an api with its answer, who may use a template, the question
+// before a template is paused or made active again, the log of a job.
 // A form is never part of a place: it opens here, from the thing it is about. The frame of a dialog,
 // the form of one field, the question before a removal and the log of an action are those of every
 // console (remote-console: RemoteDialog.jsx); here: what a backend service subsystem offers.
 
 const LIST_LIMIT = 200;
 const COUNT_MAX = 1000;
+// how long the subsystem lets the note of a state be
+const STATE_NOTE_LENGTH_MAX = 400;
 
 // ------------------------------------------------------------------------------- menus
 
@@ -29,14 +35,17 @@ function menuBuild(store, menu, go) {
 	if (menu.kind === 'template') {
 		const template = store.templateGet(menu.id);
 		const newReason = templateNewReasonGet(template);
+		const isPaused = templateIsPaused(template);
 		return {
 			itemList: [
 				docMenuEntryBuild('open', FolderOpen, 'Open'),
 				docMenuEntryBuild('new', Plus, 'New instance', { reason: newReason, title: 'Made at once, named by the subsystem, and opened' }),
 				docMenuSeparatorBuild('rule'),
 				docMenuEntryBuild('use', Users, 'Who may use it…', { reason: store.systemReason }),
+				docMenuEntryBuild('state', isPaused ? CirclePlay : CirclePause, isPaused ? 'Make active…' : 'Pause…', { reason: store.systemReason, title: isPaused ? 'The calls of its instances are answered again' : 'The calls of its instances are refused, for every account' }),
 			],
 			act: {
+				state: () => store.dialogOpen({ kind: 'templateState', templateId: menu.id, state: isPaused ? TEMPLATE_STATE_ACTIVE : TEMPLATE_STATE_PAUSED }),
 				open: () => go(placeBuild('template', menu.id)),
 				new: async () => {
 					const result = await store.instanceCreate(template);
@@ -105,6 +114,9 @@ export const ServiceDialog = observer(function ServiceDialog({ store, go }) {
 			<RemotePopup panelId="remoteServiceUse" title="Who may use it" isOpen={kind === 'use'} onClose={store.dialogClose} isWide>
 				<UseForm store={store} templateId={dialog?.templateId} />
 			</RemotePopup>
+			<RemotePopup panelId="remoteServiceTemplateState" title={dialog?.state === TEMPLATE_STATE_PAUSED ? 'Pause' : 'Make active'} isOpen={kind === 'templateState'} onClose={store.dialogClose}>
+				<TemplateStateForm store={store} dialog={dialog} />
+			</RemotePopup>
 			<RemotePopup panelId="remoteServiceApi" title={kind === 'apiDetail' ? dialog.apiName : 'Api'} isOpen={kind === 'apiDetail'} onClose={store.dialogClose} isWide>
 				<ApiDetail api={apiOf(store.templateGet(dialog?.templateId), dialog?.apiName)} />
 			</RemotePopup>
@@ -166,6 +178,35 @@ function EnableForm({ store, dialog }) {
 		/>
 	);
 }
+
+// the question before a template goes to its other state, with why, which is optional: pausing
+// refuses the calls of every instance of it, of every account, so it is asked first; the note is
+// said to whoever is refused meanwhile, and kept with the state
+const TemplateStateForm = observer(function TemplateStateForm({ store, dialog }) {
+	const [note, noteSet] = useState('');
+	const isPausing = dialog.state === TEMPLATE_STATE_PAUSED;
+	const label = templateLabelGet(store.templateGet(dialog.templateId)) || 'this template';
+	return (
+		<ConfirmForm
+			what={isPausing ? <>Pause <b>{label}</b>?</> : <>Make <b>{label}</b> active again?</>}
+			says={TEMPLATE_STATE_BY_ID[dialog.state]?.says}
+			actionLabel={isPausing ? 'Pause' : 'Make active'} busyLabel={isPausing ? 'Pausing' : 'Making active'} isDanger={isPausing} onCancel={store.dialogClose}
+			onConfirm={async () => {
+				const result = await store.templateStateSet(dialog.templateId, dialog.state, note.trim());
+				if (result.code === 0) store.dialogClose();
+				return result;
+			}}
+		>
+			<label className="doc-auth-field">
+				<span className="doc-auth-field-label">Why</span>
+				<input
+					className="doc-auth-input" value={note} maxLength={STATE_NOTE_LENGTH_MAX} spellCheck={false} autoComplete="off"
+					placeholder={isPausing ? 'optional: said with every call refused meanwhile' : 'optional: kept with its state'} onChange={(event) => noteSet(event.target.value)}
+				/>
+			</label>
+		</ConfirmForm>
+	);
+});
 
 // who may make an instance of a template, and how many one account holds. who is listed is read
 // first (the listing of the console does not hold it): the form opens on what is kept
@@ -271,9 +312,7 @@ const ApiTry = observer(function ApiTry({ store, dialog }) {
 	const [text, textSet] = useState(() => JSON.stringify(paramStartBuild(api), null, 2));
 	const [state, stateSet] = useState({ isBusy: false, message: '', answer: null });
 	if (!instance || !api) return <div className="doc-note">This api is no longer declared.</div>;
-	const reason = dialog.isCallable === false
-		? `This api is answered to ${callerText(api.callerKindList)}, not to a page: the subsystem would refuse the call`
-		: instance.isEnabled === false ? 'The instance is disabled: its calls are refused' : '';
+	const reason = apiCallReasonGet(instance, api, dialog.isCallable);
 	const call = async () => {
 		const read = paramTextRead(text);
 		if (read.code !== 0) return stateSet({ isBusy: false, message: read.message, answer: state.answer });

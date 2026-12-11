@@ -22,6 +22,10 @@ import './DocBlockPopup.css';
 //   title                its title; headerRightContent: controls in its header
 //   className            the size it opens in (a class giving width and height)
 //   bodyClassName        the class of its content box
+//   isModeless           it floats over the page and leaves the page in use: nothing is dimmed,
+//                        a press beside it reaches the page, and only its button closes it (not
+//                        Escape, not a press outside). for what works WITH the page under it (an
+//                        assistant beside the thing it changes), never for a form
 //
 // The block popup (BlockPopupSurface) is for a block shown larger with its own
 // View / Edit; this one is for a second thing a component shows. Without a
@@ -29,20 +33,21 @@ import './DocBlockPopup.css';
 // place, where the component put the popup, so nothing is lost.
 const panelLayoutOption = { isMovable: true, isResizable: true, isSizeRemembered: true, isExpandable: true };
 
-export const PanelPopup = observer(function PanelPopup({ panelId, title = '', isOpen = false, onClose, headerRightContent, className = '', bodyClassName = '', children }) {
+export const PanelPopup = observer(function PanelPopup({ panelId, title = '', isOpen = false, onClose, headerRightContent, className = '', bodyClassName = '', isModeless = false, children }) {
   const { compConfigHost } = useDocStores();
   const Panel = compConfigHost?.panelComponent;
   const panelLayout = usePanelLayout(panelId, isOpen, panelLayoutOption);
 
   useEffect(() => {
-    if (!isOpen || !Panel) return undefined;
+    // a popup that leaves the page in use is closed by its button alone: Escape is the page's
+    if (!isOpen || !Panel || isModeless) return undefined;
     // a control that takes Escape itself prevents the default; the dialog stays open then
     const keyDownHandle = (event) => {
       if (event.key === 'Escape' && !event.defaultPrevented) onClose?.();
     };
     window.addEventListener('keydown', keyDownHandle);
     return () => window.removeEventListener('keydown', keyDownHandle);
-  }, [isOpen, Panel, onClose]);
+  }, [isOpen, Panel, onClose, isModeless]);
 
   if (!isOpen) return null;
   if (!Panel) return <div className={bodyClassName}>{headerRightContent}{children}</div>;
@@ -51,6 +56,7 @@ export const PanelPopup = observer(function PanelPopup({ panelId, title = '', is
       data={{ title }}
       config={{
         isPopup: true,
+        isModeless,
         isCloseVisible: true,
         className: `doc-panel-popup${className ? ` ${className}` : ''}`,
         bodyClassName: `doc-panel-popup-body${bodyClassName ? ` ${bodyClassName}` : ''}`,

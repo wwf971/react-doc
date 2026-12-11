@@ -3,7 +3,7 @@ import { Blocks, Boxes, ListChecks } from 'lucide-react';
 import { RemoteChain } from '../../../console/comp-mdx/kit/RemoteChain.jsx';
 import { AddButton, LinkButton, PlaceHead, SectionHead, timeShort } from '../../../console/comp-mdx/kit/RemotePlace.jsx';
 import { CellNumber, CellText, CellTwoLine, RemoteTable, StatusBadge } from '../../../console/comp-mdx/kit/RemoteTable.jsx';
-import { KIND_LABEL_BY_ID, instanceStateGet, modeText, placeBuild, templateNewReasonGet, usageText, useText } from './service-format.js';
+import { KIND_LABEL_BY_ID, instanceStateGet, modeText, placeBuild, templateNameSays, templateNewReasonGet, templatePauseSays, usageText, useText } from './service-format.js';
 import { templateLabelGet } from './ServiceNav.js';
 
 // The places of the console that hold lists: the subsystem as a whole (how its things hold together,
@@ -46,9 +46,10 @@ export const TemplateTable = observer(function TemplateTable({ store, go, tableI
 	const columnList = [
 		{
 			id: 'name', label: 'Template', width: 230,
+			// a template that is paused says so with its name: nothing is made of it meanwhile
 			render: (template) => (isShort
-				? <CellText text={templateLabelGet(template)} title={template.description || template.expose?.meta?.description} />
-				: <CellTwoLine main={templateLabelGet(template)} sub={template.description || template.expose?.meta?.description} />),
+				? <CellText text={templateNameSays(templateLabelGet(template), template)} title={templatePauseSays(template) || template.description || template.expose?.meta?.description} />
+				: <CellTwoLine main={templateNameSays(templateLabelGet(template), template)} sub={template.description || template.expose?.meta?.description} title={templatePauseSays(template) || undefined} />),
 		},
 		{ id: 'new', label: '', width: 88, minWidth: 88, isFixed: true, render: (template) => <TemplateNewButton store={store} go={go} template={template} /> },
 		{ id: 'usage', label: 'Yours', width: 80, align: 'right', render: (template) => <CellNumber text={usageText(template)} title="the instances of it you hold, of how many you may hold" /> },
@@ -74,7 +75,8 @@ export const InstanceTable = observer(function InstanceTable({ store, go, tableI
 			id: 'template', label: 'Made of', width: 180,
 			render: (instance) => <CellText text={templateLabelGet(store.templateOfInstanceGet(instance)) || instance.template?.name} isMuted={instance.templateState === 'gone'} title={instance.templateState === 'gone' ? 'This template is no longer registered' : undefined} />,
 		}] : []),
-		{ id: 'state', label: 'State', width: 110, render: (instance) => <InstanceState instance={instance} /> },
+		// as wide as its longest word: "template paused"
+		{ id: 'state', label: 'State', width: 140, render: (instance) => <InstanceState instance={instance} /> },
 		{ id: 'time', label: 'Made', width: 130, render: (instance) => <CellNumber text={timeShort(instance.timeCreated)} /> },
 	];
 	return (

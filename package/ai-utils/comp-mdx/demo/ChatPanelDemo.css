@@ -1,0 +1,84 @@
+/* The demonstrations of the package: the frame a panel stands in as a block of a document. */
+.ai-chat-stage {
+	margin: 1.25em 0;
+}
+
+.ai-chat-stage-frame {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 10px;
+	background: var(--color-fd-background);
+	overflow: hidden;
+}
+
+/* the button of the block popup floats over the top right corner of the block: the head keeps clear of it */
+.ai-chat-stage-head {
+	display: flex;
+	align-items: baseline;
+	gap: 0.6rem;
+	min-width: 0;
+	padding-right: 2.4rem;
+}
+
+.ai-chat-stage-title {
+	flex: none;
+	font-size: 0.85rem;
+	font-weight: 600;
+}
+
+.ai-chat-stage-note {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ai-chat-stage-usage {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+/* over the assistant panel: the state of the scripted service, chosen */
+.ai-chat-stage-bar {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.3rem 0.7rem;
+	padding: 0.4rem 2.6rem 0.4rem 1.1rem;
+	border-bottom: 1px dashed var(--color-fd-border);
+	font-size: 0.8rem;
+}
+
+.ai-chat-stage-bar-label {
+	flex: none;
+	color: var(--color-fd-muted-foreground);
+}
+
+.ai-chat-stage-frame > .ai-chat-panel {
+	flex: 1 1 0;
+	height: auto;
+}
+
+.ai-chat-stage-bar .ai-chat-stage-note {
+	flex: 1 1 14rem;
+	white-space: normal;
+}
+
+/* the place of the switch, as high as the switch from the start */
+.ai-chat-stage-bar-switch {
+	display: inline-flex;
+	min-height: 2rem;
+}
+
+/* the same for the switch of this bar: the theme variables of the component library, under the
+   dark theme of the page (../service/AgentService.css says why) */
+.dark .ai-chat-stage-bar {
+	--shadcn-background: color-mix(in srgb, var(--color-fd-foreground) 24%, var(--color-fd-background));
+	--shadcn-foreground: var(--color-fd-foreground);
+	--shadcn-muted: color-mix(in srgb, var(--color-fd-foreground) 9%, var(--color-fd-background));
+	--shadcn-muted-foreground: var(--color-fd-muted-foreground);
+}

@@ -35,6 +35,7 @@ const ROUTE_BY_NAME = {
 	templateGet: 'GET /template/get',
 	templateOpenrpc: 'GET /template/openrpc',
 	templateUseSet: 'POST /template/use/set',
+	templateStateSet: 'POST /template/state/set',
 	instanceList: 'GET /instance/list',
 	instanceGet: 'GET /instance/get',
 	instanceOpenrpc: 'GET /instance/openrpc',
@@ -45,8 +46,10 @@ const ROUTE_BY_NAME = {
 	instanceDelete: 'POST /instance/delete',
 	infraList: 'GET /infra/list',
 	infraRoute: 'POST /infra/route',
+	// { target, api, params, listen?: { channelId, callId }, secret? }
 	apiCall: 'POST /api/call',
 	jobGet: 'GET /job/get',
+	channelOpen: 'POST /channel/open',
 	actionGet: 'GET /action/get',
 	actionList: 'GET /action/list',
 };

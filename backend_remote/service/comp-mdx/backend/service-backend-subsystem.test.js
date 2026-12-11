@@ -89,3 +89,26 @@ test('a backend that names no auth provider is asked without a credential', asyn
 	assert.equal((await client.registryGet()).code, 0);
 	assert.equal(subsystem.callList.find((one) => one.path === '/registry').headers.Authorization, undefined);
 });
+
+test('with the credential of a link the subsystem is asked at its link door: a template, a call, and the channel a call is listened to on', async () => {
+	const template = { templateId: 't1', name: 'livestream', module: { entryUrl: 'https://module.example.com/remoteEntry.js', module: './service' } };
+	const subsystem = subsystemFake({
+		'/status': { body: { code: 0, data: { ...STATUS.body.data, channel: { isOn: true } } } },
+		'/l/template/get': { body: { code: 0, data: { template } } },
+		'/l/instance/resolve': { body: { code: 0, data: { instance: INSTANCE } } },
+		'/l/api/call': { body: { code: 0, data: { text: 'hello' } } },
+		// a link that only reads is not given a channel: the call is made all the same, and answered
+		'/l/channel/open': { status: 403, body: { code: -8, message: 'this link only reads', data: { reason: 'linkReadOnly' } } },
+	});
+	const credentialOfLink = async () => ({ code: 0, message: '', data: { token: 'lt_1', tokenType: 'Link', pathPrefix: '/l' } });
+	const client = serviceBackendSubsystem.clientCreate({ backend: BACKEND, credentialGet: credentialOfLink, fetchFn: subsystem.fetchFn, WebSocketClass: function WebSocketNone() {} });
+	// the template as the registry would list it, where a link is answered no registry
+	assert.deepEqual((await client.templateGet({ templateName: 'livestream' })).data, template);
+	assert.deepEqual(client.moduleOfTemplateGet(template), { entryUrl: 'https://module.example.com/remoteEntry.js', module: './service' });
+	assert.deepEqual((await client.instanceResolve({ templateName: 'livestream' })).data, INSTANCE);
+	assert.deepEqual((await client.apiStream({ templateName: 'livestream' }, 'messageList', {})).data, { text: 'hello' });
+	const askedList = subsystem.callList.filter((one) => one.path !== '/status');
+	assert.deepEqual(askedList.map((one) => `${one.method} ${one.path}`), ['GET /l/template/get', 'GET /l/instance/resolve', 'POST /l/channel/open', 'POST /l/api/call']);
+	assert.equal(askedList.every((one) => one.headers.Authorization === 'Link lt_1'), true);
+	assert.equal(subsystem.callList.filter((one) => one.path === '/status').every((one) => one.headers.Authorization === undefined), true);
+});

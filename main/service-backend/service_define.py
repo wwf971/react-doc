@@ -19,6 +19,7 @@ the code they describe:
             'instance': {...},           whether one holder may have several instances (mode: multiple | single)
             'dashboardList': [...],      the dashboards, keyed by id (optional)
             'compList': [...],           further components of the module: object views (optional)
+            'libraryList': [...],        the libraries of the module: code a page runs to work the service (optional)
             'dashboardRemote': {...},    where the federated module of the dashboards is
             'typeList': [...],           the object types the template defines, under its name
             'objectProvide': {...},      the objects it provides to the object registry
@@ -57,8 +58,16 @@ API_KIND_LIST = ['query', 'command']
 
 # sync: the call is answered when the api is done. async: the call is
 # answered at once with a job, which runs in the instance's queue; the job is
-# asked for its state and result (GET /job/get)
-API_EXECUTION_LIST = ['sync', 'async']
+# asked for its state and result (GET /job/get).
+# stream: an api whose answer is read while it is made: it emits frames
+# (ServiceContext.stream_emit) before it returns its result. a caller that
+# listens (a channel of a backend service subsystem; another instance that hands its own
+# stream on) reads the frames as they are made, then the result; a caller
+# that does not is answered like the caller of an async api, with a job, and
+# the frames are made for nobody
+API_EXECUTION_LIST = ['sync', 'async', 'stream']
+# the executions answered with a job to a caller that does not wait
+API_EXECUTION_JOB_LIST = ['async', 'stream']
 
 # who a call comes from, as the runtime knows it. page: an http request (the
 # page through the development server, or any http client of the backend).
@@ -71,6 +80,15 @@ API_EXECUTION_LIST = ['sync', 'async']
 CALLER_KIND_LIST = ['page', 'service', 'kernel', 'public']
 # what an api is answered to when it does not say: everybody the backend knows, never public
 CALLER_KIND_DEFAULT_LIST = ['page', 'service', 'kernel']
+
+# what an account link may ask of an api (@react-doc/backend_remote/account-link/doc/README.md): a
+# link is an address anyone holding it uses an app with, as the account that issued it, reading
+# only or reading and changing. read: a link asks it. edit: a link that gives edit asks it.
+# none: no link asks it (what is of the account itself). AN API THAT DOES NOT SAY IS NONE: a
+# script that has not said how it keeps a link inside its app answers no link. a stream api
+# says edit or none. only a backend with a door for links makes such a caller (a backend
+# service subsystem of a remote backend): the backend of a desk has none
+LINK_ACCESS_LIST = ['read', 'edit', 'none']
 
 # the two kinds of services (doc_page_impl_service.md#app-services-and-infra-services):
 # app: serves documents and dashboards, keeps its state in infra services.
@@ -112,7 +130,8 @@ STORAGE_OPERATION_LIST = ['versionCreate', 'versionList', 'checkout', 'versionDe
 DOC_PAGE_META_DIR_NAME = '.doc-page'
 
 EXPOSE_NAME_STANDARD_LIST = ['meta', 'configDefineList', 'dependencyList', 'infra', 'execution', 'lifecycle', 'instance',
-                             'dashboardList', 'compList', 'dashboardRemote', 'typeList', 'objectProvide', 'requireList']
+                             'dashboardList', 'compList', 'libraryList', 'dashboardRemote', 'typeList', 'objectProvide',
+                             'requireList']
 
 # ---------- the object registry (doc_page_impl_obj.md) ----------
 
@@ -181,6 +200,11 @@ class ServiceCaller:
                           (nobody signs in there) and for public. through a
                           chain of instances it stays the account the chain
                           began with
+    link                  the account link the call was made by, where the
+                          backend has a door for them: { linkId, permission:
+                          read | edit, app } (user.link); None for a session.
+                          whoever holds the link acts as user, in the app
+                          named, and a script keeps what it answers inside it
     client_instance_id    the running page that sent the request, where the
                           backend is told ('' otherwise): a name, never a credential
     """
@@ -192,6 +216,13 @@ class ServiceCaller:
         self.chain = tuple(chain)
         self.user = dict(user) if user else None
         self.client_instance_id = client_instance_id
+
+    @property
+    def link(self):
+        """The account link the call was made by ({ linkId, permission, app }), None
+        for a call of a session. A copy: what a script does with it changes nothing."""
+        link = (self.user or {}).get('link')
+        return dict(link) if isinstance(link, dict) else None
 
     def info_get(self):
         info = {'kind': self.kind, 'serviceId': self.service_id, 'dashboardServiceId': self.dashboard_service_id}
@@ -228,14 +259,18 @@ class InfraClient:
         db.call('query', {'sql': '...'})  # the same, as a mapping
         db.resolve()                       # the instance the calls go to, as listed
         db.is_available()                  # whether a ready instance provides it
+
+    call() takes what service_call takes beside the target: is_stream_passed
+    (the frames of a stream api of the infra go where the frames of the api
+    being run go) and secret (what the call carries that is kept nowhere).
     """
 
     def __init__(self, context, name):
         self.context = context
         self.name = name
 
-    def call(self, api, params=None):
-        return self.context.service_call({'infra': self.name}, api, params)
+    def call(self, api, params=None, is_stream_passed=False, secret=None):
+        return self.context.service_call({'infra': self.name}, api, params, is_stream_passed=is_stream_passed, secret=secret)
 
     def resolve(self):
         return self.context.service_resolve({'infra': self.name})
@@ -276,6 +311,12 @@ class ServiceContext:
                         {} on a desk
     caller              the ServiceCaller of the api being run in this thread;
                         None outside an api (start, stop, run, a thread of its own)
+    stream_emit(frame)  one frame of a stream api, sent to whoever listens to the
+                        call being run; nothing when nobody does
+    stream_is_open      False once nobody listens any more (the listener went away):
+                        a stream api stops making what nobody reads
+    secret              what the call being run carries that is kept nowhere (a key
+                        of the person's own): a mapping, {} when it carries none
     infra(name)         an InfraClient of an infra service of dependency_list
     infra_require(name) adds an infra service to dependency_list at runtime, when allowed
     log(...)            a log record of this instance, through the kernel into the logging infra
@@ -317,15 +358,57 @@ class ServiceContext:
         """The async job being run in this thread, so the api can report its progress; None otherwise."""
         return getattr(self._local, 'job', None)
 
-    def call_enter(self, caller, job):
-        """Set by the runtime around every api it runs; answers what call_exit restores."""
-        previous = (self.caller, self.job_current)
+    @property
+    def stream_current(self):
+        """Where the frames of the api being run go: a sink of the runtime
+        (emit(frame), is_open, descriptor), or None when nobody listens."""
+        return getattr(self._local, 'stream', None)
+
+    @property
+    def secret(self):
+        """What the call being run carries that is kept nowhere: a mapping, {} for none.
+        A runtime never writes it into a row or a log, and neither does a script."""
+        return getattr(self._local, 'secret', None) or {}
+
+    def call_enter(self, caller, job, stream=None, secret=None):
+        """Set by the runtime around every api it runs; answers what call_exit restores.
+        stream: the sink of a stream call that is listened to; secret: what the
+        call carries that is kept nowhere."""
+        previous = (self.caller, self.job_current, self.stream_current, getattr(self._local, 'secret', None))
         self._local.caller = caller
         self._local.job = job
+        self._local.stream = stream
+        self._local.secret = secret
         return previous
 
     def call_exit(self, previous):
-        self._local.caller, self._local.job = previous
+        # a runtime written before streams hands back what it was handed then: (caller, job)
+        previous = tuple(previous) + (None, None)
+        self._local.caller, self._local.job, self._local.stream, self._local.secret = previous[:4]
+
+    # ---------- a stream api ----------
+
+    def stream_emit(self, frame):
+        """One frame of the stream api being run: any json value, sent to whoever
+        listens to the call. Nothing when nobody listens (the call was made
+        without a channel), so an api is written once for both."""
+        stream = self.stream_current
+        if stream is not None:
+            stream.emit(frame)
+
+    @property
+    def stream_is_open(self):
+        """Whether somebody still listens to the stream api being run: False once the
+        listener went away (its channel closed), and when nobody ever listened.
+        An api that makes something costly frame by frame stops when it turns False
+        after having been True (stream_is_listened says whether anybody ever did)."""
+        stream = self.stream_current
+        return stream is not None and bool(getattr(stream, 'is_open', True))
+
+    @property
+    def stream_is_listened(self):
+        """Whether the call being run was made with a listener at all."""
+        return self.stream_current is not None
 
     def path_get(self, name):
         """A file of the instance's folder."""
@@ -397,10 +480,17 @@ class ServiceContext:
 
     # ---------- calls of other instances ----------
 
-    def service_call(self, target, api, params=None):
+    def service_call(self, target, api, params=None, is_stream_passed=False, secret=None):
         """Calls an api of another instance, as this instance: what a sync api
         returned, the job of an async one; raises ServiceError with the call's
         code when it fails.
+
+        is_stream_passed: the callee is a stream api, and its frames go where
+        the frames of the api being run go (this instance hands its own stream
+        on, and waits for the result of the callee like for a sync api). Without
+        it a stream api is called like an async one.
+        secret: what the call carries that is kept nowhere (context.secret of
+        the api being run, handed on).
 
         target is { serviceId } (that instance), { templateId, versionId? }
         (an instance created from that template, at that version; this
@@ -409,9 +499,15 @@ class ServiceContext:
         list). The callee reads this instance as its context.caller. A sync
         call waits apiWaitSecondMax at most.
         """
-        result = self._runtime.api_call(target, api, params, self._caller_self_get())
+        extra = {}
+        if is_stream_passed:
+            extra['stream'] = self.stream_current
+            extra['is_stream_passed'] = True
+        if secret:
+            extra['secret'] = secret
+        result = self._runtime.api_call(target, api, params, self._caller_self_get(), **extra)
         if result['code'] != 0:
-            raise ServiceError(result['code'], result.get('message', ''))
+            raise ServiceError(result['code'], result.get('message', ''), result.get('data'))
         return result['data']
 
     def service_job_get(self, service_id, job_id):
@@ -564,13 +660,18 @@ def returns(type, description='', schema=None):
 
 
 def api(kind='query', execution='sync', description='', params=(), result=None,
-        callerKindList=None, isQueued=True):
+        callerKindList=None, isQueued=True, linkAccess=None):
     """Marks a method of a Service class as an api of the service.
 
     callerKindList  who may call it: page, service, kernel (None: all three), and
                     public (anybody, without an account: never by default).
                     ['service']: an api for other instances only, never answered
                     to the page (credentials, a principal)
+    linkAccess      what an account link may ask of it (LINK_ACCESS_LIST): read,
+                    edit, or none for what is of the account itself (its keys, its
+                    links). None: none too. an api is opened to links by saying
+                    so, once its script answers a link only what is of the app of
+                    the link (context.caller.link)
     isQueued        True: run in the instance's queue, one api at a time.
                     False: run at once in the thread of the caller (an http
                     request, the calling instance), beside whatever the queue
@@ -588,6 +689,7 @@ def api(kind='query', execution='sync', description='', params=(), result=None,
             'result': result,
             'callerKindList': list(callerKindList) if callerKindList is not None else list(CALLER_KIND_DEFAULT_LIST),
             'isQueued': isQueued,
+            'linkAccess': linkAccess,
         }
         return method
 
@@ -662,6 +764,7 @@ def expose_build(service_class, label, dir_path):
         raise ServiceDefineError(f'{label}: apiList is not declared in expose; mark the methods with @api')
     dashboard_list = _dashboard_list_normalize(expose.get('dashboardList'), label)
     comp_list = _comp_list_normalize(expose.get('compList'), label, dashboard_list)
+    library_list = _library_list_normalize(expose.get('libraryList'), label, dashboard_list + comp_list)
     api_list = _api_list_build(service_class, label)
     hook_list = [name for name, method in HOOK_METHOD_BY_NAME.items() if getattr(service_class, method) is not getattr(Service, method)]
     return {
@@ -678,7 +781,9 @@ def expose_build(service_class, label, dir_path):
         'apiList': api_list,
         'dashboardList': dashboard_list,
         'compList': comp_list,
-        'dashboardRemote': _dashboard_remote_normalize(expose.get('dashboardRemote'), label, dir_path, dashboard_list + comp_list),
+        'libraryList': library_list,
+        'dashboardRemote': _dashboard_remote_normalize(expose.get('dashboardRemote'), label, dir_path,
+                                                       dashboard_list + comp_list + library_list),
         'typeList': type_define_list_normalize(expose.get('typeList'), f'{label}: expose.typeList'),
         'objectProvide': _object_provide_normalize(expose.get('objectProvide'), label, api_list),
         'requireList': _require_list_normalize(expose.get('requireList'), label),
@@ -867,18 +972,42 @@ def _api_list_build(service_class, label):
             raise ServiceDefineError(f'{place}: isQueued must be true or false')
         if declared['execution'] == 'async' and not declared['isQueued']:
             raise ServiceDefineError(f'{place}: an async api runs as a job of the queue; isQueued cannot be false')
+        link_access = declared.get('linkAccess')
+        if link_access is not None and link_access not in LINK_ACCESS_LIST:
+            raise ServiceDefineError(f'{place}: linkAccess must be one of {", ".join(LINK_ACCESS_LIST)}')
+        if link_access == 'read' and declared['execution'] == 'stream':
+            raise ServiceDefineError(f'{place}: a stream api is asked by a link that gives edit: linkAccess is edit or none')
         api_list.append({
             'name': name,
             'kind': declared['kind'],
             'execution': declared['execution'],
             'callerKindList': caller_kind_list,
             'isQueued': declared['isQueued'],
+            # what an account link may ask of it: what the script said, none where it said nothing
+            'linkAccess': api_link_access_get(declared),
             'description': declared['description'],
             'paramList': [_param_normalize(item, f'{place} param {index}') for index, item in enumerate(declared['params'])],
             'result': _result_normalize(declared['result'], f'{place} result'),
         })
     api_list.sort(key=lambda item: item['name'])
     return api_list
+
+
+def api_link_access_get(api_define):
+    """What an account link may ask of an api: read, edit or none.
+
+    What its declaration says (linkAccess). A declaration that does not say (one
+    made before links, too) is none: an api is opened to links by its script,
+    never by its kind. A stream api is edit or none: what listens to one is a
+    channel, which a link that only reads does not open. Anything that does not
+    read is none.
+    """
+    link_access = api_define.get('linkAccess')
+    if link_access not in LINK_ACCESS_LIST:
+        return 'none'
+    if link_access == 'read' and api_define.get('execution') == 'stream':
+        return 'none'
+    return link_access
 
 
 def _param_normalize(item, place):
@@ -950,12 +1079,13 @@ def _dashboard_list_normalize(dashboard_list, label):
 
 
 def _dashboard_remote_normalize(remote, label, dir_path, module_comp_list):
-    """Where the federated module of the dashboards and of the further
-    components (compList) is; None for a script with neither."""
+    """Where the federated module of the dashboards, of the further
+    components (compList) and of the libraries (libraryList) is; None for a
+    script with none of them."""
     place = f'{label}: expose.dashboardRemote'
     if len(module_comp_list) == 0:
         if remote is not None:
-            raise ServiceDefineError(f'{place} goes with dashboardList or compList; the script declares no component')
+            raise ServiceDefineError(f'{place} goes with dashboardList, compList or libraryList; the script declares none')
         return None
     if not isinstance(remote, dict):
         raise ServiceDefineError(f'{place} must be a mapping {{ dir, entry, container, module }}')
@@ -1003,6 +1133,41 @@ def _comp_list_normalize(comp_list, label, dashboard_list):
             'label': comp.get('label') or comp_id,
             'description': comp.get('description', ''),
             'objectView': object_view_normalize(comp.get('objectView'), f'{place}[{index}].objectView'),
+        })
+    return result
+
+
+def _library_list_normalize(library_list, label, module_comp_list):
+    """The libraries of the module: exports that are no components, code a page
+    runs to work the service (a client that knows its apis, a loop over them).
+    [{ id, export, label, description }], the ids unique among the dashboards'
+    and the components' too: one module, one set of ids. A page loads one by
+    its id from an instance of the template and gets the export as it is."""
+    place = f'{label}: expose.libraryList'
+    if library_list is None:
+        return []
+    if not isinstance(library_list, list):
+        raise ServiceDefineError(f'{place} must be a list of libraries, or absent')
+    id_set = {item['id'] for item in module_comp_list}
+    result = []
+    for index, library in enumerate(library_list):
+        if not isinstance(library, dict):
+            raise ServiceDefineError(f'{place}[{index}] must be a mapping')
+        library_id = library.get('id')
+        if not isinstance(library_id, str) or not REGEX_DASHBOARD_ID.match(library_id):
+            raise ServiceDefineError(f'{place}[{index}].id must start with a lowercase letter, then letters, digits, -')
+        if library_id in id_set:
+            raise ServiceDefineError(f'{place}: {library_id} is declared twice (the ids of dashboardList, compList and libraryList are one set)')
+        id_set.add(library_id)
+        export_name = library.get('export')
+        if not isinstance(export_name, str) or export_name == '':
+            raise ServiceDefineError(f'{place}[{index}].export must name the export of the module')
+        result.append({
+            **library,
+            'id': library_id,
+            'export': export_name,
+            'label': library.get('label') or library_id,
+            'description': library.get('description', ''),
         })
     return result
 
@@ -1317,6 +1482,7 @@ def openrpc_document_build(expose, info_extra):
             'x-execution': item['execution'],
             'x-callerKindList': item['callerKindList'],
             'x-isQueued': item['isQueued'],
+            'x-linkAccess': api_link_access_get(item),
         })
     return {
         'openrpc': '1.3.2',

@@ -1,0 +1,22 @@
+/* The frame a drawing runs in (../../doc/README.md#the-frame-a-drawing-runs-in): as wide as its
+   place, as high as what it draws; nothing of its own around it, the drawing brings its look. */
+
+.ai-draw-frame-host {
+	position: relative;
+	min-width: 0;
+}
+
+.ai-draw-frame {
+	display: block;
+	width: 100%;
+	border: 0;
+	background: transparent;
+}
+
+.ai-draw-frame-wait {
+	position: absolute;
+	top: 50%;
+	left: 0;
+	transform: translateY(-50%);
+	pointer-events: none;
+}

@@ -1,0 +1,9 @@
+# The side panel of the package's doc page.
+sidePanelById:
+  main:
+    tree:
+      - doc: ~ai-utils/doc/README.md
+        text: ai-utils
+        children:
+          - doc: ~ai-utils/doc/demo.md
+            text: Chat panel, demonstrated

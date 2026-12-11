@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { Activity, RotateCcw, Save } from 'lucide-react';
 import { NumValue, SegmentedControl } from '@wwf971/react-comp-misc';
@@ -6,22 +6,27 @@ import { timeTextDisplay } from '@wwf971/react-doc';
 import { RowMenuButton } from '../../../console/comp-mdx/kit/RemoteDialog.jsx';
 import { LinkButton, PlaceHead, SectionHead, timeShort } from '../../../console/comp-mdx/kit/RemotePlace.jsx';
 import { CellNumber, CellText, Fact, FactGrid, RemoteTable, StatusBadge } from '../../../console/comp-mdx/kit/RemoteTable.jsx';
-import { HEALTH_TONE_BY_ID, KIND_LABEL_BY_ID, apiIsPageCallable, configValueRead, countText, placeBuild, templateStateText } from './service-format.js';
+import { HEALTH_TONE_BY_ID, KIND_LABEL_BY_ID, apiIsPageCallable, configValueRead, countText, instancePauseSays, placeBuild, templateStateText } from './service-format.js';
+import { ManageView } from './ServiceManage.jsx';
+import { panelDefineGet } from './ServiceModule.js';
 import { templateLabelGet } from './ServiceNav.js';
 import { ApiTable } from './ServicePlaceTemplate.jsx';
 import { InstanceState } from './ServicePlaceTop.jsx';
 
 // The place of one instance: what it is (its name, its state, what it was made of), then, one at a
 // time, its settings (the config of the instance, changed as a draft and saved once), the apis of
-// its template (a click calls one), and its health (what its provider says it holds that costs now).
-// Its state is a state, not a button: Enabled | Disabled, the one it is in marked, a click on the
-// other asking first.
+// its template (a click calls one), its health (what its provider says it holds that costs now),
+// and, where its service brings one, the panel the service manages an instance with (Manage:
+// ServiceManage.jsx). Its state is a state, not a button: Enabled | Disabled, the one it is in
+// marked, a click on the other asking first.
 
 const VIEW_LIST = [
 	{ value: 'setting', label: 'Settings' },
 	{ value: 'api', label: 'Apis' },
 	{ value: 'health', label: 'Health' },
 ];
+// offered only for an instance whose template brings a module with a dashboard to manage it with
+const VIEW_MANAGE = { value: 'manage', label: 'Manage' };
 const ENABLE_LIST = [
 	{ value: 'on', label: 'Enabled' },
 	{ value: 'off', label: 'Disabled' },
@@ -35,13 +40,22 @@ const BOOLEAN_LIST = [
 
 export const PlaceInstance = observer(function PlaceInstance({ store, go, serviceId }) {
 	const instance = store.instanceGet(serviceId);
-	const view = VIEW_LIST.some((one) => one.value === store.instanceView) ? store.instanceView : 'setting';
+	const template = store.templateOfInstanceGet(instance);
+	const panelDefine = panelDefineGet(template);
+	const viewList = panelDefine ? [...VIEW_LIST, VIEW_MANAGE] : VIEW_LIST;
+	const view = viewList.some((one) => one.value === store.instanceView) ? store.instanceView : 'setting';
+	// the panel of the service is drawn once its view was opened, and kept while another view of
+	// the same instance shows, so the reader finds it as it was left
+	const [manageSeenId, manageSeenIdSet] = useState('');
+	useEffect(() => {
+		if (view === 'manage' && manageSeenId !== serviceId) manageSeenIdSet(serviceId);
+	}, [view, serviceId, manageSeenId]);
 	// the health is the provider's to say: asked once when its view is first opened
 	useEffect(() => {
 		if (instance && view === 'health' && !store.healthGet(serviceId)) void store.healthAsk(serviceId);
 	}, [store, serviceId, view, Boolean(instance)]);  // eslint-disable-line react-hooks/exhaustive-deps
 	if (!instance) return null;
-	const template = store.templateOfInstanceGet(instance);
+	const pauseSays = instancePauseSays(instance, template);
 	const health = store.healthGet(serviceId);
 	const apiCount = (template?.expose?.apiList ?? []).length;
 	const settingCount = (template?.expose?.configDefineList ?? []).length;
@@ -51,7 +65,7 @@ export const PlaceInstance = observer(function PlaceInstance({ store, go, servic
 	const enableAsk = (isEnabled) => store.dialogOpen({ kind: 'enable', serviceId, isEnabled, label: instance.name });
 	return (
 		<div className="doc-console-place">
-			<PlaceHead title={instance.name} says={instance.description || instance.message}>
+			<PlaceHead title={instance.name} says={pauseSays || instance.description || instance.message}>
 				<InstanceState instance={instance} />
 				<SegmentedControl
 					data={{ valueSelected: instance.isEnabled === false ? 'off' : 'on', segList: ENABLE_LIST }}
@@ -69,7 +83,7 @@ export const PlaceInstance = observer(function PlaceInstance({ store, go, servic
 						? <LinkButton title="Open the template it was made of" onClick={() => go(placeBuild('template', template.templateId))}>{templateLabelGet(template)}</LinkButton>
 						: <span className="doc-console-cell-sub">{instance.template?.name || '—'}</span>}
 				</Fact>
-				<Fact label="Its template" title={`made at the version ${instance.template?.versionId ?? ''}`}>{templateStateText(instance)}</Fact>
+				<Fact label="Its template" title={`${pauseSays ? `${pauseSays} ` : ''}Made at the version ${instance.template?.versionId ?? ''}`}>{templateStateText(instance)}</Fact>
 				<Fact label="Kind">{KIND_LABEL_BY_ID[instance.kind] ?? instance.kind}{instance.infraName ? ` · provides ${instance.infraName}` : ''}</Fact>
 				<Fact label="Made">{timeTextDisplay(instance.timeCreated)}</Fact>
 				{instance.provision?.mode === 'auto' ? <Fact label="Made by" title={`${instance.provision.requiredBy || 'an instance of yours'} requires ${instance.provision.infra}, and none of your instances provided it`}>the subsystem</Fact> : null}
@@ -87,7 +101,7 @@ export const PlaceInstance = observer(function PlaceInstance({ store, go, servic
 			</FactGrid>
 			<SectionHead>
 				<SegmentedControl
-					data={{ valueSelected: view, segList: VIEW_LIST.map((one) => ({ value: one.value, label: countByView[one.value] === undefined ? one.label : `${one.label} ${countByView[one.value]}` })) }}
+					data={{ valueSelected: view, segList: viewList.map((one) => ({ value: one.value, label: countByView[one.value] === undefined ? one.label : `${one.label} ${countByView[one.value]}` })) }}
 					config={{ widthModeSegment: 'auto' }}
 					onEvent={(eventType, eventData) => { if (eventType === 'valueSelectedChange') store.instanceViewSet(eventData.valueSelected); }}
 				/>
@@ -98,6 +112,7 @@ export const PlaceInstance = observer(function PlaceInstance({ store, go, servic
 				) : null}
 				{view === 'health' && health?.timeAsked ? <span className="doc-console-section-says">asked {timeTextDisplay(new Date(health.timeAsked), { part: 'second', isYearShown: false })}{health.message ? ` · ${health.message}` : ''}</span> : null}
 				{view === 'api' ? <span className="doc-console-section-says">A click calls an api of this instance, as you.</span> : null}
+				{view === 'manage' ? <span className="doc-console-section-says" title={panelDefine.description}>The panel {templateLabelGet(template)} itself brings for an instance: what it keeps, and what is done with it.</span> : null}
 			</SectionHead>
 			{view === 'setting' ? <SettingView store={store} instance={instance} template={template} /> : null}
 			{view === 'api' ? (
@@ -108,6 +123,9 @@ export const PlaceInstance = observer(function PlaceInstance({ store, go, servic
 				/>
 			) : null}
 			{view === 'health' ? <HealthTable store={store} health={health} /> : null}
+			{panelDefine && (view === 'manage' || manageSeenId === serviceId)
+				? <ManageView key={serviceId} store={store} instance={instance} template={template} define={panelDefine} isShown={view === 'manage'} />
+				: null}
 		</div>
 	);
 });

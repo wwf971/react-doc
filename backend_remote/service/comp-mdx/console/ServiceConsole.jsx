@@ -2,7 +2,7 @@ import { observer } from 'mobx-react-lite';
 import { PlaceActionList } from '../../../console/comp-mdx/kit/RemotePlace.jsx';
 import { placeRead } from './service-format.js';
 import { ServiceDialog, ServiceMenu } from './ServiceDialog.jsx';
-import { serviceNavProviderBuild } from './ServiceNav.js';
+import { serviceNavProviderBuild, templateViewOfPath } from './ServiceNav.js';
 import { PlaceInstance } from './ServicePlaceInstance.jsx';
 import { PlaceTemplate } from './ServicePlaceTemplate.jsx';
 import { ACTION_SAYS, PlaceInfra, PlaceInstanceList, PlaceRoot, PlaceTemplateList } from './ServicePlaceTop.jsx';
@@ -22,7 +22,7 @@ const ServicePlace = observer(function ServicePlace({ store, go, path }) {
 	const place = placeRead(path);
 	if (!place.section) return <PlaceRoot store={store} go={go} />;
 	if (place.section === 'action') return <PlaceActionList store={store} says={ACTION_SAYS} />;
-	if (place.section === 'template') return place.id ? <PlaceTemplate store={store} go={go} templateId={place.id} /> : <PlaceTemplateList store={store} go={go} />;
+	if (place.section === 'template') return place.id ? <PlaceTemplate store={store} go={go} templateId={place.id} viewAt={templateViewOfPath(path)} /> : <PlaceTemplateList store={store} go={go} />;
 	if (place.section === 'instance') return place.id ? <PlaceInstance store={store} go={go} serviceId={place.id} /> : <PlaceInstanceList store={store} go={go} />;
 	if (place.section === 'infra') return <PlaceInfra store={store} go={go} />;
 	return null;

@@ -19,6 +19,7 @@ import {
   serviceRequireStateBuild,
   serviceTargetClean,
 } from '../lib/doc-service-backend.js';
+import { authLinkDoorAnswerRead, authLinkRefusalRead } from './DocAuthStore.js';
 import { clientInstanceIdGet } from '../lib/doc-client-instance.js';
 import { dashboardDataTextBuild } from '../../../comp-doc/service/service-dashboard-data.js';
 
@@ -104,6 +105,7 @@ import { dashboardDataTextBuild } from '../../../comp-doc/service/service-dashbo
 
 export const serviceEventTypeList = [
   'serviceApiCallRequest',
+  'serviceApiStreamRequest',
   'serviceJobGetRequest',
   'serviceResolveRequest',
   'serviceBindRequest',
@@ -182,6 +184,8 @@ export type ServiceBackendType = {
   driver: {
     configProblemGet?: (config: Record<string, any>) => string;
     clientCreate: (input: { backend: any; credentialGet?: () => Promise<ServiceResult>; clientInstanceIdGet: () => string }) => any;
+    // optional: an api answered to anybody, asked without a session (publicCall of the store)
+    publicApiCall?: (config: Record<string, any>, serviceId: string, api: string, params: Record<string, any>) => Promise<ServiceResult>;
   };
 };
 
@@ -191,6 +195,10 @@ type AuthStoreReader = {
   sessionGet: (ref: string) => { status: string; identity?: { subject?: string; userName?: string; roleList?: string[] }; timeSignedIn?: number };
   sessionIsPending?: (ref: string) => boolean;
   credentialGet: (ref: string, options: { consumer: { kind: string; id: string; label: string }; isFresh?: boolean }) => Promise<ServiceResult>;
+  // a session of a link (doc_page_impl_auth.md#a-session-of-a-link): the link the tab uses the account
+  // through, and what a backend answered a request of it handed on (a link revoked or ended ends its session)
+  sessionLinkGet?: (ref: string) => { linkId: string; permission: string; app: string } | null;
+  linkRefusalTake?: (ref: string, result: { code?: number; data?: any }) => boolean;
 };
 
 export type ServiceDependency = { name: string; isRequired?: boolean; onUnavailable?: 'report' | 'reject' };
@@ -209,6 +217,11 @@ export type DashboardProblemKind =
   | 'moduleError';
 
 type PendingState = { status: 'idle' | 'submitting' | 'error'; message: string };
+
+// through a link (doc_page_impl_auth.md#a-session-of-a-link): what is said of a service the
+// account of the link has no instance of, and of an instance somebody tries to make or change
+const SERVICE_LINK_UNUSED_TEXT = 'this account has not used this service yet';
+const SERVICE_LINK_WRITE_TEXT = 'A link makes and changes no instance of a service: that is done by the person signed in.';
 
 const pendingIdle = (): PendingState => ({ status: 'idle', message: '' });
 
@@ -244,6 +257,16 @@ export type ServiceLogState = {
 export type DashboardProblem = { kind: DashboardProblemKind; message: string };
 
 type ModuleState = { status: 'loading' | 'done' | 'error'; module?: any; message: string; entryUrl: string };
+
+// what a call may carry beside its target, its api and its parameters
+//   secret    what the call carries that is kept nowhere (a key of the person's own): handed to the
+//             api with that call, written by no backend
+export type ServiceCallOption = { secret?: Record<string, any> };
+// a call that is listened to: onFrame for each frame a stream api emits, as it is made; signal: the
+// page stops listening (the call answers -11, and whoever emits stops when it finds nobody there)
+export type ServiceStreamOption = ServiceCallOption & { onFrame?: (frame: any) => void; signal?: AbortSignal };
+const SERVICE_CODE_STOPPED = -11;
+const JOB_POLL_MS = 400;
 
 type DocEvent = { type: string; data: Record<string, any>; source: Record<string, any> };
 
@@ -578,6 +601,15 @@ export class DocServiceStore {
     return String(backend?.auth?.provider ?? '');
   }
 
+  // the auth provider a call of a target is asked as (frontend:{id}): the one the backend it goes
+  // to names. '' for the backend of the development server, and for a backend that names none.
+  // what a component asks the auth layer about for a service it works with: who is signed in,
+  // what a link gives (authStore.sessionAccessGet)
+  providerRefOfTargetGet(target: ServiceTarget): string {
+    const route = this.backendRouteGet(target);
+    return this.backendProviderRefGet(this.serviceDeclared.backendList.find((one) => String(one.id) === route.backendId));
+  }
+
   // the state of a backend that was not asked yet: what its declaration alone says
   private backendStateInitialGet(backend: any): ServiceBackendState {
     const problem = this.backendDeclareProblemGet(backend);
@@ -618,14 +650,28 @@ export class DocServiceStore {
   get requireList(): ServiceRequire[] {
     const local = this.backendLocalAsCandidate;
     const candidateList = [...(local ? [local] : []), ...this.backendList];
-    return this.serviceDeclared.requireList.map((require) => ({
-      template: String(require.template),
-      backend: String(require.backend ?? ''),
-      isRequired: require.isRequired !== false,
-      note: String(require.note ?? ''),
-      docPageAlias: String(require.docPageAlias ?? ''),
-      state: serviceRequireStateBuild(require, candidateList) as ServiceRequire['state'],
-    }));
+    return this.serviceDeclared.requireList.map((require) => {
+      const state = serviceRequireStateBuild(require, candidateList) as ServiceRequire['state'];
+      // through a link nothing is listed but what the account uses, and no instance is made: a
+      // template without an instance is said as it is for whoever holds the link
+      const isUnused = (state.status === 'templateMissing' || state.status === 'noInstance') && this.backendIsOfLink(state.backendId);
+      return {
+        template: String(require.template),
+        backend: String(require.backend ?? ''),
+        isRequired: require.isRequired !== false,
+        note: String(require.note ?? ''),
+        docPageAlias: String(require.docPageAlias ?? ''),
+        state: isUnused ? { ...state, status: 'noInstance', message: SERVICE_LINK_UNUSED_TEXT } : state,
+      };
+    });
+  }
+
+  // whether a declared backend is asked through a link now (the session of its auth provider is of
+  // one): it answers no registry then, and nothing of it is made or changed
+  private backendIsOfLink(backendId: string): boolean {
+    const backend = this.serviceDeclared.backendList.find((one) => String(one.id) === backendId);
+    const ref = this.backendProviderRefGet(backend);
+    return Boolean(ref && this.authStore?.sessionLinkGet?.(ref));
   }
 
   // the requirement of a template name: the first the doc pages say
@@ -768,14 +814,21 @@ export class DocServiceStore {
         return;
       }
     }
-    let registry = await clientCall(() => client.registryGet());
+    // a tab that uses the account through a link is answered no registry (a backend lists that
+    // route for no link): what the doc pages rely on there is found one by one
+    const isLink = Boolean(ref && authStore?.sessionLinkGet?.(ref));
+    let registry = isLink ? await this.backendRegistryOfLinkGet(backendId, client) : await clientCall(() => client.registryGet());
     // refused for want of a role: asked once more with a credential made anew, which says the
     // roles of the account as they are now
-    if (registry.code === SERVICE_BACKEND_CODE_REFUSED && registry.data?.reason === 'roleRequired' && ref) {
+    if (!isLink && registry.code === SERVICE_BACKEND_CODE_REFUSED && registry.data?.reason === 'roleRequired' && ref) {
       this.backendFreshNextSet.add(backendId);
       registry = await clientCall(() => client.registryGet());
     }
     if (registry.code !== 0) {
+      // a link the backend refuses as revoked or ended: the auth layer ends its session. what a
+      // link that is still good is refused with is a refusal of this backend alone, in words (a
+      // backend that opens no door for links among them)
+      if (isLink) registry = this.linkAnswerRead(ref, registry);
       this.backendStateSet(backendId, { ...serviceBackendStateOfAnswerGet(registry), info } as Partial<ServiceBackendState>);
       return;
     }
@@ -786,6 +839,64 @@ export class DocServiceStore {
       templateList: registry.data?.templateList ?? [],
       instanceList: registry.data?.instanceList ?? [],
       infraList: registry.data?.infraList ?? [],
+    });
+  }
+
+  // what a link learns of a backend in the place of its registry, by the routes a backend answers
+  // a link: for every service template the doc pages rely on there, the template (its module, what
+  // it exposes) and the instance a call of it goes to. so a requirement is met, a call finds its
+  // instance and the module of a template is loaded as for a person signed in; what the account
+  // holds beside is not listed. answers as registryGet: { account, templateList, instanceList, infraList }
+  private async backendRegistryOfLinkGet(backendId: string, client: any): Promise<ServiceResult> {
+    const templateList: any[] = [];
+    const instanceList: any[] = [];
+    const nameList = [...new Set(this.serviceDeclared.requireList
+      .filter((require) => !require.backend || String(require.backend) === backendId)
+      .map((require) => String(require.template ?? '')).filter(Boolean))];
+    for (const templateName of nameList) {
+      const found = await this.backendTargetOfLinkGet(client, { templateName });
+      // the link is not taken, the backend opens no door for links, or is not reached: said of
+      // the backend as a whole
+      if (found.failure) return found.failure;
+      if (found.template && !templateList.some((one) => one.templateId === found.template.templateId)) templateList.push(found.template);
+      if (found.instance) instanceList.push(found.instance);
+    }
+    return { code: 0, message: '', data: { account: null, templateList, instanceList, infraList: [] } };
+  }
+
+  // what a link learns of one target at a backend: the instance a call of it goes to (the routes
+  // a backend answers a link: an instance resolved), then the template of that instance by its id
+  // (its module, what it exposes). an account that has no instance of it is answered neither
+  //   -> { instance?, template?, failure? }   failure: an answer that says something of the backend
+  //      itself (the link is over, the backend takes no link, is not reached)
+  private async backendTargetOfLinkGet(client: any, target: any): Promise<{ instance?: any; template?: any; failure?: ServiceResult }> {
+    const isOfBackend = (result: ServiceResult) => result.code === SERVICE_BACKEND_CODE_SIGN_IN || result.code === SERVICE_BACKEND_CODE_UNREACHABLE
+      || (result.code === SERVICE_BACKEND_CODE_REFUSED && result.data?.reason !== 'linkNotAllowed' && result.data?.reason !== 'linkReadOnly');
+    const resolved = await clientCall(() => client.instanceResolve(target));
+    if (resolved.code !== 0) return isOfBackend(resolved) ? { failure: resolved } : {};
+    const instance = resolved.data;
+    const templateId = String(instance?.template?.templateId ?? '');
+    if (!templateId || typeof client.templateGet !== 'function') return { instance };
+    const template = await clientCall(() => client.templateGet({ templateId }));
+    if (template.code !== 0) return isOfBackend(template) ? { instance, failure: template } : { instance };
+    return { instance, template: template.data ?? undefined };
+  }
+
+  // the template and the instance of a target read for a link and kept with what the backend
+  // showed, where the doc pages named no requirement for it: so the module of the template is
+  // found as for a person signed in. nothing is asked for a target already known
+  private async backendTargetOfLinkLoad(backendId: string, target: ServiceTarget): Promise<void> {
+    const backend = this.serviceDeclared.backendList.find((one) => String(one.id) === backendId);
+    const client = backend ? this.backendClientGet(backend) : undefined;
+    const state = this.backendStateById.get(backendId);
+    if (!client || !state || state.status !== 'up') return;
+    const found = await this.backendTargetOfLinkGet(client, serviceTargetClean(target));
+    const stateNow = this.backendStateById.get(backendId);
+    if (!stateNow || stateNow.status !== 'up' || (!found.instance && !found.template)) return;
+    this.backendStateSet(backendId, {
+      ...stateNow,
+      templateList: found.template && !stateNow.templateList.some((one: any) => one.templateId === found.template.templateId) ? [...stateNow.templateList, found.template] : stateNow.templateList,
+      instanceList: found.instance && !stateNow.instanceList.some((one: any) => one.serviceId === found.instance.serviceId) ? [...stateNow.instanceList, found.instance] : stateNow.instanceList,
     });
   }
 
@@ -830,7 +941,10 @@ export class DocServiceStore {
     if (problem) return { code: -1, message: problem.message };
     const client = this.backendClientGet(backend);
     if (!client) return { code: -1, message: this.backendStateById.get(backendId)?.message || `the backend ${backendId} cannot be asked` };
-    const result = await clientCall(() => call(client));
+    const ref = this.backendProviderRefGet(backend);
+    const isLink = Boolean(ref && this.authStore?.sessionLinkGet?.(ref));
+    let result = await clientCall(() => call(client));
+    if (isLink) result = this.linkAnswerRead(ref, result);
     const isSessionEnded = result.code === SERVICE_BACKEND_CODE_SIGN_IN && !result.data?.reason;
     if (isSessionEnded || result.code === SERVICE_BACKEND_CODE_UNREACHABLE || result.code === SERVICE_CODE_NOT_FOUND || result.code === SERVICE_CODE_NOT_READY) {
       void this.backendRefresh(backendId);
@@ -860,9 +974,26 @@ export class DocServiceStore {
     return { message: `no service template is named ${clean.templateName}, and no instance was made of one` };
   }
 
+  // what a backend answered a request of a link, as the page takes it: a link refused as revoked
+  // or ended is handed to the auth layer, which ends its session; what a link that is still good
+  // is refused with is said in the words of the page, as a refusal of this backend alone (a -7
+  // without a reason: a backend that opens no door for links, never the end of the link)
+  private linkAnswerRead(ref: string, result: ServiceResult): ServiceResult {
+    if (result.code !== SERVICE_BACKEND_CODE_SIGN_IN && result.code !== SERVICE_BACKEND_CODE_REFUSED) return result;
+    if (result.code === SERVICE_BACKEND_CODE_SIGN_IN) this.authStore?.linkRefusalTake?.(ref, result);
+    return this.authStore?.sessionLinkGet?.(ref) ? authLinkDoorAnswerRead(result) : authLinkRefusalRead(result);
+  }
+
   // one write of a declared backend from the tab: its pending state in settings, then that
   // backend asked again
   private async backendWrite(key: 'create' | 'update' | 'enableSet' | 'delete', backendId: string, call: (client: any) => Promise<ServiceResult>): Promise<ServiceResult> {
+    // no instance is made, changed, enabled or removed through a link: not asked at all
+    if (this.backendIsOfLink(backendId)) {
+      runInAction(() => {
+        this.settings[key] = { status: 'error', message: SERVICE_LINK_WRITE_TEXT };
+      });
+      return { code: SERVICE_BACKEND_CODE_REFUSED, message: SERVICE_LINK_WRITE_TEXT, data: { reason: 'linkNotAllowed' } };
+    }
     runInAction(() => {
       this.settings[key] = { status: 'submitting', message: '' };
     });
@@ -1302,18 +1433,150 @@ export class DocServiceStore {
   // instance whose dashboard asks, the caller as the backend records it
   // the backend is the one the target names (target.backendId), holds (a serviceId of its
   // instance list) or a requirement resolved to (a templateName); the local one otherwise
-  async apiCall(target: ServiceTarget, api: string, params: Record<string, any> | undefined, dashboardServiceId = ''): Promise<ServiceResult> {
+  async apiCall(target: ServiceTarget, api: string, params: Record<string, any> | undefined, dashboardServiceId = '', option: ServiceCallOption = {}): Promise<ServiceResult> {
     const route = this.backendRouteGet(target);
     if (!route.backendId) return { code: this.backend || this.backendList.length > 0 ? SERVICE_CODE_NOT_FOUND : -1, message: route.message || this.unavailableReason };
     if (route.backendId !== SERVICE_BACKEND_ID_LOCAL) {
-      return this.backendCall(route.backendId, (client) => client.apiCall(serviceTargetClean(target), api, params ?? {}));
+      return this.backendCall(route.backendId, (client) => client.apiCall(serviceTargetClean(target), api, params ?? {}, option.secret ? { secret: option.secret } : {}));
     }
     if (!this.backend) return { code: -1, message: this.unavailableReason };
     const local = this.targetLocalBuild(target);
     if (!local.target) return { code: SERVICE_CODE_NOT_FOUND, message: local.message };
-    const result = await this.backend.apiCall(local.target, api, params, dashboardServiceId);
+    const result = await this.backend.apiCall(local.target, api, params, dashboardServiceId, option.secret);
     this.callResultAccept(result);
     return result;
+  }
+
+  // a call that is LISTENED TO: a stream api emits frames while it makes its answer, and they are
+  // handed to option.onFrame as they are made; the promise answers the api's own result when it
+  // ended. where the backend has no way to listen (the local backend of a desk; a declared one
+  // whose driver has none) the call is answered all the same: its job is read until it is done,
+  // and no frame arrives. so a component is written once for both
+  async apiStream(target: ServiceTarget, api: string, params: Record<string, any> | undefined, option: ServiceStreamOption = {}, dashboardServiceId = ''): Promise<ServiceResult> {
+    const route = this.backendRouteGet(target);
+    if (!route.backendId) return { code: this.backend || this.backendList.length > 0 ? SERVICE_CODE_NOT_FOUND : -1, message: route.message || this.unavailableReason };
+    if (route.backendId !== SERVICE_BACKEND_ID_LOCAL) {
+      // a link that only reads is given no channel: its call is made without listening (answered
+      // all the same, by its job), so nothing is opened to be refused
+      const ref = this.backendProviderRefGet(this.serviceDeclared.backendList.find((one) => String(one.id) === route.backendId));
+      const isListenOff = Boolean(ref) && this.authStore?.sessionLinkGet?.(ref)?.permission === 'read';
+      return this.backendCall(route.backendId, (client) => (typeof client.apiStream === 'function'
+        ? client.apiStream(serviceTargetClean(target), api, params ?? {}, isListenOff ? { ...option, isListenOff: true } : option)
+        : client.apiCall(serviceTargetClean(target), api, params ?? {}, option.secret ? { secret: option.secret } : {})));
+    }
+    const called = await this.apiCall(target, api, params, dashboardServiceId, option);
+    const job = called.data;
+    const isJob = called.code === 0 && job && typeof job === 'object' && typeof job.jobId === 'string' && job.api === api && typeof job.status === 'string';
+    if (!isJob) return called;
+    for (;;) {
+      if (option.signal?.aborted) return { code: SERVICE_CODE_STOPPED, message: 'stopped' };
+      const read = await this.jobGet(String(job.serviceId), job.jobId, SERVICE_BACKEND_ID_LOCAL);
+      if (read.code !== 0) return read;
+      if (read.data?.status === 'done') return read.data.result ?? { code: -1, message: 'the job ended without a result' };
+      await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
+    }
+  }
+
+  // an api of an instance that is answered to anybody (its callerKindList holds "public"), asked
+  // without a session: what the page of whoever holds a link of a service asks. the instance is
+  // named by its id, at the backend named (the first one declared when none is): nothing of an
+  // account is read, so the registry of the backend is not asked
+  async publicCall(serviceId: string, api: string, params?: Record<string, any>, backendId = ''): Promise<ServiceResult> {
+    const backend = this.serviceDeclared.backendList.find((one) => !backendId || String(one.id) === backendId);
+    if (!backend) return { code: SERVICE_CODE_NOT_FOUND, message: backendId ? `the page has no service backend ${backendId}` : 'the page declares no service backend' };
+    const type = this.backendTypeById.get(String(backend.type ?? ''));
+    if (!type) return { code: -1, message: `the page has no service backend type ${backend.type}` };
+    if (typeof type.driver.publicApiCall !== 'function') return { code: -1, message: `a backend of the type ${backend.type} answers nothing to anybody` };
+    const publicApiCall = type.driver.publicApiCall;
+    return clientCall(() => publicApiCall(backend.config ?? {}, serviceId, api, params ?? {}));
+  }
+
+  // a service as a component works it without naming a backend: its calls, its listened calls, and
+  // the libraries of its module. what a harness of a service is handed
+  handleGet(target: ServiceTarget): { call: (api: string, params?: Record<string, any>, option?: ServiceCallOption) => Promise<ServiceResult>; stream: (api: string, params?: Record<string, any>, option?: ServiceStreamOption) => Promise<ServiceResult>; libraryLoad: (libraryId: string) => Promise<ServiceResult> } {
+    return {
+      call: (api, params, option) => this.apiCall(target, api, params, '', option ?? {}),
+      stream: (api, params, option) => this.apiStream(target, api, params, option ?? {}),
+      libraryLoad: (libraryId) => this.libraryLoad(target, libraryId),
+    };
+  }
+
+  // the instance of a template a component works with, made when the account holds none: what an
+  // app that needs one instance of a service asks before its first call. the backend is the one a
+  // requirement of the doc page names for the template -> { code, data: instance }
+  async instanceOfTemplateEnsure(templateName: string): Promise<ServiceResult> {
+    const target = { templateName } as ServiceTarget;
+    const resolved = await this.instanceResolve(target);
+    if (resolved.code !== SERVICE_CODE_NOT_FOUND) return resolved;
+    const route = this.backendRouteGet(target);
+    if (!route.backendId) return resolved;
+    // through a link no instance is made: the account of the link has none, and that is the answer
+    if (this.backendIsOfLink(route.backendId)) return { code: SERVICE_CODE_NOT_FOUND, message: SERVICE_LINK_UNUSED_TEXT };
+    const created = await this.instanceCreate({ backendId: route.backendId, templateName });
+    if (created.code !== 0) return created;
+    return this.instanceResolve(target);
+  }
+
+  // ---------- the module of a template of a declared backend ----------
+  //
+  // a template of a declared backend may bring a federated module (its dashboards, its further
+  // components, its libraries), served where whoever runs the backend registered it. one module per
+  // template and build: every instance of a template shares it there
+
+  // the template a target means at its backend, as the registry of that backend lists it
+  private templateOfTargetGet(target: ServiceTarget): { backendId: string; template: any; message: string } {
+    const route = this.backendRouteGet(target);
+    const backend = this.backendList.find((one) => one.id === route.backendId);
+    if (!backend) return { backendId: route.backendId, template: undefined, message: route.message || 'the service is at no backend a doc page declares' };
+    const clean: any = serviceTargetClean(target);
+    const instance = typeof clean.serviceId === 'string' ? backend.state.instanceList.find((one: any) => one.serviceId === clean.serviceId) : undefined;
+    const template = backend.state.templateList.find((one: any) => (
+      (instance && one.templateId === instance.template?.templateId)
+      || (typeof clean.templateName === 'string' && one.name === clean.templateName)
+      || (typeof clean.templateId === 'string' && one.templateId === clean.templateId)
+    ));
+    return { backendId: backend.id, template, message: template ? '' : `the backend ${backend.label || backend.id} shows this account no template for that` };
+  }
+
+  // the module of the template a target means, loaded once per build of it -> { code, data: module }
+  async moduleOfTargetLoad(target: ServiceTarget): Promise<ServiceResult> {
+    let found = this.templateOfTargetGet(target);
+    // through a link a backend lists nothing: the template of the target is asked for by itself
+    if (!found.template && found.backendId && this.backendIsOfLink(found.backendId)) {
+      await this.backendTargetOfLinkLoad(found.backendId, target);
+      found = this.templateOfTargetGet(target);
+    }
+    if (!found.template) return { code: SERVICE_CODE_NOT_FOUND, message: found.message };
+    const client = this.backendClientById.get(found.backendId)?.client;
+    const where = typeof client?.moduleOfTemplateGet === 'function' ? client.moduleOfTemplateGet(found.template) : null;
+    if (!where?.entryUrl) return { code: SERVICE_CODE_NOT_FOUND, message: `the service ${found.template.name} brings no module here` };
+    const result = await remoteModuleLoad(where.entryUrl, where.module);
+    return result.code === 0 ? { code: 0, data: { module: result.data, template: found.template, entryUrl: where.entryUrl }, message: '' } : { code: result.code, message: result.message };
+  }
+
+  // a library of the module of a service (expose.libraryList): an export that is no component, code
+  // the page runs to work the service -> { code, data: the export }
+  async libraryLoad(target: ServiceTarget, libraryId: string): Promise<ServiceResult> {
+    const loaded = await this.moduleOfTargetLoad(target);
+    if (loaded.code !== 0) return loaded;
+    const define = (loaded.data.template.expose?.libraryList ?? []).find((one: any) => one.id === libraryId);
+    if (!define) return { code: SERVICE_CODE_NOT_FOUND, message: `the service ${loaded.data.template.name} has no library ${libraryId}` };
+    const exported = loaded.data.module?.[define.export];
+    if (exported === undefined) return { code: -1, message: `the module of ${loaded.data.template.name} has no export ${define.export}` };
+    return { code: 0, data: exported, message: '' };
+  }
+
+  // a dashboard or a further component of the module of a service of a declared backend, by its id
+  // -> { code, data: { component, define } }
+  async moduleCompLoad(target: ServiceTarget, compId: string): Promise<ServiceResult> {
+    const loaded = await this.moduleOfTargetLoad(target);
+    if (loaded.code !== 0) return loaded;
+    const expose = loaded.data.template.expose ?? {};
+    const define = [...(expose.dashboardList ?? []), ...(expose.compList ?? [])].find((one: any) => one.id === compId);
+    if (!define) return { code: SERVICE_CODE_NOT_FOUND, message: `the service ${loaded.data.template.name} has no component ${compId}` };
+    const component = loaded.data.module?.[define.export];
+    if (!component) return { code: -1, message: `the module of ${loaded.data.template.name} has no export ${define.export}` };
+    return { code: 0, data: { component, define, template: loaded.data.template }, message: '' };
   }
 
   async instanceResolve(target: ServiceTarget, dashboardServiceId = ''): Promise<ServiceResult> {
@@ -1439,7 +1702,7 @@ export class DocServiceStore {
     const dashboard = dashboardGiven && typeof dashboardGiven.templateName === 'string' ? dashboardGiven : undefined;
     const targetGiven = event.data?.target;
     const isTargetGiven = Boolean(targetGiven) && typeof targetGiven === 'object' && !Array.isArray(targetGiven);
-    if (event.type === 'serviceApiCallRequest' || event.type === 'serviceResolveRequest') {
+    if (event.type === 'serviceApiCallRequest' || event.type === 'serviceApiStreamRequest' || event.type === 'serviceResolveRequest') {
       if (targetGiven !== undefined && targetGiven !== null && !isTargetGiven) {
         return { code: -1, message: `the target of ${event.type} is { serviceId }, { templateName }, { templateId, versionId? } or { infra }` };
       }
@@ -1450,8 +1713,12 @@ export class DocServiceStore {
       const target = isTargetGiven ? targetGiven : { serviceId: dashboard.serviceId };
       const dashboardServiceId = dashboard?.serviceId ?? '';
       if (event.type === 'serviceResolveRequest') return this.instanceResolve(target, dashboardServiceId);
-      if (typeof event.data.api !== 'string' || event.data.api === '') return { code: -1, message: 'serviceApiCallRequest needs api' };
-      return this.apiCall(target, event.data.api, event.data.params, dashboardServiceId);
+      if (typeof event.data.api !== 'string' || event.data.api === '') return { code: -1, message: `${event.type} needs api` };
+      const option = { secret: event.data.secret && typeof event.data.secret === 'object' ? event.data.secret : undefined };
+      if (event.type === 'serviceApiStreamRequest') {
+        return this.apiStream(target, event.data.api, event.data.params, { ...option, onFrame: typeof event.data.onFrame === 'function' ? event.data.onFrame : undefined, signal: event.data.signal }, dashboardServiceId);
+      }
+      return this.apiCall(target, event.data.api, event.data.params, dashboardServiceId, option);
     }
     if (event.type === 'serviceJobGetRequest') {
       // a job of another instance names it (the serviceId of the job)

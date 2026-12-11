@@ -45,6 +45,8 @@ Every name is `{prefix}--{name}` (`@aws_oa/doc/aws_oa.md#sub-project-namespace`)
 | Lambda function, its role | `--api`, `--api-role` | answers a request of the contract; asks a provider for a call or a hook |
 | Lambda function, its role | `--worker`, `--worker-role` | carries out one job: asks the provider of an async api, and waits |
 | API Gateway HTTP API | `--api` | the address of the subsystem: CORS, the JWT authorizer, the rate limits |
+| API Gateway WebSocket API, DynamoDB table | `--stream` | the channel: the connection a page listens on, and the rows of its tickets, channels and connections (ending by themselves) |
+| S3 bucket, CloudFront distribution | `--module` | the module site: where the modules of the templates of this deployment are served from |
 | groups of the user pool | the roles of its access rules (`doc-page-manage`, for the level `system`) | who changes what other accounts find |
 | S3 bucket, CloudFront distribution | `--site` | the built page of the portal Services |
 
@@ -93,6 +95,19 @@ The four doors of every service ([what the subsystems share](../README.md#what-t
 | maintenance | the api function invoked with `{ kind: "maintain", … }` | an IAM principal allowed to invoke it: the scripts of a sub-project |
 | between subsystems | the api function invoked with `{ kind: "peer", … }` | the role of a provider, let in by a permission on the api function |
 | keys | `/k/…`, no authorizer | nobody yet: the subsystem declares no permission of a key |
+| links | `GET /l/{proxy+}`, `POST /l/{proxy+}` of the same API, **no authorizer**: the api function reads the link itself (its rows in the user table of `_0_auth_cognito`), its account from the same table, and the groups of that account from the user pool (`cognito-idp:AdminListGroupsForUser` on the role of the api function) | whoever holds an account link, as the account that issued it ([the link door](../service/doc/remote-service-contract.md#the-link-door)) |
+
+**A subsystem that relies on a service** ([the contract](../service/doc/remote-service-contract.md#a-subsystem-that-relies-on-a-service)) comes through the same door between subsystems, as itself: the role of its function is given `lambda:InvokeFunction` on the api function by **its own** ensure script (an identity statement of that role), and the config of the subsystem says which names it may ask for:
+
+```yaml
+# config of the backend service subsystem (@aws_oa/_doc_page_service/config.yaml)
+peer:
+  system_by_name:
+    storage:                      # caller: { system: "storage" }
+      infra_list: [text-index]    # the infra names it relies on
+```
+
+The storage service (`@aws_oa/_doc_page_storage`) is the first: it relies on `text-index` (the index service, `@aws_oa/_doc_page_index`) for the items that turn on the feature `index`.
 
 ## A provider
 
@@ -131,6 +146,39 @@ POST /api/call (a page)                       POST /public/api/call (anybody)
 
 The worker is tried once: a job is taken once, and a second delivery of the same start finds it taken. A job left open longer than a worker lives is ended by the next read.
 
+## The channel
+
+[A call that is listened to](../service/doc/remote-service-contract.md#a-call-that-is-listened-to) needs a connection the backend can write to. The subsystem has one WebSocket API for it, and only what comes back takes that way: a call is made over https, where API Gateway checks the token and a request may be 10 MB.
+
+<!--renderComp=DiagramText-->
+```text
+POST /channel/open           a ticket row (one minute, one use) and a channel row of the account
+wss://…/main?ticket=…        $connect: the ticket is used up, the channel bound to its connection
+POST /api/call { listen }    the connection of the channel -> a descriptor { kind: apigw, endpoint, connectionId, callId }
+  the worker                 hands the descriptor to the provider with the event
+  the provider               posts its frames to the connection itself (PostToConnection), a few at once
+  the worker                 posts the end, with the answer, when the provider answered
+```
+
+- **Who posts is allowed to by its own role**: `execute-api:ManageConnections` on the WebSocket API of the subsystem (`statement_stream_post`), for the two roles of the subsystem and for the role of every provider that emits. A provider needs nothing else for it: no route, no table.
+- **A connection that is gone** answers the post with 410: the sink of the provider closes, `context.stream_is_listened` turns false, and the api may stop.
+- **A stream api asked by another service** goes through the worker function, invoked by the calling provider and waited for (the api function ends after 29 seconds; a completion of a model takes longer). The descriptor travels with it, so the callee posts to the page directly.
+- **How many functions one listened call holds at once**: the worker and every provider on the way, each waiting for the next. The chain page → conversation → llm → a provider of a model is five functions for as long as the model writes. The concurrency limit of the account is what bounds how many people are answered at once.
+- A deployment may turn the channel off (`stream.enabled: false`): `listen` then answers `-3 channelOff`, and a stream api is read as a job.
+
+## The module site
+
+[The module of a template](../service/doc/remote-service-contract.md#the-module-of-a-template) is served from any https address its provider registers. The providers of one deployment share one place, so that no service needs a site of its own: a private bucket behind a CloudFront distribution that answers every origin (`ensure_module_site.py` of the subsystem; `@aws_oa/aws_utils/module_site_util.py`).
+
+```text
+s3://{prefix}--module/{templateName}/{version}/…     one build of the module of one template
+https://{domain}/{templateName}/{version}/           what is registered as template.module.url
+```
+
+- **Every origin, every request header.** The site answers `Access-Control-Allow-Origin: *` by a response headers policy of its own that allows any request header: with a managed one (which allows none) CloudFront leaves the header out for a request of Chromium over HTTP/2, which carries `priority`, and the page is refused the module.
+- **A build is named by what it holds** (a hash of its files), so the files below a version never change and are cached for a year. A new build is a new folder and a new address; the builds before the last three are removed when a new one is placed.
+- **The provider places its build when it registers** (`module_build`, `module_place`, then `template_register` with `module`): one script run updates the function and the module together.
+
 ## The sub-project of a provider
 
 A service is deployed by a sub-project of its own (`@aws_oa/livestream` is the first). What it holds:
@@ -140,14 +188,17 @@ backend/
   lambda_function.py     lambda_handler = provider_build(TheService, resource_make)
   {name}_service.py      the script: class TheService(Service) with expose and @api methods,
                          as a desk loads one from the folder of a template
+module/                  optional: the federated module of the service (vite), with what a page loads from it
 ensure_architect.py      its own resources (a table, a role, the function …), with its own prefix
-service_register.py      template_register(…): the permissions, then the template at the subsystem
+service_register.py      template_register(…): the permissions, then the template at the subsystem;
+                         --pause, --resume, --terminate; the module built and placed first, where it has one
 ```
 
 - **The frame of a provider** is `@aws_oa/aws_utils/service_provider_util.py`, zipped into the function beside the script with `service_define.py` of react-doc: it turns an event into a call of the script and the script's answer into `{ code, message, data }`.
 - **A script object is made per event and keeps nothing between events.** What an instance holds is kept in what the function was handed (`context.resource`: a table of the provider), under `(context.owner.userId, context.service_id)`.
 - **An event that is not the subsystem's** (a schedule of the provider itself) is the provider's own: `provider_build(..., event_other=…)`, and `ServiceProvider.service_make(instance)` gives it the script object of an instance.
-- **A script that calls another service** (`self.context.infra(name)`, `self.context.service_call(target, api)`) reaches the subsystem at the door between subsystems: its function is given the name of the subsystem's api function (`FUNCTION_SUBSYSTEM`), and its role is let in when it registers.
+- **A script that calls another service** (`self.context.infra(name)`, `self.context.service_call(target, api)`) reaches the subsystem at the door between subsystems: its function is given the name of the subsystem's api function (`FUNCTION_SUBSYSTEM`) and, for a call that hands a stream on, of its worker function (`FUNCTION_SUBSYSTEM_LONG`), and its role is let in at both when it registers.
+- **A middle service** stands between the services that use something and the ones that provide it, with a contract on each side: `@aws_oa/_doc_page_llm` gives every service chat completions of language models (the infra name `llm`) and asks the providers registered behind it (`@aws_oa/_doc_page_llm_claude`). A provider of that kind is no template of the subsystem: it is known to its middle service alone.
 
 ## What AWS answers itself
 
@@ -167,8 +218,10 @@ The portal Services (the package `remote-service`) is a doc page made for the de
   backend/lambda_function.py    the subsystem in lambda
   service_store_local.py        the subsystem on a table in memory, for tests and for the tests of providers
   service_sample.py             sample services, written as a provider writes one
-  ensure_architect.py, check_deploy.py, local_serve.py, test.py
+  ensure_architect.py, ensure_module_site.py, check_deploy.py, local_serve.py, test.py
 @aws_oa/aws_utils/
+  stream_channel_util.py        the channel: tickets, connections, the sink a provider emits into
+  module_site_util.py           the module site, and how a provider builds and places its module
   service_provider_util.py      the frame of a provider
   service_register_util.py      how a provider registers its template
   remote_service_util.py        the frame of every service of the remote backend

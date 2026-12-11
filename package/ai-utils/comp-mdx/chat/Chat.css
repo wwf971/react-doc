@@ -1,0 +1,985 @@
+/* The chat box, the message list and the panel (../../doc/README.md). Buttons, notes, states and
+   labels with their values are the shared classes of the page (doc-button, doc-button-icon,
+   doc-note, doc-status, doc-badge-outline, doc-fact): what is written here is what a chat has of
+   its own. Colors are the variables of the page's theme, so both of its themes are drawn.
+   Everything read is in the face of the page; a monospace face stands in code alone. */
+
+/* ---------- the panel ---------- */
+.ai-chat-panel {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	color: var(--color-fd-foreground);
+	font-family: inherit;
+	font-size: 0.875rem;
+	line-height: 1.5;
+}
+
+.ai-chat-panel-head {
+	flex: none;
+	padding: 0.5rem 1.1rem;
+	border-bottom: 1px solid var(--color-fd-border);
+}
+
+/* ---------- the message list ---------- */
+/* as high as its place, its inside scrolling; the control going to the latest floats over its foot */
+.ai-chat-list {
+	position: relative;
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-height: 0;
+	font-size: 0.875rem;
+	line-height: 1.5;
+}
+
+.ai-chat-list-scroll {
+	flex: 1 1 0;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior-y: contain;
+}
+
+.ai-chat-list-content {
+	display: flex;
+	flex-direction: column;
+	gap: 0.9rem;
+	box-sizing: border-box;
+	min-height: 100%;
+	padding: 1rem 1.25rem 1.1rem;
+}
+
+.ai-chat-list-content > p {
+	margin: 0;
+}
+
+.ai-chat-list-empty {
+	margin: auto !important;
+	max-width: 26rem;
+	color: var(--color-fd-muted-foreground);
+	text-align: center;
+}
+
+/* where a conversation was taken up again: a quiet line across the list, its words in its middle */
+.ai-chat-resume {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.72rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.ai-chat-resume::before,
+.ai-chat-resume::after {
+	flex: 1 1 0;
+	height: 1px;
+	background: var(--color-fd-border);
+	content: '';
+}
+
+.ai-chat-resume-text {
+	flex: none;
+}
+
+.ai-chat-list-error {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.4rem;
+	padding: 0.45rem 0.65rem;
+	border: 1px solid color-mix(in srgb, var(--color-fd-destructive, #dc2626) 40%, var(--color-fd-border));
+	border-radius: 6px;
+	color: var(--color-fd-destructive, #dc2626);
+	font-size: 0.82rem;
+	overflow-wrap: anywhere;
+}
+
+.ai-chat-list-error > svg {
+	flex: none;
+	margin-top: 0.2em;
+}
+
+.ai-chat-list-latest {
+	position: absolute;
+	bottom: 0.6rem;
+	left: 50%;
+	height: 1.6rem;
+	padding: 0 0.65rem;
+	border-radius: 999px;
+	box-shadow: 0 2px 8px rgb(0 0 0 / 0.14);
+	transform: translateX(-50%);
+}
+
+/* ---------- an entry ---------- */
+.ai-chat-entry {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+	min-width: 0;
+}
+
+/* what the person said stands at the right, in a ground of its own */
+.ai-chat-entry[data-role='user'] {
+	align-items: flex-end;
+	align-self: flex-end;
+	max-width: 85%;
+}
+
+.ai-chat-bubble {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+	max-width: 100%;
+	padding: 0.5rem 0.8rem;
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--color-fd-foreground) 7%, var(--color-fd-background));
+}
+
+.ai-chat-entry-text {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.ai-chat-entry-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3rem;
+}
+
+.ai-chat-entry-images {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.ai-chat-entry-image {
+	max-width: min(100%, 14rem);
+	max-height: 9rem;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 6px;
+	object-fit: contain;
+}
+
+.ai-chat-entry-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.15rem 0.6rem;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.7rem;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.3;
+}
+
+/* the model that wrote an answer: a tag, read before its counts (the model may change from one
+   answer to the next) */
+.ai-chat-model-tag {
+	display: inline-flex;
+	align-items: center;
+	height: 1.15rem;
+	padding: 0 0.4rem;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--color-fd-primary) 6%, var(--color-fd-background));
+	color: var(--color-fd-foreground);
+	white-space: nowrap;
+}
+
+/* another model answered in the place of the one asked */
+.ai-chat-entry-answered {
+	color: var(--color-fd-foreground);
+}
+
+/* the ⋯ of a message: what can be done from it. quiet, always there */
+.ai-chat-entry-menu {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.3rem;
+	height: 1.1rem;
+	padding: 0;
+	border: 0;
+	border-radius: 3px;
+	background: transparent;
+	color: var(--color-fd-muted-foreground);
+	cursor: pointer;
+}
+
+.ai-chat-entry-menu:hover,
+.ai-chat-entry-menu:focus-visible {
+	background: var(--color-fd-accent);
+	color: var(--color-fd-foreground);
+	outline: none;
+}
+
+.ai-chat-working {
+	align-self: flex-start;
+}
+
+/* ---------- the words of an answer (light Markdown) ---------- */
+.ai-chat-markdown {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.ai-chat-markdown > :first-child {
+	margin-top: 0;
+}
+
+.ai-chat-markdown > :last-child {
+	margin-bottom: 0;
+}
+
+.ai-chat-markdown p,
+.ai-chat-markdown ul,
+.ai-chat-markdown ol,
+.ai-chat-markdown blockquote,
+.ai-chat-markdown pre,
+.ai-chat-markdown-table {
+	margin: 0.55em 0;
+}
+
+.ai-chat-markdown ul,
+.ai-chat-markdown ol {
+	padding-left: 1.5em;
+}
+
+.ai-chat-markdown ul {
+	list-style: disc;
+}
+
+.ai-chat-markdown ol {
+	list-style: decimal;
+}
+
+.ai-chat-markdown li {
+	margin: 0.15em 0;
+}
+
+.ai-chat-markdown li > p,
+.ai-chat-markdown li > ul,
+.ai-chat-markdown li > ol {
+	margin: 0.2em 0;
+}
+
+.ai-chat-markdown h1,
+.ai-chat-markdown h2,
+.ai-chat-markdown h3,
+.ai-chat-markdown h4,
+.ai-chat-markdown h5,
+.ai-chat-markdown h6 {
+	margin: 1em 0 0.4em;
+	font-size: 1em;
+	font-weight: 650;
+	line-height: 1.3;
+}
+
+.ai-chat-markdown h1 {
+	font-size: 1.2em;
+}
+
+.ai-chat-markdown h2 {
+	font-size: 1.1em;
+}
+
+.ai-chat-markdown strong {
+	font-weight: 650;
+}
+
+.ai-chat-markdown a {
+	color: var(--color-fd-primary);
+	text-decoration: underline;
+	text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+	text-underline-offset: 2px;
+}
+
+.ai-chat-markdown blockquote {
+	padding-left: 0.8em;
+	border-left: 3px solid var(--color-fd-border);
+	color: var(--color-fd-muted-foreground);
+}
+
+.ai-chat-markdown hr {
+	margin: 0.9em 0;
+	border: 0;
+	border-top: 1px solid var(--color-fd-border);
+}
+
+/* code, in a line and in a block: the one place of a monospace face */
+.ai-chat-markdown code,
+.ai-chat-code {
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 0.86em;
+}
+
+.ai-chat-markdown :not(pre) > code {
+	padding: 0.08em 0.32em;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--color-fd-foreground) 8%, transparent);
+}
+
+.ai-chat-markdown pre,
+.ai-chat-code {
+	padding: 0.55rem 0.75rem;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--color-fd-foreground) 4%, var(--color-fd-background));
+	line-height: 1.5;
+	overflow-x: auto;
+	white-space: pre;
+}
+
+.ai-chat-markdown pre > code {
+	font-size: 0.8rem;
+}
+
+.ai-chat-markdown-table {
+	overflow-x: auto;
+}
+
+.ai-chat-markdown table {
+	border-collapse: collapse;
+	font-size: 0.94em;
+	font-variant-numeric: tabular-nums;
+}
+
+.ai-chat-markdown th,
+.ai-chat-markdown td {
+	padding: 0.25rem 0.6rem;
+	border: 1px solid var(--color-fd-border);
+	text-align: left;
+}
+
+.ai-chat-markdown th {
+	background: color-mix(in srgb, var(--color-fd-foreground) 4%, var(--color-fd-background));
+	font-weight: 600;
+}
+
+/* ---------- what the model says of its reasoning ---------- */
+/* a quiet block of its last lines: the frame is as high as two lines, its text standing on its
+   foot, so the lines shown are the last ones. open, it shows all of it, scrolling from its end */
+.ai-chat-reasoning {
+	display: flex;
+	flex-direction: column;
+	gap: 0.1rem;
+	width: 100%;
+	padding: 0.3rem 0.65rem 0.35rem;
+	border: 0;
+	border-left: 2px solid var(--color-fd-border);
+	background: none;
+	color: var(--color-fd-muted-foreground);
+	cursor: pointer;
+	font: inherit;
+	font-size: 0.8rem;
+	line-height: 1.45;
+	text-align: left;
+}
+
+.ai-chat-reasoning:hover {
+	border-left-color: var(--color-fd-muted-foreground);
+}
+
+.ai-chat-reasoning-label {
+	font-size: 0.7rem;
+	font-weight: 600;
+}
+
+.ai-chat-reasoning-frame {
+	display: flex;
+	flex-direction: column-reverse;
+	max-height: 2lh;
+	overflow: hidden;
+}
+
+.ai-chat-reasoning[data-open] .ai-chat-reasoning-frame {
+	max-height: 12rem;
+	overflow-y: auto;
+	overscroll-behavior-y: contain;
+}
+
+.ai-chat-reasoning-text {
+	flex: none;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+/* ---------- the tools an answer called ---------- */
+.ai-chat-tool-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+}
+
+.ai-chat-tool {
+	border: 1px solid var(--color-fd-border);
+	border-radius: 6px;
+	background: var(--color-fd-background);
+}
+
+.ai-chat-tool-row {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 1.8rem;
+	padding: 0 0.6rem 0 0.4rem;
+	border: 0;
+	border-radius: 5px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-size: 0.8rem;
+	line-height: 1.2;
+	text-align: left;
+}
+
+button.ai-chat-tool-row {
+	cursor: pointer;
+}
+
+button.ai-chat-tool-row:hover,
+button.ai-chat-tool-row:focus-visible {
+	background: var(--color-fd-accent);
+	outline: none;
+}
+
+.ai-chat-tool-chevron,
+.ai-chat-tool-icon {
+	flex: none;
+	color: var(--color-fd-muted-foreground);
+}
+
+.ai-chat-tool[data-state='asking'] .ai-chat-tool-chevron {
+	opacity: 0.3;
+}
+
+.ai-chat-tool-name {
+	flex: none;
+	max-width: 60%;
+	overflow: hidden;
+	font-weight: 550;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ai-chat-tool-error {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--color-fd-destructive, #dc2626);
+	font-size: 0.74rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ai-chat-tool-detail {
+	display: flex;
+	flex-direction: column;
+	gap: 0.45rem;
+	padding: 0.45rem 0.65rem 0.6rem;
+	border-top: 1px solid var(--color-fd-border);
+}
+
+.ai-chat-tool-part {
+	display: flex;
+	flex-direction: column;
+	gap: 0.2rem;
+	min-width: 0;
+}
+
+.ai-chat-tool-part-label {
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.72rem;
+}
+
+.ai-chat-tool-detail .ai-chat-code {
+	margin: 0;
+	max-height: 14rem;
+	overflow: auto;
+	overscroll-behavior: contain;
+	font-size: 0.76rem;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+/* a picture a tool answered (a screenshot the model took): small under the row, larger after a click */
+.ai-chat-tool-image-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	padding: 0.1rem 0.6rem 0.55rem 1.65rem;
+}
+
+.ai-chat-tool-image {
+	display: block;
+	max-width: 100%;
+	padding: 0;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 5px;
+	background: var(--color-fd-background);
+	line-height: 0;
+	cursor: zoom-in;
+	overflow: hidden;
+}
+
+/* small, it is as high before it is read as after: nothing under it moves when it arrives */
+.ai-chat-tool-image > img {
+	display: block;
+	width: auto;
+	max-width: 100%;
+	height: 7.5rem;
+	object-fit: contain;
+}
+
+.ai-chat-tool-image[data-large] {
+	cursor: zoom-out;
+}
+
+/* a picture kept as a file, while where it is shown from is asked: a frame as high as the picture
+   will be; and one that is kept no more, as words */
+.ai-chat-tool-image-wait {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 12rem;
+	height: 7.5rem;
+	color: var(--color-fd-muted-foreground);
+	cursor: default;
+}
+
+.ai-chat-tool-image-gone {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+}
+
+.ai-chat-tool-image[data-large] > img {
+	height: auto;
+}
+
+.ai-chat-tool-image:focus-visible {
+	outline: 2px solid var(--color-fd-ring, var(--color-fd-primary));
+	outline-offset: 1px;
+}
+
+/* ---------- a tool that waits for the person to say whether it may run ---------- */
+.ai-chat-confirm {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+	padding: 0.6rem 0.7rem;
+	border: 1px solid color-mix(in srgb, var(--color-fd-primary) 45%, var(--color-fd-border));
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--color-fd-primary) 5%, var(--color-fd-background));
+}
+
+.ai-chat-confirm[data-danger] {
+	border-color: color-mix(in srgb, var(--color-fd-destructive, #dc2626) 50%, var(--color-fd-border));
+	background: color-mix(in srgb, var(--color-fd-destructive, #dc2626) 5%, var(--color-fd-background));
+}
+
+.ai-chat-confirm-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.4rem;
+	font-size: 0.86rem;
+	font-weight: 650;
+	line-height: 1.35;
+}
+
+.ai-chat-confirm-icon {
+	flex: none;
+	margin-top: 0.15rem;
+	color: var(--color-fd-primary);
+}
+
+.ai-chat-confirm[data-danger] .ai-chat-confirm-icon {
+	color: var(--color-fd-destructive, #dc2626);
+}
+
+.ai-chat-confirm-text {
+	margin: 0;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.8rem;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+
+.ai-chat-confirm-act {
+	display: flex;
+	justify-content: flex-end;
+	gap: 0.4rem;
+}
+
+/* ---------- a chip: an asset over the box, a thing referred to ---------- */
+.ai-chat-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	box-sizing: border-box;
+	max-width: 100%;
+	height: 1.55rem;
+	padding: 0 0.4rem;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 5px;
+	background: var(--color-fd-background);
+	font-size: 0.76rem;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+.ai-chat-chip-image {
+	flex: none;
+	width: 1.05rem;
+	height: 1.05rem;
+	border-radius: 2px;
+	object-fit: cover;
+}
+
+.ai-chat-chip-icon {
+	flex: none;
+	color: var(--color-fd-muted-foreground);
+}
+
+.ai-chat-chip-name {
+	min-width: 0;
+	max-width: 13rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.ai-chat-chip-detail {
+	flex: none;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.7rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.ai-chat-chip-remove {
+	margin-right: -0.15rem;
+}
+
+/* ---------- the chat box ---------- */
+.ai-chat-box {
+	position: relative;
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	min-width: 0;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 10px;
+	background: var(--color-fd-background);
+	color: var(--color-fd-foreground);
+	font-family: inherit;
+	font-size: 0.875rem;
+	line-height: 1.5;
+}
+
+.ai-chat-panel > .ai-chat-box {
+	margin: 0 0.9rem 0.9rem;
+}
+
+.ai-chat-box:focus-within {
+	border-color: color-mix(in srgb, var(--color-fd-primary) 50%, var(--color-fd-border));
+}
+
+.ai-chat-box[data-disabled] {
+	background: color-mix(in srgb, var(--color-fd-foreground) 3%, var(--color-fd-background));
+}
+
+/* something is dragged over it: an outline, which takes no room */
+.ai-chat-box[data-drag-over] {
+	outline: 2px dashed color-mix(in srgb, var(--color-fd-primary) 60%, var(--color-fd-border));
+	outline-offset: -2px;
+}
+
+.ai-chat-box-drop {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: inherit;
+	background: color-mix(in srgb, var(--color-fd-background) 86%, transparent);
+	font-size: 0.8rem;
+	pointer-events: none;
+}
+
+/* the row over the text: what was dropped on the box */
+.ai-chat-box-attach {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3rem;
+	padding: 0.55rem 0.9rem 0;
+}
+
+/* the text: as high as its lines up to a limit, then it scrolls inside */
+.ai-chat-box-typing {
+	position: relative;
+	max-height: 12rem;
+	padding: 0.6rem 1rem 0.3rem;
+	overflow-y: auto;
+	overscroll-behavior-y: contain;
+	cursor: text;
+}
+
+/* where the typing surface will stand, for the moment before it is drawn: its text, as high */
+.ai-chat-box-surface-place {
+	min-height: 1lh;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.ai-chat-box[data-disabled] .ai-chat-box-typing {
+	cursor: default;
+}
+
+.ai-chat-box-placeholder {
+	position: absolute;
+	top: 0.6rem;
+	right: 1rem;
+	left: 1rem;
+	overflow: hidden;
+	color: var(--color-fd-muted-foreground);
+	pointer-events: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ai-chat-box-notice {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.4rem;
+	padding: 0.5rem 1rem 0;
+	line-height: 1.35;
+}
+
+.ai-chat-box-notice-text {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.ai-chat-box-foot {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	padding: 0.3rem 0.5rem 0.5rem 0.65rem;
+}
+
+.ai-chat-box-attach-button {
+	width: 1.6rem;
+	height: 1.6rem;
+	border-radius: 6px;
+}
+
+.ai-chat-box-slash {
+	display: inline-flex;
+	flex: none;
+}
+
+.ai-chat-box-hint {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.72rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* why nothing can be typed: said in the box, in the color of its words, on as many lines as it needs */
+.ai-chat-box-reason {
+	color: var(--color-fd-foreground);
+	font-size: 0.78rem;
+	font-weight: 500;
+	line-height: 1.35;
+	white-space: normal;
+}
+
+.ai-chat-box-send {
+	flex: none;
+	gap: 0.3rem;
+	height: 1.65rem;
+	padding: 0 0.7rem;
+	border-radius: 6px;
+	font-size: 0.78rem;
+}
+
+/* ---------- a token of the box, in the text being typed ---------- */
+/* the label of a token is paint on its words (chat-token-paint.js): a ground and a color, no box,
+   so its line is as high as any other. blue, as the mark of a token of a cell is: the primary of
+   the page is near black in its light theme */
+::highlight(ai-chat-token) {
+	background-color: rgb(37 99 235 / 14%);
+	color: #1d4ed8;
+}
+
+::highlight(ai-chat-token-edge) {
+	color: rgb(29 78 216 / 42%);
+}
+
+.dark ::highlight(ai-chat-token) {
+	background-color: rgb(96 165 250 / 24%);
+	color: #bfdbfe;
+}
+
+.dark ::highlight(ai-chat-token-edge) {
+	color: rgb(191 219 254 / 48%);
+}
+
+/* the card of a token, under it while it is marked */
+.ai-chat-token-card {
+	display: flex;
+	flex-direction: column;
+	gap: 0.45rem;
+}
+
+.ai-chat-token-card-image {
+	align-self: flex-start;
+	max-width: 100%;
+	max-height: 10rem;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 4px;
+	object-fit: contain;
+}
+
+.ai-chat-token-card-foot {
+	display: flex;
+	justify-content: flex-end;
+}
+
+/* a message somebody else wrote (meta.author): its bubble keeps its side, its line says who */
+.ai-chat-entry-author {
+	font-weight: 600;
+	color: var(--color-fd-foreground);
+}
+
+/* ---------- a finger, not a pointer (a phone, a tablet) ----------
+   the text typed is at least 16px, so a phone does not zoom the page to the box; the buttons of the
+   box and the ⋯ of a message are big enough to be hit */
+@media (pointer: coarse) {
+	.ai-chat-box-typing,
+	.ai-chat-box-placeholder {
+		font-size: max(16px, 1em);
+	}
+
+	.ai-chat-box-attach-button {
+		width: 2.25rem;
+		height: 2.25rem;
+	}
+
+	.ai-chat-box-send {
+		height: 2.25rem;
+		padding: 0 0.9rem;
+	}
+
+	.ai-chat-entry-menu {
+		width: 2rem;
+		height: 1.6rem;
+	}
+}
+
+/* ---------- a narrow panel (a phone) ----------
+   less room at the sides of the log and of the box; why nothing can be sent stands on a line of its
+   own over the buttons of the box, instead of squeezed between them */
+@media (max-width: 640px) {
+	.ai-chat-list-content {
+		padding: 0.8rem 0.85rem 0.9rem;
+	}
+
+	.ai-chat-panel > .ai-chat-box {
+		margin: 0 0.5rem 0.5rem;
+	}
+
+	.ai-chat-box-typing {
+		padding-inline: 0.8rem;
+	}
+
+	.ai-chat-box-placeholder {
+		right: 0.8rem;
+		left: 0.8rem;
+	}
+
+	.ai-chat-box-foot {
+		flex-wrap: wrap;
+		row-gap: 0.35rem;
+	}
+
+	.ai-chat-box-reason {
+		flex: 1 0 100%;
+		order: -1;
+		padding-right: 0.15rem;
+	}
+
+	.ai-chat-box-send {
+		margin-left: auto;
+	}
+
+	.ai-chat-entry[data-role='user'] {
+		max-width: 92%;
+	}
+}
+
+/* ---------- the pictures and files a message names, shown from where they are kept ---------- */
+.ai-chat-picture-link {
+	display: inline-flex;
+	border-radius: 6px;
+}
+
+.ai-chat-picture-link:focus-visible {
+	outline: 2px solid var(--color-fd-ring, var(--color-fd-primary));
+	outline-offset: 1px;
+}
+
+/* the files an answer brought: under its words, a picture larger than one a person put in */
+.ai-chat-answer-files {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	margin: 0.15rem 0;
+}
+
+.ai-chat-answer-picture {
+	display: inline-flex;
+}
+
+.ai-chat-answer-picture .ai-chat-entry-image {
+	max-width: min(100%, 24rem);
+	max-height: 16rem;
+	background: var(--color-fd-background);
+}
+
+/* the picture while where it is kept is asked, and where it is kept no more: one quiet frame */
+.ai-chat-picture-wait,
+.ai-chat-picture-gone {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.35rem;
+	box-sizing: border-box;
+	width: 7rem;
+	height: 5rem;
+	padding: 0 0.6rem;
+	color: var(--color-fd-muted-foreground);
+	background: var(--color-fd-muted);
+	font-size: 0.7rem;
+	text-align: center;
+}
+
+.ai-chat-chip-link {
+	color: inherit;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.ai-chat-chip-link:hover {
+	border-color: var(--color-fd-primary);
+}
+
+.ai-chat-chip[data-gone] .ai-chat-chip-name {
+	color: var(--color-fd-muted-foreground);
+	text-decoration: line-through;
+}

@@ -1,0 +1,43 @@
+/* The demonstration of the public links: the frame it stands in as a block of a document, with
+   the bar of a made-up app over it. */
+.public-link-demo {
+	display: flex;
+	flex-direction: column;
+	margin: 1.25em 0;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 10px;
+	background: var(--color-fd-background);
+}
+
+.public-link-demo-bar {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-width: 0;
+	min-height: 2.4rem;
+	padding: 0.3rem 0.9rem;
+}
+
+.public-link-demo-bar > svg {
+	flex: none;
+	color: var(--color-fd-muted-foreground);
+}
+
+.public-link-demo-title {
+	flex: none;
+	font-size: 0.85rem;
+	font-weight: 600;
+}
+
+.public-link-demo-says {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.public-link-demo-body {
+	padding: 0.5rem 0.9rem 0.8rem;
+	border-top: 1px solid var(--color-fd-border);
+}

@@ -66,6 +66,16 @@ export { useCompState, useCompStateStore } from '../../comp-doc/registry/use-com
 export { useDocEventSubscribe } from '../../comp-doc/registry/use-doc-event.js';
 export { compStateKeyBuild, compStateKeyParse } from './lib/doc-comp-state.js';
 export { StoreContext, useDocStores } from './store/context.js';
+// a session of a link (doc_page_impl_auth.md#a-session-of-a-link): what the person may do with what
+// stands behind an auth provider (full, edit, read, none) for a component that hides its ways to
+// change things where a link only reads (the store itself: useDocStores().authStore.sessionAccessGet),
+// and what a refusal of a link says in words (authLinkDoorAnswerRead: an answer of a service a
+// component asked itself with the credential of a link, as the page says it)
+export { useAuthSessionAccess } from './store/context.js';
+export { AUTH_LINK_ENDED_TEXT, authLinkDoorAnswerRead, authLinkRefusalRead, authLinkRefusalTextGet } from './store/DocAuthStore.js';
+// a federated module loaded with the page's own react and mobx: what a console of a package loads the
+// module of a remote service with (lib/doc-service-federation.js)
+export { remoteModuleLoad } from './lib/doc-service-federation.js';
 // the files a page holds until whoever holds a component's data writes them (doc_page_impl_asset.md#files-of-a-components-data)
 export { ASSET_FILE_PENDING_PREFIX, assetFilePendingAdd, assetFilePendingGet, assetFilePendingIs } from './lib/doc-asset-file.js';
 // the asset service layer (doc_page_impl_asset.md): the reference form in documents

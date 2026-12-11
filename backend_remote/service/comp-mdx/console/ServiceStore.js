@@ -1,7 +1,8 @@
 import { observable, runInAction } from 'mobx';
 import { READ_LOADING, RemoteConsoleStore, storeObservableMake } from '../../../console/comp-mdx/kit/RemoteConsoleStore.js';
 import { serviceApiCreate } from './ServiceApi.js';
-import { ACTION_LABEL_BY_KIND, accessRoleHeld, configChangedKeyList, configDraftBuild, placeBuild } from './service-format.js';
+import { answerIsJob, panelEventAnswer } from './ServiceModule.js';
+import { ACTION_LABEL_BY_KIND, TEMPLATE_STATE_PAUSED, accessRoleHeld, configChangedKeyList, configDraftBuild, placeBuild } from './service-format.js';
 
 // The state of the console of one backend service subsystem (doc/README.md#the-console). What every console
 // of the remote backend keeps (what the service is, whether the session is served, the overview and
@@ -16,6 +17,10 @@ import { ACTION_LABEL_BY_KIND, accessRoleHeld, configChangedKeyList, configDraft
 //                                                    account may change it (read once per template)
 //   configDraftGet(instance)                         its settings as they are being changed
 //   healthGet(serviceId)                             what its provider last said, asked by healthAsk
+//   panelEvent(place, eventType, eventData)          what the panel a service brings asked (ServiceModule.js):
+//                                                    place the id of an instance, or { templateName } for
+//                                                    the panel of a template
+//   templateStateSet(templateId, state, note)        a template paused, or active again
 
 export { ACCESS_ERROR, ACCESS_OK, ACCESS_REFUSED, ACCESS_SIGNED_OUT, ACCESS_UNKNOWN } from '../../../console/comp-mdx/kit/RemoteConsoleStore.js';
 
@@ -92,12 +97,17 @@ export class ServiceStore extends RemoteConsoleStore {
 		return accessRoleHeld(access.system ?? access.use, roleList);
 	}
 
-	// why the account may not say who uses a template, in words ('' : it may)
+	// why the account may not change a template (who uses it, its state), in words ('' : it may)
 	get systemReason() {
 		if (this.isSystemServed) return '';
+		return `Who may use a template, and its state, change what other accounts find: the subsystem asks ${this.systemRoleText} for it`;
+	}
+
+	// what the level system asks, in words: "the role x" (or "a role this account does not hold")
+	get systemRoleText() {
 		const ruleList = this.service.data?.access?.system ?? [];
 		const roleText = ruleList.map((rule) => rule.role).filter(Boolean).join(' or ');
-		return `Who may use a template changes what other accounts find: the subsystem asks ${roleText ? `the role ${roleText}` : 'a role this account does not hold'} for it`;
+		return roleText ? `the role ${roleText}` : 'a role this account does not hold';
 	}
 
 	// a template with who is listed: the overview leaves the lists out (who else may use a template
@@ -197,11 +207,33 @@ export class ServiceStore extends RemoteConsoleStore {
 		return result;
 	}
 
+	// an event of the panel a service brings for an instance or a template (the view Manage:
+	// ServiceManage.jsx), answered through the client of the console, as the account of the console.
+	// no write of the console: a panel asks often, and says itself what it was refused. an async api
+	// it called is a job of the subsystem, so the overview is read again and the console shows it at work
+	async panelEvent(place, eventType, eventData) {
+		if (!this.api) return { code: -1, message: 'the console is not connected to a subsystem', data: null };
+		const result = await panelEventAnswer(this.api, place, eventType, eventData);
+		if (eventType === 'serviceApiCallRequest' && answerIsJob(result)) void this.overviewRead();
+		return result;
+	}
+
 	// ----------------------------------------------------------------- templates and infra
 
 	// the whole of it written once; the answer is the template as it stands, with who is listed
 	async templateUseSet(templateId, use) {
 		const result = await this.write(() => this.api.templateUseSet({ templateId, use }), { isQuiet: true, done: 'Who may use the template is saved.' });
+		if (result.code === 0 && result.data?.template) runInAction(() => this.templateWholeById.set(templateId, { state: 'ready', template: result.data.template }));
+		return result;
+	}
+
+	// a template paused, or active again: while it is paused every call of its instances is refused,
+	// for every account, and no instance is made of it. note: why, kept with the state. the answer is
+	// the template as it stands, with who is listed
+	async templateStateSet(templateId, state, note = '') {
+		const result = await this.write(() => this.api.templateStateSet({ templateId, state, note }), {
+			isQuiet: true, done: state === TEMPLATE_STATE_PAUSED ? 'The template is paused: the calls of its instances are refused.' : 'The template is active: the calls of its instances are answered.',
+		});
 		if (result.code === 0 && result.data?.template) runInAction(() => this.templateWholeById.set(templateId, { state: 'ready', template: result.data.template }));
 		return result;
 	}

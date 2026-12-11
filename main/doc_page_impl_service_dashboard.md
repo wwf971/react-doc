@@ -210,6 +210,9 @@ backendRouteGet(target)                    the backend a call of a target goes t
 - **A requirement is resolved from what the backends said**, with no request of its own (`serviceRequireStateBuild`). One that names no backend is looked for at the local backend first, then at the declared ones in their order: the first that holds an instance meets it, and a backend that has the template says more than one that lacks it.
 - **A write goes to the backend named** (`backendId`), or to the one that holds the instance; without either to the local backend, as before there were others. An instance of a declared backend is made **at once**: a name of the backend's own when none is given, the config of its template.
 
+- **A tab that uses the account through a link is answered no registry** ([a session of a link](doc_page_impl_auth.md#a-session-of-a-link)): a backend lists that route for no link. For every template the doc pages rely on there, the store asks for the instance a call of it goes to (`instanceResolve`), then for the template of that instance by its id (`templateGet`: its module, what it exposes), so a requirement is met, a call finds its instance and a library of the module is loaded as for a person signed in; a target the doc pages name no requirement for is asked the same way when its module is first asked for. What the account holds beside is not listed. An account that never used a service says so (`noInstance`: *this account has not used this service yet*), and nothing is made for it: `instanceOfTemplateEnsure` answers `-3` with those words, and the writes of an instance are refused in the page. A link that only reads is given no channel, so its listened calls are made without listening. A backend that opens no door for links is said as a refusal of that backend alone (`refused`, `linkDoorOff`: *This service takes no links*), and the link goes on.
+- **`providerRefOfTargetGet(target)`** answers the auth provider a call of a target is asked as (the one its backend names): what a component asks the auth layer about, as who is signed in or what a link gives.
+
 <a id="a-call-finds-its-backend"></a>**A call finds its backend** (`apiCall`, `instanceResolve`, `jobGet`):
 
 | the target | goes to |
@@ -238,6 +241,29 @@ await serviceStore.instanceCreate({ backendId: require.state.backendId, template
 
 - **Any component may call**: `serviceApiCallRequest` and `serviceResolveRequest` are answered to whoever names a target (`data.target`), `serviceJobGetRequest` to whoever names the instance of the job (`data.serviceId`). A dashboard still calls its own instance without one ([Dashboard events](#dashboard-events)); the bind and the state of a dashboard stay a dashboard's.
 - **A component says the one thing to do** from the state of its requirement: sign in (`authStore.signInOpen(serviceStore.backendProviderRefGet(backend))`), ask for the role, make the first instance.
+
+**A call that is listened to, a secret, a library.** What a service of a declared backend may offer beyond a call and its answer ([the contract](../backend_remote/service/doc/remote-service-contract.md#a-call-that-is-listened-to)):
+
+```js
+// an app that needs one instance of a service: the one the account holds, made when it holds none
+await serviceStore.instanceOfTemplateEnsure('conversation');           // { code, data: instance }
+
+// the service as a component works it: no backend named, no id kept
+const service = serviceStore.handleGet({ templateName: 'conversation' });
+await service.call('modelList', {});
+await service.stream('chatCompletionCreate', { request }, {             // a stream api: its frames as they are made,
+  onFrame: (frame) => {}, signal, secret: { apiKey },                   // the promise answers the api's own result
+});
+const harness = (await service.libraryLoad('harness')).data;            // a library of the module the service brings
+
+// an api answered to anybody, asked without a session (the page of whoever holds a link of a service)
+await serviceStore.publicCall(serviceId, 'roomGet', { token });
+```
+
+- **`apiStream(target, api, params, { onFrame, signal, secret })`** (and `handle.stream`): the page opens the channel of the backend once and keeps it while calls listen ([`service-channel.js`](../backend_remote/service/comp-mdx/backend/service-channel.js) of the driver); each call is made over https and names the channel. A channel that broke is opened again and the call made once more. `signal` gives the call up: the page stops listening (`-11`). **Where a backend has no channel** (the local backend of a desk; a declared one that says so) the call is answered all the same: its job is read until it is done, and no frame arrives. A component is written once for both.
+- **`secret`** (`apiCall(…, option)`, `apiStream(…, option)`, `handle.call(api, params, { secret })`) is what a call carries that no backend keeps: a key of the person's own. The store hands it on and keeps nothing of it; where the person's key lives in the page is the component's ([ai-utils](../package/ai-utils/doc/README.md#a-service-that-asks-the-model)).
+- **`libraryLoad(target, libraryId)`** loads the federated module the template of the target brings (`template.module`, once per build of it) and answers the export its declaration names for that library (`expose.libraryList`). `moduleCompLoad(target, compId)` answers a panel or a further component of it the same way (`{ component, define, template }`). The event `serviceApiStreamRequest` is `apiStream` for a component that reaches the store through the event layer (`data: { target, api, params, onFrame, signal, secret }`).
+- **`publicCall(serviceId, api, params, backendId?)`** asks nothing of an account: no session, no registry. The backend is the one named, else the first a doc page declares.
 
 ### Two code tables
 
@@ -309,7 +335,8 @@ The dashboard receives the common props of a component, `{ data, config, onEvent
 
 ```text
 data                { state }                     the dashboard's own state (Dashboard state)
-config.placement    'commentBlock' | 'serviceSettings'
+config.placement    'commentBlock' | 'serviceSettings' | 'serviceConsole' (the console of a backend service subsystem draws
+                    the panel a template brings for an instance: ../backend_remote/service/doc/README.md#the-panel-a-service-brings)
 config.service      { templateName, dashboardId, serviceId,
                       instance,                   the instance as listed: { name, status, health, dependencyStatusList,
                                                   template, config, expose, … }
@@ -327,7 +354,7 @@ The frame wraps the dashboard's `onEvent`: every report carries `data.dashboard 
 
 | event | data | answer |
 | --- | --- | --- |
-| `serviceApiCallRequest` | `{ api, params, target? }` | a sync api: the call's own result, `{ code: 0, data }` or its failure; an async api: `{ code: 0, data: job }`. without `target`, the dashboard's own instance ([From a dashboard](doc_page_impl_service_kernel.md#from-a-dashboard)). with one, answered to any component ([What a component is handed](#what-a-component-is-handed)) |
+| `serviceApiCallRequest` | `{ api, params, target?, secret? }` | a sync api: the call's own result, `{ code: 0, data }` or its failure; an async api: `{ code: 0, data: job }`. without `target`, the dashboard's own instance ([From a dashboard](doc_page_impl_service_kernel.md#from-a-dashboard)). with one, answered to any component ([What a component is handed](#what-a-component-is-handed)). `secret`: what the call carries beside its parameters and nobody keeps (a key pasted into a panel), sent as the secret of the call, never as a parameter |
 | `serviceJobGetRequest` | `{ jobId, serviceId? }` | `{ code: 0, data: job }` (status, progress, the result once done); `serviceId` names the instance of a job that is not the dashboard's own (`job.serviceId`) |
 | `serviceResolveRequest` | `{ target }` | `{ code: 0, data: instance }`: the instance a call of the target goes to, as listed |
 | `dashboardStateSetRequest` | `{ state }` | the state written into the block's asset item, the instance kept |
@@ -370,7 +397,7 @@ const factory = await container.get(module)
 const module = factory()                  // { TodoListDashboard, TodoListConfigDashboard }: dashboardList[].export
 ```
 
-The url carries the build time of the entry, so a dashboard rebuilt while the page is open is a new url and is loaded anew at the next listing; a container is loaded once per url, and a failed load is not kept, so the next attempt loads again. **The page shares `react` and `react-dom`**, and a remote declares them shared with `singleton` and a loose `requiredVersion` (`^19.0.0`), so a dashboard renders with the page's react: hooks, context, and events work across the two. The build of a remote follows from how the page loads it (`note-db/dashboard/vite.config.js`):
+The url carries the build time of the entry, so a dashboard rebuilt while the page is open is a new url and is loaded anew at the next listing; a container is loaded once per url, and a failed load is not kept, so the next attempt loads again. **The page shares `react` and `react-dom`, and `mobx` and `mobx-react-lite`** (a module that draws observable state of the page, or hands the page a store of its own, must run on the page's copy), and a remote declares them shared with `singleton` and a loose `requiredVersion` (`^19.0.0`), so a dashboard renders with the page's react: hooks, context, and events work across the two. The build of a remote follows from how the page loads it (`note-db/dashboard/vite.config.js`):
 
 - `base: './'` and `build.assetsDir: ''`: every file at the top of `dist/` beside `remoteEntry.js`, because the plugin writes the chunk paths relative to the build root and the backend serves the build under a path the page decides.
 - An `index.html` entry: the plugin needs one, even though nothing loads it.
@@ -378,6 +405,8 @@ The url carries the build time of the entry, so a dashboard rebuilt while the pa
 - **The module adds its own stylesheet**: the dashboard module imports its css as text (`?inline`) and adds a `<style>` element once. The plugin's own stylesheet loading joins the stylesheet url wrongly for a page whose host has no dot in its name (`localhost`), so a remote emits no css file of its own.
 
 The build is not part of the repository (`dist/` is ignored); an instance whose module is not built shows `moduleNotBuilt` with what to build (its own `dashboard/`). Building the template's copy first means every instance created afterwards starts with a built one.
+
+**The module of a template of a declared backend** is the same thing served elsewhere: one per template and build, at the address its provider registered ([the module of a template](../backend_remote/service/doc/remote-service-contract.md#the-module-of-a-template)), loaded by `remoteModuleLoad(entryUrl, moduleName)` (exported by the package; what `libraryLoad` and `moduleCompLoad` use). Beside dashboards and components it may hold **libraries**: exports that are no component, code the page runs to work the service (the harness of a conversation service). So the client code of a service is updated by its service, and no page is built again for it.
 
 ## The Services tab
 

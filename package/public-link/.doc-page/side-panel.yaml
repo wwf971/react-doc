@@ -1,0 +1,9 @@
+# The side panel of the package's doc page.
+sidePanelById:
+  main:
+    tree:
+      - doc: ~public-link/doc/README.md
+        text: public-link
+        children:
+          - doc: ~public-link/doc/demo.md
+            text: Public links, demonstrated

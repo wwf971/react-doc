@@ -330,12 +330,14 @@ class ServiceTemplate:
 class ServiceTask:
     """One api call waiting in, or taken from, an instance's queue."""
 
-    def __init__(self, service_id, api_define, param_dict, caller, job_id=''):
+    def __init__(self, service_id, api_define, param_dict, caller, job_id='', secret=None):
         self.service_id = service_id
         self.api_define = api_define
         self.param_dict = param_dict
         # the ServiceCaller: the api reads it as context.caller
         self.caller = caller
+        # what the call carries that is kept nowhere (context.secret): never listed, never logged
+        self.secret = secret
         # '' for a sync call; the job id of an async one
         self.job_id = job_id
         self.status = 'queued'
@@ -656,18 +658,20 @@ class ServiceInstance:
         task.time_started = time_text_get()
         self.task_running = task
         result = api_run(implementation, context, task.api_define['name'], task.param_dict,
-                         task.caller, task if task.job_id else None)
+                         task.caller, task if task.job_id else None, task.secret)
+        # kept no longer than the call
+        task.secret = None
         self.task_running = None
         task.progress = 1.0
         task.finish(result)
         self._job_done(task)
 
-    def call_direct(self, api_define, param_dict, caller):
+    def call_direct(self, api_define, param_dict, caller, secret=None):
         """An api with isQueued False, run at once in the caller's thread."""
         implementation = self.implementation
         if self.status != 'ready' or implementation is None:
             return {'code': -4, 'message': f'the service {self.service_id} is not ready ({self.status}): {self.message}'}
-        return api_run(implementation, self.context, api_define['name'], param_dict, caller, None)
+        return api_run(implementation, self.context, api_define['name'], param_dict, caller, None, secret)
 
     def submit(self, task):
         if task.job_id:
@@ -735,10 +739,12 @@ class ServiceInstance:
         }
 
 
-def api_run(implementation, context, api_name, param_dict, caller, job):
+def api_run(implementation, context, api_name, param_dict, caller, job, secret=None):
     """The formatted result of one api run in the current thread, the caller
-    and the job set in the context while it runs."""
-    previous = context.call_enter(caller, job)
+    and the job set in the context while it runs. secret: what the call
+    carries that is kept nowhere. A stream api has no listener on a desk: its
+    frames are made for nobody (context.stream_emit does nothing)."""
+    previous = context.call_enter(caller, job, None, secret)
     try:
         data = getattr(implementation, api_name)(**param_dict)
         # a result the page cannot read is a failure of the api, not of the transport
@@ -1848,8 +1854,13 @@ class ServiceRuntime:
 
     # ---------- calls: from the page and between instances ----------
 
-    def api_call(self, target, api_name, params, caller, wait_second=None):
+    def api_call(self, target, api_name, params, caller, wait_second=None, stream=None, is_stream_passed=False, secret=None):
         """A call of an api: the result of a sync api, the job of an async one.
+        A stream api is answered like an async one, with a job; called by
+        another instance that hands its own stream on (is_stream_passed) it is
+        waited for like a sync one. Nobody listens to a stream on a desk, so
+        its frames go nowhere (stream is taken and left). secret: what the call
+        carries that is kept nowhere, handed to the api as context.secret.
 
         target   { serviceId }, { templateId, versionId? } or { infra: name }: what the call names
         caller   the ServiceCaller, as the runtime knows it: page for an http
@@ -1876,15 +1887,15 @@ class ServiceRuntime:
         param_dict = api_param_dict_build(api_define, params)
 
         if not api_define['isQueued']:
-            return instance.call_direct(api_define, param_dict, caller)
+            return instance.call_direct(api_define, param_dict, caller, secret)
         if instance.service_id in caller.chain:
             raise ServiceError(-1, f'{api_name} of {instance.service_id} is refused: the call passed through it '
                                    f'({" -> ".join(caller.chain)}), and its queue would wait for itself')
-        if api_define['execution'] == 'async':
-            task = ServiceTask(instance.service_id, api_define, param_dict, caller, id_ms48_create(instance.job_id_is_used))
+        if api_define['execution'] == 'async' or (api_define['execution'] == 'stream' and not is_stream_passed):
+            task = ServiceTask(instance.service_id, api_define, param_dict, caller, id_ms48_create(instance.job_id_is_used), secret)
             instance.submit(task)
             return {'code': 0, 'data': task.job_info_get()}
-        task = ServiceTask(instance.service_id, api_define, param_dict, caller)
+        task = ServiceTask(instance.service_id, api_define, param_dict, caller, secret=secret)
         instance.submit(task)
         wait = self.api_wait_second_max if wait_second is None else min(float(wait_second), self.api_wait_second_max)
         if not task.done_event.wait(wait):

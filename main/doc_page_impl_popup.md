@@ -91,6 +91,7 @@ The block popup shows **the block itself**, larger. A component sometimes has a 
 - **Its state is the component's**: `isOpen` and what it shows are in the component's store; the dialog only asks to close (`onClose`), by its button and by Escape (a control inside taking Escape itself keeps it open).
 - **Its place and size are the page's** (`DocPanelLayoutStore`, by `panelId`): moved by its header, resized by its edges, the size remembered for the next opening, maximized and restored by its button (`isExpandable` of `usePanelLayout`). `className` gives the size it opens in.
 - **It is rendered where the component puts it**, so the React contexts of the component reach its content: the pieces of a paginated CV are drawn in the dialog with the cell of the sheet around them.
+- **`isModeless`** makes it a panel that floats over the page and leaves the page in use ([the panel contract](doc_page_impl.md#the-panel-contract)): nothing dimmed, a press beside it reaching the page, closed by its button alone (Escape stays the page's). The assistant panel of the package ai-utils floats so over the app it works in (`AssistantDock`).
 - Without a panel component of the host there is no dialog, and the content is drawn in place.
 
 The Japanese-style CV of the package cv opens its pages so: **Pages…** in the bar of the sheet shows the A4 pages in a dialog with **Print / PDF** and **Download PDF** in its header, and the sheet stays where it is.

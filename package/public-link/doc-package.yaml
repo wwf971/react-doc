@@ -1,0 +1,8 @@
+# The config of the package "public-link". Its name and place are fixed: doc-package.yaml at the
+# root of the package. Every key is required; the folders of a package have fixed names
+# (comp-mdx/, doc/README.md).
+# design: main/doc_page_impl_package.md
+name: public-link
+description: "Public links, for any app: an address anyone opens without an account, issued by a signed-in owner for a thing of the app, with permissions, a validity, and states by the clock. The panel, the dialogs and the store that issue and manage them, over a link api the host hands in"
+# the packages this one needs: { dir }, relative to this file
+packageDependList: []

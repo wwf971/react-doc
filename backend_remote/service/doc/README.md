@@ -153,7 +153,42 @@ POST /api/call { target: { serviceId }, api: "sessionStart", params: { durationM
 - **A target names an instance, a template or an infra name**: `{ serviceId }`, `{ templateId }` / `{ templateName }` (the one instance of the account, or its oldest), `{ infra: name }`.
 - **An api answered to anybody** says so (`callerKindList` holds `public`), and is asked at `POST /public/api/call` without an account: a viewer with a link, a machine of the service reporting in. Such an api checks what it is handed itself; the subsystem only finds the instance.
 - **A long api is a job**: an api declared `async` answers its job at once, and `GET /job/get` says how it goes.
+- **An api that answers while it works is listened to**: an api declared `stream` emits frames (the words of a model as they are written), and a page reads them on the channel of the backend while its call runs ([a call that is listened to](remote-service-contract.md#a-call-that-is-listened-to)). Where nobody listens it is a job like any other.
+- **A call may carry what nobody keeps**: `secret` beside its parameters, a key of the person's own that the service asks somebody else with. It reaches the api and is written into no row ([what a call carries that is kept nowhere](remote-service-contract.md#what-a-call-carries-that-is-kept-nowhere)).
 - **A service calls an infra service through the subsystem**, by name, as the instance it is: the subsystem checks that the name is in its dependency list and routes it to an instance of the same account.
+
+## What a service brings to a page
+
+A service is used through its apis. Some bring more: **a federated module**, built by the provider and loaded by a page from where it is registered ([the module of a template](remote-service-contract.md#the-module-of-a-template)).
+
+| it holds | what for |
+| --- | --- |
+| panels (`dashboardList`) | what an instance keeps, and what is done with it, drawn by the service itself: in a document, and in the console of the subsystem as the view Manage of an instance ([the panel a service brings](#the-panel-a-service-brings)) |
+| libraries (`libraryList`) | code a page runs to work the service: its client, a harness. A component asks the service layer of the page for one (`libraryLoad`) |
+
+- **The service is the one that knows its apis**, so the code that works them comes from it. A page that uses a library of a service is not built again when the service changes.
+- **A module is code a page runs**: where one is served is said by whoever runs the backend, when the template is registered, and by nobody else.
+
+## A service paused, a service ended
+
+- **An instance is disabled** by its account: its calls are refused, what it holds stays.
+- **A template is paused** by whoever runs the backend (the console, at the level system; the script of its provider): every call of every instance of it is refused, no instance is made of it, nothing is removed.
+- **A service is ended** by its provider's script (`--terminate`): every instance of every account is let go by the provider and removed, the provider clears what it still keeps, and the template leaves the registry ([a template paused, a service ended](remote-service-contract.md#a-template-paused-a-service-ended)).
+
+## A middle service
+
+Several services may need the same thing, and several things may provide it: language models are asked by a conversation service today and by others later, and are provided by an API, by a cloud of models, by an endpoint of the person's own. **One service stands in the middle**, with a contract on each side:
+
+<!--renderComp=DiagramText-->
+```text
+services that use it  ── its apis (an infra name) ──►  the middle service  ── its provider contract ──►  providers
+```
+
+- **It is an infra template of the subsystem** like any other: required by name, provisioned for an account when a service that requires it is made.
+- **Its providers register with it**, not with the subsystem. The middle service names none; a new one changes nothing of it, nor of who uses it.
+- **Who uses it never learns what answered.** A model is named `provider/model`; what the provider is, and how it is asked, stays behind the middle service.
+
+The first is the llm service of the deployment on AWS (`@aws_oa/_doc_page_llm`: chat completions in the shape of the OpenAI api, a key of the person's own carried by the call), with the provider of Claude behind it (`@aws_oa/_doc_page_llm_claude`); the index service (`@aws_oa/_doc_page_index`) is built the same way.
 
 ## How a doc page relies on a service
 
@@ -189,6 +224,24 @@ the doc page says              the page finds                       a component 
 - **A template of a doc page carries both.** A workspace published as a [template](../../template/doc/README.md), or placed as a [product](../../product/doc/README.md), is made on the backend whose subsystem it names, so the file is copied as it is; every account that opens the page has instances of its own.
 - How the page reads the file, what a backend type is and what a component is handed: [service backends of a page](../../../main/doc_page_impl_service_dashboard.md#service-backends-of-a-page).
 
+## How another subsystem relies on a service
+
+A doc page is one consumer of a service; an instance is another. A third is **another subsystem of the remote backend** that needs a service to do its own work: the storage service finds the searchable items of an account by an index, and keeps no index itself.
+
+<!--renderComp=DiagramText-->
+```text
+a doc page             says it in its files (service.yaml)        a person signed in; instances by id
+an instance            says it in its script (dependencyList)     an infra name, routed for its account
+another subsystem      says it in its deployment config           an infra name, routed for the account
+                                                                  it works for; the subsystem is told which
+                                                                  subsystems may ask for which names
+```
+
+- **By name, never by address.** The subsystem asks for an infra name (`text-index`) for an account. Which template provides it, which instance of the account answers, and where that keeps anything, it never learns: a second provider of the name changes nothing of it.
+- **Nothing to set up per account.** An account that may use a template providing the name is made an instance the first time it is needed, as an instance is provisioned for an app that requires a name. One that may not is simply not served that feature.
+- **What is missing is not an error of the consumer.** A subsystem that cannot have the service for an account (not allowed, not reachable now) goes on with its own work, and says that the part relying on the service is not served.
+- The contract: [a subsystem that relies on a service](remote-service-contract.md#a-subsystem-that-relies-on-a-service).
+
 ## A backend service subsystem in a doc page
 
 This package (`remote-service`) is the page side of the subsystem. It brings two things, for two sorts of doc pages:
@@ -220,13 +273,19 @@ The mode `console` of the object, and its portal `manage` (**Services**) in the 
 /                         Templates ─► Instances ─► Actions, with how many; the templates the
                           account may use (New makes an instance at once), its instances
 /template                 the templates
-/template/{templateId}    one template: its name, its kind, who may use it, the usage of the account;
-                          then its apis as its script declares them | the settings of an instance |
-                          the instances the account made of it
+/template/{templateId}    one template: Active | Paused, its name, its kind, who may use it, the usage
+                          of the account; then its apis as its script declares them | the settings
+                          of an instance | the instances the account made of it | Manage: the panel
+                          its service brings for what it keeps for every account (level system)
+/template/{templateId}/{view}
+                          the same, at one of its views (api, config, instance, manage): an address
+                          that opens it, as the key groups of the llm service are linked to
+                          (?portal=…&at=/template/{templateId}/manage)
 /instance                 the instances
 /instance/{serviceId}     one instance: Enabled | Disabled, what it was made of; then its settings
                           (a draft, saved once) | the apis of its template (a click calls one) |
-                          its health (what its provider says it holds that costs now)
+                          its health (what its provider says it holds that costs now) | Manage:
+                          the panel its service brings, where it brings one
 /infra                    the infra names of the account, and where each is routed
 /action                   the jobs of async apis
 ```
@@ -237,8 +296,42 @@ The mode `console` of the object, and its portal `manage` (**Services**) in the 
 - **A click on an api of an instance calls it**, as the account signed in, with parameters typed as json; its own answer is shown as it is. An api that is not answered to a page says so, and is not called.
 - **Who may use a template** is set from its place by an account the subsystem serves at the level `system`: the audience, the accounts and roles listed, the number of instances. Who is listed is read for that account only; everybody else sees that it is a list.
 - **Removing an instance** says what it means first: its provider is asked to let go of everything, and an instance whose provider did not let go stays.
+- **The state of a template is a state, not a button**: Active | Paused, the one it is in marked; a click on the other asks first, with an optional note saying why (`POST /template/state/set`). Paused, every call of an instance of it is refused, for every account, and no instance is made of it; nothing is removed. It changes what other accounts find, so the control is worked by an account the subsystem serves at the level `system` and greyed, with why, for everybody else. The place says since when and why; a paused template says so in the lists, and an instance of it says `template paused` where its state is said, with its calls greyed. Terminating a template is not in the console: it is whoever runs the backend's, by a script.
+- **Manage is the panel the service itself brings** ([below](#the-panel-a-service-brings)): the console knows no service, and still shows what one keeps for an instance and what is done with it.
 
 On this machine: `python3 local_serve.py --seed` in `@aws_oa/_doc_page_service` serves a subsystem in memory, and [the console of this machine](console.md) is an object of this doc page that names it.
+
+### The panel a service brings
+
+A template may bring a federated module (`template.module`: where it is served, its entry and container) and declare dashboards in it (`template.expose.dashboardList`). The view **Manage** of an instance is offered when its template brings a module and declares a dashboard of the id `config`, else `default`: the console loads the module (`remoteModuleLoad(template.module.entryUrl, template.module.module)` of the page, once per address of the entry), takes the export the dashboard names, and draws it in the place of the instance.
+
+**The panel is a dashboard of the service layer**: it is handed what the frame of a dashboard hands it in a document ([dashboard props](../../../main/doc_page_impl_service_dashboard.md#dashboard-props)), so a service writes one panel for a document, the Services tab and the console.
+
+<!--renderComp=DiagramText-->
+```text
+data                { state: {} }                 a console keeps no state of a dashboard
+config.placement    'serviceConsole'
+config.service      { templateName, dashboardId,  the dashboard taken: config, else default
+                      serviceId,                  the instance of the place
+                      instance, template,         as the console lists them (GET /overview)
+                      backendStatus: 'up' }
+config.state        { isWritable: false, unavailableReason: 'a console keeps no dashboard state' }
+onEvent(type, data) answered with a promise of { code, message, data }, whatever happens:
+  serviceApiCallRequest  { api, params, target? }  POST /api/call as the account of the console, to the
+                                                   instance of the place unless a target is named; a sync
+                                                   api its own answer, an async api its job
+  serviceJobGetRequest   { jobId, serviceId? }     GET /job/get: the job
+  serviceResolveRequest  { target }                GET /instance/resolve: the instance
+  anything else                                    -1, with why (dashboardStateSetRequest: no state is kept)
+```
+
+- **The box is of one height**, what the place leaves, and a column: a panel that fills it (`flex: 1 1 0; min-height: 0`: what a panel of one height elsewhere does when it is told the placement `serviceConsole`) scrolls inside, and a panel of a height of its own is scrolled by the box.
+- **A panel is mounted per instance**, and kept as it was left while another view of the same instance shows.
+- **A panel that fails is one view failing.** While the module loads the view says so; a module that did not load, or that holds no such export, is said with what failed and the one thing to do, the page loaded again (a browser keeps the failure of an import for as long as the page lives, so asking again would answer the same); a panel that throws while it draws is caught, and the rest of the console is as it was.
+- **A panel asks as the account of the console**, through the client of the console: the subsystem decides at every call, as it does for a call made from the view Apis.
+- The first panel is the one of the conversation service (`@aws_oa/_doc_page_conversation/module`): `python local_serve.py --seed` there serves a subsystem with it, in memory.
+
+**What a service keeps for every account** (the key groups of the llm service, opened to accounts) is managed in the place of its template: the view **Manage** of a template is offered when its module declares a dashboard of the id `operator`, to an account the subsystem serves at the level `system` (greyed, with why, for any other). It is drawn as the panel of an instance is, with `config.service.dashboardId: 'operator'` and no `serviceId`: its calls go to the account's own instance of the template (`target: { templateName }`), and the service answers its apis of whoever runs the backend only to an account whose `caller.user.levelList` holds `system`.
 
 ### Files
 
@@ -248,7 +341,10 @@ service-backend-type.yaml         the service backend type remote-service.subsys
 comp-mdx/backend/                 service-backend-subsystem.js: the driver of the backend type
 comp-mdx/console/                 ServiceApi.js (the client of the contract; serviceCall, publicCall),
                                   ServiceStore.js, ServiceNav.js, ServiceConsole.jsx (the spec), the places
-                                  (ServicePlaceTop, ServicePlaceTemplate, ServicePlaceInstance), ServiceDialog.jsx
+                                  (ServicePlaceTop, ServicePlaceTemplate, ServicePlaceInstance), ServiceDialog.jsx,
+                                  the panel a service brings (ServiceModule.js: which dashboard, its props,
+                                  its events, the modules loaded; ServiceManage.jsx: the view Manage, of
+                                  an instance and of a template)
 comp-mdx/portal/                  the portal Services
 ```
 
@@ -288,7 +384,7 @@ What is whose:
 
 - **A provider that is not a function of the same platform account** (a server of one's own, another cloud): the binding has a kind for it, the subsystem has one door.
 - **Progress of a job** reported while it runs; a job answers queued, running and done.
-- **A storage infra service of the cloud** (a store per consumer instance, with versions): providers keep their state in tables of their own until there is one.
+- **A storage infra service of the cloud** (a store per consumer instance, with versions): providers keep their state in tables of their own until there is one. Objects with versions and relationships, tags and types, are there: the infra template `obj` (`@aws_oa/_doc_page_obj_backend`, its apis in `obj_contract.md`); an instance is an object space, which a doc page relies on in `requireList` and a service by the infra name `obj`.
 - **Sharing an instance** with other accounts (a channel run by two people).
 - **Dashboards of a template** served from a cloud: the pages of a remote service are components of a package.
 - **Keys of the subsystem**: a program calling an api of an instance with a key of the account.

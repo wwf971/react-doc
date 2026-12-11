@@ -1,0 +1,8 @@
+# The config of the package "ai-utils". Its name and place are fixed: doc-package.yaml at the
+# root of the package. Every key is required; the folders of a package have fixed names
+# (comp-mdx/, doc/README.md).
+# design: main/doc_page_impl_package.md
+name: ai-utils
+description: "What a page talks to a language model with: an agent loop over an OpenAI-compatible chat completion (tools run in the page), a session a component draws, and the chat box, the message list and the panel that draw it"
+# the packages this one needs: { dir }, relative to this file
+packageDependList: []

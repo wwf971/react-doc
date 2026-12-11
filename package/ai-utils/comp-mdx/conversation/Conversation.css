@@ -1,0 +1,212 @@
+/* The conversations of an assistant, as one control of the head of its panel
+   (../../doc/README.md#conversations-kept). Buttons, the field and the rows of a search, the
+   popover, the menu and the field of a name are the shared parts of the page (doc-button,
+   doc-search-field, doc-search-result, doc-popover, DocMenu, doc-auth-input): what is written
+   here is how they stand. Everything read is in the face of the page. */
+
+/* ---------- the control: the conversation open, and a new one ---------- */
+/* a row of the head of its own: the name takes the room there is, cut where the panel is narrow */
+.ai-conversation {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-width: 0;
+	font-size: 0.8rem;
+	line-height: 1.3;
+}
+
+.ai-conversation .doc-button {
+	flex: none;
+	height: 1.6rem;
+	padding: 0 0.55rem;
+	font-size: 0.76rem;
+}
+
+.ai-conversation .ai-conversation-button {
+	flex: 1 1 0;
+	justify-content: flex-start;
+	gap: 0.4rem;
+	min-width: 0;
+}
+
+.ai-conversation-button-icon,
+.ai-conversation-button-chevron {
+	flex: none;
+	color: var(--color-fd-muted-foreground);
+}
+
+.ai-conversation-button-label {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	text-align: left;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ai-conversation-button-label[data-muted],
+.ai-conversation-row-label[data-muted] {
+	color: var(--color-fd-muted-foreground);
+	font-weight: 400;
+}
+
+.ai-conversation .ai-conversation-new {
+	width: 1.6rem;
+	padding: 0;
+	justify-content: center;
+}
+
+/* ---------- the panel under it: one width, its list scrolling inside ---------- */
+.ai-conversation-panel {
+	z-index: 70;
+	box-sizing: border-box;
+	width: 21rem;
+	max-width: calc(100vw - 16px);
+	padding: 0.3rem;
+	font-size: 0.8rem;
+	line-height: 1.3;
+}
+
+.ai-conversation-find {
+	height: 1.6rem;
+	margin-bottom: 0.3rem;
+}
+
+.ai-conversation-list {
+	max-height: min(22rem, 60vh);
+	overflow-y: auto;
+	overscroll-behavior-y: contain;
+	outline: none;
+}
+
+/* a conversation: its name and, under it, when it was last talked in and how long it is; a mark
+   before the one open; its menu at its end */
+.ai-conversation-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.4rem;
+	padding: 0.25rem 0.3rem 0.25rem 0.4rem;
+	border-radius: 3px;
+	white-space: normal;
+}
+
+.ai-conversation-row-check {
+	flex: none;
+	margin-top: 0.12rem;
+	visibility: hidden;
+}
+
+.ai-conversation-row-check[data-shown] {
+	visibility: visible;
+}
+
+.ai-conversation-row-text {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.ai-conversation-row-label {
+	overflow: hidden;
+	font-weight: 550;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ai-conversation-row-note {
+	overflow: hidden;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.72rem;
+	font-variant-numeric: tabular-nums;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* the menu of a row: quiet until the row is pointed at, or the button holds the keys */
+.ai-conversation-row-more {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	align-self: center;
+	justify-content: center;
+	width: 1.5rem;
+	height: 1.5rem;
+	border: 0;
+	border-radius: 3px;
+	background: transparent;
+	color: var(--color-fd-muted-foreground);
+	cursor: pointer;
+	opacity: 0;
+}
+
+.ai-conversation-row:hover .ai-conversation-row-more,
+.ai-conversation-row-more:focus-visible {
+	opacity: 1;
+}
+
+.ai-conversation-row-more:hover {
+	background: color-mix(in srgb, var(--color-fd-foreground) 10%, transparent);
+	color: var(--color-fd-foreground);
+}
+
+/* a touch screen points at nothing: the menu is always there */
+@media (hover: none) {
+	.ai-conversation-row-more {
+		opacity: 1;
+	}
+}
+
+/* a row whose name is typed, and one asked about before it is removed: as high as a row */
+.ai-conversation-row-edit,
+.ai-conversation-row-ask {
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+	padding: 0.3rem 0.4rem;
+}
+
+.ai-conversation-row-input {
+	flex: 1 1 8rem;
+	min-width: 0;
+	height: 1.6rem;
+}
+
+.ai-conversation-row-ask-text {
+	flex: 1 1 10rem;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.ai-conversation-panel .doc-button {
+	flex: none;
+	height: 1.6rem;
+	padding: 0 0.55rem;
+	font-size: 0.76rem;
+}
+
+.ai-conversation-says {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.3rem 0.4rem;
+	overflow-wrap: anywhere;
+}
+
+.ai-conversation-says[data-error] {
+	color: var(--color-fd-destructive, #dc2626);
+}
+
+/* where they are kept: one quiet line under the list */
+.ai-conversation-note {
+	margin-top: 0.3rem;
+	padding: 0.35rem 0.4rem 0.15rem;
+	border-top: 1px solid var(--color-fd-border);
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.72rem;
+}
+
+/* ---------- in the head of an assistant panel: a row of its own under the bar ---------- */
+.ai-chat-panel-head > .ai-conversation {
+	margin-top: 0.3rem;
+}

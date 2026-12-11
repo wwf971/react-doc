@@ -1,0 +1,281 @@
+/* The public links of a target (PublicLinkPanel.jsx, PublicLinkDialog.jsx, PublicLinkDetail.jsx,
+   PublicLinkButton.jsx). The table is the table of the page (DocTable), the dialogs its dialogs
+   (PanelPopup), and the buttons, the state chips, the facts and the pieces of a form its shared
+   classes (.doc-button, .doc-status, .doc-fact, .doc-auth-…, .doc-console-…). What is here is what
+   only the links draw: the line of the panel, the slot at the end of a row, the tiles of what a
+   link gives, the sizes of its dialogs. One face throughout, the page's: an address, a token and a
+   time are words of the page, their digits one under the other. */
+
+.public-link-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+	min-height: 0;
+	color: var(--color-fd-foreground);
+	font-size: 0.8rem;
+	line-height: 1.4;
+}
+
+.public-link-panel button,
+.public-link-form button,
+.public-link-form input {
+	font-family: inherit;
+}
+
+/* in a place of one height (the dialog of the Share button): the rows scroll inside the table */
+.public-link-panel.is-fill {
+	flex: 1 1 0;
+}
+
+.public-link-table {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.public-link-panel.is-fill .public-link-table {
+	flex: 1 1 0;
+}
+
+/* what the last change was told, or why a link cannot be issued: one line that is always there,
+   so a message moves nothing */
+.public-link-note {
+	min-height: 1.4em;
+	overflow: hidden;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.4;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* what the host says of every link of the target (PublicLinkPanel says): words that wrap */
+.public-link-says {
+	flex: none;
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.4;
+}
+
+/* ---------- a row ---------- */
+
+/* the mark before the word of a state: a dot, or a turning mark while the link is written, in
+   one slot */
+.public-link-mark {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 11px;
+}
+
+.public-link-ended {
+	color: var(--doc-tone-error);
+}
+
+/* the slot at the end of a row, of one width whatever it holds: what a click does, that it was
+   done, or the question asked before a link is revoked */
+.public-link-act {
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+	width: 100%;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.72rem;
+	white-space: nowrap;
+}
+
+.public-link-act[data-copied] {
+	color: var(--doc-tone-ok);
+}
+
+/* ---------- the dialogs ---------- */
+
+/* over the default size of a dialog of the page, hence both classes. The dialog issuing or
+   changing a link has one height, so what it shows next (the address of the link just issued)
+   moves nothing; the details of a link show one thing, and are as high as it */
+.doc-panel-popup.public-link-popup-edit {
+	width: min(36rem, 94vw);
+	height: min(27rem, 88vh);
+}
+
+.doc-panel-popup.public-link-popup-detail {
+	width: min(36rem, 94vw);
+	height: auto;
+	max-height: 88vh;
+}
+
+.public-link-detail {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.public-link-form {
+	flex: 1 1 0;
+	min-height: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+/* a label over what it names (the tiles), and a label with its value at the right of its row */
+.public-link-field {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+}
+
+.public-link-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.3rem 0.6rem;
+}
+
+.public-link-row .segmented-control-segment {
+	font-size: 0.74rem;
+}
+
+/* when the link will end: under the validities, at the right as they are, its line always there */
+.public-link-end {
+	min-height: 1.45em;
+	margin-top: -0.3rem;
+	text-align: right;
+}
+
+.public-link-end[data-ended] {
+	color: var(--doc-tone-error);
+}
+
+/* what a link gives: tiles of one size, each a thing given or not */
+.public-link-tile-row {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+	gap: 0.4rem;
+}
+
+.public-link-tile {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.45rem;
+	min-width: 0;
+	padding: 0.5rem 0.6rem;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 8px;
+	background: none;
+	color: inherit;
+	font-size: inherit;
+	line-height: 1.35;
+	text-align: left;
+	cursor: pointer;
+}
+
+.public-link-tile:hover:not([data-fixed]),
+.public-link-tile:focus-visible {
+	border-color: color-mix(in srgb, var(--color-fd-primary) 55%, var(--color-fd-border));
+	outline: none;
+}
+
+.public-link-tile[data-checked] {
+	border-color: var(--color-fd-primary);
+	background: color-mix(in srgb, var(--color-fd-primary) 6%, transparent);
+}
+
+/* given by every link: it cannot be taken out, and says why */
+.public-link-tile[data-fixed] {
+	cursor: default;
+}
+
+.public-link-tile-mark {
+	display: inline-flex;
+	flex: none;
+	margin-top: 0.12rem;
+	color: var(--color-fd-muted-foreground);
+}
+
+.public-link-tile[data-checked] .public-link-tile-mark {
+	color: var(--color-fd-primary);
+}
+
+.public-link-tile-text {
+	display: flex;
+	flex-direction: column;
+	gap: 0.1rem;
+	min-width: 0;
+}
+
+.public-link-tile-title {
+	font-weight: 600;
+}
+
+.public-link-tile-says {
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.74rem;
+}
+
+/* the address of a link with the button copying it; the button keeps its width when it says Copied */
+.public-link-address {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.4rem;
+}
+
+.public-link-address > .doc-auth-secret {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+/* as high as the address beside it while that is one line */
+.public-link-copy {
+	justify-content: center;
+	min-width: 4.4rem;
+	height: 1.75rem;
+}
+
+.public-link-copy[data-copied] {
+	color: var(--doc-tone-ok);
+}
+
+/* a value of the details with the button copying it after it */
+.public-link-fact-copy {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.public-link-fact-copy > span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	user-select: text;
+}
+
+/* ---------- the Share button: how many links work now, on it ---------- */
+
+.public-link-button {
+	position: relative;
+}
+
+.public-link-button-count {
+	position: absolute;
+	top: -6px;
+	right: -6px;
+	min-width: 14px;
+	height: 14px;
+	padding: 0 3px;
+	border-radius: 7px;
+	background: var(--color-fd-primary);
+	color: var(--color-fd-primary-foreground, #fff);
+	font-size: 0.6rem;
+	font-variant-numeric: tabular-nums;
+	line-height: 14px;
+	text-align: center;
+}
+
+/* a phone: the form of a link as high as the window allows, so its buttons are seen without scrolling */
+@media (max-width: 640px) {
+	.doc-panel-popup.public-link-popup-edit {
+		height: min(40rem, 92dvh);
+	}
+}

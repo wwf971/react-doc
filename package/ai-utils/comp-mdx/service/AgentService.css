@@ -1,0 +1,398 @@
+/* The bar of a service that asks a model, its model dropdown, its key and the dialog of the keys
+   (../../doc/README.md). Buttons, the field of a key, states, marks, the field and the rows of a
+   search, tables, menus and dialogs are the shared parts of the page (doc-button, doc-auth-input,
+   doc-status, doc-badge-outline, doc-search-field, doc-search-result, doc-popover, DocTable,
+   DocMenu, PanelPopup): what is written here is how they stand. Everything read is in the face of
+   the page, a key's hint too. */
+
+/* ---------- the bar ---------- */
+/* one row, wrapping where its place is narrow. every group is as high as the highest control it
+   may hold, so a row is as high whatever state it shows */
+.ai-agent-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 0.8rem;
+	min-width: 0;
+	color: var(--color-fd-foreground);
+	font-family: inherit;
+	font-size: 0.8rem;
+	line-height: 1.3;
+}
+
+.ai-agent-bar-group {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-width: 0;
+	min-height: 2rem;
+}
+
+.ai-agent-bar-title {
+	flex: none;
+	font-size: 0.85rem;
+	font-weight: 600;
+}
+
+.ai-agent-bar .doc-button {
+	flex: none;
+	height: 1.6rem;
+	padding: 0 0.55rem;
+	font-size: 0.76rem;
+}
+
+/* why the service is not reached: its words take the room there is, on as many lines as they need */
+.ai-agent-bar-state {
+	flex: 1 1 16rem;
+}
+
+.ai-agent-bar-state-text {
+	flex: 1 1 0;
+	min-width: 0;
+	padding: 0.25rem 0;
+	color: var(--color-fd-destructive, #dc2626);
+	overflow-wrap: anywhere;
+}
+
+/* the key a model is asked with: one button (AgentKeyControl), its words cut where the bar is narrow */
+.ai-agent-bar-key {
+	min-width: 0;
+}
+
+.ai-agent-bar .ai-agent-key-button {
+	flex: 0 1 auto;
+	gap: 0.3rem;
+	min-width: 0;
+	max-width: 22rem;
+}
+
+.ai-agent-key-button-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+/* the key chosen gives none for the model: said in the color of what is wrong */
+.ai-agent-key-button[data-missing] {
+	border-color: color-mix(in srgb, var(--color-fd-destructive, #dc2626) 45%, var(--color-fd-border));
+	color: var(--color-fd-destructive, #dc2626);
+}
+
+/* a model asked with no key: the button of the dialog, quiet */
+.ai-agent-key-button[data-quiet] {
+	color: var(--color-fd-muted-foreground);
+}
+
+.ai-agent-bar-info {
+	display: inline-flex;
+	flex: none;
+	color: var(--color-fd-muted-foreground);
+	cursor: help;
+}
+
+/* the switch of where a key is kept is drawn from the theme variables of the component library,
+   which holds the values of a light page only: under the dark theme of the page they are given
+   here, from the page's own colors (the track, the mark of the state chosen, the words) */
+.dark .ai-agent-bar,
+.dark .ai-agent-key-body {
+	--shadcn-background: color-mix(in srgb, var(--color-fd-foreground) 24%, var(--color-fd-background));
+	--shadcn-foreground: var(--color-fd-foreground);
+	--shadcn-muted: color-mix(in srgb, var(--color-fd-foreground) 9%, var(--color-fd-background));
+	--shadcn-muted-foreground: var(--color-fd-muted-foreground);
+}
+
+/* ---------- the keys, in a dialog (AgentKeyDialog) ---------- */
+/* one size whatever it shows; its inside scrolls */
+.doc-panel-popup.ai-agent-key-dialog {
+	width: min(44rem, 94vw);
+	height: min(36rem, 88vh);
+}
+
+.ai-agent-key-body {
+	display: flex;
+	flex-direction: column;
+	gap: 1.1rem;
+	padding: 0.9rem 1.2rem 1.1rem;
+	overflow: auto;
+	overscroll-behavior-y: contain;
+	font-size: 0.8rem;
+}
+
+.ai-agent-key-section {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	min-width: 0;
+}
+
+.ai-agent-key-section-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.2rem 0.6rem;
+}
+
+.ai-agent-key-section-title {
+	font-size: 0.85rem;
+	font-weight: 600;
+}
+
+.ai-agent-key-section-says {
+	flex: 1 1 14rem;
+	min-width: 0;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.76rem;
+}
+
+.ai-agent-key-section-act {
+	display: inline-flex;
+	align-self: center;
+	gap: 0.4rem;
+}
+
+/* a key of this browser: what is held of it and what is done with it, on one row */
+.ai-agent-key-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem 0.5rem;
+	min-height: 2rem;
+}
+
+.ai-agent-key-row-icon {
+	flex: none;
+	color: var(--color-fd-muted-foreground);
+}
+
+.ai-agent-key-input {
+	flex: 1 1 12rem;
+	min-width: 9rem;
+	max-width: 22rem;
+}
+
+.ai-agent-key-hint {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.ai-agent-key-keep {
+	display: inline-flex;
+	flex: none;
+	min-height: 2rem;
+}
+
+/* a cell of a table of keys: its words cut, a mark after them */
+.ai-agent-key-cell-name {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	min-width: 0;
+}
+
+.ai-agent-key-cell-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ai-agent-key-cell-text[data-muted] {
+	color: var(--color-fd-muted-foreground);
+}
+
+/* a key added: a form of one column, labels at the left, saved once */
+.ai-agent-key-form {
+	display: grid;
+	grid-template-columns: 5rem minmax(0, 22rem);
+	align-items: center;
+	gap: 0.45rem 0.7rem;
+	padding: 0.7rem 0.8rem;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 6px;
+}
+
+.ai-agent-key-field {
+	display: contents;
+}
+
+.ai-agent-key-field-label {
+	color: var(--color-fd-muted-foreground);
+}
+
+.ai-agent-key-field-value {
+	min-height: 1.6rem;
+	line-height: 1.6rem;
+}
+
+.ai-agent-key-field-check {
+	display: flex;
+	grid-column: 2;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.ai-agent-key-form-act {
+	display: flex;
+	grid-column: 2;
+	gap: 0.4rem;
+}
+
+/* the line under the keys: the question before one is removed, or what the last change was told */
+.ai-agent-key-foot {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-height: 1.7rem;
+}
+
+.ai-agent-key-foot-text {
+	flex: 1 1 0;
+	min-width: 0;
+	color: var(--color-fd-muted-foreground);
+}
+
+.ai-agent-key-foot-text[data-ask] {
+	color: var(--color-fd-foreground);
+}
+
+.ai-agent-key-foot-text[data-error] {
+	color: var(--color-fd-destructive, #dc2626);
+}
+
+/* ---------- the model, chosen ---------- */
+.ai-agent-model {
+	display: inline-flex;
+	min-width: 0;
+}
+
+.ai-agent-bar .ai-agent-model-button {
+	justify-content: space-between;
+	gap: 0.4rem;
+	min-width: 8rem;
+	max-width: 16rem;
+}
+
+.ai-agent-model-button-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.ai-agent-model-button-chevron {
+	flex: none;
+	color: var(--color-fd-muted-foreground);
+}
+
+/* the panel under the button: one width, its list scrolling inside */
+.ai-agent-model-panel {
+	z-index: 70;
+	box-sizing: border-box;
+	width: 19rem;
+	max-width: calc(100vw - 16px);
+	padding: 0.3rem;
+	font-size: 0.8rem;
+	line-height: 1.3;
+}
+
+.ai-agent-model-find {
+	height: 1.6rem;
+	margin-bottom: 0.3rem;
+}
+
+.ai-agent-model-list {
+	max-height: min(20rem, 60vh);
+	overflow-y: auto;
+	overscroll-behavior-y: contain;
+	outline: none;
+}
+
+.ai-agent-model-group + .ai-agent-model-group {
+	margin-top: 0.25rem;
+	padding-top: 0.25rem;
+	border-top: 1px solid var(--color-fd-border);
+}
+
+.ai-agent-model-group-title {
+	padding: 0.15rem 0.4rem;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.7rem;
+	font-weight: 600;
+}
+
+/* a model: its name and, under it, its note; a mark before the one chosen */
+.ai-agent-model-row {
+	align-items: flex-start;
+	gap: 0.4rem;
+	padding: 0.25rem 0.4rem;
+	border-radius: 3px;
+	white-space: normal;
+}
+
+.ai-agent-model-row-check {
+	flex: none;
+	margin-top: 0.12rem;
+	visibility: hidden;
+}
+
+.ai-agent-model-row-check[data-shown] {
+	visibility: visible;
+}
+
+.ai-agent-model-row-text {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.ai-agent-model-row-label {
+	font-weight: 550;
+	overflow-wrap: anywhere;
+}
+
+.ai-agent-model-row-note {
+	overflow: hidden;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.72rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ai-agent-model-row-key {
+	flex: none;
+	align-self: center;
+	white-space: nowrap;
+}
+
+/* what the host puts at the right end of the first row (where the panel stands, the way out of
+   it); the model and the key start a row of their own after it */
+.ai-agent-bar-trailing {
+	flex: none;
+	margin-left: auto;
+}
+
+.ai-agent-bar-break {
+	flex: 0 0 100%;
+	height: 0;
+}
+
+/* the key is the one group that gives way where the row is narrow: it stays on the row of the
+   model and takes the room that is left, and its words are cut there rather than wrapped */
+.ai-agent-bar-key {
+	flex: 1 1 8rem;
+	min-width: 0;
+}
+
+.ai-agent-bar-key .ai-agent-key-button {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.ai-agent-bar-key .ai-agent-key-button-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

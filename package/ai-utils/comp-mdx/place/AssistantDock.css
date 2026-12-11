@@ -1,0 +1,107 @@
+/* Where an assistant panel stands (AssistantDock.jsx): a column at the right of what it works on,
+   or the page's dialog floating over it. The host's class (config.className) gives the look. */
+
+/* ---------- beside ---------- */
+.ai-assistant-side {
+	position: relative;
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	box-sizing: border-box;
+	min-width: 0;
+	min-height: 0;
+	max-width: 100%;
+	border-left: 1px solid var(--color-fd-border);
+	background: var(--color-fd-background);
+	color: var(--color-fd-foreground);
+}
+
+/* the panel fills the column, and scrolls inside */
+.ai-assistant-side-body {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.ai-assistant-side-body > *,
+.ai-assistant-popup-body > * {
+	flex: 1 1 0;
+	min-height: 0;
+}
+
+/* its left edge is dragged: a strip wider than it looks, the line on it seen when it is used */
+.ai-assistant-side-resize {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: -4px;
+	z-index: 2;
+	width: 8px;
+	cursor: col-resize;
+	touch-action: none;
+}
+
+.ai-assistant-side-resize::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 3px;
+	width: 2px;
+	background: var(--color-fd-primary);
+	opacity: 0;
+	transition: opacity 120ms;
+}
+
+.ai-assistant-side-resize:hover::after,
+.ai-assistant-side-resize:focus-visible::after,
+.ai-assistant-side[data-dragging] > .ai-assistant-side-resize::after {
+	opacity: 0.55;
+}
+
+.ai-assistant-side-resize:focus-visible {
+	outline: none;
+}
+
+/* while it is dragged nothing under the pointer takes it for a selection */
+.ai-assistant-side[data-dragging] {
+	user-select: none;
+}
+
+/* ---------- floating ---------- */
+.doc-panel-popup.ai-assistant-popup {
+	width: min(27rem, calc(100vw - 2rem));
+	height: min(40rem, calc(100vh - 4rem));
+}
+
+.ai-assistant-popup-body {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+/* ---------- the switch of the placement, in the head of the panel ---------- */
+.ai-assistant-place-control {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 0.25rem;
+	margin-left: auto;
+}
+
+.ai-assistant-place-switch {
+	display: inline-flex;
+}
+
+.ai-assistant-place-track {
+	height: 1.7rem;
+}
+
+.ai-assistant-place-seg {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.5rem;
+}

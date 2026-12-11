@@ -1,6 +1,7 @@
 /* What the console of a backend service subsystem (ServiceConsole.jsx) draws that no other console does: the
-   settings of an instance as rows changed in place, the two name lists of an audience side by side,
-   the parameters of a call typed as json. Everything else of its look is the shared css of the page
+   settings of an instance as rows changed in place, the box of the panel a service brings for an
+   instance, the two name lists of an audience side by side, the parameters of a call typed as json.
+   Everything else of its look is the shared css of the page
    (main/frontend/src/css/: console.css, console-override.css, fact.css, text.css) and the kit's
    (remote-console: RemoteChain.css). The colors are the page's tokens, so it follows the theme. */
 
@@ -41,6 +42,35 @@
 
 .remote-service-setting-act {
   flex: none;
+}
+
+/* ---------- the panel a service brings for an instance (ServiceManage.jsx) ---------- */
+
+/* a box of one height, what the place leaves, and a column: a panel that fills it scrolls inside,
+   one of a height of its own is scrolled by the box. the panel is code of the service: what it
+   draws is its own, in the classes of the page */
+.remote-service-manage {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+/* kept as it was left while another view of the instance shows */
+.remote-service-manage[hidden] {
+  display: none;
+}
+
+.remote-service-manage-wait {
+  padding: 6px 0;
+}
+
+.remote-service-manage-notice {
+  align-self: flex-start;
+  margin: 0;
 }
 
 /* ---------- who may use a template: people and roles side by side ---------- */

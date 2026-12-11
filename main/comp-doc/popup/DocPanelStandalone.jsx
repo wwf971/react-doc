@@ -22,6 +22,10 @@ import './DocPanelStandalone.css';
 //   rectChangeRequest { rect, kind: 'move' | 'resize', isEnd }
 //                       asked on every pointer move of a drag, isEnd on the
 //                       last one. a maximized panel neither moves nor resizes
+//   config.isModeless   a popup that floats over the page and leaves it in
+//                       use: nothing is dimmed, a press beside it reaches the
+//                       page and closes nothing; it opens at the lower right
+//                       of the window instead of its middle
 const resizeEdgeList = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 // what in the header is no handle of the panel: controls, and the lists and
 // menus they open there
@@ -88,7 +92,7 @@ export function DocPanelStandalone({ data = {}, config = {}, headerRightContent,
 			ref={panelRef}
 			className={`text-panel${config.isPopup ? ' is-popup' : ''}${config.isExpanded ? ' is-expanded' : ''}${config.className ? ` ${config.className}` : ''} doc-text-panel-demo`}
 			role={config.isPopup ? 'dialog' : undefined}
-			aria-modal={config.isPopup ? 'true' : undefined}
+			aria-modal={config.isPopup && !config.isModeless ? 'true' : undefined}
 			aria-label={typeof data.title === 'string' ? data.title : undefined}
 			data-placed={rect?.x !== undefined ? '' : undefined}
 			style={panelStyle}
@@ -140,7 +144,10 @@ export function DocPanelStandalone({ data = {}, config = {}, headerRightContent,
 	);
 	if (!config.isPopup) return panel;
 	return createPortal(
-		<div className={`doc-text-panel-demo-overlay${config.isExpanded ? ' is-expanded' : ''}`} onMouseDown={() => onEvent?.('closeRequest')}>
+		<div
+			className={`doc-text-panel-demo-overlay${config.isExpanded ? ' is-expanded' : ''}${config.isModeless ? ' is-modeless' : ''}`}
+			onMouseDown={config.isModeless ? undefined : () => onEvent?.('closeRequest')}
+		>
 			{panel}
 		</div>,
 		document.body,

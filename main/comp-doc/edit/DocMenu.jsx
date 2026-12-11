@@ -18,7 +18,8 @@ import './DocEdit.css';
 // A pointer going down elsewhere or Escape closes it (onClose); a choice closes it too (onChoose,
 // then nothing else: the host closes it by not drawing it). It is a popup of the edit layer
 // (doc-edit-popup): a pointer in it is not a click outside what is being edited. Outside a page
-// (no host Menu) nothing is drawn.
+// (no host Menu) nothing is drawn. Opened from inside a popup of the top layer (a dropdown of the
+// page: AnchoredPopover), it is mounted inside that popup, so it stands over it.
 export const DOC_MENU_CLASS = 'doc-edit-popup doc-edit-mode-menu';
 
 // the config of the injected Menu for the page's look, for a menu placed otherwise than at a point
@@ -38,6 +39,7 @@ export function DocMenu({ itemList, point, onChoose, onClose, className = '', mi
   const stores = useContext(StoreContext);
   const Menu = stores?.componentConfig?.Menu;
   const anchor = useMemo(() => docMenuAnchorBuild(anchorElement, point), [anchorElement, point?.x, point?.y]);
+  const container = useMemo(() => docMenuContainerGet(anchorElement, point), [anchorElement, point?.x, point?.y]);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useEffect(() => {
@@ -60,6 +62,7 @@ export function DocMenu({ itemList, point, onChoose, onClose, className = '', mi
         isOpen: true,
         posOpen: { x: point.x, y: point.y },
         ...(anchor ? { anchor } : {}),
+        ...(container ? { container } : {}),
       }}
       onEvent={(eventType, eventData) => {
         if (eventType === 'itemClick') onChoose?.(eventData.itemId ?? eventData.item?.id);
@@ -67,6 +70,21 @@ export function DocMenu({ itemList, point, onChoose, onClose, className = '', mi
       }}
     />
   );
+}
+
+// what a menu opened from inside a popup of the top layer is mounted into (the Menu's
+// config.container): that popup (AnchoredPopover, popover="manual"). A menu mounted in the body
+// would stand under it, whatever its z-index; inside it, it stands over it and is placed in the
+// window as anywhere (a popup of the top layer moves nothing it holds). null: the body
+function docMenuContainerGet(element, point) {
+  if (typeof document === 'undefined') return null;
+  const from = element ?? (point ? document.elementFromPoint(point.x, point.y) : null);
+  try {
+    return from?.closest?.(':popover-open') ?? null;
+  } catch {
+    // a browser that knows no popover has no top layer of them either
+    return null;
+  }
 }
 
 // the anchor of a menu opened from an element (the Menu's config.anchor): where the element is now, the point's

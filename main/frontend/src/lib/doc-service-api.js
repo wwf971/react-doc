@@ -111,7 +111,8 @@ export function serviceBackendApiCreate(endpoint) {
     instanceDelete: (serviceId) => requestPost('/instance/delete', { serviceId }),
     infraRouteSet: (name, serviceId) => requestPost('/infra/route', { name, serviceId: serviceId ?? '' }),
     docPageSync: () => requestPost('/registry/docpage/sync', {}),
-    apiCall: (target, api, params, dashboardServiceId) => requestPost('/api/call', { target, api, params: params ?? {}, dashboardServiceId }),
+    // secret: what the call carries that is kept nowhere (a mapping), handed to the api alone
+    apiCall: (target, api, params, dashboardServiceId, secret) => requestPost('/api/call', { target, api, params: params ?? {}, dashboardServiceId, ...(secret ? { secret } : {}) }),
     instanceResolve: (target, dashboardServiceId) => {
       const queryText = Object.entries({ ...target, dashboardServiceId })
         .filter(([, value]) => value)

@@ -231,6 +231,9 @@ export {
   // what is drawn over what in a diagram (cloud-dev-vis: card-diagram/DiagramDepth.js)
   BringToFront,
   SendToBack,
+  // an assistant panel beside what it works on (ai-utils: place/AssistantDock.jsx)
+  PanelRight,
+  Sparkles,
 } from 'lucide-react';
 export { FrameworkProvider, usePathname } from 'fumadocs-core/framework';
 export { default as Link } from 'fumadocs-core/link';

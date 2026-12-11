@@ -267,7 +267,9 @@ def handler_class_build(runtime):
                 elif path == '/api/call':
                     # target, or serviceId alone: the short form of target { serviceId }
                     target = body.get('target') if body.get('target') is not None else {'serviceId': body.get('serviceId', '')}
-                    self.response_send(runtime.api_call(target, body.get('api', ''), body.get('params'), self.page_caller_get(body.get)))
+                    # secret: what the call carries that is kept nowhere (a mapping), handed to the api alone
+                    secret = body.get('secret') if isinstance(body.get('secret'), dict) else None
+                    self.response_send(runtime.api_call(target, body.get('api', ''), body.get('params'), self.page_caller_get(body.get), secret=secret))
                 else:
                     self.response_send({'code': -3, 'message': f'POST {path} is not an endpoint'})
             except ServiceError as error:

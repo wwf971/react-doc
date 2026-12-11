@@ -1,0 +1,13 @@
+# The demonstrations of the package, each a block of doc/demo.md, run with no network and no backend:
+#   ChatPanelDemo        a chat panel (../chat/) on a session whose model answers by a script of this
+#                        folder (demo-model.js)
+#   AssistantPanelDemo   the assistant panel (../service/) on the store of a scripted service, a service
+#                        layer made in the page (demo-service.js)
+# They are written by hand only: they have no default source, so no menu offers them.
+compList:
+  - tagName: ChatPanelDemo
+    entry: ./demo-comp.js
+    export: chatPanelDemoDefine
+  - tagName: AssistantPanelDemo
+    entry: ./demo-comp.js
+    export: assistantPanelDemoDefine

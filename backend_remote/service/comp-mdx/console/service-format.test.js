@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-	apiIsPageCallable, configChangedKeyList, configDraftBuild, configIsEqual, configValueRead, instanceStateGet, modeText, paramListText, paramStartBuild,
-	paramText, paramTextRead, templateNewReasonGet, templateStateText, usageText, useText,
+	apiCallReasonGet, apiIsPageCallable, configChangedKeyList, configDraftBuild, configIsEqual, configValueRead, instancePauseSays, instanceStateGet, modeText,
+	paramListText, paramStartBuild, paramText, paramTextRead, templateIsPaused, templateNameSays, templateNewReasonGet, templatePauseSays, templateStateGet,
+	templateStateText, usageText, useText,
 } from './service-format.js';
 
 test('who may use a template, in words', () => {
@@ -64,6 +65,40 @@ test('how an instance stands', () => {
 	assert.equal(instanceStateGet({ status: 'ready', isEnabled: true, templateState: 'gone' }).label, 'no template');
 	assert.equal(templateStateText({ templateState: 'newer' }), 'has a newer version now');
 	assert.equal(templateStateText({ templateState: 'gone' }), 'no longer registered');
+});
+
+test('a template that is paused, and what it means for its instances', () => {
+	const template = { status: 'ready', state: 'paused', stateNote: 'its provider is moved', expose: { instance: { mode: 'multiple' } }, usage: { isAllowed: true, instanceCount: 0, instanceCountMax: 3 } };
+	assert.equal(templateIsPaused(template), true);
+	assert.equal(templateIsPaused({ state: 'active' }), false);
+	// a subsystem that says no state has active templates
+	assert.equal(templateStateGet({}), 'active');
+	assert.equal(templateStateGet(template), 'paused');
+	assert.equal(templatePauseSays(template), 'Paused by whoever runs the backend: its provider is moved');
+	assert.equal(templatePauseSays({ state: 'paused', stateNote: '' }), 'Paused by whoever runs the backend');
+	assert.equal(templatePauseSays({ state: 'active', stateNote: 'back' }), '');
+	assert.equal(templateNameSays('Conversations', template), 'Conversations · paused');
+	assert.equal(templateNameSays('Conversations', { state: 'active' }), 'Conversations');
+	assert.match(templateNewReasonGet(template), /paused by whoever runs the backend: no instance is made/);
+	// its own state before the state of its template: disabled is what the account did
+	const instance = { status: 'ready', isEnabled: true, templateState: 'current', isTemplatePaused: true };
+	assert.deepEqual([instanceStateGet(instance).label, instanceStateGet(instance).tone], ['template paused', 'plain']);
+	assert.match(instanceStateGet(instance).title, /its calls are refused until the template is active again/);
+	assert.equal(instanceStateGet({ ...instance, status: 'disabled', isEnabled: false }).label, 'disabled');
+	assert.equal(instanceStateGet({ ...instance, isTemplatePaused: false }).label, 'ready');
+	assert.equal(templateStateText(instance), 'paused · the version it was made of');
+	assert.equal(templateStateText({ ...instance, templateState: 'newer' }), 'paused · has a newer version now');
+	assert.match(instancePauseSays(instance, template), /^Its template is paused by whoever runs the backend: its calls are refused until the template is active again \(its provider is moved\)\.$/);
+	assert.match(instancePauseSays(instance, undefined), /active again\.$/);
+	assert.equal(instancePauseSays({ ...instance, isTemplatePaused: false }, template), '');
+});
+
+test('why an api of an instance is not called now', () => {
+	const api = { name: 'roomGet', callerKindList: ['public'] };
+	assert.equal(apiCallReasonGet({ isEnabled: true }, { callerKindList: ['page'] }), '');
+	assert.match(apiCallReasonGet({ isEnabled: true }, api, false), /answered to public, not to a page/);
+	assert.match(apiCallReasonGet({ isEnabled: false }, { callerKindList: ['page'] }), /disabled/);
+	assert.match(apiCallReasonGet({ isEnabled: true, isTemplatePaused: true }, { callerKindList: ['page'] }), /template is paused/);
 });
 
 test('the settings of an instance as a draft', () => {

@@ -15,10 +15,26 @@
 // a remote declares them shared with singleton and a loose requiredVersion
 // (^19.0.0); anything else it uses it bundles itself.
 //
+// the page shares mobx and mobx-react-lite too: a module that hands the page
+// something observable (a library whose state a component of the page draws)
+// declares them shared, so what it makes observable is observed by the page's
+// own observers. a module that keeps its state to itself may bundle its own.
+//
+// a module is code the page runs. where one is loaded from is said by a
+// backend of the page (the instance folder a desk serves; the address whoever
+// runs a cloud registered with a template), never by a document.
+//
 // a container is loaded once per entry url; the url carries the build time
 // of the entry, so a rebuilt dashboard is a new url and is loaded anew.
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
+import * as Mobx from 'mobx';
+import * as MobxReactLite from 'mobx-react-lite';
+
+// the versions the page says it shares of what does not say its own: the least the page is built
+// with (the peer dependencies of package.json). a remote asks for a loose range (^6.0.0, ^4.0.0)
+const MOBX_VERSION = '6.15.0';
+const MOBX_REACT_LITE_VERSION = '4.1.1';
 
 function sharedEntryBuild(module, version) {
   return {
@@ -34,6 +50,8 @@ function sharedEntryBuild(module, version) {
 const shareScope = {
   react: sharedEntryBuild(React, React.version),
   'react-dom': sharedEntryBuild(ReactDOM, ReactDOM.version ?? React.version),
+  mobx: sharedEntryBuild(Mobx, MOBX_VERSION),
+  'mobx-react-lite': sharedEntryBuild(MobxReactLite, MOBX_REACT_LITE_VERSION),
 };
 
 const containerPromiseByUrl = new Map();
@@ -62,6 +80,6 @@ export async function remoteModuleLoad(entryUrl, modulePath) {
     const factory = await container.get(modulePath);
     return { code: 0, data: factory(), message: '' };
   } catch (error) {
-    return { code: -1, data: null, message: `the dashboard module did not load: ${String(error?.message ?? error)}` };
+    return { code: -1, data: null, message: `the module did not load: ${String(error?.message ?? error)}` };
   }
 }
