@@ -56,7 +56,7 @@ storage                 items · partitions                     the root: what e
 └── remote              + cache · authorization                behind a network; no driver of its own
     │                   (+ change notification, when a point turns it on)
     └── aws-utils.remote   a storage service on AWS            brought by the package aws-utils, with its driver
-                        + uploads in parts
+                        + uploads in parts · search
 any type may add        + backups
 ```
 
@@ -69,6 +69,7 @@ any type may add        + backups
 | **auth** | who the page is to a point that asks | `authStatusGet`, `authSignIn`, `authSignOut` |
 | **notify** | a point telling the page of a change made elsewhere (another tab, device or program), over a channel the page keeps open | `notifyOpen` (the driver), `notifyStateGet`, `partitionNotifyGet` ([Being told of changes](#being-told-of-changes)) |
 | **upload** | the bytes of one large version sent as parts, each checked on its own: its progress shown, paused, resumed after a reload; the completed upload named by the write making the version | `uploadOfferGet`, `uploadBegin`, `uploadPartTargetGet`, `uploadGet`, `uploadComplete`, `uploadAbort`, `uploadList` (the driver), `partitionUploadGet` ([Uploads in parts](#uploads-in-parts)) |
+| **search** | the items of a point that turn on the [item feature](doc_page_impl_asset.md#item-features) `index`, found by the text they declare | `itemSearch`, `partitionIndexSync` ([The api set search](#the-api-set-search)) |
 | **backup** | copies of whole partitions, of this point or of another | `backupCreate`, `backupList`, `backupRestore`, `backupDelete` |
 
 **Why two common sets.** The item set serves whoever holds an item id: a document, the asset panel, a mode. The partition set serves the frontend objects, which think in partitions: make one, move one whole, find one again. A point is addressed through both, and the item set never needs to know partitions exist.
@@ -354,6 +355,28 @@ transactions, queries  yes                                      no: the store ne
 The question behind it, whether a statically deployed page can read the file, does not arise for either: **a built page never reads a storage point**. `react-doc build` reads every item through the store and bundles a snapshot ([Build](doc_page_impl_asset.md#build)), so the form on disk matters only to the development server. The pack format is still chosen so that a browser could read it directly, should a page ever fetch a partition on its own.
 
 The config of a point of this type: `packSizeMax` (bytes), `isCompressed`.
+
+## The api set search
+
+An item may turn on [features](doc_page_impl_asset.md#item-features): things it asks of whatever holds it beyond keeping its versions. **A feature is served by an api set of the storage point holding the item.** The feature `index` is served by the set `search`:
+
+<!--renderComp=DiagramText-->
+```text
+the registry of item features            the storage layer
+  index   apiSet: search  ─────────────►  search   itemSearch, partitionIndexSync
+  (a feature more names its set)          a point promises the set, or not
+```
+
+| api | what it does |
+| --- | --- |
+| `itemSearch({ partitionId?, query?, fieldList?, filter?, isDeletedIncluded?, limit?, offset? })` | the items of the point that turn the feature on and that the query finds: `{ total, hitList: [{ partitionId, itemId, item, record?, matchList: [{ field, start, end }], score }] }`. `query`: a text, found anywhere in a text field whatever its case, or `{ term }` / `{ and: [] }` / `{ or: [] }` / `{ not }`; `fieldList`: the fields looked in, named as the items declare them; `filter`: `{ groupPath?, lang?, exact?: { name: value } }` |
+| `partitionIndexSync({ partitionId })` | what a point finds its items by made again from the items of one partition: `{ count }` |
+
+- **A point that does not promise the set keeps what an item declares, and nothing else.** No write is refused for a feature, and nothing above the storage depends on a feature being served: whoever shows a search asks the point first (`apiSetList`), and whoever shows an item says which of its features are served where it lies (`assetFeatureStateListGet`).
+- **A feature travels with its item.** A partition moved between points takes the declarations along, so the target serves them as far as it promises their sets.
+- **A hit is an item as it is now.** What a point finds items by may lag behind them; a point answers a hit only for an item that is there and still turns the feature on, with its metadata of now. `matchList` says where each match is, in the field as the item declared it, counted as a page counts a text.
+- **How a point serves it is its own.** `aws-utils.remote` asks its storage service, which keeps no index itself and relies on an index service of the backend ([its contract](../package/aws-utils/doc/storage-contract.md#item-features)).
+- **A set a type adds, a backend may still lack**, as for `upload`: a deployment of the storage service without an index lists no `search` in its status, and answers the two routes `-3`.
 
 ## Points of the page
 

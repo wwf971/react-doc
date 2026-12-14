@@ -47,6 +47,7 @@ An **item** is a key with metadata; under it, **versions**, each a sequence of b
 - `versionIdHead`: the **head**, the version a reference without a version reads.
 - `saveMode`: what a save of the head does when the caller names no mode; see [Save modes](#save-modes).
 - `storagePreference`: `database` or `objectStorage`, where a storage with two places for bytes keeps those of the item; absent, the storage decides. The folders of a doc page have one place and only keep the key, so it travels with the item ([A preference of where bytes are kept](doc_page_impl_asset_storage.md#a-preference-of-where-bytes-are-kept)).
+- `feature`: the features the item turns on, a mapping of feature id to declaration (`index`: found by a search of the text it declares); absent for an item that asks for nothing beyond its versions. See [Item features](#item-features).
 - `isDeleted`, `isLocked`, `timeCreated`: the deletion mark, the item lock ([Locks](#locks)), and the one time the item was created.
 - `versionList`: the history, in the order the versions were made. A version records its id, time, note, the `size` and `hash` (sha1) of its bytes, the versions it was made from (`versionIdPrevList`), its own lock (`isLocked`), its `alias` when a person gave it one ([Version aliases](#version-aliases)), and what its data depends on (`dependencyList`, [Dependencies](#dependencies)). What the writer of a version's data says about that data is not here but in a file of the version ([Version metadata](#version-metadata)).
 - `eventList`: what happened to the item, in order; see [Events](#events).
@@ -205,6 +206,57 @@ caption: Floor plan, second floor
 
 **A file not written yet.** Whoever holds the data of a component that is being edited and keeps its files as items (a card of a card diagram, while the diagram is edited) does not write a file the moment the component is given it: the editor writes nothing before its Save. It keeps the file in the memory of the page (`assetFilePendingAdd(file, name)`) and answers the component a **pending path**, `asset-pending:{id}`, which the data names until then and which is drawn from an object url of the file (`assetFileUrlGet`). The Save writes each file the data names so as an item (`assetFilePendingPathListOf`, its bytes as `dataBase64`), then the data with the references of those items (`assetFileRefReplace`) and their dependencies; Cancel leaves nothing behind. A pending file lives as long as the page: a draft surviving a reload of the page names files the page holds no more, and its Save says so. The card diagram does it so: [Files on the canvas](../package/cloud-dev-vis/doc/card-diagram-impl.md#files-on-the-canvas).
 
+### Item features
+
+An item is data with a history. Some items ask **more of whatever holds them** than keeping their versions: to be found by a search of their text is the first such thing. That is an **item feature**: something an item turns on in its metadata, with a declaration of its own, which a storage that has the means for it serves.
+
+```yaml
+# item.yaml (and the item of every storage point)
+itemId: w6x01
+lang: md
+feature:                              # the features the item turns on; absent: none
+  index:                              # found by a search of text
+    fieldList:
+      - { name: title, type: text, value: Quarterly report }      # given: said by whoever writes the item
+      - { name: body, type: text, from: data }                    # taken: the text of the head version
+      - { name: label, type: text, from: name }                   # taken: what people call it
+      - { name: tag, type: exact, value: [finance, "2026"] }      # an exact value, or several: filtered by
+```
+
+<!--renderComp=DiagramText-->
+```text
+an item                          the asset store                    a storage point
+  feature:                         keeps what the item declares       promises api sets
+    index: { fieldList }  ───────► (item.yaml; the item of a   ────► search: it serves the feature index
+    (another, later)                remote point), checked            (no such set: it keeps the
+                                    by the rules of the feature        declaration, and does nothing)
+```
+
+| | |
+| --- | --- |
+| what a feature is | one entry of the registry of features (`ASSET_FEATURE_LIST` of `lib/doc-asset-feature.js`): its id, what it is for, **the api set of a storage that serves it**, and how its declaration is read |
+| how an item has one | `feature`, a mapping of feature id to declaration, in its metadata. Absent, or empty: the item asks for nothing |
+| several at once | an item turns on any number of features; each has its own declaration and knows nothing of the others. A feature added later is one more key, and one more entry of the registry |
+| who serves it | the storage point holding the item, when it promises the api set of the feature ([storage types](doc_page_impl_asset_storage.md#storage-types)). The store itself serves none: it keeps and checks declarations |
+| where it is not served | the declaration stays with the item, and nothing is done with it. An item moved, with its partition, to a point that serves the feature is served there from then on: nothing has to be declared again |
+| set | when the item is made (`itemCreate({ feature })`) and by `itemMetaSet({ feature })`, which sets **the whole mapping**: a feature left out is turned off, `null` turns every one off. A `metaSet` event |
+| checked | by the registry (`assetFeatureNormalize`): a feature there is none of, or a declaration that does not read, is `-1`, wherever the item lies. A file written by hand that does not read is read as having none |
+
+**The feature `index`.** An item that turns it on is found by a search of text. **The item says what it is found by**: fields, each with a name of its own, a type, and its content.
+
+| a field | |
+| --- | --- |
+| `type: text` | found by any part of it, whatever its case, and a match says where it is |
+| `type: exact` | a value, or a list of values (texts, numbers, true/false): filtered by, never searched in |
+| `value` | **given**: the content is said by whoever writes the item |
+| `from: data` | **taken**: the text of the head version (as much of it as the storage reads), followed as the head changes |
+| `from: name` | **taken**: what people call the item: its name, or at a remote point the name of its record |
+
+- **The store never reads meaning out of the bytes of an item.** They are a yaml mapping today and a picture tomorrow. So what a writer wants found beside the plain text of the data, it says as a given value, the way it says what its data depends on ([Dependencies](#dependencies)). A component that knows its data derives the fields from it and passes them with the write.
+- **A field is named by the item**, and two items of one store need not agree on their names: a search names the fields it looks in, or looks in all of them.
+- **A search is asked of a storage point** that promises the api set `search` (`itemSearch`), and answers items as they are now, each with where it matched ([the api set search](doc_page_impl_asset_storage.md#the-api-set-search)).
+- **The local store keeps the feature and serves none**: its folders are plain files, which a search of the disk and of an editor already reads ([what is true of a type](doc_page_impl_asset_storage.md#storage-types): `isContentSearchable`). The storage type `aws-utils.remote` serves it where its service is deployed with an index behind it.
+
 ## The local store: folders, fully reflected
 
 The local store is one store with one id, but on disk it is one or more **folders**, and the folders are the store: every item, version, and piece of metadata is a file in one of them, readable without the page, and the page holds nothing the folders do not. Copying a folder copies its items; a git checkout of a folder changes the store. The layout below is the one of the storage type `file-tree`; a partition bound to another storage point keeps its items in the same folder in the form of its type ([Where a partition lies](doc_page_impl_asset_storage.md#where-a-partition-lies)).
@@ -216,7 +268,7 @@ The local store is one store with one id, but on disk it is one or more **folder
     │                         ({itemId} alone for an item without a name; ASCII only, so
     │                         of a name in another language only its ASCII parts:
     │                         doc_page_impl_dir.md#folder-names-of-assets; the name itself is in item.yaml)
-    ├── item.yaml           the item: itemId, name, lang, contentType, fileExt, component, owner, manager, saveMode and storagePreference (when set),
+    ├── item.yaml           the item: itemId, name, lang, contentType, fileExt, component, owner, manager, saveMode, storagePreference and feature (when set),
     │                         versionIdHead, isDeleted, isLocked, timeCreated,
     │                         versionList [{ versionId, versionIdPrevList, time, note, size, hash, isLocked, alias?,
     │                                        dependencyList [{ type, path | itemId, versionId? }] }],
@@ -329,13 +381,13 @@ The file store (`plugin/doc-asset-store.ts`, `assetStoreCreate(config)`) is the 
 | `itemList()`                                             | metadata of every item of every folder, deleted ones included            |
 | `itemGet(itemId)` / `itemGetByName(name)` / `itemFind({ itemId, name })` | metadata of one item, by id, by name, or by whichever the key has |
 | `versionDataGet(itemId, versionId = 'head')` / `versionDataGetOf(meta, versionId)` | `{ versionId, bytes, size, hash, isText, text?, metadata }` of one version. Here and below a version is named by its id, `head`, or its [alias](#version-aliases) |
-| `itemCreate({ name, lang, contentType, fileExt, component, owner, manager, saveMode, storagePreference, data, note, folder, groupPath, docPath, dependencyList, versionMetadata })` | a new item with its first version, in the folder named, else the default folder of the doc page of `docPath`, else the store's, with its component and save mode when given; `{ item, version, isCreated }`, the existing item and `isCreated: false` when the name is taken |
+| `itemCreate({ name, lang, contentType, fileExt, component, owner, manager, saveMode, storagePreference, feature, data, note, folder, groupPath, docPath, dependencyList, versionMetadata })` | a new item with its first version, in the folder named, else the default folder of the doc page of `docPath`, else the store's, with its component and save mode when given; `{ item, version, isCreated }`, the existing item and `isCreated: false` when the name is taken |
 | `itemUpdate({ itemId, hashBase, data, mode, note, dependencyList, versionMetadata })` | the head data; `mode` `inPlace` or `newVersion`, the item's save mode when absent; `dependencyList` and `versionMetadata` absent keep those of the version written over or made from |
 | `versionMetadataSet(itemId, versionId, metadata)`        | the metadata of one version replaced ([Version metadata](#version-metadata)); `{ item, version }` |
 | `dependencyListGet(itemId, versionId = 'head')` / `dependencyListSet(itemId, versionId, list)` / `dependencyAdd(…, dependency)` / `dependencyRemove(…, dependency)` | the dependencies of one version ([Dependencies](#dependencies)) |
 | `dependentListGet(itemId, versionId = '')`              | the versions of the store depending on the item, or on one version of it: `[{ itemId, versionId, dependency }]` |
 | `dependencySourcePathList()`                               | the source files the versions of the live items depend on, each once; what a build collects |
-| `itemMetaSet(itemId, { name, lang, contentType, component, owner, manager, saveMode, storagePreference })` | the metadata a person chooses (`component: null`, `owner: null`, `manager: null`, `saveMode: null`, `storagePreference: ''` remove the key; a new name renames the folder, in its group, and must be free) |
+| `itemMetaSet(itemId, { name, lang, contentType, component, owner, manager, saveMode, storagePreference, feature })` | the metadata a person chooses (`feature`: the whole mapping of [the features](#item-features) it turns on, `null` for none; `component: null`, `owner: null`, `manager: null`, `saveMode: null`, `storagePreference: ''` remove the key; a new name renames the folder, in its group, and must be free) |
 | `itemMove(itemId, { groupPath, folder?, asLayer? })` / `groupMove(folder, groupPathFrom, groupPathTo, { asLayer? })` | an item's folder moved into other groups, of its store folder or of another ([Moving an item](#moving-an-item)); a group renamed or moved whole ([Group folders](#group-folders)) |
 | `versionCheckout(itemId, versionId)`                     | moves the head                                                             |
 | `versionDelete(itemId, versionId)`                       | removes a version that is not the head; its children are relinked          |
@@ -496,6 +548,8 @@ frontend/plugin/doc-asset-store.ts         the file store: the asset section of 
                                            migration of asset.folder), config file and folders, items (id, name, folder
                                            name), versions, head, bytes and text, version metadata, save
                                            modes, events, backups, snapshot
+frontend/src/lib/doc-asset-feature.js      the features of an item: the registry, how a declaration is read (the feature index),
+                                           which features of an item a storage point serves
 frontend/plugin/doc-asset-storage*.ts      the storage types and points, the drivers of file-tree and file-pack
                                            (doc_page_impl_asset_storage.md#files)
 frontend/plugin/doc-asset-server.ts        the dev-server middleware (with GET /usage/list)

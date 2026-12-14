@@ -15,6 +15,7 @@ import { lineOperationApply, lineOperationListApply } from './doc-edit-lines.ts'
 import { yamlScalarTextBuild, yamlStringListSetBuild, yamlValueSetOperationBuild } from './doc-yaml-edit.ts';
 import { timeTextGet } from '../src/lib/time-text.js';
 import { assetVersionAliasCheck, assetVersionIdResolve } from '../src/lib/doc-asset-version.js';
+import { AssetFeatureError, assetFeatureNormalize, assetFeatureRead } from '../src/lib/doc-asset-feature.js';
 import {
   ASSET_STORAGE_POINT_FILE_TREE, ASSET_STORAGE_TYPE_FILE_PACK, ASSET_STORAGE_TYPE_FILE_TREE,
   assetStoragePartitionFileRead, assetStoragePartitionFileWrite, assetStorageTypeGet,
@@ -256,6 +257,10 @@ export type AssetItemMeta = {
   saveMode?: AssetSaveMode;
   // where a storage with two places for bytes keeps them; absent: it decides
   storagePreference?: AssetStoragePreference;
+  // the features the item turns on, each with its declaration (src/lib/doc-asset-feature.js);
+  // absent: none. the store keeps them and serves none itself: a storage point that promises the
+  // api set of a feature does
+  feature?: Record<string, unknown>;
   versionIdHead: string;
   isDeleted: boolean;
   // nothing of the item changes until it is unlocked
@@ -1034,6 +1039,7 @@ export function assetStoreCreate(config: AssetStoreConfig) {
     dependencyList?: unknown;
     saveMode?: unknown;
     storagePreference?: unknown;
+    feature?: unknown;
     versionMetadata?: unknown;
     component?: unknown;
     groupPath?: string;
@@ -1096,6 +1102,8 @@ export function assetStoreCreate(config: AssetStoreConfig) {
     if (input.saveMode === 'inPlace' || input.saveMode === 'newVersion') meta.saveMode = input.saveMode;
     const storagePreference = storagePreferenceNormalize(input.storagePreference);
     if (storagePreference) meta.storagePreference = storagePreference;
+    const feature = featureNormalize(input.feature);
+    if (Object.keys(feature).length > 0) meta.feature = feature;
     versionWrite(meta, versionId, input.data);
     versionMetadataWrite(meta, versionId, versionMetadata);
     itemMetaWrite(meta);
@@ -1187,7 +1195,7 @@ export function assetStoreCreate(config: AssetStoreConfig) {
   // back to in place); component null removes the component the data is for.
   function itemMetaSet(
     itemId: string,
-    change: { name?: string; lang?: string; contentType?: string; saveMode?: AssetSaveMode | null; storagePreference?: unknown; component?: unknown; owner?: unknown; manager?: unknown },
+    change: { name?: string; lang?: string; contentType?: string; saveMode?: AssetSaveMode | null; storagePreference?: unknown; feature?: unknown; component?: unknown; owner?: unknown; manager?: unknown },
   ): AssetItemMeta {
     const meta = itemGet(itemId);
     itemUnlockedCheck(meta);
@@ -1216,6 +1224,12 @@ export function assetStoreCreate(config: AssetStoreConfig) {
       const storagePreference = storagePreferenceNormalize(change.storagePreference);
       if (storagePreference) meta.storagePreference = storagePreference;
       else delete meta.storagePreference;
+    }
+    if (change.feature !== undefined) {
+      // the whole mapping: a feature left out is turned off; null turns every one off
+      const feature = featureNormalize(change.feature);
+      if (Object.keys(feature).length > 0) meta.feature = feature;
+      else delete meta.feature;
     }
     if (change.component !== undefined) {
       const component = componentNormalize(change.component);
@@ -1587,6 +1601,7 @@ export function assetStoreCreate(config: AssetStoreConfig) {
     if (meta.manager !== undefined) metaFile.manager = meta.manager;
     if (meta.saveMode !== undefined) metaFile.saveMode = meta.saveMode;
     if (meta.storagePreference !== undefined) metaFile.storagePreference = meta.storagePreference;
+    if (meta.feature !== undefined) metaFile.feature = meta.feature;
     metaFile.versionIdHead = meta.versionIdHead;
     metaFile.isDeleted = meta.isDeleted;
     metaFile.isLocked = meta.isLocked;
@@ -1766,6 +1781,7 @@ export function assetStoreCreate(config: AssetStoreConfig) {
     if (meta.manager !== undefined) metaFile.manager = meta.manager;
     if (meta.saveMode !== undefined) metaFile.saveMode = meta.saveMode;
     if (meta.storagePreference !== undefined) metaFile.storagePreference = meta.storagePreference;
+    if (meta.feature !== undefined) metaFile.feature = meta.feature;
     Object.assign(metaFile, {
       versionIdHead: meta.versionIdHead, isDeleted: meta.isDeleted, isLocked: meta.isLocked, timeCreated: meta.timeCreated,
       versionList: meta.versionList, eventList: meta.eventList,
@@ -1868,6 +1884,17 @@ export type AssetSnapshot = {
 // ---------- helpers ----------
 
 // the effective save mode: the written one, else in place
+// the features an item turns on, checked (src/lib/doc-asset-feature.js): {} for none; a
+// declaration that does not read is a bad request
+export function featureNormalize(value: unknown): Record<string, unknown> {
+  try {
+    return assetFeatureNormalize(value);
+  } catch (error) {
+    if (error instanceof AssetFeatureError) throw new AssetError(-1, error.message);
+    throw error;
+  }
+}
+
 // '' (the storage decides), database or objectStorage; anything else refused
 export function storagePreferenceNormalize(value: unknown): AssetStoragePreference | '' {
   if (value === undefined || value === null || value === '') return '';
@@ -2107,6 +2134,9 @@ function itemMetaNormalize(
   };
   if (content?.saveMode === 'inPlace' || content?.saveMode === 'newVersion') meta.saveMode = content.saveMode;
   if (content?.storagePreference === 'database' || content?.storagePreference === 'objectStorage') meta.storagePreference = content.storagePreference;
+  // what a file written by hand says and does not read is left out, as its owner is
+  const feature = assetFeatureRead(content?.feature);
+  if (Object.keys(feature).length > 0) meta.feature = feature;
   try {
     const owner = ownerNormalize(content?.owner ?? null);
     if (owner) meta.owner = owner;

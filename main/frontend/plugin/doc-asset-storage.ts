@@ -91,6 +91,16 @@ export const ASSET_STORAGE_API_SET_LIST: AssetStorageApiSet[] = [
     isImplemented: true,
   },
   {
+    // a type adds it (a package's apiSetList); a backend of it may be deployed without it, which its
+    // status says. it is what serves the item feature "index" (src/lib/doc-asset-feature.js): an
+    // item that turns the feature on is found by itemSearch where its point promises this set
+    id: 'search',
+    label: 'Search',
+    description: 'the items of a point that turn on the feature index, found by a search of the text they declare; each hit says where it matched',
+    apiList: ['itemSearch', 'partitionIndexSync'],
+    isImplemented: true,
+  },
+  {
     id: 'backup',
     label: 'Backups',
     description: 'copies of whole partitions, of this point or of another one, kept and brought back',
