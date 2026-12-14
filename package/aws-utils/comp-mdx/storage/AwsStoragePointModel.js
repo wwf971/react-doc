@@ -36,6 +36,12 @@ export class AwsStoragePointModel {
     return this.spaceList.find((space) => space.key === this.spaceKey);
   }
 
+  // why the partitions of the space cannot be brought back or removed now ('' when they can): the
+  // point is asked through a link, and those are a person's, signed in
+  get partitionChangeUnavailableReason() {
+    return this.remoteStore.pointPartitionChangeUnavailableReasonGet?.(this.point) ?? '';
+  }
+
   // the partitions the space holds that no object of this page reads: copies left behind, what
   // another checkout made, what was deleted and can still be restored
   get partitionUnboundList() {

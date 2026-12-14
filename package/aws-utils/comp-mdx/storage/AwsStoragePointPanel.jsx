@@ -94,6 +94,8 @@ function sizeTextGet(size) {
 // (a cell is drawn by an observer of its own: what it reads of the model is followed there)
 function partitionColumnListGet(model) {
   const isPendingGet = () => model.action.status === 'pending';
+  // the point is asked through a link: its partitions are neither brought back nor removed, and the buttons say why
+  const changeReasonGet = () => model.partitionChangeUnavailableReason;
   const text = (value, title) => <span className="doc-console-cell-text" title={title ?? String(value)}>{value}</span>;
   return [
     { id: 'object', label: 'Object', width: 170, render: (partition) => text(partition.objectName || partition.ownerRef, `${partition.ownerRef} · ${partition.ownerTypeId}`) },
@@ -119,8 +121,8 @@ function partitionColumnListGet(model) {
             </>
           ) : (
             <>
-              {partition.isDeleted ? <button type="button" className="doc-button" disabled={isPendingGet()} title="take the deletion mark off: an object can claim it again" onClick={() => void model.partitionAction(partition.partitionId, 'restore')}>Restore</button> : null}
-              <button type="button" className="doc-button" data-danger disabled={isPendingGet()} title="its rows and bytes leave the storage service" onClick={() => model.confirmSet(`purge:${partition.partitionId}`)}>Remove…</button>
+              {partition.isDeleted ? <button type="button" className="doc-button" disabled={isPendingGet() || Boolean(changeReasonGet())} title={changeReasonGet() || 'take the deletion mark off: an object can claim it again'} onClick={() => void model.partitionAction(partition.partitionId, 'restore')}>Restore</button> : null}
+              <button type="button" className="doc-button" data-danger disabled={isPendingGet() || Boolean(changeReasonGet())} title={changeReasonGet() || 'its rows and bytes leave the storage service'} onClick={() => model.confirmSet(`purge:${partition.partitionId}`)}>Remove…</button>
             </>
           )}
         </span>

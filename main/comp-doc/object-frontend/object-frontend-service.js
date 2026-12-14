@@ -103,10 +103,17 @@ export function objectFrontendServiceBuild({ objectFrontendStore, ref, mode, mod
     // storage point, for one a point of the page holds (nobody signed in, out of reach). such a partition is
     // written on a built page too, so a mode asks per partition, not only isWritable
     partitionWriteUnavailableReasonGet: (partition) => objectFrontendStore.partitionWriteUnavailableReasonGet(ref, partition),
+    // why the partition itself cannot be renamed, deleted or held elsewhere now though it may be written ('' when
+    // it can): its storage point is asked through a link (doc_page_impl_auth.md#a-session-of-a-link)
+    partitionChangeUnavailableReasonGet: (partition) => objectFrontendStore.partitionChangeUnavailableReasonGet(ref, partition),
     // a partition a storage point of the page holds: asked again whether it changed elsewhere; the sign-in
     // dialog of the auth provider its point names (Promise<boolean>: signed in)
     partitionRefresh: (partition) => objectFrontendStore.partitionRefresh(ref, partition),
     partitionSignIn: (partition) => objectFrontendStore.partitionSignIn(ref, partition),
+    // the auth provider that storage point names (frontend:{id}; '' for a partition in the folders of the
+    // page): what a mode asks the auth layer about, as who is signed in or what a link gives
+    // (useDocStores().authStore.sessionAccessGet, doc_page_impl_auth.md#a-session-of-a-link)
+    partitionProviderRefGet: (partition) => objectFrontendStore.partitionProviderRefGet(ref, partition),
     // what the storage point of a partition told of it, where its point tells the page of changes
     // (isNotifyEnabled): { status, message, timeOpened, countReceived, clientInstanceId, logList:
     // [{ timeReceived, time, event, revision, itemIdList, actor: { userId, clientInstanceId }, isSelf,

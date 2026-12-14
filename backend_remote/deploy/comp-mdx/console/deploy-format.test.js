@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
 	BUILD_STATE_BY_ID, SECTION_LIST, audienceLabelGet, buildIsOpen, buildWhoText, domainNameProblemGet, editAudienceLabelGet, endpointGroupListBuild,
-	gateBaseGet, gateCookieBuild, gateDestinationGet, gateHrefGet, gatePlaceRead, gateQueryRead, hostBuild, hostDomainGet, hostProblemGet, laneListBuild, libraryChoiceSet,
+	deployTargetOfLocationGet, gateBaseGet, gateCookieBuild, gateDestinationGet, gateHrefGet, gatePlaceRead, gateQueryRead, gateReturnHrefGet, hostBuild, hostDomainGet, hostProblemGet, laneListBuild, libraryChoiceSet,
 	libraryListText, librarySlotListBuild, memberProblemGet, placeBuild, placeRead, portalRowListBuild, portalShownSet, portalSummaryText,
 	toolchainText, urlShortText,
 } from './deploy-format.js';
@@ -319,6 +319,43 @@ test('the cookie of a target lasts as long as the service says, at the path of t
 	assert.equal(gateCookieBuild(entered, '/', false), 'rdg_abc123=v1.1.2.u.s; Path=/; Max-Age=43200; SameSite=Lax');
 });
 
+test('a way in opened by a link of an account names its target, and no way in by its word', () => {
+	// {target}__gate/?key={key}&auth=…&token=… : the auth layer takes its two parameters off the address,
+	// and what is left names the target alone. no gate word: the default way in of the product is asked for
+	const place = gatePlaceRead({ search: '?key=abc123', pathname: '/abc123/__gate/', hostname: 'edge.example.com' });
+	assert.deepEqual(place, { key: 'abc123', to: '', gate: '', host: '', base: '/abc123/' });
+	// read before they are taken off, the parameters of the link are not the way in's
+	assert.deepEqual(gatePlaceRead({ search: '?key=abc123&auth=cognito.link&token=lt_1', pathname: '/abc123/__gate/', hostname: 'edge.example.com' }), place);
+	// at a name of its own the address has no key: the target is asked for by its host
+	assert.deepEqual(gatePlaceRead({ search: '?auth=cognito.link&token=lt_1', pathname: '/__gate/', hostname: 'cv.example.dev' }), { key: '', to: '', gate: '', host: 'cv.example.dev', base: '/' });
+	// once let in, the visitor goes to the top of the target, which sends on to the entry of the product
+	assert.equal(gateDestinationGet({ base: place.base, to: place.to, origin: 'https://edge.example.com' }), '/abc123/');
+});
+
+test('a page knows the target it is served as by the cookie of the gate it was let in with', () => {
+	const at = (pathname, cookie, cookiePrefix) => deployTargetOfLocationGet({ pathname, cookie, cookiePrefix });
+	// below its key, at the address the backend made
+	assert.deepEqual(at('/abc123/', 'rdg_abc123=v1.1.2.u.s'), { key: 'abc123', base: '/abc123/' });
+	assert.deepEqual(at('/abc123/guide/index.html', 'theme=dark; rdg_abc123=v1.1.2.u.s; other=1'), { key: 'abc123', base: '/abc123/' });
+	assert.deepEqual(at('/__site/abc123/guide/', 'rdg_abc123=t'), { key: 'abc123', base: '/__site/abc123/' });
+	// at a name given to the target the path holds no key: the one target that name shows
+	assert.deepEqual(at('/guide/', 'rdg_k3product001=t'), { key: 'k3product001', base: '/' });
+	assert.deepEqual(at('/', 'rdg_k3product001=t'), { key: 'k3product001', base: '/' });
+	// a page served to anybody carries no such cookie: a first word of a path is no key by itself
+	assert.equal(at('/abc123/', ''), null);
+	assert.equal(at('/docs/index.html', 'theme=dark'), null);
+	assert.equal(at('/abc123/', undefined), null);
+	assert.equal(deployTargetOfLocationGet(), null);
+	// the cookie of another target says nothing of a path that holds its own word... and two say nothing at all
+	assert.deepEqual(at('/docs/', 'rdg_abc123=t; rdg_k3product001=t'), null);
+	assert.deepEqual(at('/abc123/', 'rdg_k3product001=t; rdg_abc123=t'), { key: 'abc123', base: '/abc123/' });
+	// what is no key is no cookie of a gate
+	assert.equal(at('/', 'rdg_=t; rdg_UPPER=t; rdg_ab=t'), null);
+	// a service that names its cookies otherwise (gate.cookiePrefix of its status)
+	assert.deepEqual(at('/abc123/', 'gate_abc123=t', 'gate_'), { key: 'abc123', base: '/abc123/' });
+	assert.equal(at('/abc123/', 'gate_abc123=t'), null);
+});
+
 // ------------------------------------------------------------------------------ versions
 
 const MOUNT_LIST = [
@@ -374,4 +411,23 @@ test('a product is at the versions its targets show, says what is newer, and why
 	// not placed yet: it is at what its parts name
 	assert.deepEqual(productVersionListBuild({ ...product, placeList: [] })[0].versionByDocPageId, { p1: 1, p2: 1 });
 	assert.deepEqual(Object.keys(UPGRADE_STATE_BY_ID), ['building', 'placed', 'failed']);
+});
+
+test('a return of the auth layer the place carried is taken at the way in', () => {
+	const href = (to, more = {}) => gateReturnHrefGet({ base: '/abc123/', key: 'abc123', to, ...more });
+	// a link of an account opened at the top of a product: the edge sent the visitor here with the place in `to`
+	assert.equal(href('?auth=cognito.link&token=lt_1'), '/abc123/__gate/?key=abc123&auth=cognito.link&token=lt_1');
+	// at a place below the top, the place is kept without what it carried
+	assert.equal(href('guide/?auth=cognito.link&token=lt_1&x=1#top'), '/abc123/__gate/?key=abc123&auth=cognito.link&token=lt_1&x=1&to=guide%2F');
+	// what the way in reads of its own address is never taken from the place
+	assert.equal(href('?auth=cognito.link&token=lt_1&key=other&gate=join&to=elsewhere'), '/abc123/__gate/?key=abc123&auth=cognito.link&token=lt_1');
+	assert.equal(href('?auth=cognito.link&token=lt_1', { gate: 'signin' }), '/abc123/__gate/?key=abc123&gate=signin&auth=cognito.link&token=lt_1');
+	// a place that carried no return is left to the way in as it is
+	assert.equal(href('?portal=frontend:o1/desk'), '');
+	assert.equal(href('guide/'), '');
+	assert.equal(href(''), '');
+	// what it leads to is read as the way in of the link
+	const place = gatePlaceRead({ search: '?key=abc123&auth=cognito.link&token=lt_1', pathname: '/abc123/__gate/', hostname: 'edge.example.com' });
+	assert.equal(place.key, 'abc123');
+	assert.equal(gateReturnHrefGet({ base: place.base, key: place.key, gate: place.gate, to: place.to }), '');
 });

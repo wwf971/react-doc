@@ -1,6 +1,7 @@
 import { cognitoRefresh, cognitoSignOut, cognitoSignUpConfirm, identityOfTokensGet } from './cognito-api.js';
 import { accountPolicyTake } from './account-api.js';
 import { federatedReturnRead, federatedReturnTake } from './cognito-federated.js';
+import { accountLinkApiCreate, accountLinkUrlBuild, linkCredentialGet, linkReturnRead, linkReturnTake, linkSessionCheck } from './account-link.js';
 import { AuthSignInModel } from './AuthSignInModel.js';
 import { AuthSignIn } from './AuthSignIn.jsx';
 
@@ -17,6 +18,10 @@ import { AuthSignIn } from './AuthSignIn.jsx';
 //   the link of a confirmation email    ?auth=cognito.confirm&client=…&user=…&code=…
 //   the answer of another identity      ?code=…&state=…   (or ?error=…&state=…), to a sign-in
 //   provider                            this tab began (cognito-federated.js)
+// and a page is opened the same way by a link of an account, by anyone holding it:
+//   an account link                     ?auth=cognito.link&token=…   (account-link.js)
+// the session it makes is of a link, not of a person: its data is { linkToken, link, account,
+// roleList }, it holds no token of the account, and nothing of the account itself is reached with it.
 
 // what the link of a confirmation email says it is (the account service writes it)
 const LINK_ACTION_CONFIRM = 'cognito.confirm';
@@ -29,6 +34,9 @@ const REFRESH_MARGIN = 2 * 60 * 1000;
 const REGION_REGEX = /^[a-z]{2}(-[a-z]+)+-\d+$/;
 
 export const authKindCognito = {
+  // the mode of a provider where a person sees and changes their own account (AwsAuthSession): what the
+  // session line of the page offers as Account…
+  accountMode: 'session',
   // the config of a provider, from metadata.auth of its object: { region, userPoolId, clientId,
   // accountApiUrl?, federated?: { domain, clientId, scopeList?, providerList: [{ id, way, label }] } }
   configRead(metadataAuth) {
@@ -61,7 +69,9 @@ export const authKindCognito = {
   },
 
   // what the browser kept is usable while it holds a refresh token: the access token is made anew
+  // a session of a link is usable while its link has not ended by the clock
   sessionCheck({ data }) {
+    if (data?.linkToken) return linkSessionCheck(data);
     if (!data?.refreshToken || !data?.accessToken) return { isUsable: false };
     return { isUsable: true, identity: identityOfTokensGet(data), timeExpire: Number(data.timeExpire) || 0 };
   },
@@ -69,7 +79,9 @@ export const authKindCognito = {
   // the access token of the session, refreshed when it is about to end. isFresh: refreshed now,
   // whatever time it has left: a token says the groups its user had when it was made, so a
   // group given since is only in a new one
+  // a session of a link: the token of the link, for the link door of a service; nothing refreshes it
   async credentialGet({ config, data, isFresh = false }) {
+    if (data?.linkToken) return linkCredentialGet(data);
     if (!data?.accessToken) return { code: -7, message: 'not signed in' };
     if (!isFresh && Number(data.timeExpire) - Date.now() > REFRESH_MARGIN) {
       return { code: 0, message: '', data: { token: data.accessToken, tokenType: 'Bearer', timeExpire: data.timeExpire } };
@@ -96,7 +108,9 @@ export const authKindCognito = {
     };
   },
 
+  // a session of a link is only forgotten: there is nothing of it to end at Cognito
   async signOut({ config, data }) {
+    if (data?.linkToken) return;
     if (data?.refreshToken) await cognitoSignOut(config, data);
   },
 
@@ -111,6 +125,7 @@ export const authKindCognito = {
   // the account signed in takes what a named sign-up policy of the account service gives
   // (doc/auth-contract.md#named-sign-up-policies): its roles, which the next access token carries
   async policyTake({ config, data, policy }) {
+    if (data?.linkToken) return { code: -8, message: 'a link takes no policy' };
     if (!data?.accessToken) return { code: -7, message: 'not signed in' };
     return accountPolicyTake(config, data.accessToken, policy);
   },
@@ -126,12 +141,14 @@ export const authKindCognito = {
     if (query.get('auth') === LINK_ACTION_CONFIRM) {
       return { type: 'confirm', paramList: LINK_PARAM_LIST, clientId: query.get('client') ?? '', userName: query.get('user') ?? '', code: query.get('code') ?? '' };
     }
-    return federatedReturnRead(url);
+    return linkReturnRead(url) ?? federatedReturnRead(url);
   },
 
   // what came back, taken for one provider: -3 when it is not that provider's
-  async returnTake({ provider, data }) {
+  async returnTake({ provider, data, authStore }) {
     const config = provider.config;
+    // a link of an account: its account service says what it opens
+    if (data.type === 'link') return linkReturnTake({ provider, data, authStore });
     if (data.type === 'confirm') {
       // the link of a confirmation email names the app client it was sent for
       if (data.clientId !== config.clientId) return { code: CODE_NOT_MINE, message: 'the link is of another user pool' };
@@ -153,4 +170,9 @@ export const authKindCognito = {
     }
     return { code: CODE_NOT_MINE, message: 'not of this kind' };
   },
+
+  // the links of an account (@react-doc/backend_remote/account-link/doc/README.md): what its owner
+  // manages them with, for one app, and the address of one
+  linkApiCreate: ({ config, credentialGet, app }) => accountLinkApiCreate({ config, credentialGet, app }),
+  linkUrlBuild: ({ link, pageUrl, gate }) => accountLinkUrlBuild({ token: link?.key || link?.token || '', pageUrl, gate }),
 };

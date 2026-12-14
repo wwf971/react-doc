@@ -209,7 +209,7 @@ item/real/                                                                     i
 - **A partition whose point cannot be used** (not declared, disabled, a type without a driver) is a problem of the object: its assets are listed as `missing` from its item list, the other partitions work, and a point of the type its data was written by [claims it back](doc_page_impl_asset_storage.md#claiming-a-partition-back).
 - **A partition of a remote point has a state of its own** (`storage.remote`): read, read from the cache, signed out, out of reach ([The state of a partition](doc_page_impl_asset_storage.md#the-state-of-a-partition)). While nobody is signed in it shows nothing and offers **Sign in**; the object and its other partitions work.
 - **A remote partition can be live.** Where its point asks for notifications (`isNotifyEnabled`), a change made to it in another tab, on another device or by a program is read at once, and `storage.remote.changeElsewhere` says when, by whom and which items; a change this page made itself is recognized by its [client instance](doc_page_impl_client_instance.md) and not read again ([Being told of changes](doc_page_impl_asset_storage.md#being-told-of-changes)). A mode may light up what changed; it never has to listen to anything, since the assets it reads are the new ones.
-- **Whether a partition can be written is said per partition** (`partitionWriteUnavailableReasonGet`): a partition in the folders of the doc page needs the development server, a remote one needs its point, and is written on a built page too.
+- **Whether a partition can be written is said per partition** (`partitionWriteUnavailableReasonGet`): a partition in the folders of the doc page needs the development server, a remote one needs its point, and is written on a built page too. A remote one whose point is asked through a link that only reads says so (**This link only reads**), and nothing of it is written ([a session of a link](doc_page_impl_auth.md#a-session-of-a-link)).
 - **The entry asset** lies outside every partition and is always file-tree, as are the assets of a type declaring no partition.
 
 ### The apis of partitions
@@ -600,6 +600,10 @@ config.objectFrontend                    the object and its api (getters: the co
                                          the apis of partitions (#the-apis-of-partitions)
   partitionWriteUnavailableReasonGet(p)  why one partition cannot be written now ('' when it can)
   partitionRefresh(p), partitionSignIn(p)   a partition a remote storage point holds: asked again; the sign-in of its point
+  partitionProviderRefGet(p)             the auth provider that storage point names ('' for a partition of the page):
+                                         what a mode asks the auth layer about (doc_page_impl_auth.md#a-session-of-a-link)
+  partitionChangeUnavailableReasonGet(p) why the partition itself cannot be renamed, deleted or held elsewhere now ('' when
+                                         it can): its storage point is asked through a link
   partitionNotifyGet(p)                  what its storage point told of it, where the point keeps a channel: the state
                                          of the channel, the id of this page, the notifications with what the page did
   partitionUploadGet(p)                  the uploads in parts of a partition, where its storage point has them (null: none):
@@ -660,6 +664,22 @@ A mode often draws a bar of its own above what it shows: undo and redo, a dialog
 - **What a control does is the mode's, as it is now.** `act` and `set` reach the mode's latest state whenever they are called, so a host keeps the bar it was handed as long as it likes; the mode hands a new one when something shown changes (a label, a value, a count, whether it can be used), never at every draw, so a host keeping it in its state draws once per change. `anchorElement` is where the host's control stands: what the mode opens there (a card of a value) stands under it.
 - **A control that cannot be used says why** (`disabledWhy`), as every greyed control does.
 - What the bar held that is not an action of the mode (the name of the document typed, a choice of another document) is the host's own business where it hides the bar: it names and chooses with its own head.
+
+### A control handed to the host
+
+A host sometimes has to work in what a mode draws **by code**, not by a press: an assistant of an app reads the document its mode shows and changes it as the person's own editing does. The mode then hands the host a **control** of itself:
+
+```jsx
+<ObjectFrontendMode object={ref} mode="sheet" param={…}
+  onControl={controlSet}               // the control of what the mode draws, handed once it is drawn; null when it is gone
+/>
+// controlSet(control, gone): gone is the control that is gone, when control is null
+```
+
+- **The mode reads it as `config.modeHost.onControl`**, beside what the host asks of its bar. A mode that has no control hands nothing; in a block there is no host to hand it to.
+- **What a control holds is the mode's to say**, in its own document: what it reads (the state of what is drawn, the data, the element drawn), what it changes. react-doc names no method of it.
+- **A mode drawn again hands another control, and the one before may go after it.** A host that shows one thing after another (a document left for another) may be handed the control of the new drawing before the old one says it is gone. So what is gone is named: `onControl(null, gone)`, and a host drops the control it holds only when it is that one.
+- **A control is one object for the life of the drawing, and reaches the mode as it is now** whenever it is asked, as the controls of a bar do: a host keeps it as long as the mode is drawn. What it changes goes the way the mode's own editing goes (the same writes, the same history, the same refusals while the object cannot be written), so a change made by code is undone as one made by hand.
 
 The package cv's sheet hands its bar so (undo, redo, Pages…, the era above years, More fields), and its Desk portal stands it in the head of a document with the Desk's own buttons (`@cv-dev/cv/doc/cv-portal.md#the-head-of-a-document`).
 

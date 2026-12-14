@@ -40,7 +40,7 @@ Two kinds of routes are served otherwise, and the contract says so at each:
 
 | a route for | is served to | example |
 | --- | --- | --- |
-| **a visitor** (`/gate/*`) | `/gate/info`: anybody. `/gate/enter`: any account of the identity provider that is not disabled, whatever its roles, and without the MFA rule of the service | somebody opening a site that is not public |
+| **a visitor** (`/gate/*`) | `/gate/info`: anybody. `/gate/enter`: any account of the identity provider that is not disabled, whatever its roles, and without the MFA rule of the service. `/gate/link/enter`: anybody holding an [account link](../../account-link/doc/README.md) that is active, of an account that is not disabled | somebody opening a site that is not public |
 | **what every account shares** (`/domain/*`, an address of the service itself) | an account the level `system` of the access rules serves (`access.system` of the status; `-8` `roleRequired` with `level: "system"` otherwise, or the MFA answers of that level) | attaching a domain |
 | **what lets other accounts in** (a change of a [product](#products), an environment [offered](#an-environment-offered)) | the level `system` again | making a product |
 
@@ -419,6 +419,7 @@ gate = { key,                the word of the way in, in the address: lower case 
 
 - **A way in is words and a policy.** The page is the one of the backend, as for every target ([what a target answers](#what-a-target-answers)).
 - **`policy`** names a [named sign-up policy](../../config/doc/README.md#named-policies) of the backend. The service does not apply it: registering is decided where accounts are made, and what the policy gives is given there. The service reads the policies only to say what there is and whether one gives the role ([the check](#the-check-of-a-product)).
+- **A link of an account is another way in**, for somebody who has no account: `POST /gate/link/enter` ([what a target answers](#what-a-target-answers)). It is none of the `gateList`: the product names nothing for it, and it takes no policy.
 
 ### The check of a product
 
@@ -470,12 +471,26 @@ POST /gate/enter   { key, gate? }           a visitor signed in
      a product: it holds the role, or is its owner)
   -> else                                                     -8  notInAudience
                                                               data: { audience, role?, policy? }
+
+POST /gate/link/enter   { key, token }      anybody: token is the token of an account link
+                   { token, cookieName, maxAgeSec, audience }      what /gate/enter answers
+
+  -> the link is none, revoked, past its end                  -7  linkUnknown | linkRevoked | linkExpired
+  -> its account is disabled                                  -8  accountDisabled
+  -> its account must use MFA, and the session that           -8  linkMfaRequired
+     issued the link had not passed it
+  -> key is no target that shows a product                    -3
+  -> its account is the owner of the product, or holds        the token, of that account; it ends
+     the role of the product now                              with the link at the latest
+  -> else                                                     -8  notInAudience
+                                                              data: { audience, role, policy: "" }
 ```
 
 `key` is the key of a target; `host` a name [given to one](#addresses-and-domains), for a way in that has no key in its address. `name` is the name of the deployment placed there, or of the product. `/gate/info` of a target that shows nothing is `-3`.
 
 - **`policy` of a refusal** is the sign-up policy of the way in asked for, when it names one: what the page may ask the account service for, once, before it asks to enter again ([ways in](../../product/doc/README.md#ways-in)). The deployment service gives no role.
 - **The page of the way in is one page for every target.** For a product it says the product and the way in asked for, and stands the sign-in form in the page, opened as the way in says.
+- **`/gate/link/enter` lets a visitor in as the account that issued the link**, without signing in ([account links](../../account-link/doc/README.md#the-deployment-service-a-product)): a link that is active, whatever it gives (`read` or `edit` says what the services behind the pages answer, not who sees the pages), of an account the product lets in. The roles are those the account holds now, read where accounts are kept: a link carries no token that says them. `maxAgeSec` is `gate.tokenExpireSec`, or what is left of the link when that is less; a link revoked after it was let in is refused by every service at once, and its cookie of the pages lasts until its own end. The refusal offers no sign-up policy: a link registers nobody. It is the one route a link opens here: the service has no link door.
 
 ## Addresses and domains
 

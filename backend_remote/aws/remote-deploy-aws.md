@@ -56,6 +56,7 @@ As for the [code service](remote-code-aws.md#who-is-served), by the same code. T
 
 - **`GET /gate/info` has a route of its own without the authorizer**, beside `GET /status`: anybody is answered.
 - **`POST /gate/enter` is behind the authorizer and asks for no role**: any token of the user pool, an account that is not disabled. The frame has a scope for it (`SCOPE_SIGNED`).
+- **`POST /gate/link/enter` has a route of its own without the authorizer too**: an [account link](../account-link/doc/README.md#the-deployment-service-a-product) is its credential, and the service reads it itself (the row of the link in the user table, the roles its account holds now from the user pool: `cognito-idp:AdminListGroupsForUser` in the role of the api function). No path below `/l/` is routed: the service has no link door.
 - **What every account shares is another level of the access rules** (`system`, beside `use`): the handler asks the frame whether the account of the request is served there (`access_check(ctx, LEVEL_SYSTEM)`), with the roles and the claims the request came with. The door between subsystems is refused there; the maintenance door is let through.
 
 **The two doors without a token** are the function invoked directly ([a request, an action](#a-request-an-action-a-builder)): the maintenance door (`kind: "maintain"`: a builder, a script), and the door between subsystems (`kind: "peer"`). Who may invoke a function is IAM's to say.

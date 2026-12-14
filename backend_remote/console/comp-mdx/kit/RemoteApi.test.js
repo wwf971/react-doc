@@ -96,3 +96,51 @@ test('the routes of a contract are calls over the client', async () => {
 	assert.equal((await api.thingAdd({})).data.path, '/thing/add');
 	assert.deepEqual(service.callList.map((one) => one.method), ['GET', 'POST']);
 });
+
+test('a credential says how its request is sent: the one of a link asks the service at its link door', async () => {
+	const service = serviceFake((url) => (url.pathname === '/status' ? { body: STATUS } : { body: { code: 0, data: {} } }));
+	const api = remoteApiCreate({
+		url: 'https://service.example.com/api/', fetchFn: service.fetchFn,
+		credentialGet: async () => ({ code: 0, message: '', data: { token: 'lt_1', tokenType: 'Link', pathPrefix: '/l' } }),
+	});
+	await api.get('/instance/resolve')({ templateName: 'chat' });
+	await api.post('/api/call')({ api: 'messageList' });
+	const [read, write] = service.callList.filter((one) => !one.url.endsWith('/status'));
+	assert.match(read.url, /^https:\/\/service\.example\.com\/api\/l\/instance\/resolve\?templateName=chat&timeZone=/);
+	assert.equal(read.headers.Authorization, 'Link lt_1');
+	assert.equal(write.url, 'https://service.example.com/api/l/api/call');
+	assert.equal(write.headers.Authorization, 'Link lt_1');
+	// what anybody is answered stays where it is: the status, and a request made as public
+	assert.deepEqual(service.callList.filter((one) => one.url.endsWith('/status')).map((one) => one.url), ['https://service.example.com/api/status']);
+	await api.request('POST', '/gate/link/enter', { key: 'abc123', token: 'lt_1' }, { isPublic: true });
+	const open = service.callList.at(-1);
+	assert.equal(open.url, 'https://service.example.com/api/gate/link/enter');
+	assert.equal(open.headers.Authorization, undefined);
+	// a credential that says neither is sent as ever
+	const plain = remoteApiCreate({ url: 'https://service.example.com', fetchFn: service.fetchFn, credentialGet: async () => ({ code: 0, data: { token: 'token-1', tokenType: 'Bearer' } }) });
+	await plain.get('/overview')();
+	assert.match(service.callList.at(-1).url, /^https:\/\/service\.example\.com\/overview\?/);
+	assert.equal(service.callList.at(-1).headers.Authorization, 'Bearer token-1');
+});
+
+test('a service that says it opens no door for links is not sent the token of one', async () => {
+	const statusDoorOff = { code: 0, data: { ...STATUS.data, link: { isLinkDoorOn: false, pathPrefix: '/l' } } };
+	const service = serviceFake((url) => (url.pathname === '/status' ? { body: statusDoorOff } : { body: { code: 0, data: {} } }));
+	const credentialOfLink = async () => ({ code: 0, message: '', data: { token: 'lt_1', tokenType: 'Link', pathPrefix: '/l' } });
+	const api = remoteApiCreate({ url: 'https://service.example.com', fetchFn: service.fetchFn, credentialGet: credentialOfLink, word: 'vault service' });
+	assert.deepEqual(await api.get('/overview')(), { code: -8, message: 'the vault service takes no links', data: { reason: 'linkDoorOff' } });
+	assert.deepEqual(service.callList.map((one) => new URL(one.url).pathname), ['/status']);
+	// a person signed in is asked as ever there
+	const person = remoteApiCreate({ url: 'https://service.example.com', fetchFn: service.fetchFn, credentialGet: async () => ({ code: 0, data: { token: 'token-1' } }) });
+	assert.equal((await person.get('/overview')()).code, 0);
+	// a service whose status says its door is open, or says nothing of links, is asked at its door
+	const statusDoorOn = { code: 0, data: { ...STATUS.data, link: { isLinkDoorOn: true, pathPrefix: '/l' } } };
+	const open = serviceFake((url) => (url.pathname === '/status' ? { body: statusDoorOn } : { body: { code: 0, data: {} } }));
+	await remoteApiCreate({ url: 'https://service.example.com', fetchFn: open.fetchFn, credentialGet: credentialOfLink }).get('/job/get')({ jobId: 'j1' });
+	assert.equal(new URL(open.callList.at(-1).url).pathname, '/l/job/get');
+	// one that opens none and does not say so answers what stands before it: a -7 without a reason
+	const silent = serviceFake((url) => (url.pathname === '/status' ? { body: STATUS } : { status: 401, body: { message: 'Unauthorized' } }));
+	const refused = await remoteApiCreate({ url: 'https://service.example.com', fetchFn: silent.fetchFn, credentialGet: credentialOfLink }).get('/overview')();
+	assert.deepEqual([refused.code, refused.data], [-7, null]);
+});
+

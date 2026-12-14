@@ -637,7 +637,54 @@ export function gateDestinationGet({ base, to, origin }) {
 	return `${url.pathname}${url.search}${url.hash}`;
 }
 
+// A visitor the edge sent to the way in from a place of the target whose address carried a return
+// of the auth layer (?auth=…: a link of an account opened at a page of a product). The return is
+// the way in's to take, before anybody signs in: a visitor who came by a link enters by it. The
+// address of the way in with what the place carried as its own query, the place kept without it;
+// '' when the place carried no return
+export function gateReturnHrefGet({ base, key, gate, to }) {
+	const text = String(to ?? '');
+	const queryAt = text.indexOf('?');
+	if (queryAt < 0) return '';
+	const hashAt = text.indexOf('#', queryAt);
+	const carried = new URLSearchParams(text.slice(queryAt + 1, hashAt < 0 ? undefined : hashAt));
+	if (!carried.get('auth')) return '';
+	const query = new URLSearchParams({ ...(key ? { key } : {}), ...(gate ? { gate } : {}) });
+	// what the way in reads of its own address is the way in's, never taken from the place
+	for (const [name, value] of carried) if (!['key', 'gate', 'to'].includes(name)) query.append(name, value);
+	const path = text.slice(0, queryAt);
+	if (path) query.set('to', path);
+	return `${base}__gate/?${query.toString()}`;
+}
+
 // the cookie of the target a visitor who was let in carries
 export function gateCookieBuild({ cookieName, token, maxAgeSec }, base, isSecure) {
 	return `${cookieName}=${token}; Path=${base}; Max-Age=${maxAgeSec}; SameSite=Lax${isSecure ? '; Secure' : ''}`;
+}
+
+// what the name of the cookie of a target begins with, where a service says nothing else
+// (gate.cookiePrefix of its status): the cookie of the target {key} is {prefix}{key}
+export const GATE_COOKIE_PREFIX_DEFAULT = 'rdg_';
+
+// the target a page is served as, where people enter it by a way in: { key, base } | null, for a
+// page that builds an address of that way in (a link of an account opens a product at its way in).
+// The edge serves a target below its key ("/abc123/…") or at the top of a name given to it, and an
+// address alone does not tell a key from a folder of any site; what does is the cookie of the gate,
+// which whoever was let in carries for exactly that target. A page served to anybody (a public
+// target, a development server, a site elsewhere) carries none: null.
+//   pathname       where the page lies (location.pathname)
+//   cookie         the cookies the page reads (document.cookie)
+//   cookiePrefix   what the service names the cookie of a target with (the default when absent)
+//   -> key: the key of the target; base: its address as a path ("/abc123/", or "/" at a name of its own)
+export function deployTargetOfLocationGet({ pathname, cookie, cookiePrefix = GATE_COOKIE_PREFIX_DEFAULT } = {}) {
+	const prefix = String(cookiePrefix || GATE_COOKIE_PREFIX_DEFAULT);
+	const keyList = String(cookie ?? '').split(';').map((one) => one.split('=')[0].trim())
+		.filter((name) => name.startsWith(prefix)).map((name) => name.slice(prefix.length)).filter((key) => /^[0-9a-z]{4,32}$/.test(key));
+	if (keyList.length === 0) return null;
+	// below its key: the first word of the path that is a key the page holds the cookie of
+	const wordList = String(pathname ?? '').split('/').filter(Boolean);
+	const index = wordList.findIndex((word) => keyList.includes(word));
+	if (index >= 0) return { key: wordList[index], base: `/${wordList.slice(0, index + 1).join('/')}/` };
+	// at a name of its own the path holds no key: the cookie of the one target that name shows
+	return keyList.length === 1 ? { key: keyList[0], base: '/' } : null;
 }

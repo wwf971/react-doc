@@ -359,3 +359,162 @@ test('any component calls a service by naming its target; a dashboard event with
   assert.equal(await store.eventHandle({ type: 'assetCreateRequest', data: {}, source }), undefined);
   store.dispose();
 });
+
+// ---------- a tab that uses the account through a link (doc_page_impl_auth.md#a-session-of-a-link) ----------
+
+// a backend as it answers at its link door: no registry, no instance made; an instance resolved,
+// the template of an instance by its id and a call are answered. isRevoked: the link works no
+// more; isDoorOff: the backend opens no door for links (what stands before it answers 401, which
+// the client reads as a -7 that says no reason)
+function driverOfLinkMake() {
+  const TEMPLATE_EXTRA = { templateId: 't2', name: 'extra', kind: 'app', module: null };
+  const server = {
+    callList: [], isRevoked: false, isDoorOff: false,
+    instanceByName: { livestream: instanceMake('s1', 'Livestream 1'), extra: { serviceId: 's2', name: 'Extra', status: 'ready', isEnabled: true, template: { templateId: 't2', name: 'extra', versionId: 'v1' } } },
+    templateById: { t1: TEMPLATE, t2: TEMPLATE_EXTRA },
+  };
+  const request = async (name, args, run) => {
+    server.callList.push({ name, args });
+    if (server.isDoorOff) return { code: -7, message: 'the backend service subsystem did not accept the session: sign in again', data: null };
+    if (server.isRevoked) return { code: -7, message: 'the link was revoked', data: { reason: 'linkRevoked' } };
+    return run();
+  };
+  const refused = () => ({ code: -8, message: 'a link is not answered this', data: { reason: 'linkNotAllowed' } });
+  const none = (message) => ({ code: -3, message, data: null });
+  const driver = {
+    configProblemGet: () => '',
+    clientCreate: () => ({
+      statusGet: async () => ({ code: 0, message: '', data: { service: 'test', auth: { kind: 'test' } } }),
+      registryGet: () => request('registryGet', {}, refused),
+      templateGet: (target) => request('templateGet', target, () => (server.templateById[target.templateId] ? { code: 0, message: '', data: server.templateById[target.templateId] } : none('no such template'))),
+      instanceResolve: (target) => request('instanceResolve', target, () => {
+        const instance = server.instanceByName[target.templateName] ?? Object.values(server.instanceByName).find((one) => one.serviceId === target.serviceId);
+        return instance ? { code: 0, message: '', data: instance } : none('the account has no instance of it');
+      }),
+      instanceCreate: (input) => request('instanceCreate', input, refused),
+      apiCall: (target, api, params) => request('apiCall', { target, api, params }, () => ({ code: 0, message: '', data: { echo: params } })),
+      apiStream: (target, api, params, option) => request('apiStream', { target, api, isListenOff: option?.isListenOff === true }, () => ({ code: 0, message: '', data: { echo: params } })),
+      moduleOfTemplateGet: (template) => template.module ?? null,
+    }),
+  };
+  return { server, driver };
+}
+
+function authStoreOfLinkMake(permission = 'read') {
+  const state = observable({ isLink: true, isEnded: false });
+  const refusalList = [];
+  const link = { linkId: 'k1', permission, app: 'app-1', timeExpire: null };
+  return {
+    state,
+    refusalList,
+    providerGet: () => ({ status: 'ready', name: 'Account', message: '' }),
+    sessionGet: () => (state.isEnded
+      ? { status: 'expired', identity: { subject: 'link:k1', roleList: [], link }, timeSignedIn: 1 }
+      : { status: 'signedIn', identity: { subject: state.isLink ? 'link:k1' : 'u1', roleList: ['user'], ...(state.isLink ? { link } : {}) }, timeSignedIn: 1 }),
+    sessionIsPending: () => false,
+    sessionLinkGet: () => (state.isLink && !state.isEnded ? link : null),
+    credentialGet: async () => ({ code: 0, message: '', data: { token: 'lt_1', tokenType: 'Link', pathPrefix: '/l' } }),
+    // as the auth layer: a link is over only when the backend says so with its reason
+    linkRefusalTake: (ref, result) => {
+      refusalList.push([ref, result.code, result.data?.reason ?? '']);
+      const isEnded = result.code === -7 && ['linkUnknown', 'linkRevoked', 'linkExpired'].includes(result.data?.reason);
+      if (isEnded) runInAction(() => { state.isEnded = true; });
+      return isEnded;
+    },
+  };
+}
+
+const storeOfLinkMake = ({ permission = 'read', requireList = [REQUIRE] } = {}) => {
+  const { server, driver } = driverOfLinkMake();
+  const authStore = authStoreOfLinkMake(permission);
+  const { store } = storeMake({ backendList: [CLOUD], requireList, authStore, typeList: [{ id: 'test.subsystem', label: 'Test subsystem', description: '', driver }] });
+  return { store, server, authStore };
+};
+
+test('through a link the registry of a backend is not asked: an instance is resolved, and its template read by its id', async () => {
+  const { store, server, authStore } = storeOfLinkMake({ requireList: [REQUIRE, { ...REQUIRE, template: 'absent' }, { ...REQUIRE, template: 'elsewhere', backend: 'other' }] });
+  await settle();
+  const backend = store.backendGet('cloud');
+  assert.equal(backend.state.status, 'up');
+  assert.equal(server.callList.some((call) => call.name === 'registryGet'), false);
+  // each template the doc pages rely on at this backend: its instance, then the template of that instance
+  assert.deepEqual(server.callList.map((call) => `${call.name} ${JSON.stringify(call.args)}`).sort(), [
+    'instanceResolve {"templateName":"absent"}', 'instanceResolve {"templateName":"livestream"}', 'templateGet {"templateId":"t1"}',
+  ]);
+  assert.deepEqual(backend.state.templateList.map((template) => template.name), ['livestream']);
+  assert.deepEqual(backend.state.instanceList.map((instance) => instance.serviceId), ['s1']);
+  // a requirement is met as for a person signed in; a service the account never used says so
+  assert.deepEqual([store.requireGet('livestream').state.status, store.requireGet('livestream').state.backendId, store.requireGet('livestream').state.instanceList.length], ['met', 'cloud', 1]);
+  assert.deepEqual([store.requireGet('absent').state.status, store.requireGet('absent').state.message], ['noInstance', 'this account has not used this service yet']);
+  // a service worked by its handle: a call, a listened call, a library of its module
+  const handle = store.handleGet({ templateName: 'livestream' });
+  assert.deepEqual(await handle.call('channelGet', { a: 1 }), { code: 0, data: { echo: { a: 1 } }, message: '' });
+  assert.equal((await handle.stream('chat', { b: 2 })).code, 0);
+  // a link that only reads is given no channel: its listened call is made without listening
+  assert.deepEqual(server.callList.at(-1), { name: 'apiStream', args: { target: { templateName: 'livestream' }, api: 'chat', isListenOff: true } });
+  // the template is found without a registry (it brings no module here, which is what is said)
+  assert.deepEqual(await handle.libraryLoad('client'), { code: -3, message: 'the service livestream brings no module here' });
+  assert.equal((await store.instanceResolve({ serviceId: 's1' })).data.serviceId, 's1');
+  // a service the doc pages name no requirement for: its instance and its template are asked for when its module is
+  server.callList.length = 0;
+  assert.deepEqual(await store.handleGet({ templateName: 'extra' }).libraryLoad('client'), { code: -3, message: 'the service extra brings no module here' });
+  assert.deepEqual(server.callList.map((call) => `${call.name} ${JSON.stringify(call.args)}`), ['instanceResolve {"templateName":"extra"}', 'templateGet {"templateId":"t2"}']);
+  await store.handleGet({ templateName: 'extra' }).libraryLoad('client');
+  assert.equal(server.callList.length, 2, 'known from then on: nothing is asked again');
+  // the auth provider a call of a target is asked as: what a component asks the auth layer about
+  assert.equal(store.providerRefOfTargetGet({ templateName: 'livestream' }), 'frontend:acc');
+  assert.equal(store.providerRefOfTargetGet({ serviceId: 's1' }), 'frontend:acc');
+
+  // no instance is made through a link: an account that has none is answered so, and nothing is asked to make one
+  server.callList.length = 0;
+  assert.deepEqual(await store.instanceOfTemplateEnsure('absent'), { code: -3, message: 'this account has not used this service yet' });
+  assert.equal((await store.instanceOfTemplateEnsure('livestream')).data.serviceId, 's1');
+  const made = await store.instanceCreate({ backendId: 'cloud', templateName: 'livestream' });
+  assert.deepEqual([made.code, made.data.reason], [-8, 'linkNotAllowed']);
+  assert.match(made.message, /A link makes and changes no instance of a service/);
+  assert.equal((await store.instanceDelete('s1')).code, -8);
+  assert.equal(server.callList.some((call) => call.name === 'instanceCreate' || call.name === 'registryGet'), false);
+  assert.deepEqual(authStore.refusalList, []);
+
+  // the owner revokes the link: the backend says so at the next call, the auth layer is told, and
+  // the backend is then one nobody is signed in to
+  server.isRevoked = true;
+  const refused = await store.apiCall({ templateName: 'livestream' }, 'channelGet', {});
+  assert.deepEqual([refused.code, refused.data.reason, refused.message], [-7, 'linkRevoked', 'This link was revoked by whoever issued it.']);
+  assert.deepEqual(authStore.refusalList, [['frontend:acc', -7, 'linkRevoked']]);
+  await settle();
+  assert.equal(store.backendGet('cloud').state.status, 'signedOut');
+  store.dispose();
+});
+
+test('a link that changes listens to its calls as a person does', async () => {
+  const { store, server } = storeOfLinkMake({ permission: 'edit' });
+  await settle();
+  assert.equal((await store.handleGet({ templateName: 'livestream' }).stream('chat', {})).code, 0);
+  assert.equal(server.callList.at(-1).args.isListenOff, false);
+  store.dispose();
+});
+
+test('a backend that opens no door for links refuses the link for itself alone: the session of the link goes on', async () => {
+  const { server, driver } = driverOfLinkMake();
+  server.isDoorOff = true;
+  const authStore = authStoreOfLinkMake();
+  const { store } = storeMake({ backendList: [CLOUD], requireList: [REQUIRE], authStore, typeList: [{ id: 'test.subsystem', label: 'Test subsystem', description: '', driver }] });
+  await settle();
+  // said of that one backend, in words: a refusal, not "sign in"
+  const state = store.backendGet('cloud').state;
+  assert.deepEqual([state.status, state.code, state.reason, state.message], ['refused', -8, 'linkDoorOff', 'This service takes no links.']);
+  assert.equal(store.requireGet('livestream').state.status, 'refused');
+  // the auth layer was handed the answer, and ended nothing by it: it says no reason of a link
+  assert.deepEqual(authStore.refusalList, [['frontend:acc', -7, '']]);
+  assert.equal(authStore.state.isEnded, false);
+  assert.notEqual(authStore.sessionLinkGet('frontend:acc'), null);
+  // a call says the same, and the backend is not asked again and again for it
+  const countBefore = server.callList.length;
+  const called = await store.apiCall({ templateName: 'livestream' }, 'channelGet', {});
+  assert.deepEqual([called.code, called.message, called.data.reason], [-8, 'This service takes no links.', 'linkDoorOff']);
+  await settle();
+  assert.equal(server.callList.length, countBefore + 1);
+  assert.equal(authStore.state.isEnded, false);
+  store.dispose();
+});

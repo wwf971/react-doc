@@ -116,6 +116,7 @@ comp-mdx/auth/
   AuthSignInModel.js      the state of the sign-in form, step by step
   AuthSignIn.jsx          the form
   account-api.js          the client of the account service
+  account-link.js         account links: a page opened by a link (its session, its credential), the owner's link api, the address of a link
   AuthAccountModel.js     the state of the two modes and the portal: me, password, MFA, the console
   account-admin-word.js   what the console says, the same in the mode and the portal: states, forms, confirmations
   AwsAuthSession.jsx      the mode session

@@ -198,10 +198,13 @@ const AccountChip = observer(function AccountChip({ authStore, providerRef }) {
 				<Box sx={{ px: 2, py: 1, maxWidth: 300 }}>
 					<Typography variant="subtitle2" noWrap>{who}</Typography>
 					{identity.email && identity.email !== who ? <Typography variant="body2" color="text.secondary" noWrap>{identity.email}</Typography> : null}
-					<Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>{(identity.roleList ?? []).join(', ') || 'no role'}</Typography>
+					{/* the tab uses the account through a link: said in place of its roles, and the link is left, not signed out */}
+					<Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+						{identity.link ? (identity.link.permission === 'edit' ? 'Shared link' : 'Shared link · read only') : (identity.roleList ?? []).join(', ') || 'no role'}
+					</Typography>
 				</Box>
-				<MenuItem onClick={() => { anchorSet(null); void authStore.signOut(providerRef); }}>
-					<ListItemIcon><LogOut {...ICON} /></ListItemIcon>Sign out
+				<MenuItem title={identity.link ? 'Stop using the link in this tab' : undefined} onClick={() => { anchorSet(null); void authStore.signOut(providerRef); }}>
+					<ListItemIcon><LogOut {...ICON} /></ListItemIcon>{identity.link ? 'Leave' : 'Sign out'}
 				</MenuItem>
 			</Menu>
 		</>
@@ -284,7 +287,7 @@ const AdminPlace = observer(function AdminPlace({ model, authStore, providerRef,
 			<AdminClosed title="Not an account admin"
 				text={admin.reason === 'adminRequired' ? <>{who} does not hold the role <b>account-admin</b>, which manages the accounts. Sign in with an account that holds it, or ask an account admin to give it.</> : admin.message}>
 				<Button variant="outlined" startIcon={<RefreshCw {...ICON} />} onClick={() => void model.adminLoad()}>Read again</Button>
-				<Button variant="text" onClick={() => void authStore.signOut(providerRef)}>Sign out</Button>
+				<Button variant="text" onClick={() => void authStore.signOut(providerRef)}>{session.identity?.link ? 'Leave' : 'Sign out'}</Button>
 			</AdminClosed>
 		);
 	}

@@ -60,7 +60,15 @@ export class AuthAccountModel {
     return Boolean(this.config.accountApiUrl);
   }
 
+  // the tab uses the account through a link: nothing of the account itself is read or changed
+  get isLinkSession() {
+    return Boolean(this.session.identity?.link);
+  }
+
+  // the credential every request of the account is made with. never the one of a link: it is
+  // refused here, so its token goes neither to the user pool nor to a route of the account
   async tokenGet() {
+    if (this.isLinkSession) return { code: -8, message: 'a link reaches nothing of the account itself', data: { reason: 'linkNotAllowed' } };
     return this.authStore.credentialGet(this.providerRef, { consumer: CONSUMER });
   }
 
@@ -71,13 +79,13 @@ export class AuthAccountModel {
     this.subjectLoaded = subject;
     this.me = { status: 'idle', message: '', user: undefined, isMfaEnabled: undefined };
     this.admin = { ...this.admin, status: 'idle', reason: '', message: '', userList: [], requestList: [], groupList: [], userIdSelected: '', confirm: '', form: formEmpty() };
-    if (subject) void this.meLoad();
+    if (subject && !this.isLinkSession) void this.meLoad();
   }
 
   // ---------- the person signed in ----------
 
   async meLoad() {
-    if (!this.isSignedIn) return;
+    if (!this.isSignedIn || this.isLinkSession) return;
     this.me = { ...this.me, status: 'loading', message: '' };
     const credential = await this.tokenGet();
     if (credential.code !== 0) {
@@ -147,6 +155,7 @@ export class AuthAccountModel {
   // the session read anew from the identity provider, and what the account service says of the
   // person after it: after a change to the account signed in
   async sessionRenew() {
+    if (this.isLinkSession) return { code: -8, message: 'a link reaches nothing of the account itself' };
     const result = await this.authStore.sessionRefresh(this.providerRef);
     await this.meLoad();
     return result;
@@ -212,6 +221,11 @@ export class AuthAccountModel {
   // the users, the requests and the groups read; a refusal of the service says why the console stays closed
   async adminLoad() {
     if (!this.isSignedIn) return;
+    // the accounts of a provider are never managed through a link, whatever roles its account holds
+    if (this.isLinkSession) {
+      this.admin = { ...this.admin, status: 'refused', reason: 'linkNotAllowed', message: 'The accounts are managed by a person signed in, never through a link.', userList: [], requestList: [], groupList: [] };
+      return;
+    }
     // a session without the role is not sent to the service to be refused: the console says what
     // it needs. the service is the judge of a session that has it (the role still held, MFA on)
     if (!this.authStore.sessionRoleHas(this.providerRef, AUTH_ROLE_ACCOUNT_ADMIN)) {

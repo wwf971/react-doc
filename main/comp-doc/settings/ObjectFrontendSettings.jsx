@@ -285,6 +285,10 @@ const ObjectFrontendDetail = observer(function ObjectFrontendDetail({ id }) {
                 const isOfPage = partition.storage.driverPlace === 'page';
                 const remote = partition.storage.remote;
                 const providerRef = isOfPage ? String(assetStore.storagePointGet(partition.storage.pointId, state.docPageAlias)?.auth?.provider ?? '') : '';
+                // its point is asked through a link (doc_page_impl_auth.md#a-session-of-a-link): what changes the partition
+                // itself is greyed with why, and so is making it where the link only reads
+                const changeReason = isOfPage ? store.partitionChangeUnavailableReasonGet(id, partition.id) : '';
+                const createReason = isOfPage ? assetRemoteStore?.pointWriteUnavailableReasonGet(assetStore.storagePointGet(partition.storage.pointId, state.docPageAlias)) ?? '' : '';
                 const copyKey = `partitionCopy:${partition.id}`;
                 const copyTargetList = state.partitionList.filter((one) => one.id !== partition.id);
                 const copyTarget = copyTargetList.some((one) => one.id === store.settings.partitionCopyTarget) ? store.settings.partitionCopyTarget : copyTargetList[0]?.id ?? '';
@@ -321,10 +325,10 @@ const ObjectFrontendDetail = observer(function ObjectFrontendDetail({ id }) {
                         <button
                           type="button"
                           className="doc-button"
-                          disabled={isWriting}
-                          title={isOfPage
+                          disabled={isWriting || Boolean(createReason)}
+                          title={createReason || (isOfPage
                             ? `bind it to the storage point ${partition.storage.pointId}: a partition of this object the point holds already is claimed with its items, else it is made there`
-                            : `make its folder, with an empty item list, held by ${partition.storage.pointId}`}
+                            : `make its folder, with an empty item list, held by ${partition.storage.pointId}`)}
                           onClick={() => void store.partitionCreate(id, partition.id)}
                         >
                           {isOfPage ? 'Create or claim' : 'Create'}
@@ -375,9 +379,9 @@ const ObjectFrontendDetail = observer(function ObjectFrontendDetail({ id }) {
                         </>
                       ) : (
                         <>
-                          <button type="button" className="doc-button" disabled={isWriting} title="hold this partition at another storage point: in the folders of the doc page, or at a backend the page reaches" onClick={() => store.settingsConfirmSet(storageKey)}>Storage…</button>
+                          <button type="button" className="doc-button" disabled={isWriting || Boolean(changeReason)} title={changeReason || 'hold this partition at another storage point: in the folders of the doc page, or at a backend the page reaches'} onClick={() => store.settingsConfirmSet(storageKey)}>Storage…</button>
                           <button type="button" className="doc-button" disabled={isWriting || copyTargetList.length === 0 || partition.assetCount === 0} title={copyTargetList.length === 0 ? 'its type declares no other partition to copy into' : 'copy its assets into another partition of this object'} onClick={() => store.settingsConfirmSet(copyKey)}>Copy…</button>
-                          <button type="button" className="doc-button" disabled={isWriting} onClick={() => store.settingsConfirmSet(confirmKey)}>Delete</button>
+                          <button type="button" className="doc-button" disabled={isWriting || Boolean(changeReason)} title={changeReason || undefined} onClick={() => store.settingsConfirmSet(confirmKey)}>Delete</button>
                         </>
                       )}
                     </td>

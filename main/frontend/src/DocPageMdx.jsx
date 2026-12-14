@@ -74,7 +74,7 @@ import { DocApiNotice } from '../../comp-doc/api/DocApiNotice.jsx';
 import { DocHotkeyListener } from '../../comp-doc/api/DocHotkeyListener.jsx';
 import { DocTabTitle } from '../../comp-doc/page/DocTabTitle.jsx';
 import { PortalHost } from '../../comp-doc/portal/PortalHost.jsx';
-import { PortalSwitcher } from '../../comp-doc/portal/PortalSwitcher.jsx';
+import { PortalBack, PortalSwitcher } from '../../comp-doc/portal/PortalSwitcher.jsx';
 import { DocPaletteButton } from '../../comp-doc/api/DocPaletteButton.jsx';
 import { serviceApiProviderCreate } from '../../comp-doc/api/api-service.js';
 import { compById as compByIdDefault } from '../../comp-doc/registry/registry.js';
@@ -616,6 +616,12 @@ function DocNavTitlePortal({ className = '' }) {
   return <PortalSwitcher variant="title" className={className} />;
 }
 
+// the place of the title of the documents, on a page that offers no switcher but has an app the
+// documents lead back to (a deployment of one app): the way back to it
+function DocNavTitleBack({ className = '' }) {
+  return <PortalBack className={className} />;
+}
+
 const DocsShell = observer(function DocsShell() {
   const { docStore, portalStore, sidePanelConfig } = useDocStores();
   // the search of the side panel stands at its top, above the first doc page,
@@ -631,7 +637,9 @@ const DocsShell = observer(function DocsShell() {
   const siteTitle = docStore.siteTitle;
   // a page with one portal, its documents, has its title as it always had
   const isSwitcherOffered = portalStore.isSwitcherOffered;
-  const navProps = useMemo(() => ({ title: isSwitcherOffered ? DocNavTitlePortal : siteTitle, children: <><DocPaletteButton /><DocSettingsButton /></> }), [siteTitle, isSwitcherOffered]);
+  // with no switcher, an app the documents were opened from (or the page opens with) is gone back to from there
+  const isBackOffered = Boolean(portalStore.portalBack);
+  const navProps = useMemo(() => ({ title: isSwitcherOffered ? DocNavTitlePortal : isBackOffered ? DocNavTitleBack : siteTitle, children: <><DocPaletteButton /><DocSettingsButton /></> }), [siteTitle, isSwitcherOffered, isBackOffered]);
   // a portal of its own is shown in the place of the documents: the whole window is its
   const isPortalOpen = portalStore.portalIdOpen !== '';
   // what it reads is only what the layout shows (the tree, the site title):

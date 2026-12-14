@@ -399,7 +399,11 @@ export class DocObjectFrontendStore {
     // folder of the object (the bind), and then asks that point
     const storage = bind ? undefined : this.objectGet(id).partitionList.find((one: any) => one.id === partition)?.storage;
     if (storage?.driverPlace === 'page') {
-      return this.writeUnavailableReason || (remoteStore ? remoteStore.pointUnavailableReasonGet(remoteStore.pointGet(storage.pointId, this.declGet(id)?.docPageAlias ?? '')).message : 'the page has no driver of its storage point');
+      if (this.writeUnavailableReason) return this.writeUnavailableReason;
+      if (!remoteStore) return 'the page has no driver of its storage point';
+      const point = remoteStore.pointGet(storage.pointId, this.declGet(id)?.docPageAlias ?? '');
+      // the point cannot be asked, or its session is of a link that only reads
+      return remoteStore.pointUnavailableReasonGet(point).message || remoteStore.pointWriteUnavailableReasonGet?.(point) || '';
     }
     return this.writeUnavailableReason;
   }
@@ -1004,14 +1008,36 @@ export class DocObjectFrontendStore {
     return this.stores.remoteStore?.partitionUploadGet?.(objectFrontendRefBuild(objectFrontendIdOfRefGet(idOrRef)), partition);
   }
 
-  // the sign-in dialog of the auth provider the storage point of a partition names: true once signed in
-  partitionSignIn(idOrRef: string, partition: string): Promise<boolean> {
+  // the storage point of the page a partition of an object is held by, or the one its type binds
+  // it to when it is not made yet; undefined for a partition in the folders of the page
+  private partitionPointGet(idOrRef: string, partition: string): any | undefined {
     const { remoteStore } = this.stores;
     const id = objectFrontendIdOfRefGet(idOrRef);
     const bind = (this.declGet(id)?.partitionStorageList ?? []).find((one: any) => one.partition === partition);
-    // the point holding the partition, or the one its type binds it to when it is not made yet
     const pointId = bind?.pointId ?? this.objectGet(id).partitionList.find((one: any) => one.id === partition)?.storage?.pointId ?? '';
-    const point = pointId ? remoteStore?.pointGet(pointId, this.declGet(id)?.docPageAlias ?? '') : undefined;
+    return pointId ? remoteStore?.pointGet(pointId, this.declGet(id)?.docPageAlias ?? '') : undefined;
+  }
+
+  // the auth provider the storage point of a partition names (frontend:{id}): whose session reads
+  // and writes the partition, and what a component asks the auth layer about for it (who is signed
+  // in, what a link gives). '' for a partition no point of the page holds
+  partitionProviderRefGet(idOrRef: string, partition: string): string {
+    return this.stores.remoteStore?.providerRefOfPointGet(this.partitionPointGet(idOrRef, partition)) ?? '';
+  }
+
+  // why a partition of an object cannot itself be changed now (renamed, removed, held at another
+  // storage point) though it may be written ('' when it can): its storage point is asked through
+  // a link, and the partitions of an account are changed by a person signed in alone
+  // (doc_page_impl_auth.md#a-session-of-a-link). a control that stays visible is greyed with it
+  partitionChangeUnavailableReasonGet(idOrRef: string, partition: string): string {
+    const point = this.partitionPointGet(idOrRef, partition);
+    return point ? this.stores.remoteStore?.pointPartitionChangeUnavailableReasonGet?.(point) ?? '' : '';
+  }
+
+  // the sign-in dialog of the auth provider the storage point of a partition names: true once signed in
+  partitionSignIn(idOrRef: string, partition: string): Promise<boolean> {
+    const { remoteStore } = this.stores;
+    const point = this.partitionPointGet(idOrRef, partition);
     const providerRef = remoteStore?.providerRefOfPointGet(point) ?? '';
     const authStore = remoteStore?.stores?.authStore;
     if (!providerRef || !authStore) return Promise.resolve(false);

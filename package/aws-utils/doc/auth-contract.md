@@ -273,6 +273,26 @@ me   = user & { mfaAccess: "ok" | "setupRequired" | "signInRequired",     (GET /
 | `cognitoStatus` | the state of the identity in the pool (`CONFIRMED`, `FORCE_CHANGE_PASSWORD` while the first sign-in is pending, `RESET_REQUIRED`, …); `""` for a user of the table without an identity in the pool |
 | `timeCreated` | the time format of the project, in `+00`: `20261114_07443316+00` (a request has it too) |
 
+### Links of an account
+
+An **account link** is a public link of an account: anyone holding it uses one app as that account, without signing in, to read only or to read and change. What a link is, what it may never do, and how every service limits a request that came by one is said in `@react-doc/backend_remote/account-link/doc/README.md`; the account service keeps the links and answers these routes:
+
+```text
+POST /me/link/list     { app? }                                    { linkList: [link], describe }
+POST /me/link/create   { app, permissionList, expire, note? }      { link }
+POST /me/link/set      { linkId, permissionList?, expire?, note? } { link }
+POST /me/link/revoke   { linkId }                                  { link }
+POST /me/link/remove   { linkId }                                  { linkId }
+
+POST /link/open        { token }                                   { link, account, roleList }
+```
+
+- **The five under `/me` are the owner's**, asked with the access token of a person signed in like every route under `/me`, and never with the token of a link. They are the link api of the package public-link (`@react-doc/package/public-link/doc/README.md#the-contract`): the page makes it of them (`accountLinkApiCreate`, handed out by the auth layer as `linkApiGet`), with the target `{ app }`.
+- **`/link/open` is answered to anybody**, without a token of an account: what a page asks first when it is opened by a link. `-7` with `data.reason` (`linkUnknown`, `linkRevoked`, `linkExpired`, `accountDisabled`) for a link that opens nothing.
+- **The address of a link** is built by the page, from where it is itself opened (`accountLinkUrlBuild`): `{page}?auth=cognito.link&token={token}`, or the way in of a product, `{product}__gate/?key={target}&auth=cognito.link&token={token}`. The kind takes the two parameters off the address like those of the confirmation link.
+- **The session it makes is of a link**, kept by the tab alone ([a session of a link](../../../main/doc_page_impl_auth.md#a-session-of-a-link)). Its data is what `/link/open` answered and the token; its credential is `{ token, tokenType: "Link", pathPrefix: "/l" }`, so a service is asked at its link door (`{url}/l{route}`, `Authorization: Link {token}`). Nothing refreshes it: it lasts until the link ends or is revoked.
+- **Nothing of the account itself is asked through a link**: the page sends no route under `/me` or `/admin` and no call of the user pool with the token of a link (each is refused in the page, `-8`), and the provider shows who the link acts as and what it gives, without the password, the authenticator app and the roles read again.
+
 ### For an account admin
 
 Every route below is refused with `-8` unless the caller is in the group `account-admin` **and has MFA turned on** (`data.reason`: `adminRequired`, `mfaRequired`). The group claim of the token is not enough: the pool must still have the caller enabled and in the group, so an admin who was removed is refused before its token expires.

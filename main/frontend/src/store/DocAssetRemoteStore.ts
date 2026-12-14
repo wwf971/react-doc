@@ -3,6 +3,7 @@ import {
   assetStorageCacheCreate, assetStorageCacheScopeBuild, base64ToBytes, bytesToBase64,
 } from '../lib/doc-asset-storage-cache.js';
 import { clientInstanceActorIsSelf, clientInstanceIdGet } from '../lib/doc-client-instance.js';
+import { authLinkDoorAnswerRead, authLinkRefusalRead } from './DocAuthStore.js';
 import {
   objectFrontendAssetAcceptCheck, objectFrontendAssetKeyFree, objectFrontendAssetNamingRead, objectFrontendAssetPathNormalize,
   objectFrontendIdOfRefGet, objectFrontendPartitionGroupPathBuild, objectFrontendRefBuild, OBJECT_FRONTEND_KEY_REGEX,
@@ -41,7 +42,12 @@ import {
 //                                            clientInstanceIdGet(): the id this page names itself with
 //                                            (a driver sends it to a backend that takes it)
 //   every method answers Promise<{ code, data, message }> with the codes of the asset layer, and
-//   -7 not signed in, -8 not allowed, -9 not reachable, -10 over a limit:
+//   -7 not signed in, -8 not allowed, -9 not reachable, -10 over a limit.
+//   a method that only reads is named …Get, …List or …Search (uploadPartTargetGet, which is of a
+//   write, aside): where the session of the point is of a link that only reads, the others are not
+//   asked at all; and a link is asked none of what changes the partitions of the account themselves
+//   (partitionRestore, partitionRename, partitionDelete, partitionIndexSync, and what changes the
+//   space of the point), whatever it gives (doc_page_impl_auth.md#a-session-of-a-link):
 //
 //   statusGet()                                the point and its backend: reachable, what it offers, its limits
 //   accountGet()                               who the session is to the backend
@@ -86,6 +92,18 @@ export type RemoteResult = { code: number; data?: any; message: string };
 export const REMOTE_CODE_AUTH_REQUIRED = -7;
 export const REMOTE_CODE_FORBIDDEN = -8;
 export const REMOTE_CODE_UNREACHABLE = -9;
+
+// why nothing is written at a point whose session is of a link that only reads
+export const REMOTE_LINK_READ_ONLY_TEXT = 'This link only reads';
+// why the partitions of a point are not changed through a link, whatever it gives
+export const REMOTE_LINK_PARTITION_TEXT = 'A link does not change the partitions of the account';
+
+// the calls of a driver a backend answers no link: a partition brought back, renamed, removed or
+// indexed again, the space of the point changed or removed. they are a person's, signed in
+const DRIVER_METHOD_LINK_NEVER_SET = new Set(['partitionRestore', 'partitionRename', 'partitionDelete', 'partitionIndexSync', 'spaceMetaSet', 'spaceDelete']);
+
+// whether a call of a driver only reads, by its name: what a link that only reads may ask
+const driverMethodIsRead = (method: string): boolean => /(Get|List|Search)$/.test(method) && method !== 'uploadPartTargetGet';
 
 export type RemotePartitionStatus = 'idle' | 'loading' | 'ready' | 'absent' | 'authRequired' | 'forbidden' | 'unreachable' | 'error';
 
@@ -326,9 +344,35 @@ export class DocAssetRemoteStore {
     const session = authStore.sessionGet(ref);
     if (session.status !== 'signedIn') {
       if (authStore.sessionIsPending?.(ref)) return { code: REMOTE_CODE_AUTH_REQUIRED, message: `the session of ${provider.name || ref} is being read`, isPending: true };
+      // the tab used the account through a link, and the link works no more: said as the layer says it
+      if (session.status === 'expired' && session.identity?.link) return { code: REMOTE_CODE_AUTH_REQUIRED, message: session.message || 'The link works no more' };
       return { code: REMOTE_CODE_AUTH_REQUIRED, message: `sign in to ${provider.name || ref} to reach the storage point ${point.label || point.id}` };
     }
     return { code: 0, message: '' };
+  }
+
+  // why nothing can be written at a point now though it can be read ('' when it can be written):
+  // the session of its auth provider is of a link that only reads. every write of the page to a
+  // point passes driverCall, which refuses it with this before anything is sent; the backend
+  // refuses a request that came through all the same
+  pointWriteUnavailableReasonGet(point: any): string {
+    return this.pointLinkAccessGet(point) === 'read' ? REMOTE_LINK_READ_ONLY_TEXT : '';
+  }
+
+  // why the partitions of a point themselves cannot be changed now (brought back, renamed, removed,
+  // moved to or from it) though the point can be asked ('' when they can): its session is of a
+  // link, and a backend answers that to a person signed in alone. a control that stays visible
+  // says this
+  pointPartitionChangeUnavailableReasonGet(point: any): string {
+    const access = this.pointLinkAccessGet(point);
+    return access === 'read' ? REMOTE_LINK_READ_ONLY_TEXT : access === 'edit' ? REMOTE_LINK_PARTITION_TEXT : '';
+  }
+
+  // what the link the point is asked through gives: 'read' | 'edit'; '' where its session is no link
+  private pointLinkAccessGet(point: any): 'read' | 'edit' | '' {
+    const ref = this.providerRefOfPointGet(point);
+    const access = ref ? this.stores.authStore?.sessionAccessGet?.(ref) : '';
+    return access === 'read' || access === 'edit' ? access : '';
   }
 
   private consumerOfPointGet(point: any) {
@@ -359,14 +403,29 @@ export class DocAssetRemoteStore {
     const reason = this.pointUnavailableReasonGet(point);
     // statusGet asks nothing of the session: it is how a point is checked before anyone signs in
     if (reason.code !== 0 && !(method === 'statusGet' && reason.code === REMOTE_CODE_AUTH_REQUIRED)) return reason;
+    // the point is asked through a link: a call that changes something is not made where the link
+    // only reads, and one that changes the partitions of the account is made for no link
+    const linkAccess = this.pointLinkAccessGet(point);
+    if (linkAccess && !driverMethodIsRead(method)) {
+      const reasonWrite = DRIVER_METHOD_LINK_NEVER_SET.has(method) ? this.pointPartitionChangeUnavailableReasonGet(point) : this.pointWriteUnavailableReasonGet(point);
+      if (reasonWrite) return { code: REMOTE_CODE_FORBIDDEN, message: reasonWrite, data: { reason: linkAccess === 'read' ? 'linkReadOnly' : 'linkNotAllowed' } };
+    }
     const driver = this.driverGet(point);
     if (!driver || typeof driver[method] !== 'function') return fail(-6, `the driver of the storage type ${point.typeId} has no ${method}`);
     try {
       let result = await driver[method](args);
       // refused: the credential says what the account was when it was made (its roles), so one
-      // made now may be taken. asked again once when the session says something else afterwards
-      if (result?.code === REMOTE_CODE_FORBIDDEN && await this.credentialIsRenewed(point)) result = await driver[method](args);
+      // made now may be taken. asked again once when the session says something else afterwards.
+      // a link has nothing to make anew (its token is all it is): its refusal is the answer
+      if (result?.code === REMOTE_CODE_FORBIDDEN && !linkAccess && await this.credentialIsRenewed(point)) result = await driver[method](args);
       if (!result || typeof result.code !== 'number') return fail(-1, `the driver of ${point.id} answered ${method} without a result`);
+      if (linkAccess && (result.code === REMOTE_CODE_AUTH_REQUIRED || result.code === REMOTE_CODE_FORBIDDEN)) {
+        // a link the point refuses as revoked or ended: the auth layer ends its session. what the
+        // point refused a link that is still good with is said in the words of the page: a refusal
+        // of this point alone (a point that opens no link door among them), never the end of the link
+        if (result.code === REMOTE_CODE_AUTH_REQUIRED) this.stores.authStore?.linkRefusalTake?.(this.providerRefOfPointGet(point), result);
+        result = this.pointLinkAccessGet(point) ? authLinkDoorAnswerRead(result) : authLinkRefusalRead(result);
+      }
       return result;
     } catch (error: any) {
       return fail(REMOTE_CODE_UNREACHABLE, `the storage point ${point.label || point.id} cannot be reached: ${String(error?.message ?? error)}`);
@@ -391,6 +450,7 @@ export class DocAssetRemoteStore {
   private async partitionEnsureAtPoint(point: any, identity: { ownerRef: string; ownerTypeId: string; partition: string }): Promise<RemoteResult> {
     const created = await this.driverCall(point, 'partitionCreate', { ...identity, timeZone: this.timeZoneGet() });
     if (created.code !== 0 || !created.data?.partition?.isDeleted) return created;
+    // (through a link the point is not asked to bring a partition back: refused here, once, with why)
     const restored = await this.driverCall(point, 'partitionRestore', { partitionId: created.data.partition.partitionId, timeZone: this.timeZoneGet() });
     if (restored.code !== 0) return fail(restored.code, `the storage point ${point.id} holds the partition ${identity.partition} marked deleted, and it was not brought back: ${restored.message}`);
     return { code: 0, message: '', data: { ...created.data, partition: restored.data?.partition ?? { ...created.data.partition, isDeleted: false } } };
@@ -485,8 +545,11 @@ export class DocAssetRemoteStore {
   partitionWriteUnavailableReasonGet(ownerRef: string, partition: string): string {
     const state = this.partitionGet(ownerRef, partition);
     if (!state) return `the partition ${partition} is not bound to a storage point of the page`;
-    const reason = this.pointUnavailableReasonGet(this.pointGet(state.pointId, state.docPageAlias));
+    const point = this.pointGet(state.pointId, state.docPageAlias);
+    const reason = this.pointUnavailableReasonGet(point);
     if (reason.code !== 0) return reason.message;
+    const reasonWrite = this.pointWriteUnavailableReasonGet(point);
+    if (reasonWrite) return reasonWrite;
     if (state.status === 'ready' && state.isFromCache && state.message) return state.message;
     if (state.status === 'ready' || state.status === 'absent') return '';
     return state.message || `the partition ${partition} is being read`;
@@ -1274,6 +1337,9 @@ export class DocAssetRemoteStore {
     const ownerRef = objectFrontendRefBuild(id);
     const reason = this.pointUnavailableReasonGet(target.point);
     if (reason.code !== 0) return reason;
+    // before anything is bound or made for it: a link that only reads makes no partition
+    const reasonWrite = this.pointWriteUnavailableReasonGet(target.point);
+    if (reasonWrite) return fail(REMOTE_CODE_FORBIDDEN, reasonWrite);
     if (!target.isBound) {
       const base = await assetStore.backendBase.objectFrontendWrite('partition/create', { id, partition, storagePoint: target.point.id });
       if (base.code !== 0) return base;
@@ -1445,6 +1511,8 @@ export class DocAssetRemoteStore {
         lang, ...data,
         contentType: body.contentType || upload?.contentType || undefined, fileExt: body.fileExt || undefined,
         versionMetadata: body.versionMetadata, storagePreference: body.storagePreference || undefined,
+        // the features the item turns on (lib/doc-asset-feature.js): served where the point promises their api set
+        feature: body.feature || undefined,
         note: body.note ?? `${accept.kind || 'an asset'} of the frontend object ${objectState.name || id}`,
         saveMode: body.saveMode, groupPath: place.groupPath.split('/').slice(1).join('/'), owner: { ref: objectState.ref },
         record: { key, kind: accept.kind, ...naming },
@@ -1512,6 +1580,8 @@ export class DocAssetRemoteStore {
 
   private async partitionRename(id: string, target: { point: any; state?: RemotePartition }, partitionFrom: string, partitionTo: string): Promise<RemoteResult> {
     const { assetStore, objectFrontendStore } = this.stores;
+    const reasonWrite = this.pointPartitionChangeUnavailableReasonGet(target.point);
+    if (reasonWrite) return fail(REMOTE_CODE_FORBIDDEN, reasonWrite);
     const state = target.state;
     if (state?.partitionId) {
       const result = await this.partitionCall(state, 'partitionRename', { partition: partitionTo });
@@ -1527,6 +1597,8 @@ export class DocAssetRemoteStore {
   // its bind removed from the folder of the object
   private async partitionDelete(id: string, target: { point: any; state?: RemotePartition }, partition: string): Promise<RemoteResult> {
     const { assetStore, objectFrontendStore } = this.stores;
+    const reasonWrite = this.pointPartitionChangeUnavailableReasonGet(target.point);
+    if (reasonWrite) return fail(REMOTE_CODE_FORBIDDEN, reasonWrite);
     const state = target.state;
     if (state?.partitionId) {
       if (state.itemList.some((item) => item.isLocked && !item.isDeleted)) return fail(-1, `the partition ${partition} holds a locked asset: unlock it first`);
@@ -1564,6 +1636,10 @@ export class DocAssetRemoteStore {
     const targetFrom = this.partitionTargetGet(id, partition);
     const stateFrom = targetFrom?.isBound ? targetFrom.state : undefined;
     const isPageTo = pointTo.driverPlace === 'page';
+    // a move changes where the partitions of an account are held, at the point it goes to and at
+    // the one it leaves: never through a link
+    const reasonWrite = this.pointPartitionChangeUnavailableReasonGet(pointTo) || (stateFrom ? this.pointPartitionChangeUnavailableReasonGet(this.pointGet(stateFrom.pointId, stateFrom.docPageAlias)) : '');
+    if (reasonWrite) return fail(REMOTE_CODE_FORBIDDEN, reasonWrite);
     if (stateFrom && stateFrom.pointId === pointTo.id) return fail(-1, `the partition ${partition} is held by ${pointTo.id} already`);
     const title = `${objectState.name || id}: ${partition} to ${pointTo.label || pointTo.id}`;
     this.transferSet({ status: 'running', title, text: 'reading what the partition holds', countDone: 0, countTotal: 0, message: '' });

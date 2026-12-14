@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { observer } from 'mobx-react-lite';
-import { Check, ChevronsUpDown, Globe, Monitor, Search, Smartphone } from '../../frontend/UICommon.js';
+import { Check, ChevronLeft, ChevronsUpDown, Globe, Monitor, Search, Smartphone } from '../../frontend/UICommon.js';
 import { useDocStores } from '../../frontend/src/store/context.js';
 import { AnchoredPopover } from '../popup/AnchoredPopover.jsx';
 import { PortalIcon } from './PortalIcon.jsx';
@@ -85,6 +85,36 @@ export const PortalSwitcher = observer(function PortalSwitcher({ variant = 'butt
           <PortalSwitcherPanel portalStore={portalStore} close={close} />
         </AnchoredPopover>
       ) : null}
+    </span>
+  );
+});
+
+// The way back from the documents to the app they were opened from, on a page that offers no switcher
+// (doc_page_impl_portal.md#the-switcher): a deployment of one app showing its documents from the app.
+// It stands in the place of the title, as the switcher would, and reads as that title does: a small
+// chevron, the icon and the name of the app. A link: a click opens the app where it was left, a click
+// with a modifier in a tab of its own. Nothing where there is no app to go back to.
+export const PortalBack = observer(function PortalBack({ className = '' }) {
+  const { portalStore } = useDocStores();
+  const back = portalStore?.portalBack;
+  if (!back) return null;
+  const { portal, at } = back;
+  return (
+    <span className={`doc-portal-switcher ${className}`} data-variant="title">
+      <a
+        className="doc-portal-switcher-button doc-portal-back"
+        href={portalStore.hrefGet(portal.id, at)}
+        title={`Back to ${portal.label}`}
+        onClick={(event) => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          portalStore.open(portal.id, { at });
+        }}
+      >
+        <ChevronLeft className="doc-portal-switcher-chevron" size={15} aria-hidden="true" />
+        <PortalIcon portal={portal} definition={portalStore.compGet(portal)?.definition} size={18} />
+        <span className="doc-portal-switcher-label">{portal.label}</span>
+      </a>
     </span>
   );
 });

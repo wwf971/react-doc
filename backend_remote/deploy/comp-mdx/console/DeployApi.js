@@ -94,5 +94,10 @@ export function deployApiCreate(option) {
 		// key: the key of the target, or host: a name given to it (a way in whose address has no
 		// key); gate: at a product, the way in asked for by its word
 		gateInfo: ({ key = '', host = '', gate = '' }) => core.request('GET', '/gate/info', { ...(key ? { key } : { host }), ...(gate ? { gate } : {}) }, { isPublic: true }),
+		// the way in of a target for whoever holds a link of an account (../../../account-link/doc/README.md):
+		// anybody is answered, the token of the link is what lets in, so nothing of a session is sent.
+		// answers what gateEnter answers; -7 with data.reason for a link that works no more, -8
+		// notInAudience for a link of an account the target does not let in
+		gateLinkEnter: ({ key, token }) => core.request('POST', '/gate/link/enter', { key, token }, { isPublic: true }),
 	};
 }

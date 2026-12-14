@@ -181,6 +181,9 @@ export { DocPaletteStore } from './store/DocPaletteStore.js';
 export { DocHotkeyStore } from './store/DocHotkeyStore.js';
 export { hotkeyParse, hotkeyFormat } from './lib/doc-hotkey.js';
 export { MdxRenderer } from '../../comp-doc/mdx-render/MdxRenderer.jsx';
+// the parser of a document and the renderer of parsed nodes, for a component of a package that
+// draws Markdown it reads at run time with transforms and elements of its own (lib/markdown-render.js)
+export { markdownParse, markdownFragmentRender } from './lib/markdown-render.js';
 export { SidePanelItem } from '../../comp-doc/side-panel/SidePanelItem.jsx';
 export { SidePanelItemSurfaceContext } from '../../comp-doc/side-panel/SidePanelItemHost.jsx';
 export { Anchor } from '../../../built-in/comp-mdx/anchor/Anchor.jsx';

@@ -100,6 +100,7 @@ A [target](../../deploy/doc/README.md#who-sees-it-who-edits-it) that not everybo
 - **Registering there makes an account, and signing in there takes the policy.** A person who registers at a way in is decided by its policy, before an account is made. Signed in, an account that does not hold the role yet is given what the policy gives, when the policy lets its address in: the way in asks the account service, once, and enters. The same holds for a person who had an account before (one of the management center, one of another product): they sign in, and are given the role the same way. Nobody registers twice.
 - **A way in that names no policy only signs in.** An account that does not hold the role is told so there.
 - **The session is one.** The way in and the pages of the product are opened at one address, so the session a person began at the way in is the one the application reads its data with ([one session of an identity provider](../../../main/doc_page_impl_auth.md#sessions)).
+- **A link of an account is another way in.** A person of the product may share what they have in it by an [account link](../../account-link/doc/README.md): an address of the way in that carries the link, `{product address}__gate/?key={target}&auth=cognito.link&token=…`. Whoever opens it signs in nowhere: the way in enters by the link (`POST /gate/link/enter`), takes no policy, and opens the application as the account that issued the link, to read only or to read and change, as its owner said. The tab keeps that for itself, so a person signed in in the same browser stays who they are ([a session of a link](../../../main/doc_page_impl_auth.md#a-session-of-a-link)). A link that works no more is said there, with the sign-in of the way in below it; a link of an account the product does not let in is told so.
 
 ## Its version, and an upgrade
 
@@ -133,6 +134,7 @@ The package `cv` (`@cv-dev/cv/doc/README.md`) keeps a person's profile and their
 2. **The operator** deploys the workspace (the forms and the example person are files of it; the partition `real` of both objects is bound to the storage point), makes the product **CV** with that deployment at `/`, the Desk as its entry, a way in `join` that registers under `cv` and a way in `signin`, and places it at a product target.
 3. **A person** opens `{address}join`, registers with an email and a password, and opens the link of the email: it leads to the way in of the product, which says the address is confirmed.
 4. **They sign in.** The way in asks the account service for what the policy `cv` gives, is let in, and the address opens the Desk: the example cabinet as everybody sees it, and **My data** empty, at a space of their own account.
+5. **They ask the assistant of the Desk.** The page declares the backend service subsystem of the deployment and that it relies on the service template `conversation` (its `service.yaml`): the assistant asks a language model through it, with a key group of the llm service opened to the role `product-cv` and to the app `cv`, so nobody pastes a key; its conversations are kept there for the account (`@cv-dev/cv/doc/cv-assistant.md#where-the-model-is-asked`).
 
 What is whose, at the end:
 
@@ -140,12 +142,13 @@ What is whose, at the end:
 | --- | --- | --- |
 | the Desk, the forms, the example person | the deployment service: one release of the product | the operator's, seen by everybody let in |
 | the profile and the documents a person wrote | the storage service: a space of their account | the person's alone |
+| their conversations with the assistant | the conversation service: under the app `cv` of their account | the person's alone |
 | who may use it | the accounts: the role `product-cv` | given by the policy, or by an account admin |
 
 ## What is left for later
 
 - **An instance per person.** A product whose people each get a workspace of their own (a product over a [template](../../template/doc/README.md)): made unseen when a person first enters, built and shown at the product's address. It would let a product keep per-person data in files.
 - **Leaving.** A person signing out inside the application keeps the cookie of the target until it ends; a way out that drops both.
-- **More than one permission.** A product names one role. Roles per plan, or a role that only reads, would be more keys of `permission`.
+- **More than one permission.** A product names one role. Roles per plan would be more keys of `permission`. Somebody who only reads what one account has there is let in by a link of that account today ([account links](../../account-link/doc/README.md)); a role that only reads, for every account of a product, is not here.
 - **A way in at a name of a domain with another identity provider.** Google sends a person back to listed addresses only; a way in at a generated address or a domain name is listed by whoever runs the backend.
 - **A way in with a look of its own** (a logo, colours) beyond its words.

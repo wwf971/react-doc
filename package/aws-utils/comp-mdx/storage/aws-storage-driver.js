@@ -9,8 +9,11 @@
 // itself (a 401 of the authorizer, a 429, a 413) is turned into that shape here.
 //
 //   point                 the storage point as declared: config.url, config.space (absent: its id)
-//   credentialGet         Promise<{ code, data: { token }, message }>: the access token of the session
-//                         of the auth provider the point names
+//   credentialGet         Promise<{ code, data: { token, tokenType?, pathPrefix? }, message }>: the access
+//                         token of the session of the auth provider the point names. a credential says
+//                         how its request is sent: "{tokenType} {token}" (Bearer when it says none) to
+//                         {url}{pathPrefix}{route}. the credential of a link ("Link", "/l") so asks the
+//                         service at its link door (@react-doc/backend_remote/account-link/doc/README.md)
 //   clientInstanceIdGet   the id this page names itself with (react-doc main/doc_page_impl_client_instance.md),
 //                         sent in X-Client-Instance-Id to a service that says it takes it (clientInstanceHeader
 //                         of /status): the actor of the changes it tells
@@ -46,6 +49,11 @@ const ROUTE_BY_METHOD = {
   dependencyListSet: '/dependency/set',
   dependencyAdd: '/dependency/add',
   dependencyRemove: '/dependency/remove',
+  // the api set search (storage-contract.md#item-features): the items that turn on the feature index found
+  // by the text they declare ({ partitionId?, query?, fieldList?, filter?, isDeletedIncluded?, limit?, offset? });
+  // the index of one partition made again from its items. a service without the set answers -3
+  itemSearch: '/item/search',
+  partitionIndexSync: '/partition/index/sync',
   groupMove: '/group/move',
   recordSet: '/record/set',
   recordRemove: '/record/remove',
@@ -73,13 +81,21 @@ export function awsStorageDriverCreate({ point, credentialGet, clientInstanceIdG
   // one request: GET with a query string, POST with a json body. isPublic: no token is sent
   const request = async (method, route, args = {}, { isPublic = false } = {}) => {
     const headerMap = {};
+    // where the credential says its requests go, below the address of the service ('': the routes themselves)
+    let pathPrefix = '';
     if (!isPublic) {
       const credential = await credentialGet();
       if (credential.code !== 0) return { code: credential.code, data: null, message: credential.message };
-      headerMap.Authorization = `Bearer ${credential.data.token}`;
+      headerMap.Authorization = `${credential.data.tokenType || 'Bearer'} ${credential.data.token}`;
+      pathPrefix = String(credential.data.pathPrefix ?? '');
+      // a service that says it opens no door for links (link.isLinkDoorOn of its status) is not sent the token of one
+      if (pathPrefix) {
+        const status = await statusGet();
+        if (status.code === 0 && status.data?.link?.isLinkDoorOn === false) return { code: -8, data: { reason: 'linkDoorOff' }, message: `the storage service of ${label} takes no links` };
+      }
       Object.assign(headerMap, await instanceHeaderMapGet());
     }
-    let target = `${url}${route}`;
+    let target = `${url}${pathPrefix}${route}`;
     const init = { method, headers: headerMap, cache: 'no-store' };
     if (method === 'GET') {
       const query = Object.entries(args).filter(([, value]) => value !== undefined && value !== null && value !== '')

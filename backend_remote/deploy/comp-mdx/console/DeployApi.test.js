@@ -156,3 +156,21 @@ test('the versions a deployment builds are set, and a product is upgraded, by th
 	assert.deepEqual(asked[1].body.versionByDocPageId, { p1: 1, p2: 1 });
 	assert.equal(asked[2].body.productId, 'r1');
 });
+
+test('the way in of a link is asked as anybody: the token of the link in the body, nothing of a session', async () => {
+	const entered = { code: 0, message: '', data: { token: 'v1.1.2.u.s', cookieName: 'rdg_abc123', maxAgeSec: 3600, audience: 'permission' } };
+	const service = serviceFake((url) => (url.pathname === '/status' ? { body: STATUS } : { body: entered }));
+	// the page holds a session of a link: its credential is not what this request is sent with
+	const credentialGet = async () => ({ code: 0, message: '', data: { token: 'lt_1', tokenType: 'Link', pathPrefix: '/l' } });
+	const api = deployApiCreate({ url: 'https://deploy.example.com', fetchFn: service.fetchFn, credentialGet });
+	assert.deepEqual(await api.gateLinkEnter({ key: 'abc123', token: 'lt_1' }), entered);
+	assert.equal(service.callList.length, 1);
+	const [call] = service.callList;
+	assert.deepEqual([call.method, call.url], ['POST', 'https://deploy.example.com/gate/link/enter']);
+	assert.equal(call.headers.Authorization, undefined);
+	assert.deepEqual([call.body.key, call.body.token], ['abc123', 'lt_1']);
+	// what is at the address is asked without a way in by its word: the default one is answered
+	await api.gateInfo({ key: 'abc123', host: '', gate: '' });
+	assert.equal(service.callList.at(-1).url, 'https://deploy.example.com/gate/info?key=abc123');
+});
+

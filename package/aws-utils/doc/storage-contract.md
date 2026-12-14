@@ -56,7 +56,7 @@ Nothing secret is written in the file: the url and the reference are public, and
 ## Requests
 
 - **Where.** `{config.url}{route}`. Reads are `GET` with the arguments as a query string, writes are `POST` with a json body.
-- **Who.** `Authorization: Bearer {access token}`, the access token of the session of the auth provider. Only `GET /status` is answered without it.
+- **Who.** `Authorization: Bearer {access token}`, the access token of the session of the auth provider. Only `GET /status` is answered without it. A page opened by an account link has no such token, and asks at the link door instead ([A request of an account link](#a-request-of-an-account-link)).
 - **From where.** `X-Client-Instance-Id: {id}`, the id of the [client instance](../../../main/doc_page_impl_client_instance.md) sending (a tab, an app): the service writes it into the actor of every change the request makes ([Notifications](#notifications)). Absent, the actor has `clientInstanceId: ''`; out of its grammar (`[0-9a-z]{8,64}`), `-1`. The service says it takes the header (`clientInstanceHeader` of `/status`), and a page sends it only then.
 - **Which space.** Every route but `/status`, `/account` and `/space/list` names the space: `space={key}` in the query, or `"space": "{key}"` in the body.
 - **Answer.** Always a json object `{ code, message, data }`, as every backend of the asset layer answers: `code` an integer (0 done, negative a failure), `message` a text, `data` whatever the route answers; `message` and `data` may be left out, and no other key stands beside them. It holds for every answer the service itself gives: a success, a refusal, an unknown route, a body that does not parse, a failure nobody foresaw. The http status follows the code, except where the service itself failed.
@@ -106,13 +106,32 @@ So a storage point can only reach the data of its own space, and a person only t
 
 Sharing a space between accounts is not part of this contract yet ([what is left](README.md#what-is-left-for-later)).
 
+## A request of an account link
+
+A page that was opened by an [account link](../../../backend_remote/account-link/doc/README.md#the-storage-service) asks the same routes at **the link door**: `{config.url}/l{route}`, with `Authorization: Link {token}` in the place of the access token. The service answers it as the account that issued the link, within three limits:
+
+- **One space**: the one whose key is the app of the link. Every route but `/status`, `/account` and `/space/list` names it, and any other, or none, is `-8` with `data.reason: linkNotAllowed`. `/space/list` answers that space alone; `/account` the limits and the usage of the account. A partition, an item or an upload of another space named in it is not found (`-3`), as for a page.
+- **Reading, or reading and changing**, as the link gives:
+
+  | a link | routes |
+  | --- | --- |
+  | that reads | `GET /account`, `/space/list`, `/space/get`, `/partition/list`, `/partition/get`, `/data/upload/parted/get`, `/data/upload/parted/list`; `POST /item/get/list`, `/item/search`, `/notify/ticket` |
+  | that also changes | `POST /space/ensure`, `/partition/create`, every write of an item, a version, a dependency, a group or a record, and the uploads (`/data/upload/begin`, `/data/upload/parted/begin`, `target`, `complete`, `abort`) |
+  | never | `POST /space/meta/set`, `/space/delete`, `/partition/rename`, `/partition/delete`, `/partition/restore`, `/partition/index/sync` |
+
+  A route of the second row asked with a link that only reads is `-8 linkReadOnly`; one of the third is `-8 linkNotAllowed` for every link.
+- **The account as it is now.** A link that is none, revoked or past its end is `-7` (`data.reason`: `linkUnknown`, `linkRevoked`, `linkExpired`), at its very next request: the page ends its session of the link. An account that is disabled, that no longer holds the group the service asks for, or that must use MFA since the link was issued, is `-8` (`accountDisabled`, `groupRequired`, `linkMfaRequired`). A deployment that takes no link answers `-8 linkDoorOff`.
+
+What a link changes says the link: the event of the item carries `linkId` beside `userId`, and so does the actor of its notification. A [notification channel](#notifications) opened with a ticket of a link hears the topic of its space and no other (`topicList`, when said, names that topic alone), and takes no `subscribe`. `/item/search` of a link never has the index of an account made: an account without one is answered that nothing is found.
+
 ## The routes
 
 ### The service and the account
 
 ```text
 GET  /status          no token      { service: "react-doc-storage", contractVersion: 1,
-                                      apiSetList: ["item", "partition", "cache", "auth", "notify"?, "upload"?],
+                                      apiSetList: ["item", "partition", "cache", "auth", "notify"?, "upload"?, "search"?],
+                                      itemFeatureList: ["index"?],
                                       auth: { kind: "cognito", region, userPoolId, clientIdList },
                                       clientInstanceHeader: "X-Client-Instance-Id",
                                       limit: { dataInlineMax, dataRowAutoMax, dataSizeMax, itemMetaSizeMax,
@@ -121,7 +140,7 @@ GET  /status          no token      { service: "react-doc-storage", contractVers
 GET  /account                       { userId, name, groupList, limit, usage: { spaceCount, size } }
 ```
 
-`/status` lets a page check a url before anyone signs in, and says which user pool the service trusts, so a point whose auth provider is of another pool is reported before a request fails. `notify` stands in `apiSetList`, and `notifyTopicMax` in `limit`, only where the deployment has the notification channel ([Notifications](#notifications)); `upload`, with the bounds of its parts in `upload`, only where it takes uploads in parts ([Uploads in parts](#uploads-in-parts)).
+`/status` lets a page check a url before anyone signs in, and says which user pool the service trusts, so a point whose auth provider is of another pool is reported before a request fails. `itemFeatureList` names the [features of items](#item-features) the deployment serves, and `search` stands in `apiSetList` where it serves the feature `index`. `notify` stands in `apiSetList`, and `notifyTopicMax` in `limit`, only where the deployment has the notification channel ([Notifications](#notifications)); `upload`, with the bounds of its parts in `upload`, only where it takes uploads in parts ([Uploads in parts](#uploads-in-parts)).
 
 | `limit` | what passes it (`-10`) |
 | --- | --- |
@@ -177,12 +196,12 @@ Every route below takes `space` and `partitionId`, and every write answers the `
 
 ```text
 POST /item/get/list     { requestList: [{ itemId, versionId }] }     { answerList: [{ code, data: { item, version }, message }] }
-POST /item/create       { lang, contentType?, fileExt?, component?, owner?, saveMode?, storagePreference?, groupPath?, note?,
+POST /item/create       { lang, contentType?, fileExt?, component?, owner?, saveMode?, storagePreference?, feature?, groupPath?, note?,
                           dependencyList?, versionMetadata?, text | dataBase64 | uploadId, record? }
                                                                       { item, version, record?, revision }
 POST /item/update       { itemId, hashBase, text | dataBase64 | uploadId, mode?, note?, dependencyList?, versionMetadata? }
                                                                       { item, version, revision }
-POST /item/meta/set     { itemId, lang?, contentType?, component?, owner?, saveMode?, storagePreference? }     { item, revision }
+POST /item/meta/set     { itemId, lang?, contentType?, component?, owner?, saveMode?, storagePreference?, feature? }     { item, revision }
 POST /item/move         { itemId, groupPath }                         { item, revision }
 POST /item/delete       { itemId, isRecordRemoved? }                  { item, revision }     the deletion mark
 POST /item/restore      { itemId }                                    { item, revision }
@@ -201,10 +220,10 @@ POST /group/move            { groupPathFrom, groupPathTo }            { itemList
 ```
 
 ```text
-item = { itemId, name: "", lang, contentType, fileExt, component?, owner?, saveMode?, storagePreference, versionIdHead, isDeleted,
+item = { itemId, name: "", lang, contentType, fileExt, component?, owner?, saveMode?, feature?, storagePreference, versionIdHead, isDeleted,
          isLocked, timeCreated, groupPath, revision,
          versionList: [{ versionId, versionIdPrevList, time, note, size, hash, isLocked, dependencyList, dataPlace }],
-         eventList: [{ eventType, time, versionId?, placeFrom?, placeTo?, userId }] }
+         eventList: [{ eventType, time, versionId?, placeFrom?, placeTo?, userId, linkId? }] }
 version = { versionId, size, hash, isText, metadata, text? | dataBase64? | dataUrl? }
 ```
 
@@ -217,7 +236,7 @@ version = { versionId, size, hash, isText, metadata, text? | dataBase64? | dataU
 - **`hashBase`** is the hash of the head the caller started from; another hash at the service is `-2`, and nothing is written.
 - **Locks.** A locked version is neither rewritten nor deleted; a locked item accepts only its unlocking, so `item/remove` of one is refused too.
 - **Deleting.** `item/delete` is a mark; the head is never deleted; `version/delete` relinks the versions made from the deleted one to its predecessors.
-- **Events.** Every write appends its event, with the user id of the account. The service keeps the last 200 events of an item. `placeFrom` and `placeTo` of a `move` event are group paths, without the name of the partition.
+- **Events.** Every write appends its event, with the user id of the account, and with `linkId` when the write came by an [account link](#a-request-of-an-account-link). The service keeps the last 200 events of an item. `placeFrom` and `placeTo` of a `move` event are group paths, without the name of the partition.
 - **Hash and text.** `hash` is the sha1 of the bytes, in hex. A version is text when its bytes are valid utf-8 without a NUL byte. Text is answered byte for byte: a byte order mark at its start stays in `version.text`.
 - **`revision` of an item** is the revision of its partition at the last write that touched the item (its data, its metadata, a version's metadata, its place). The page keeps what it read of an item while this number stands.
 - **`versionId: "head"`** in a request means the head of the item, and so does an absent or empty one, except where a version is changed: `version/checkout`, `version/delete` and `version/lock/set` need it said.
@@ -232,6 +251,46 @@ version = { versionId, size, hash, isText, metadata, text? | dataBase64? | dataU
 - `item/import` writes an item **with the history it is given**: its metadata, every version with its id, bytes and metadata, and its record. An item of that id in the partition is replaced, whatever its locks, and keeps its record when the request brings none. It adds no event of its own, and takes the size and the hash of a version from the bytes it is given. It is what moves a partition, or one item, between two storage points ([Moving data between points](#moving-data-between-points)).
 
 **One write is one step, with two exceptions.** A write is done whole or not at all, and grows the revision by one. `group/move` and `record/order/set` over many rows (more than about 60) are done in several such steps: the revision grows by their number, and a request cut in the middle leaves a part done, which asking again finishes.
+
+### Item features
+
+An item may turn on **features**: things it asks of whatever holds it beyond keeping its versions (`@react-doc/main/doc_page_impl_asset.md#item-features`). It says them in `feature`, a mapping of feature id to declaration, and any number of them at once.
+
+```text
+feature = { index?: { fieldList: [{ name, type: text | exact, value | from: data | name }] } }
+```
+
+- **`feature` is set whole.** `item/create` takes it; `item/meta/set` with `feature` replaces the mapping (a feature left out is turned off, `null` turns every one off), a `metaSet` event. An item answers `feature` only when it turns one on. `item/import` brings it with the item, so a partition moved between points keeps what its items declare.
+- **The rules of a declaration are those of the asset store**, and the service enforces them: a feature there is none of, or a declaration that does not read, is `-1`.
+- **A service keeps what an item declares, whether it serves the feature or not.** `itemFeatureList` of `/status` says which it serves.
+
+**The feature `index`** (the api set `search`): the item is found by a search of text, by the fields it declares.
+
+| a field | its content |
+| --- | --- |
+| `value` | given by whoever writes the item: one text (`type: text`), or a value or a list of values (`type: exact`) |
+| `from: data` | the text of the head version, as far as the service reads it, followed as the head changes |
+| `from: name` | the `name` of the record of the item |
+
+```text
+POST /item/search           { space, partitionId?, query?, fieldList?, filter?, isDeletedIncluded?, limit?, offset? }
+                                                                      { total, hitList: [hit] }
+POST /partition/index/sync  { space, partitionId }                    { count, removedCount }
+
+hit    = { partitionId, itemId, score, matchList: [{ field, start, end }], item, record? }
+query  = text | { term: text } | { and: [query] } | { or: [query] } | { not: query }
+filter = { groupPath?, lang?, exact?: { name: value } }
+```
+
+- **`query`**: a text is found anywhere in a text field, whatever the case of its letters and whether they are full width or plain. Absent: every item the filter leaves.
+- **`fieldList`** names the text fields looked in, as the items declare them (`title`, `body`); absent: all of them. **`filter.exact`** names exact fields the same way.
+- **`matchList`** says where each match is: the field as the item declared it, and the positions in its text, counted as a page counts a text (UTF-16 code units).
+- **A hit is an item as it is now**: its metadata of now, and its record when it has one. An item that is gone, that turned the feature off, or that is marked deleted (unless `isDeletedIncluded`) is never a hit.
+- **Only items that turn the feature on are found**, and only the fields they declare.
+- **What an item is found by follows its writes, a moment later.** No write waits for it or fails by it. `total` may count a hit that the answer leaves out as no longer true.
+- **`partition/index/sync`** makes what the items of one partition are found by again from the items: `count` items of it are found by a search, `removedCount` things nothing stood behind were dropped. It is what brings back what was missed (a service whose index was away for long), and it changes no item and no revision.
+- **`limit`** is at most `searchLimitMax` hits at once (`-10`).
+- **A deployment without the set** answers both routes `-3` (`data.reason: featureUnserved`). One whose index is not available to the account, or cannot answer now, answers `-4` with the reason; items are written and read as ever.
 
 ### Records
 
@@ -362,7 +421,7 @@ topic   space/{key}      every change of the partitions of that space of the acc
 | `spaceRemoved` | the space was removed (`space/delete`) | `{ key }` |
 
 - **One notification per request and partition.** A request writing in several steps (`group/move` of a large group) tells its last revision once. `itemIdList` holds the items the request wrote or removed (an item whose record alone changed included), the first 100: `isItemIdListComplete: false` when there were more. A write that changed nothing tells nothing.
-- **The actor** is the account of the request and its `X-Client-Instance-Id`, so a page tells its own writes from the others ([the client instance](../../../main/doc_page_impl_client_instance.md#what-a-client-does-with-it)).
+- **The actor** is the account of the request and its `X-Client-Instance-Id`, so a page tells its own writes from the others ([the client instance](../../../main/doc_page_impl_client_instance.md#what-a-client-does-with-it)). A change made through an account link carries `linkId` beside them.
 - **What the page does** with `partitionChanged`: nothing when it holds that revision already or the actor is itself (its answer brought it); else `partition/get` with the revision it holds, as a refresh. `partitionRemoved` and `spaceRemoved`: the partitions concerned are read again, which finds them gone. After a channel opens again, every partition of the point is read again, the notifications in between being lost.
 
 ## The service on AWS

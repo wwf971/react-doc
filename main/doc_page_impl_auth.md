@@ -74,6 +74,17 @@ returnRead({ url })                       -> { paramList, … } | undefined   wh
                                              that are its own
 returnTake({ provider, data, authStore }) -> { code, message, data?: { session?, notice?, url? } }
                                              what came back, taken for one provider; -3: not that provider's
+
+optional, for a kind whose providers show a person their own account:
+accountMode                               the mode of a provider where a person sees and changes their
+                                             account; Account… of the session line opens it
+
+optional, for a kind whose accounts issue links (a session of a link, below):
+linkApiCreate({ config, credentialGet, app })
+                                          -> the link api of the accounts for one app: list, create, set,
+                                             revoke, remove, each answering { code, message, data }
+linkUrlBuild({ config, link, pageUrl, gate })
+                                          -> the address a holder of a link opens
 ```
 
 A kind keeps no state of its own: what it needs between calls is the `data` of the session, which the layer keeps and gives back.
@@ -181,7 +192,60 @@ the page opens with an address
 - **A notice outlives a reload.** When the person is sent back to the address they left the page at, the notice is kept by the tab over that reload and said after it.
 - **A page that is left must be one the identity provider sends people back to**: an address registered with it. So a kind that signs in this way works from the pages its deployment lists, where a form inside the page works from any origin.
 
-`AuthSessionLine` is the one line that says who is signed in to a provider, with the button that changes it; it is shown wherever a session matters: a storage point in the Asset service tab, the modes of a provider, the bar of a component working with a session (the console of the code service). The package exports it (`@wwf971/react-doc`), so a component of any package shows a session the same way.
+## A session of a link
+
+A person signed in may let **somebody else use an app as them**, without that person registering: they issue an **account link**, an address for one app, which opens it as their account to anyone holding it, to read only or to read and change ([account links](../backend_remote/account-link/doc/README.md)). What the page holds after it opened one is **a session of a link**: a session of the account, which says the link beside it.
+
+<!--renderComp=DiagramText-->
+```text
+the page opens with ?auth={kind}.link&token=…     taken off the address like any return
+  -> the kind asks who keeps the accounts what the link opens
+  -> signInDone: a session of the account, of a link
+       identity   who the page acts as: userId, userName, name, roleList
+                  link: { linkId, permission: read | edit, app, timeExpire }
+       credential { token, tokenType: "Link", pathPrefix: "/l" }
+       kept       by the tab alone
+```
+
+- **It is told from a person's session by `identity.link`**, and by nothing else: every consumer asks for a credential as before, and gets one.
+- **A credential says how its request is sent.** Whoever builds a request sends `Authorization: {tokenType} {token}` to `{url}{pathPrefix}{route}` (`Bearer` and nothing, when a credential says neither). So the credential of a link asks a service at its link door without the consumer knowing more, and a service that opens no such door has no such path.
+- **It is the tab's alone.** It is written where no other tab reads it (`sessionStorage`), under a name of its own, and nothing of it is ever written to `localStorage`. A tab that holds one uses it while it lasts, also when the same browser keeps a person signed in.
+- **It never replaces a person signed in.** Taking a link signs nobody out and changes nothing the browser keeps of a person. **Leave** of the account control forgets the link in that tab, and the tab is whoever was signed in before; the other tabs never saw it.
+- **Nothing of the account itself is reached with it.** A link takes no sign-up policy (`policyTake`: `-8`), issues no link (`linkApiGet`: none), and a kind offers nothing of the account for it: no Account…, no password, no second factor.
+- **A link that works no more ends it.** A backend that refuses a link as revoked, past its end or removed (`-7` with the reason `linkRevoked`, `linkExpired` or `linkUnknown`, and nothing else) is handed to the layer by whoever sent the request (`linkRefusalTake`), and so is a link past its end by the clock when its credential is next asked. The session is then `expired` with the message **The link works no more**, consumers are told as when a session ends, and the tab keeps nothing of it. A person asked to sign in after that is first whoever was signed in before the link.
+
+**A page asks what the person may do**, and every part that writes follows it:
+
+```text
+sessionAccessGet(ref)     full    a person signed in
+                          edit    whoever holds a link that reads and changes
+                          read    whoever holds a link that only reads
+                          none    nobody
+sessionLinkGet(ref)       the link the tab uses the account through, or null
+```
+
+- **Where a link only reads, nothing is written.** A partition of a frontend object kept at a storage point of that provider says why it cannot be written (`partitionWriteUnavailableReasonGet`: **This link only reads**), and the page asks its point for nothing that changes it, so every component that writes through an object is off with its reason. An app shows what it has without its ways to change it; a control that stays visible is greyed and says why.
+- **No link changes the partitions of an account.** A partition is brought back from its deletion, renamed, removed and moved to another storage point by a person signed in alone, whatever a link gives: the page asks its point for none of that through a link (`partitionChangeUnavailableReasonGet`: **A link does not change the partitions of the account**), and a control that stays visible is greyed with it. A link that reads and changes still makes a partition by its first write, and writes its items.
+- **What a service refuses a link with is the answer, said in words.** Nothing is asked again with a credential made anew (a link has none to make: its token is all it is). The reasons of a link are said as the page says them: *This link only reads*, *This link does not open that* (with what the service named: which thing, which space), *The account of this link may not use this service*, *This service takes no links*. A service that opens no door for links answers a `-7` that says no reason: it is the refusal of that one service, and never ends the link.
+- **This is for what a page shows, never a permission**, as with a role: the service refuses what a page lets through all the same.
+- **A component finds the provider it asks about** where its data is: `partitionProviderRefGet(partition)` of a mode's object (the provider of the storage point of a partition), `serviceStore.providerRefOfTargetGet(target)` (the provider of the backend a call of a service goes to). `useAuthSessionAccess(providerRef)` of `@wwf971/react-doc` answers `{ access, link, isReadOnly, isPending }` in a component.
+
+**The owner's side** is the layer's too, so an app names no kind:
+
+```text
+linkApiGet(ref, app)                         the link api of the accounts of a provider for one app, asked as the
+                                             person signed in; null where there is none (the kind brings no links,
+                                             the provider names nothing that keeps them, nobody is signed in, or
+                                             the tab itself uses a link)
+linkUrlBuild(ref, link, { pageUrl, gate })   the address of a link, from where the owner's page is opened; gate:
+                                             the target the page is served as where people enter it by a way in
+```
+
+The link api is the one the package [public-link](../package/public-link/doc/README.md#the-contract) manages links with: a page hands it to a `PublicLinkStore` with the target `{ app }`, and builds each address with `linkUrlBuild`.
+
+## Who is signed in
+
+`AuthSessionLine` is the one control that says who is signed in to a provider and changes it: the `AccountMenu` of react-comp-misc in the look of the page (`css/account.css`). Signed in, a button with the initial and the name opens a menu: who it is, **Account…** (the kind's `accountMode`, the mode of the provider where a person sees and changes their account, in a dialog), **Sign out**; nobody signed in, the same button reads **Sign in** (**Sign in again** for a session that ended). The two states take the same place, so a bar does not move. It is shown wherever a session matters: the bar of a portal or a console, a storage point in the Asset service tab, the modes of a provider (the account mode itself offers no Account…: `isAccountOffered={false}`). A tab that uses an account through a link shows the name of that account with a quiet tag, **Shared link** (**Shared link · read only** where the link only reads), and its menu offers one thing: **Leave**, which stops using the link in that tab. The package exports it (`@wwf971/react-doc`), so a component of any package shows a session the same way.
 
 ## Another identity provider
 
@@ -224,7 +288,7 @@ credentialGet(ref, { consumer: { kind, id, label } })
   -> else the kind answers a token good now
        -> it refreshed: the layer keeps the new tokens
        -> it says the session ended (-7): the session is expired from now on
-  -> { code: 0, message, data: { token, tokenType, timeExpire } }
+  -> { code: 0, message, data: { token, tokenType, timeExpire, pathPrefix? } }
 ```
 
 Every answer of the layer and of a kind has the one shape of the project, `{ code, message, data }`, and nothing else at its top level: what a kind has to say beside the credential travels inside `data`.
@@ -242,6 +306,13 @@ kindList, providerList, providerGet(ref)
 sessionGet(ref)                      { status: signedOut | signedIn | expired, identity, timeExpire, keep }
 isSignedIn(ref)
 sessionRoleHas(ref, role)            whether the account signed in holds a role (AUTH_ROLE_ACCOUNT_ADMIN: "account-admin")
+sessionAccessGet(ref)                what the person may do: full | edit | read | none (a session of a link: edit, read)
+sessionLinkGet(ref)                  the link the tab uses the account through: { linkId, permission, app, timeExpire } | null
+linkRefusalTake(ref, result)         what a backend answered a request of a link, handed on: a link revoked or ended
+                                     ends its session; true when it did
+linkApiGet(ref, app)                 the link api of the accounts of a provider for one app, for the person signed in | null
+linkUrlBuild(ref, link, { pageUrl?, gate? })
+                                     the address a holder of a link opens
 signInOpen(ref, { reason?, intent?, policy?, isSignUpOffered? })
                                      Promise<boolean>: true once signed in, false when the dialog was closed;
                                      intent 'signUp': opened to register, where the kind offers it;
@@ -255,7 +326,7 @@ returnState                          a return to the page being taken: { status,
 noticeByRef, noticeTake(ref)         what a return left for the sign-in form of a provider, taken once
 signOut(ref)
 credentialGet(ref, { consumer, isFresh? })
-                                     Promise<{ code, message, data: { token, tokenType, timeExpire } }>
+                                     Promise<{ code, message, data: { token, tokenType, timeExpire, pathPrefix? } }>
                                      isFresh: made anew now (at most every few seconds), so it says the account as it is
 sessionRefresh(ref)                  the session read anew from the identity provider: its credential and its roles
 identitySet(ref, patch)              what a backend told of the person: its user id, a name
@@ -273,7 +344,9 @@ frontend/src/store/DocAuthStore.ts        the layer: providers, sessions, the di
 frontend/src/DocPageMdx.jsx               data.authKindList -> authStore; DocAuthPopup mounted
 comp-doc/auth/DocAuthPopup.jsx            the sign-in dialog of the page
 comp-doc/auth/AuthSignInPanel.jsx         the same form standing inline in the page
-comp-doc/auth/AuthSessionLine.jsx         who is signed in to a provider, with Sign in / Sign out
+comp-doc/auth/AuthSessionLine.jsx         who is signed in to a provider: Sign in, or the account's menu (Account…, Sign out);
+                                          for a session of a link: the account, the tag Shared link, Leave
+frontend/src/css/account.css              its look: the AccountMenu of react-comp-misc as the page draws it
 comp-doc/auth/DocAuth.css                 the dialog, the session line, the pieces of a form a kind draws with
 package/aws-utils/auth-kind.yaml          the kind cognito
 package/aws-utils/comp-mdx/auth/          its code, its dialog, the modes of its providers

@@ -38,6 +38,12 @@ import { autorun, makeAutoObservable, observable, runInAction } from 'mobx';
 //   SignInComp                              a React component drawing that model, in the dialog of the page
 //                                             or inline (AuthSignInPanel): ({ model, provider, authStore, reason })
 //
+// optional, for a kind whose providers show a person their own account:
+//
+//   accountMode                             the name of the mode of a provider's object where a person
+//                                             sees and changes their account (a password, an app of
+//                                             codes): the session line offers it as Account…
+//
 // optional, for a kind whose sessions belong to an identity provider and not to one object:
 //
 //   sessionKeyGet({ config })               -> a text naming what a session of this provider is a
@@ -52,6 +58,22 @@ import { autorun, makeAutoObservable, observable, runInAction } from 'mobx';
 //   policyTake({ config, data, policy })    -> Promise<{ code, message, data }>: the account signed in
 //                                             asks for what the policy gives (roles). the layer makes
 //                                             its credential anew after, so the roles are in it
+//
+// optional, for a kind whose accounts issue links (a public link of an account: anyone holding it
+// uses one app as that account, doc_page_impl_auth.md#a-session-of-a-link):
+//
+//   linkApiCreate({ config, credentialGet, app })
+//                                           -> the link api of the accounts for one app (list, create, set,
+//                                             revoke, remove, each answering { code, message, data }), asked
+//                                             with the credential of the person signed in; null where the
+//                                             provider names nothing that keeps links
+//   linkUrlBuild({ config, link, pageUrl, gate })
+//                                           -> the address a holder of the link opens, from where the
+//                                             owner's page is opened (pageUrl) and, where that page is
+//                                             reached through a way in, its target (gate: { key, base })
+//
+//   a session such a kind hands the layer for a link says so in its identity (identity.link), and its
+//   credential says how a request of it is sent: { token, tokenType, pathPrefix }
 //
 // optional, for a kind a person comes BACK to the page for (the link of a confirmation email, the
 // answer of another identity provider the kind sent the person to):
@@ -69,6 +91,14 @@ import { autorun, makeAutoObservable, observable, runInAction } from 'mobx';
 
 export type AuthResult = { code: number; data?: any; message: string };
 
+// the link a session is of, when it is the session of a link and not of a person signed in: which
+// link, what it gives, the app it opens, and when it ends (a time text with its zone; null: no end)
+export type AuthLink = { linkId: string; permission: 'read' | 'edit'; app: string; timeExpire: string | null };
+
+// what the person may do with what stands behind a provider: everything an account may (a person
+// signed in), what a link gives (edit, read), or nothing (signed out)
+export type AuthAccess = 'full' | 'edit' | 'read' | 'none';
+
 export type AuthIdentity = {
   // the id the identity provider gave (never the id our services key data by)
   subject: string;
@@ -80,6 +110,9 @@ export type AuthIdentity = {
   roleList: string[];
   // the id of the person in our own user table, once a backend said it ('' until then)
   userId: string;
+  // present when the session is of a link: the account above is the one that issued it, and
+  // whoever holds the link acts as it, in one app, as far as the link gives
+  link?: AuthLink;
 };
 
 export type AuthSessionKeep = 'local' | 'session' | 'memory';
@@ -107,6 +140,9 @@ export type AuthProvider = {
   docPageAlias: string;
   kindId: string;
   kindLabel: string;
+  // the mode of the provider's object where a person sees and changes their own account (its
+  // kind's accountMode): what the session line offers as Account…; '' none
+  accountMode: string;
   status: 'ready' | 'loading' | 'missing' | 'kindMissing' | 'configInvalid';
   message: string;
   config: Record<string, any>;
@@ -130,6 +166,9 @@ export type AuthKind = {
     policyTake?: (input: { config: Record<string, any>; data: any; policy: string }) => Promise<AuthResult>;
     returnRead?: (input: { url: string }) => (Record<string, any> & { paramList?: string[] }) | undefined;
     returnTake?: (input: { provider: AuthProvider; data: Record<string, any>; authStore: DocAuthStore }) => Promise<AuthResult>;
+    accountMode?: string;
+    linkApiCreate?: (input: { config: Record<string, any>; credentialGet: () => Promise<AuthResult>; app: string }) => any | null;
+    linkUrlBuild?: (input: { config: Record<string, any>; link: { key?: string; token?: string }; pageUrl: string; gate: { key?: string; base?: string } | null }) => string;
   };
 };
 
@@ -154,6 +193,62 @@ type Stores = { objectFrontendStore: any; objectStore: any };
 export const AUTH_CODE_SIGN_IN_REQUIRED = -7;
 
 const SESSION_KEY_PREFIX = 'react-doc.auth.session:';
+// a session of a link is kept by the tab under a name of its own, beside what the browser keeps of
+// a person signed in: neither is read or written for the other
+const SESSION_KEY_LINK_SUFFIX = ':link';
+
+// what the page says of a link a backend refuses from now on (revoked, past its end, removed)
+export const AUTH_LINK_ENDED_TEXT = 'The link works no more';
+// the reasons a backend says with -7 for a link that works no more
+const AUTH_LINK_END_REASON_LIST = ['linkUnknown', 'linkRevoked', 'linkExpired'];
+// why a link is refused, as whoever keeps the accounts and every service says it (data.reason), in
+// the words a person reads. the first three end the link (-7); the others refuse one request of
+// it (-8), and the link goes on
+export const AUTH_LINK_REFUSAL_TEXT_BY_REASON: Record<string, string> = {
+  linkUnknown: 'This link is none: it was removed, or its address is mistyped.',
+  linkRevoked: 'This link was revoked by whoever issued it.',
+  linkExpired: 'This link has ended.',
+  accountDisabled: 'The account of this link is disabled.',
+  linkReadOnly: 'This link only reads.',
+  linkNotAllowed: 'This link does not open that: it opens one app of its account, and nothing else of it.',
+  groupRequired: 'The account of this link may not use this service.',
+  linkMfaRequired: 'This link was issued before its account had to use an authenticator app: whoever shared it issues a new one.',
+  linkDoorOff: 'This service takes no links.',
+};
+
+// the words of the reason a link was refused with; '' for a refusal that says no reason of a link
+// (what the backend said stands then)
+export function authLinkRefusalWordGet(result: { data?: any } | undefined): string {
+  return AUTH_LINK_REFUSAL_TEXT_BY_REASON[String(result?.data?.reason ?? '')] ?? '';
+}
+
+// what a refusal of a link says to a person: the words of its reason, else what the backend said
+export function authLinkRefusalTextGet(result: { message?: string; data?: any } | undefined): string {
+  return authLinkRefusalWordGet(result) || String(result?.message ?? '') || AUTH_LINK_ENDED_TEXT;
+}
+
+// an answer a backend refused a request of a link with, as the page says it: its message in the
+// words of its reason. what a link does not open is said with what the backend named (which thing,
+// which space), so nothing of the refusal is hidden. an answer that is no such refusal is left as it is
+export function authLinkRefusalRead<Result extends { code?: number; message?: string; data?: any }>(result: Result): Result {
+  if (result?.code !== AUTH_CODE_SIGN_IN_REQUIRED && result?.code !== -8) return result;
+  const word = authLinkRefusalWordGet(result);
+  if (!word) return result;
+  const said = String(result.message ?? '').trim();
+  const isDetailKept = result.data?.reason === 'linkNotAllowed' && said !== '' && said !== word;
+  return { ...result, message: isDetailKept ? `${word} (${said})` : word };
+}
+
+// what a service answered a request of a link that is still good, as the page says it. a refusal
+// with a reason of a link: in its words (above). a -7 that says no reason comes from a service
+// that opens no link door (what stands before it knows no such path): the refusal of that one
+// service, "This service takes no links" (-8 linkDoorOff), and never the end of the link
+export function authLinkDoorAnswerRead<Result extends { code?: number; message?: string; data?: any }>(result: Result): Result {
+  if (result?.code === AUTH_CODE_SIGN_IN_REQUIRED && !result.data?.reason) {
+    return { ...result, code: -8, message: AUTH_LINK_REFUSAL_TEXT_BY_REASON.linkDoorOff, data: { ...(result.data ?? {}), reason: 'linkDoorOff' } };
+  }
+  return authLinkRefusalRead(result);
+}
 
 const identityEmpty = (): AuthIdentity => ({ subject: '', userName: '', name: '', email: '', roleList: [], userId: '' });
 
@@ -167,6 +262,8 @@ export const AUTH_ROLE_ACCOUNT_ADMIN = 'account-admin';
 const CREDENTIAL_FRESH_INTERVAL = 5000;
 // the layer asking for itself (sessionRefresh): not listed among the consumers of a session
 const CONSUMER_LAYER: AuthConsumer = { kind: 'layer', id: 'auth', label: 'Auth layer' };
+// the link api of a provider asking for the person who manages the links of their account
+const CONSUMER_LINK_API: AuthConsumer = { kind: 'layer', id: 'auth.link', label: 'Links of the account' };
 // a kind answering that what came back is not for the provider it was asked about
 const AUTH_CODE_RETURN_NOT_MINE = -3;
 // a notice a return left, kept over the reload that brings the person back to where they were
@@ -198,6 +295,11 @@ export class DocAuthStore {
   // how many sign-in forms stand inline in the page, by provider (AuthSignInPanel): where there is
   // one, it says what a return left, and no dialog opens over it
   panelCountByRef = new Map<string, number>();
+  // a person signed in for this page alone (keep 'memory') while the tab uses a link: who the tab
+  // is again once the link is left
+  sessionAsideByRef = new Map<string, AuthSession>();
+  // the link api handed out, by provider, app and person: the same one while the same person asks
+  linkApiByKey = new Map<string, any>();
 
   constructor(stores: Stores, options: { kindList?: AuthKind[]; url?: string } = {}) {
     this.stores = stores;
@@ -213,6 +315,8 @@ export class DocAuthStore {
       returnPending: observable.ref,
       returnState: observable.ref,
       panelCountByRef: false,
+      sessionAsideByRef: false,
+      linkApiByKey: false,
     });
     this.returnBegin(options.url);
   }
@@ -244,7 +348,7 @@ export class DocAuthStore {
   // provider (no such object, or of another type) is 'missing'
   providerGet(refInput: string): AuthProvider {
     const ref = String(refInput ?? '');
-    const base: AuthProvider = { ref, id: ref.replace(/^frontend:/, ''), name: '', description: '', typeId: '', docPageAlias: '', kindId: '', kindLabel: '', status: 'missing', message: '', config: {} };
+    const base: AuthProvider = { ref, id: ref.replace(/^frontend:/, ''), name: '', description: '', typeId: '', docPageAlias: '', kindId: '', kindLabel: '', accountMode: '', status: 'missing', message: '', config: {} };
     const { objectFrontendStore } = this.stores;
     if (!ref || !objectFrontendStore) return { ...base, message: ref ? 'the page has no frontend objects' : 'no auth provider is named' };
     const state = objectFrontendStore.objectGet(ref);
@@ -257,7 +361,7 @@ export class DocAuthStore {
       return { ...filled, status: isAuthType ? 'kindMissing' : 'missing', message: `the type ${state.typeId} of ${state.name || ref} is the type of no auth kind of this page (the package bringing the kind is not imported)` };
     }
     const { config, message } = kind.kind.configRead(state.metadata?.auth);
-    return { ...filled, kindId: kind.id, kindLabel: kind.label, config, status: message ? 'configInvalid' : 'ready', message };
+    return { ...filled, kindId: kind.id, kindLabel: kind.label, accountMode: String(kind.kind.accountMode ?? ''), config, status: message ? 'configInvalid' : 'ready', message };
   }
 
   // ---------- the sessions ----------
@@ -286,18 +390,24 @@ export class DocAuthStore {
     // kept under what the session is a session of, when the kind says it; before that a session
     // was kept under its provider object, which is still read
     const keyList = [...new Set([this.sessionKeptKeyGet(provider), ref])];
-    for (const [keep, key] of (['session', 'local'] as const).flatMap((one) => keyList.map((key) => [one, key] as const))) {
+    // a session of a link the tab holds is read first: the tab uses it while it lasts, whoever is
+    // signed in in the browser. it is read from the tab alone, under its own name
+    const keyLink = `${keyList[0]}${SESSION_KEY_LINK_SUFFIX}`;
+    const placeList = [['session', keyLink] as const, ...(['session', 'local'] as const).flatMap((one) => keyList.map((key) => [one, key] as const))];
+    for (const [keep, key] of placeList) {
       const kept = keptRead(keep, key);
       if (!kept || kept.kindId !== provider.kindId) continue;
       const check = kind.kind.sessionCheck({ config: provider.config, data: kept.data });
-      if (!check.isUsable) {
+      const identity = { ...identityEmpty(), ...(kept.identity ?? {}), ...(check.identity ?? {}) };
+      // under the name of a link only a session of a link is read, and under the others never one
+      if (!check.isUsable || Boolean(identity.link) !== (key === keyLink)) {
         keptRemove(keep, key);
         continue;
       }
       session = {
         ...session, status: 'signedIn', keep, data: kept.data, timeSignedIn: Number(kept.timeSignedIn) || 0,
         timeExpire: check.timeExpire ?? Number(kept.timeExpire) ?? 0,
-        identity: { ...identityEmpty(), ...(kept.identity ?? {}), ...(check.identity ?? {}) },
+        identity,
       };
       break;
     }
@@ -317,6 +427,17 @@ export class DocAuthStore {
   private sessionSet(session: AuthSession) {
     this.sessionByRef.set(session.providerRef, session);
     const key = this.sessionKeptKeyGet(this.providerGet(session.providerRef));
+    // a session of a link is the tab's alone: written where no other tab reads it, under its own
+    // name, and what the browser keeps of a person signed in is left as it is
+    if (session.identity?.link) {
+      keptRemove('session', `${key}${SESSION_KEY_LINK_SUFFIX}`);
+      if (session.status === 'signedIn') {
+        keptWrite('session', `${key}${SESSION_KEY_LINK_SUFFIX}`, {
+          kindId: session.kindId, data: session.data, identity: session.identity, timeSignedIn: session.timeSignedIn, timeExpire: session.timeExpire,
+        });
+      }
+      return;
+    }
     for (const keep of ['session', 'local'] as const) for (const one of new Set([key, session.providerRef])) keptRemove(keep, one);
     if (session.status === 'signedIn' && session.keep !== 'memory') {
       keptWrite(session.keep, key, {
@@ -348,14 +469,46 @@ export class DocAuthStore {
     return session.status === 'signedIn' && (session.identity?.roleList ?? []).includes(role);
   }
 
+  // what the person may do with what stands behind a provider (doc_page_impl_auth.md#a-session-of-a-link):
+  // 'full' a person signed in, 'edit' or 'read' whoever holds a link (what the link gives), 'none'
+  // nobody. for what a page shows (no way to change anything where it only reads), never a
+  // permission: the backend asked decides again
+  sessionAccessGet(ref: string): AuthAccess {
+    const session = this.sessionGet(ref);
+    if (session.status !== 'signedIn') return 'none';
+    const link = session.identity?.link;
+    if (!link) return 'full';
+    return link.permission === 'edit' ? 'edit' : 'read';
+  }
+
+  // the link the session of a provider is of; null for a person signed in, and for nobody
+  sessionLinkGet(ref: string): AuthLink | null {
+    const session = this.sessionGet(ref);
+    return session.status === 'signedIn' ? session.identity?.link ?? null : null;
+  }
+
   // a sign-in the kind's dialog reports: the session of the provider from now on
   signInDone(ref: string, input: { data: any; identity?: Partial<AuthIdentity>; timeExpire?: number; keep?: AuthSessionKeep }) {
     const provider = this.providerGet(ref);
-    const subjectBefore = this.sessionByRef.get(ref)?.identity?.subject ?? '';
+    const before = this.sessionByRef.get(ref);
+    const subjectBefore = before?.identity?.subject ?? '';
     const identity = { ...identityEmpty(), ...(input.identity ?? {}) };
+    const isLink = Boolean(identity.link);
+    if (isLink) {
+      // a link takes the tab and nothing else: a person signed in for this page alone is kept
+      // aside (one the browser keeps stays kept), and is who the tab is again once the link is left
+      if (before?.status === 'signedIn' && !before.identity?.link && before.keep === 'memory') this.sessionAsideByRef.set(ref, before);
+    } else {
+      // a person signing in where a link was used: the link is left
+      this.sessionAsideByRef.delete(ref);
+      if (before?.identity?.link) keptRemove('session', `${this.sessionKeptKeyGet(provider)}${SESSION_KEY_LINK_SUFFIX}`);
+    }
+    // a credential on its way is of whoever was there before
+    if (subjectBefore !== identity.subject) this.credentialPromiseByRef.delete(ref);
     this.sessionSet({
       providerRef: ref, kindId: provider.kindId, status: 'signedIn', message: '', identity,
-      timeSignedIn: Date.now(), timeExpire: input.timeExpire ?? 0, keep: input.keep ?? 'session', data: input.data,
+      // a session of a link is never kept beyond the tab, whatever its kind says
+      timeSignedIn: Date.now(), timeExpire: input.timeExpire ?? 0, keep: isLink ? 'session' : input.keep ?? 'session', data: input.data,
     });
     // another person than before: what consumers kept of the one before goes
     if (subjectBefore && subjectBefore !== identity.subject) this.sessionEndNotify(ref);
@@ -372,8 +525,15 @@ export class DocAuthStore {
   }
 
   async signOut(ref: string): Promise<void> {
+    // what the tab holds is read first, so that what is ended is known: a link, or a person
+    if (!this.sessionByRef.has(ref)) this.sessionRestore(ref);
     const session = this.sessionByRef.get(ref);
     const provider = this.providerGet(ref);
+    // a link is left, not signed out: nothing of the person signed in in this browser is touched
+    if (session?.identity?.link) {
+      this.linkLeave(ref);
+      return;
+    }
     runInAction(() => {
       this.sessionSet(this.sessionEmptyBuild(ref, provider.kindId));
       this.consumerListByRef.delete(ref);
@@ -387,6 +547,85 @@ export class DocAuthStore {
       } catch {
         // the session is gone from this browser already
       }
+    }
+  }
+
+  // a session of a link left (Leave of the account control), or dropped once it ended: the tab
+  // forgets it and is whoever was signed in before, the person kept aside or the one the browser
+  // keeps. nothing is asked of the identity provider, and nothing else the browser keeps is changed
+  private linkLeave(ref: string) {
+    const provider = this.providerGet(ref);
+    runInAction(() => {
+      keptRemove('session', `${this.sessionKeptKeyGet(provider)}${SESSION_KEY_LINK_SUFFIX}`);
+      this.consumerListByRef.delete(ref);
+      this.credentialPromiseByRef.delete(ref);
+      const aside = this.sessionAsideByRef.get(ref);
+      this.sessionAsideByRef.delete(ref);
+      this.sessionByRef.delete(ref);
+      if (aside) this.sessionByRef.set(ref, aside);
+      else this.sessionRestore(ref);
+      if (!this.sessionByRef.has(ref)) this.sessionByRef.set(ref, this.sessionEmptyBuild(ref, provider.kindId));
+    });
+    this.sessionEndNotify(ref);
+  }
+
+  // a session of a link ended: the page says that the link works no more, and what consumers kept
+  // of the account goes. the tab keeps nothing of it
+  private linkEnd(ref: string, session: AuthSession) {
+    runInAction(() => {
+      this.sessionSet({ ...session, status: 'expired', message: AUTH_LINK_ENDED_TEXT, data: undefined });
+    });
+    this.sessionEndNotify(ref);
+  }
+
+  // what a backend answered a request sent with the credential of a link: a link that is none,
+  // revoked or past its end (-7 with that reason) ends the session of it. whoever sends such a
+  // request hands the answer here. true when the session ended by it
+  linkRefusalTake(ref: string, result: { code?: number; data?: any } | undefined): boolean {
+    const session = this.sessionByRef.get(ref);
+    if (!session || session.status !== 'signedIn' || !session.identity?.link) return false;
+    if (result?.code !== AUTH_CODE_SIGN_IN_REQUIRED || !AUTH_LINK_END_REASON_LIST.includes(String(result.data?.reason ?? ''))) return false;
+    this.linkEnd(ref, session);
+    return true;
+  }
+
+  // ---------- the links of an account ----------
+
+  // the link api of the accounts of a provider for one app (the five functions of a public link:
+  // list, create, set, revoke, remove), asked as the person signed in: what the owner's page
+  // manages the links of their account with. null where there is none to hand: the kind brings
+  // no links, the provider names nothing that keeps them, or the session is not a person's own
+  // (nobody signed in; a link issues no link)
+  linkApiGet(ref: string, app: string): any | null {
+    const provider = this.providerGet(ref);
+    if (provider.status !== 'ready' || this.sessionAccessGet(ref) !== 'full') return null;
+    const linkApiCreate = this.kindById.get(provider.kindId)?.kind.linkApiCreate;
+    if (!linkApiCreate) return null;
+    const key = `${ref}\n${app}\n${this.sessionByRef.get(ref)?.identity?.subject ?? ''}`;
+    if (!this.linkApiByKey.has(key)) {
+      this.linkApiByKey.set(key, linkApiCreate({
+        config: provider.config, app,
+        // asked at every request: a tab that is a link by then is refused here, before the kind
+        credentialGet: () => (this.sessionByRef.get(ref)?.identity?.link
+          ? Promise.resolve({ code: -8, message: 'a link issues no link' })
+          : this.credentialGet(ref, { consumer: CONSUMER_LINK_API })),
+      }) ?? null);
+    }
+    return this.linkApiByKey.get(key);
+  }
+
+  // the address a holder of a link of an account opens, built by the kind from where the owner's
+  // page is opened (pageUrl: by default this page) and, where that page is reached through a way
+  // in, its target (gate: { key, base }). '' where the kind builds none
+  linkUrlBuild(ref: string, link: { key?: string; token?: string } | undefined, option: { pageUrl?: string; gate?: { key?: string; base?: string } | null } = {}): string {
+    const provider = this.providerGet(ref);
+    const linkUrlBuild = this.kindById.get(provider.kindId)?.kind.linkUrlBuild;
+    if (provider.status !== 'ready' || !linkUrlBuild || !link) return '';
+    const pageUrl = option.pageUrl ?? (typeof globalThis.location?.href === 'string' ? globalThis.location.href : '');
+    try {
+      return String(linkUrlBuild({ config: provider.config, link, pageUrl, gate: option.gate ?? null }) ?? '');
+    } catch {
+      return '';
     }
   }
 
@@ -515,6 +754,13 @@ export class DocAuthStore {
   signInOpen(ref: string, options: { reason?: string } & AuthSignInOption = {}): Promise<boolean> {
     const provider = this.providerGet(ref);
     if (provider.status !== 'ready') return Promise.resolve(false);
+    // a link that ended is left first: the tab is whoever was signed in before it, and where
+    // somebody was, nobody is asked to sign in
+    const sessionNow = this.sessionByRef.get(ref);
+    if (sessionNow?.status === 'expired' && sessionNow.identity?.link) {
+      this.linkLeave(ref);
+      if (this.isSignedIn(ref)) return Promise.resolve(true);
+    }
     if (this.dialog && this.dialog.providerRef !== ref) this.dialogResolve(false);
     if (!this.dialog) this.dialog = { providerRef: ref, reason: options.reason ?? '', model: this.signInModelCreate(ref, { intent: options.intent, policy: options.policy, isSignUpOffered: options.isSignUpOffered }) };
     return new Promise((resolve) => {
@@ -540,6 +786,10 @@ export class DocAuthStore {
   // (which consumer may use which session is not decided here yet: every consumer of the page
   // may; the consumer is named so that a policy has what it needs,
   // doc_page_impl_TODO.md#auth-consumer-policy)
+  // a credential also says how a request of it is sent, where that is not the usual way:
+  // tokenType (the word before the token in Authorization; 'Bearer' when absent) and pathPrefix
+  // (put between the address of a backend and the route asked; '' when absent). a session of a
+  // link says both, so a backend is asked at the door it opens for links
   //   isFresh   the kind makes the credential anew whatever time the one in hand has left: what
   //             a backend reads from it (the roles of the account) is then of now. asked when a
   //             backend refused for want of a role, or after the roles of the account changed.
@@ -551,7 +801,8 @@ export class DocAuthStore {
     if (!this.sessionByRef.has(ref)) this.sessionRestore(ref);
     const session = this.sessionByRef.get(ref);
     if (!session || session.status !== 'signedIn') {
-      return Promise.resolve({ code: AUTH_CODE_SIGN_IN_REQUIRED, message: session?.status === 'expired' ? `the session of ${provider.name || ref} ended: sign in again` : `not signed in to ${provider.name || ref}` });
+      const messageEnded = session?.identity?.link ? AUTH_LINK_ENDED_TEXT : `the session of ${provider.name || ref} ended: sign in again`;
+      return Promise.resolve({ code: AUTH_CODE_SIGN_IN_REQUIRED, message: session?.status === 'expired' ? messageEnded : `not signed in to ${provider.name || ref}` });
     }
     this.consumerNote(ref, options.consumer);
     const timeFreshLast = this.credentialTimeFreshByRef.get(ref) ?? 0;
@@ -562,12 +813,17 @@ export class DocAuthStore {
     if (pending) return pending.then(() => this.credentialGet(ref, options));
     if (isFresh) this.credentialTimeFreshByRef.set(ref, Date.now());
     const kind = this.kindById.get(provider.kindId)!;
-    const promise = kind.kind.credentialGet({ config: provider.config, data: session.data, consumer: options.consumer, isFresh }).then((result) => {
+    const promise: Promise<AuthResult> = kind.kind.credentialGet({ config: provider.config, data: session.data, consumer: options.consumer, isFresh }).then((result) => {
+      // a link past its end: the page says that it works no more, as when a backend refuses it
+      let isLinkEnded = false;
       runInAction(() => {
         const sessionNow = this.sessionByRef.get(ref);
         if (!sessionNow || sessionNow.data !== session.data) return;
         const sessionNext = result.code === 0 ? result.data?.session : undefined;
-        if (result.code === AUTH_CODE_SIGN_IN_REQUIRED) {
+        if (result.code === AUTH_CODE_SIGN_IN_REQUIRED && sessionNow.identity?.link) {
+          isLinkEnded = true;
+          this.linkEnd(ref, sessionNow);
+        } else if (result.code === AUTH_CODE_SIGN_IN_REQUIRED) {
           this.sessionSet({ ...sessionNow, status: 'expired', message: result.message, data: undefined });
         } else if (sessionNext) {
           this.sessionSet({
@@ -578,12 +834,14 @@ export class DocAuthStore {
           });
         }
       });
+      if (isLinkEnded) return { code: AUTH_CODE_SIGN_IN_REQUIRED, message: AUTH_LINK_ENDED_TEXT };
       // the consumer gets the credential; what the kind keeps of the session stays with the layer
       if (result.code !== 0 || !result.data) return { code: result.code, message: result.message };
       const { session: _session, ...credential } = result.data;
       return { code: 0, message: result.message ?? '', data: credential };
     }).catch((error) => ({ code: -1, message: `the credential of ${provider.name || ref} could not be read: ${String(error?.message ?? error)}` })).finally(() => {
-      this.credentialPromiseByRef.delete(ref);
+      // only its own entry: another session of the provider may have one on its way by now
+      if (this.credentialPromiseByRef.get(ref) === promise) this.credentialPromiseByRef.delete(ref);
     });
     this.credentialPromiseByRef.set(ref, promise);
     return promise;
@@ -608,6 +866,8 @@ export class DocAuthStore {
     const kind = this.kindById.get(provider.kindId);
     if (!kind?.kind.policyTake) return { code: -3, message: 'this identity provider has no sign-up policies to take' };
     if (!session || session.status !== 'signedIn') return { code: AUTH_CODE_SIGN_IN_REQUIRED, message: 'not signed in' };
+    // what a policy gives is given to an account by the person it is of: never through a link
+    if (session.identity?.link) return { code: -8, message: 'a link takes no policy' };
     // with a credential that is good now: the kind is handed the session as the layer keeps it after
     const credential = await this.credentialGet(ref, { consumer: CONSUMER_LAYER });
     if (credential.code !== 0) return { code: credential.code, message: credential.message };

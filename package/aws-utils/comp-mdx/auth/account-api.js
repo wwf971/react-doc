@@ -5,15 +5,27 @@
 // every call answers { code, message, data } and nothing else at the top level, with the codes of
 // the contract; -9 when the service was not reached. an answer AWS gives itself (a 401 of the
 // authorizer, a 429) is turned into that shape here. token: the access token of the session (the auth layer's credential).
+//
+// the routes of an account (/me, /admin) are asked by a person signed in and never through a link
+// (@react-doc/backend_remote/account-link/doc/README.md#what-holds-for-a-link). token may be the
+// credential itself, { token, tokenType }: one that is no bearer token (the credential of a link)
+// is refused here with -8, and nothing is sent.
 
 const CODE_AUTH_REQUIRED = -7;
+const CODE_NOT_ALLOWED = -8;
 const CODE_UNREACHABLE = -9;
 
 async function accountCall(config, method, route, { body, token } = {}) {
   const url = String(config?.accountApiUrl ?? '').replace(/\/+$/, '');
   if (!url) return { code: -1, data: null, message: 'the auth provider names no account service (metadata.auth.accountApiUrl)' };
   const headerMap = {};
-  if (token) headerMap.Authorization = `Bearer ${token}`;
+  // a credential handed whole says what it is: only the token of a person signed in is sent
+  const credential = token && typeof token === 'object' ? token : undefined;
+  if (credential && String(credential.tokenType ?? 'Bearer') !== 'Bearer') {
+    return { code: CODE_NOT_ALLOWED, data: { reason: 'linkNotAllowed' }, message: 'a link reaches nothing of the account itself' };
+  }
+  const tokenText = credential ? String(credential.token ?? '') : token;
+  if (tokenText) headerMap.Authorization = `Bearer ${tokenText}`;
   const init = { method, headers: headerMap, cache: 'no-store' };
   if (method === 'POST') {
     headerMap['Content-Type'] = 'application/json';
@@ -42,6 +54,12 @@ export const accountStatusGet = (config) => accountCall(config, 'GET', '/status'
 
 export const accountRegisterRequest = (config, { email, name, note }) => accountCall(config, 'POST', '/register/request', { body: { email, name, note } });
 
+// what a link of an account opens, asked by the page it opened (no account, no credential):
+// data { link: { linkId, app, permissionList, permission, state, timeExpire, timeExpireMs },
+// account: { userId, userName, name }, roleList }; -7 with data.reason (linkUnknown, linkRevoked,
+// linkExpired, accountDisabled) for one that opens nothing
+export const accountLinkOpen = (config, token) => accountCall(config, 'POST', '/link/open', { body: { token } });
+
 // ---------- for a signed-in person ----------
 
 export const accountMeGet = (config, token) => accountCall(config, 'GET', '/me', { token });
@@ -51,6 +69,10 @@ export const accountMeNameSet = (config, token, name) => accountCall(config, 'PO
 // the account signed in takes what a named sign-up policy gives (its roles):
 // data { policy, roleList, roleGivenList }; -8 signUpRefused (data.refusal says why), -3 no such policy
 export const accountPolicyTake = (config, token, policy) => accountCall(config, 'POST', '/me/policy/take', { token, body: { policy } });
+
+// the links of the account signed in (account-link.js makes the link api of them): route is
+// list | create | set | revoke | remove
+export const accountMeLinkPost = (config, token, route, body) => accountCall(config, 'POST', `/me/link/${route}`, { token, body });
 
 // ---------- for an account admin ----------
 

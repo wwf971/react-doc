@@ -104,6 +104,7 @@ the page no longer needs it (signed out, nothing held) ──► closed by the p
 - A ticket is made only for an account the service serves (the group, a disabled account, MFA: as every route), and only with topics that account may hear.
 - **A channel keeps what it was given when it opened.** An account disabled while its channel is open goes on hearing until the channel closes (two hours at most), and hears no data: only that something it was allowed to hear of changed.
 - A topic is resolved inside the account (`space/{key}` is a space of that account), so a channel never hears of another account's data.
+- **A ticket may fix its topics.** A service gives such a ticket to whoever may hear those topics alone (the storage service: a page opened by an [account link](storage-contract.md#a-request-of-an-account-link), which hears the one space of its link). Its channel takes no `subscribe` (`-8`, `data.reason: topicFixed`); and where what the ticket was given for has an end, the channel is told nothing after it.
 
 ## What a service defines
 

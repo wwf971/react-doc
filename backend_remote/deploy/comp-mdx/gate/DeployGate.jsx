@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { AuthSessionLine, AuthSignInPanel, useDocStores } from '@wwf971/react-doc';
+import { AuthSessionLine, AuthSignInPanel, authLinkDoorAnswerRead, authLinkRefusalTextGet, useDocStores } from '@wwf971/react-doc';
 import { CODE_NOT_ALLOWED, CODE_NOT_SIGNED_IN, deployApiCreate } from '../console/DeployApi.js';
-import { AUDIENCE_SAYS_BY_ID, GATE_INTENT_LABEL_BY_ID, audienceLabelGet, gateCookieBuild, gateDestinationGet, gateHrefGet, gatePlaceRead } from '../console/deploy-format.js';
+import { AUDIENCE_SAYS_BY_ID, GATE_INTENT_LABEL_BY_ID, audienceLabelGet, gateCookieBuild, gateDestinationGet, gateHrefGet, gatePlaceRead, gateReturnHrefGet } from '../console/deploy-format.js';
+import { GATE_LINK_OUTCOME_ENDED, GATE_LINK_OUTCOME_REFUSED, gateLinkEnter } from './gate-link.js';
 import '../console/RemoteDeploy.css';
 
 // The way in of a target of a deployment service that not everybody sees
@@ -14,8 +15,16 @@ import '../console/RemoteDeploy.css';
 //   the address          ?key=   the key of the target        &to=   the path asked for, below it
 //                        &gate=  at a product: which of its ways in (its word)
 //                        no key: the target the address lies below (gatePlaceRead)
+//                        no gate: the default way in of the product (what /gate/info answers then)
 //   GET  /gate/info      anybody: what is there, who it is for; a product: its way in
 //   POST /gate/enter     the account signed in: a token of that target, or -8 notInAudience
+//   POST /gate/link/enter   whoever holds a link of an account: the same token, let in by the link
+//
+// A visitor who came by a link of an account (the address carries ?auth=…link&token=…, taken by the
+// auth layer: @react-doc/backend_remote/account-link/doc/README.md#the-page) holds a session of
+// that link, and enters by it: the token of the link is sent, nobody signs in, and no sign-up
+// policy is taken. A link that works no more is said in words, with the sign-in of the way in
+// below it; a link of an account the target does not let in is told so.
 //
 // Two faces, by what the target shows:
 //
@@ -46,6 +55,7 @@ const STEP_ENTERED = 'entered';
 const STEP_ERROR = 'error';
 
 const REASON_NOT_IN_AUDIENCE = 'notInAudience';
+const LINK_NOT_IN_AUDIENCE_SAYS = 'The account of this link may not enter here.';
 
 function Frame({ title, says, isError = false, isProduct = false, children, foot }) {
 	return (
@@ -72,18 +82,35 @@ export const DeployGate = observer(function DeployGate({ config = {} }) {
 		return gatePlaceRead({ search: window.location.search, pathname: window.location.pathname, hostname: window.location.hostname });
 	}, []);
 	const isPlaceNamed = Boolean(place.key || place.host);
+	// the place the visitor was sent here from carried a return of the auth layer (a link of an
+	// account opened at a page of the product): the way in is opened anew with it as its own, so the
+	// auth layer takes it here and the visitor enters by it
+	const returnHref = useMemo(() => (typeof window === 'undefined' ? '' : gateReturnHrefGet({ base: place.base, key: place.key, gate: place.gate, to: place.to })), [place]);
+	useEffect(() => {
+		if (returnHref) window.location.replace(returnHref);
+	}, [returnHref]);
 	const api = useMemo(() => (url ? deployApiCreate({
 		url,
 		credentialGet: providerRef && authStore ? () => authStore.credentialGet(providerRef, { consumer: CONSUMER }) : undefined,
 	}) : null), [url, providerRef, authStore]);
 	const [state, setState] = useState({ step: STEP_READING, info: null, audienceList: [], message: '' });
+	// what the link the visitor came by was refused with, said above the sign-in. kept apart from
+	// the state of one asking: the session of the link ends with the refusal, which asks again
+	const [linkSays, setLinkSays] = useState('');
 	const session = providerRef && authStore ? authStore.sessionGet(providerRef) : undefined;
 	const sessionKey = `${session?.status ?? ''}|${session?.identity?.subject ?? ''}`;
+	// who the visitor is is not known yet: what the tab kept is being read, or what the address
+	// carried for the provider (a link, the answer of another identity provider) is being taken.
+	// nothing is asked before: a visitor who came by a link enters by it, not as whoever is signed in
+	const providerStatus = providerRef && authStore ? authStore.providerGet(providerRef).status : '';
+	const returnState = authStore?.returnState;
+	const isReturning = (returnState?.status === 'waiting' || returnState?.status === 'working') && providerStatus === 'ready' && returnState.kindId === authStore.providerGet(providerRef).kindId;
+	const isSessionPending = Boolean(providerRef && authStore) && (isReturning || ((providerStatus === 'ready' || providerStatus === 'loading') && authStore.sessionIsPending?.(providerRef) === true));
 	// the account a sign-up policy was taken for: asked once for each, never in a loop
 	const takenKeyRef = useRef('');
 
 	useEffect(() => {
-		if (!api || !isPlaceNamed) return undefined;
+		if (!api || !isPlaceNamed || isSessionPending || returnHref) return undefined;
 		let isLive = true;
 		const set = (patch) => { if (isLive) setState((before) => ({ ...before, ...patch })); };
 		(async () => {
@@ -95,11 +122,30 @@ export const DeployGate = observer(function DeployGate({ config = {} }) {
 			const isAuthNeeded = (info.data?.auth?.kind ?? 'none') !== 'none';
 			if (isAuthNeeded && session?.status !== 'signedIn') return set({ step: STEP_SIGN_IN, info: info.data, audienceList, message: '' });
 			set({ step: STEP_ENTERING, info: info.data, audienceList, message: '' });
-			let entered = await api.gateEnter({ key, gate: gateKey });
+			// a visitor who holds a link of an account enters by the link: its token is what lets in
+			const isLink = Boolean(authStore?.sessionLinkGet?.(providerRef));
+			let entered;
+			if (isLink) {
+				const byLink = await gateLinkEnter({ api, authStore, providerRef, key, consumer: CONSUMER });
+				entered = byLink.entered;
+				// the link works no more: said in words, and the way in offers its sign-in below them
+				if (byLink.outcome === GATE_LINK_OUTCOME_ENDED) {
+					setLinkSays(authLinkRefusalTextGet(entered));
+					return set({ step: STEP_SIGN_IN });
+				}
+				if (byLink.outcome === GATE_LINK_OUTCOME_REFUSED) {
+					const isNotInAudience = entered.code === CODE_NOT_ALLOWED && entered.data?.reason === REASON_NOT_IN_AUDIENCE;
+					// any other refusal in the words of its reason (the account disabled, a link issued before
+					// its account had to use a second factor, a service that takes no links)
+					return set({ step: STEP_REFUSED, message: isNotInAudience ? LINK_NOT_IN_AUDIENCE_SAYS : authLinkRefusalTextGet(authLinkDoorAnswerRead(entered)) });
+				}
+			} else {
+				entered = await api.gateEnter({ key, gate: gateKey });
+			}
 			// a product whose way in names a sign-up policy: the account takes what the policy gives
 			// (the role of the product), once, and asks again
 			const policy = entered.code === CODE_NOT_ALLOWED && entered.data?.reason === REASON_NOT_IN_AUDIENCE ? String(entered.data?.policy ?? '') : '';
-			if (policy && authStore && takenKeyRef.current !== `${sessionKey}|${policy}`) {
+			if (policy && authStore && !isLink && takenKeyRef.current !== `${sessionKey}|${policy}`) {
 				takenKeyRef.current = `${sessionKey}|${policy}`;
 				set({ step: STEP_TAKING });
 				const taken = await authStore.policyTake(providerRef, policy);
@@ -119,29 +165,34 @@ export const DeployGate = observer(function DeployGate({ config = {} }) {
 			return undefined;
 		})();
 		return () => { isLive = false; };
-	}, [api, place, sessionKey]);  // eslint-disable-line react-hooks/exhaustive-deps
+	}, [api, place, sessionKey, isSessionPending]);  // eslint-disable-line react-hooks/exhaustive-deps
 
 	if (!service) return <p className="doc-error">This component is a mode of a deployment service (ObjectFrontend).</p>;
 	if (!url) return <Frame title="No deployment service is named" says={<>The entry of this object says where its service is reached: <code>metadata.remoteDeploy</code> holds <code>url</code> and <code>authProvider</code>.</>} />;
 	if (!isPlaceNamed) return <Frame title="The way in of a site" says="A site that is not open to everybody sends its visitors here, with the site they asked for in the address. This address names none." />;
 	const { step, info, audienceList, message } = state;
 	const sessionLine = providerRef ? <AuthSessionLine providerRef={providerRef} reason={SIGN_IN_REASON} /> : null;
+	// the visitor uses the account of a link: what a refusal says is about the link, not about signing in
+	const isLinkSession = Boolean(providerRef && authStore?.sessionLinkGet?.(providerRef));
 	const name = info?.name || 'This site';
 	if (step === STEP_NOTHING) return <Frame title="Nothing is at that address" says="The site was taken away, or the address is not a site." />;
 	if (step === STEP_ERROR) return <Frame title="The way in did not answer as expected" says={message} isError />;
-	if (info?.product) return <GateProduct step={step} info={info} place={place} providerRef={providerRef} message={message} sessionLine={sessionLine} />;
+	if (info?.product) return <GateProduct step={step} info={info} place={place} providerRef={providerRef} message={message} linkSays={linkSays} isLinkSession={isLinkSession} sessionLine={sessionLine} />;
 	const forWhom = info ? `${audienceLabelGet(audienceList, info.audience)}. ${AUDIENCE_SAYS_BY_ID[info.audience] ?? ''}`.trim() : '';
 	if (step === STEP_SIGN_IN) {
 		return (
 			// the session line of the page is the one way to sign in: it says who is signed in, and offers it
-			<Frame title={name} says={<>{forWhom}<br />Sign in to see whether it is open to you.</>}>
+			<Frame title={name} says={<>{linkSays ? <>{linkSays}<br /></> : null}{forWhom}<br />Sign in to see whether it is open to you.</>}>
 				{sessionLine}
 			</Frame>
 		);
 	}
 	if (step === STEP_REFUSED) {
 		return (
-			<Frame title={`${name} is not for this account`} says={<>{forWhom}<br />Sign in as another account, or ask whoever keeps the site.</>} isError>
+			<Frame title={`${name} is not for this account`} isError
+				says={isLinkSession
+					? <>{message || LINK_NOT_IN_AUDIENCE_SAYS}<br />Leave the link to sign in yourself, or ask whoever shared it.</>
+					: <>{forWhom}<br />Sign in as another account, or ask whoever keeps the site.</>}>
 				{sessionLine}
 			</Frame>
 		);
@@ -151,7 +202,7 @@ export const DeployGate = observer(function DeployGate({ config = {} }) {
 });
 
 // the way in of a product: its words, and the sign-in form of the provider standing in the page
-function GateProduct({ step, info, place, providerRef, message, sessionLine }) {
+function GateProduct({ step, info, place, providerRef, message, linkSays, isLinkSession, sessionLine }) {
 	const gate = info.gate;
 	const title = gate?.title || info.product.name;
 	const says = gate?.says || info.product.says;
@@ -172,7 +223,8 @@ function GateProduct({ step, info, place, providerRef, message, sessionLine }) {
 			<Frame title={title} says={says} isProduct foot={foot}>
 				{providerRef
 					// a way in that names a sign-up policy registers under it; one that names none only signs in
-					? <AuthSignInPanel providerRef={providerRef} intent={gate?.intent === 'signUp' ? 'signUp' : 'signIn'} policy={gate?.policy ?? ''} isSignUpOffered={Boolean(gate?.policy)} />
+					// reason: what the link the visitor came by was refused with, said above the form
+					? <AuthSignInPanel providerRef={providerRef} reason={linkSays} intent={gate?.intent === 'signUp' ? 'signUp' : 'signIn'} policy={gate?.policy ?? ''} isSignUpOffered={Boolean(gate?.policy)} />
 					: null}
 			</Frame>
 		);
@@ -180,7 +232,7 @@ function GateProduct({ step, info, place, providerRef, message, sessionLine }) {
 	if (step === STEP_REFUSED) {
 		return (
 			<Frame title={`${info.product.name} is not open to this account`} isProduct isError foot={foot}
-				says={<>{message || 'It is for the accounts that were let in.'}<br />Sign in as another account, or ask whoever runs it.</>}>
+				says={<>{message || 'It is for the accounts that were let in.'}<br />{isLinkSession ? 'Leave the link to sign in yourself, or ask whoever shared it.' : 'Sign in as another account, or ask whoever runs it.'}</>}>
 				{sessionLine}
 			</Frame>
 		);

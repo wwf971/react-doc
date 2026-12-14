@@ -678,3 +678,226 @@ test('uploads in parts: only where the type of the point has them; the partition
   assert.deepEqual((await api.list()).data.uploadList, []);
   page.remoteStore.dispose();
 });
+
+// ---------- a session of a link (doc_page_impl_auth.md#a-session-of-a-link) ----------
+
+// the auth layer of the page while the tab uses the account through a link: what it gives, and
+// what a point answered a request of it, handed on
+function authLinkFakeCreate(permission) {
+  const authStore = authFakeCreate();
+  const refusalList = [];
+  return Object.assign(authStore, {
+    refusalList,
+    linkOpen: () => runInAction(() => authStore.session.set({ status: 'signedIn', identity: { subject: 'link:k1', link: { linkId: 'k1', permission, app: 'app-1', timeExpire: null } } })),
+    sessionAccessGet: () => {
+      const session = authStore.session.get();
+      if (session.status !== 'signedIn') return 'none';
+      return session.identity?.link ? session.identity.link.permission : 'full';
+    },
+    credentialGet: async () => ok({ token: 'lt_1', tokenType: 'Link', pathPrefix: '/l' }),
+    linkRefusalTake: (ref, result) => { refusalList.push([ref, result.code, result.data?.reason ?? '']); return false; },
+  });
+}
+
+const WRITE_METHOD_LIST = ['partitionCreate', 'partitionDelete', 'partitionRename', 'partitionRestore', 'itemCreate', 'itemUpdate', 'itemDelete', 'itemMove', 'itemMetaSet', 'recordSet', 'recordRemove', 'groupMove', 'uploadBegin', 'uploadPartTargetGet', 'uploadComplete', 'uploadAbort'];
+
+test('a link that only reads: the partition is read, says why it cannot be written, and no write reaches its point', async () => {
+  // what the owner made, signed in
+  const owner = await pageCreate({ storage: STORAGE_UPLOAD });
+  owner.authStore.signIn();
+  await settle();
+  const made = await owner.objectFrontendStore.assetCreate(OBJECT_ID, { kind: 'note', lang: 'md', name: 'First', pathList: ['/note/first'], text: 'hello', partition: 'cloud', groupPath: 'note' });
+  assert.equal(made.code, 0, made.message);
+  owner.remoteStore.dispose();
+
+  // whoever holds a read link of the account, on the same point
+  const authStore = authLinkFakeCreate('read');
+  const page = await pageCreate({ backend: owner.backend, authStore, storage: STORAGE_UPLOAD });
+  authStore.linkOpen();
+  await settle();
+  const { key } = made.data;
+  assert.equal(partitionOf(page).storage.remote.status, 'ready');
+  assert.equal(page.objectFrontendStore.objectGet(OBJECT_ID).assetList.find((one) => one.key === key).name, 'First');
+  page.objectFrontendStore.assetTextGet(OBJECT_ID, key);
+  await settle();
+  assert.equal(page.objectFrontendStore.assetTextGet(OBJECT_ID, key).text, 'hello');
+  // every part that writes through the object is off with this reason
+  assert.equal(page.objectFrontendStore.partitionWriteUnavailableReasonGet(OBJECT_ID, 'cloud'), 'This link only reads');
+  assert.equal(page.remoteStore.partitionWriteUnavailableReasonGet(OBJECT_REF, 'cloud'), 'This link only reads');
+  // the page is a built one and its one remote partition only reads: the object is not writable
+  assert.notEqual(page.objectFrontendStore.writeUnavailableReasonOf(OBJECT_ID), '');
+  // every write is refused before its point is asked
+  page.backend.state.callList.length = 0;
+  const refusedList = [
+    await page.objectFrontendStore.assetCreate(OBJECT_ID, { kind: 'note', lang: 'md', name: 'Second', text: 'b', partition: 'cloud' }),
+    await page.objectFrontendStore.assetWrite(OBJECT_ID, key, 'changed'),
+    await page.objectFrontendStore.assetMetaSet(OBJECT_ID, key, { name: 'Renamed' }),
+    await page.objectFrontendStore.assetRemove(OBJECT_ID, key),
+    await page.remoteStore.pointCall('cloud', 'partitionCreate', { ownerRef: OBJECT_REF, ownerTypeId: 'frontend.object', partition: 'other' }),
+    await page.remoteStore.pointCall('cloud', 'partitionDelete', { partitionId: owner.backend.state.partitionList[0].partitionId, isPurged: true }),
+    await page.objectFrontendStore.partitionUploadGet(OBJECT_ID, 'cloud').begin({ size: 2000 }),
+    await page.objectFrontendStore.partitionUploadGet(OBJECT_ID, 'cloud').partTargetGet({ uploadId: 'u1', partList: [] }),
+  ];
+  for (const refused of refusedList) {
+    assert.notEqual(refused.code, 0);
+    assert.match(refused.message, /This link only reads/);
+  }
+  assert.deepEqual(page.backend.state.callList.filter((method) => WRITE_METHOD_LIST.includes(method)), []);
+  assert.equal(owner.backend.state.partitionList[0].itemList[0].isDeleted, false);
+  assert.deepEqual(owner.backend.state.partitionList.map((one) => one.partition), ['cloud']);
+  // what only reads is asked as ever
+  assert.equal((await page.remoteStore.pointCall('cloud', 'partitionList')).code, 0);
+  assert.equal((await page.objectFrontendStore.partitionUploadGet(OBJECT_ID, 'cloud').offerGet()).code, 0);
+  await page.objectFrontendStore.partitionRefresh(OBJECT_REF, 'cloud');
+  assert.equal(partitionOf(page).storage.remote.status, 'ready');
+  page.remoteStore.dispose();
+});
+
+test('a link that changes writes as the account does; a link its point refuses as revoked is told to the auth layer', async () => {
+  const authStore = authLinkFakeCreate('edit');
+  const page = await pageCreate({ authStore });
+  authStore.linkOpen();
+  await settle();
+  assert.equal(page.objectFrontendStore.partitionWriteUnavailableReasonGet(OBJECT_ID, 'cloud'), '');
+  const made = await page.objectFrontendStore.assetCreate(OBJECT_ID, { kind: 'note', lang: 'md', name: 'First', text: 'hello', partition: 'cloud' });
+  assert.equal(made.code, 0, made.message);
+  assert.equal((await page.objectFrontendStore.assetWrite(OBJECT_ID, made.data.key, 'hello again')).code, 0);
+  assert.deepEqual(authStore.refusalList, []);
+  // the owner revokes the link: the point answers -7 with why, and the layer that holds the session hears it
+  const { partitionGet } = page.backend.driver;
+  page.backend.driver.partitionGet = async () => ({ code: -7, message: 'the link was revoked', data: { reason: 'linkRevoked' } });
+  await page.objectFrontendStore.partitionRefresh(OBJECT_REF, 'cloud');
+  assert.deepEqual(authStore.refusalList, [[PROVIDER_REF, -7, 'linkRevoked']]);
+  page.backend.driver.partitionGet = partitionGet;
+  page.remoteStore.dispose();
+});
+
+test('no link changes the partitions of the account: a partition is not brought back, renamed, removed or moved through one', async () => {
+  const authStore = authLinkFakeCreate('edit');
+  const freshList = [];
+  authStore.credentialGet = async (ref, options) => { if (options?.isFresh) freshList.push(1); return ok({ token: 'lt_1', tokenType: 'Link', pathPrefix: '/l' }); };
+  const page = await pageCreate({ authStore });
+  authStore.linkOpen();
+  await settle();
+  const made = await page.objectFrontendStore.assetCreate(OBJECT_ID, { kind: 'note', lang: 'md', name: 'First', text: 'hello', partition: 'cloud' });
+  assert.equal(made.code, 0, made.message);
+  const partitionId = page.backend.state.partitionList[0].partitionId;
+  // what stays visible says why; what writes items is on
+  assert.equal(page.objectFrontendStore.partitionWriteUnavailableReasonGet(OBJECT_ID, 'cloud'), '');
+  assert.equal(page.objectFrontendStore.partitionChangeUnavailableReasonGet(OBJECT_ID, 'cloud'), 'A link does not change the partitions of the account');
+  assert.equal(page.objectFrontendStore.partitionChangeUnavailableReasonGet(OBJECT_ID, 'local'), '');
+  page.backend.state.callList.length = 0;
+  const refusedList = [
+    await page.remoteStore.pointCall('cloud', 'partitionRestore', { partitionId }),
+    await page.remoteStore.pointCall('cloud', 'partitionRename', { partitionId, partition: 'other' }),
+    await page.remoteStore.pointCall('cloud', 'partitionDelete', { partitionId }),
+    await page.remoteStore.pointCall('cloud', 'partitionIndexSync', { partitionId }),
+    await page.remoteStore.pointCall('cloud', 'spaceMetaSet', { label: 'x' }),
+    await page.remoteStore.pointCall('cloud', 'spaceDelete', {}),
+    await page.remoteStore.pointPartitionPurge('cloud', partitionId),
+    await page.remoteStore.pointPartitionRestore('cloud', partitionId),
+    await page.objectFrontendStore.partitionRename(OBJECT_ID, 'cloud', 'other'),
+    await page.objectFrontendStore.partitionDelete(OBJECT_ID, 'cloud'),
+  ];
+  for (const refused of refusedList) {
+    assert.notEqual(refused.code, 0);
+    assert.match(refused.message, /A link does not change the partitions of the account/);
+  }
+  assert.deepEqual(page.backend.state.callList, []);
+  assert.equal(page.backend.state.partitionList[0].isDeleted, false);
+  // a partition the point holds marked deleted is not brought back for a link: a plain refusal with why, asked once
+  page.backend.state.partitionList[0].isDeleted = true;
+  page.backend.driver.partitionCreate = async (args) => { page.backend.state.callList.push('partitionCreate'); return ok({ partition: { partitionId, ...args, revision: 3, isDeleted: true, itemCount: 1, size: 0 }, isCreated: false }); };
+  const later = authLinkFakeCreate('edit');
+  const laterPage = await pageCreate({ backend: page.backend, authStore: later });
+  later.linkOpen();
+  await settle();
+  assert.equal(partitionOf(laterPage).storage.remote.status, 'absent');
+  page.backend.state.callList.length = 0;
+  const brought = await laterPage.objectFrontendStore.assetCreate(OBJECT_ID, { kind: 'note', lang: 'md', name: 'Second', text: 'b', partition: 'cloud' });
+  assert.equal(brought.code, -8);
+  assert.match(brought.message, /marked deleted, and it was not brought back: A link does not change the partitions of the account/);
+  assert.deepEqual(page.backend.state.callList, ['partitionCreate']);
+  laterPage.remoteStore.dispose();
+  // the same from a link that only reads says that it only reads
+  const reader = authLinkFakeCreate('read');
+  const readPage = await pageCreate({ backend: page.backend, authStore: reader });
+  reader.linkOpen();
+  await settle();
+  assert.equal(readPage.objectFrontendStore.partitionChangeUnavailableReasonGet(OBJECT_ID, 'cloud'), 'This link only reads');
+  assert.match((await readPage.remoteStore.pointCall('cloud', 'partitionRestore', { partitionId })).message, /This link only reads/);
+  assert.deepEqual(freshList, []);
+  readPage.remoteStore.dispose();
+  page.remoteStore.dispose();
+});
+
+test('what a point refuses a link with is the answer, said in words: no credential is made anew, nothing is asked twice', async () => {
+  const authStore = authLinkFakeCreate('edit');
+  const freshList = [];
+  authStore.credentialGet = async (ref, options) => { if (options?.isFresh) freshList.push(1); return ok({ token: 'lt_1', tokenType: 'Link', pathPrefix: '/l' }); };
+  const page = await pageCreate({ authStore });
+  authStore.linkOpen();
+  await settle();
+  const answer = { current: null };
+  let askedCount = 0;
+  page.backend.driver.partitionList = async () => { askedCount += 1; return answer.current; };
+  const wordByReason = {
+    linkReadOnly: 'This link only reads.',
+    accountDisabled: 'The account of this link is disabled.',
+    groupRequired: 'The account of this link may not use this service.',
+    linkMfaRequired: 'This link was issued before its account had to use an authenticator app: whoever shared it issues a new one.',
+    linkDoorOff: 'This service takes no links.',
+  };
+  for (const [reason, word] of Object.entries(wordByReason)) {
+    answer.current = { code: -8, message: 'refused at the link door', data: { reason } };
+    askedCount = 0;
+    assert.deepEqual(await page.remoteStore.pointCall('cloud', 'partitionList'), { code: -8, message: word, data: { reason } });
+    assert.equal(askedCount, 1);
+  }
+  // a space that is not the one of the app of the link: what the point named is not hidden
+  answer.current = { code: -8, message: 'the space notes is not the space of this link', data: { reason: 'linkNotAllowed' } };
+  assert.equal((await page.remoteStore.pointCall('cloud', 'partitionList')).message, 'This link does not open that: it opens one app of its account, and nothing else of it. (the space notes is not the space of this link)');
+  // a refusal that says no reason of a link is left as the point said it
+  answer.current = { code: -8, message: 'the item is locked', data: { reason: 'itemLocked' } };
+  assert.equal((await page.remoteStore.pointCall('cloud', 'partitionList')).message, 'the item is locked');
+  assert.deepEqual(freshList, []);
+  // a point that opens no door for links (what stands before it answers 401, read as a -7 without a
+  // reason): the refusal of that one point, and the link goes on
+  authStore.refusalList.length = 0;
+  answer.current = { code: -7, message: 'the storage service of Cloud did not accept the session: sign in again', data: null };
+  assert.deepEqual(await page.remoteStore.pointCall('cloud', 'partitionList'), { code: -8, message: 'This service takes no links.', data: { reason: 'linkDoorOff' } });
+  assert.deepEqual(authStore.refusalList, [[PROVIDER_REF, -7, '']]);
+  assert.equal(authStore.sessionAccessGet(), 'edit');
+  // the partition that is refused shows why, as it is read
+  page.backend.driver.partitionGet = async () => ({ code: -8, message: 'x', data: { reason: 'linkDoorOff' } });
+  answer.current = { code: -8, message: 'x', data: { reason: 'linkDoorOff' } };
+  await page.objectFrontendStore.partitionRefresh(OBJECT_REF, 'cloud');
+  await settle();
+  assert.equal(partitionOf(page).storage.remote.message, 'This service takes no links.');
+  // a link the point says is over ends at the auth layer, and its answer keeps its code: the words of why
+  authStore.linkRefusalTake = (ref, result) => { authStore.refusalList.push([ref, result.code, result.data?.reason ?? '']); authStore.signOut(); return true; };
+  answer.current = { code: -7, message: 'x', data: { reason: 'linkExpired' } };
+  assert.deepEqual(await page.remoteStore.pointCall('cloud', 'partitionList'), { code: -7, message: 'This link has ended.', data: { reason: 'linkExpired' } });
+  // a person signed in is still asked once more with a credential of now where a role may have been given
+  const person = authFakeCreate();
+  const personFreshList = [];
+  person.credentialGet = async (ref, options) => { if (options?.isFresh) personFreshList.push(1); return ok({ token: 'token', tokenType: 'Bearer' }); };
+  const personPage = await pageCreate({ authStore: person });
+  person.signIn();
+  await settle();
+  personPage.backend.driver.partitionList = async () => ({ code: -8, message: 'no role', data: { reason: 'roleRequired' } });
+  await personPage.remoteStore.pointCall('cloud', 'partitionList');
+  assert.equal(personFreshList.length >= 1, true);
+  personPage.remoteStore.dispose();
+  page.remoteStore.dispose();
+});
+
+test('a partition says the auth provider of its storage point, for a component that asks the auth layer about it', async () => {
+  const page = await pageCreate();
+  assert.equal(page.objectFrontendStore.partitionProviderRefGet(OBJECT_ID, 'cloud'), PROVIDER_REF);
+  assert.equal(page.objectFrontendStore.partitionProviderRefGet(OBJECT_REF, 'cloud'), PROVIDER_REF);
+  // a partition in the folders of the page, and one the object has not, are of no provider
+  assert.equal(page.objectFrontendStore.partitionProviderRefGet(OBJECT_ID, 'local'), '');
+  assert.equal(page.objectFrontendStore.partitionProviderRefGet(OBJECT_ID, 'nowhere'), '');
+  page.remoteStore.dispose();
+});

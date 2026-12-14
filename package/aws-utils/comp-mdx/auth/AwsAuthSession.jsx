@@ -3,6 +3,7 @@ import { observer } from 'mobx-react-lite';
 import { useDocStores } from '../../../../main/frontend/src/store/context.js';
 import { AuthSessionLine } from '../../../../main/comp-doc/auth/AuthSessionLine.jsx';
 import { PanelPopup } from '../../../../main/comp-doc/popup/PanelPopup.jsx';
+import { timeTextDisplay } from '../../../../main/frontend/src/lib/time-text.js';
 import { authAccountModelGet } from './AuthAccountModel.js';
 import { qrCodeSvgBuild } from './qr-code.js';
 import './AwsAuth.css';
@@ -36,13 +37,15 @@ const AwsAuthSessionBody = observer(function AwsAuthSessionBody({ authStore, pro
   return (
     <div className="aws-auth">
       <div className="aws-auth-head">
-        <AuthSessionLine providerRef={providerRef} />
+        <AuthSessionLine providerRef={providerRef} isAccountOffered={false} />
       </div>
       <div className="aws-auth-fact-list">
         <AwsAuthFact label="Identity provider" value={`${provider.kindLabel} · ${providerConfig.userPoolId}`} />
         <AwsAuthFact label="Account service" value={providerConfig.accountApiUrl || 'not named (metadata.auth.accountApiUrl): accounts are managed elsewhere'} />
       </div>
-      {session.status === 'signedIn' ? (
+      {session.status === 'signedIn' && session.identity?.link ? (
+        <AwsAuthLink session={session} consumerList={consumerList} />
+      ) : session.status === 'signedIn' ? (
         <AwsAuthMe model={model} session={session} consumerList={consumerList} />
       ) : (
         <div className="aws-auth-section">
@@ -71,6 +74,32 @@ const AwsAuthSessionBody = observer(function AwsAuthSessionBody({ authStore, pro
       )}
       <AwsAuthPasswordPopup model={model} />
       <AwsAuthMfaPopup model={model} owner="session" />
+    </div>
+  );
+});
+
+// the tab uses the account through a link it shared
+// (@react-doc/backend_remote/account-link/doc/README.md#a-session-of-a-link): who it acts as, the app
+// the link opens, what it gives and until when. Nothing of the account itself is offered here: no
+// password, no authenticator app, no roles read again
+const AwsAuthLink = observer(function AwsAuthLink({ session, consumerList }) {
+  const identity = session.identity ?? {};
+  const link = identity.link ?? {};
+  return (
+    <div className="aws-auth-section">
+      <div className="aws-auth-note">
+        This tab uses the account through a link it shared. Nothing of the account itself is reached with it: its password, its authenticator app
+        and its links stay with whoever signs in to it.
+      </div>
+      <div className="aws-auth-fact-list">
+        <AwsAuthFact label="Acting as" value={identity.name || identity.userName || '—'} />
+        <AwsAuthFact label="User name" value={identity.userName || '—'} />
+        <AwsAuthFact label="App" value={link.app || '—'} title="The app this link opens: what the account has under it, and nothing else of the account" />
+        <AwsAuthFact label="The link gives" value={link.permission === 'edit' ? 'Read and change' : 'Read only'} title={link.permission === 'edit' ? 'You can change what this account has in the app.' : 'You can look, and change nothing.'} />
+        <AwsAuthFact label="Valid until" value={link.timeExpire ? timeTextDisplay(link.timeExpire) : 'no end'} />
+        <AwsAuthFact label="Session kept" value="while this tab is open" />
+        <AwsAuthFact label="Used by" value={consumerList.length > 0 ? consumerList.map((one) => one.label).join(', ') : 'nothing on this page yet'} title="Whoever asked this session for a credential on this page" />
+      </div>
     </div>
   );
 });

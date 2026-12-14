@@ -35,6 +35,9 @@ export class DocPortalStore {
   routeMode: string;
   portalIdOpen = '';
   at = '';
+  // the portal of its own the documents were last opened from in this tab, and its place there
+  portalIdLeft = '';
+  atLeft = '';
   isEditing = false;
   switcher: PortalSwitcherState | undefined = undefined;
   registeredList: any[] = [];
@@ -180,6 +183,24 @@ export class DocPortalStore {
     return this.portalList.length > 1 && this.configGet('PortalSwitcherIsOn', true) !== false;
   }
 
+  // the way back from the documents on a page that offers no switcher but has an app (a deployment
+  // of one app, opening its documents from it): the portal they were opened from in this tab, else
+  // the default portal of the page (doc_page_impl_portal.md#the-switcher). undefined while a portal
+  // is shown, where the switcher is offered, or where there is no portal of its own to go back to
+  get portalBack(): { portal: any; at: string } | undefined {
+    if (this.portalIdOpen || this.isSwitcherOffered) return undefined;
+    const candidateList = [
+      { id: this.portalIdLeft, at: this.atLeft },
+      { id: String(this.configGet('PortalDefault', '') ?? ''), at: '' },
+    ];
+    for (const { id, at } of candidateList) {
+      if (!id || portalDocAliasGet(id) !== undefined) continue;
+      const portal = this.portalGet(id);
+      if (portal) return { portal, at };
+    }
+    return undefined;
+  }
+
   get isSearchOffered(): boolean {
     return this.portalList.length >= Number(this.configGet('PortalSearchCountMin', 8));
   }
@@ -230,6 +251,11 @@ export class DocPortalStore {
   }
 
   private portalClose() {
+    // the documents remember the portal they were opened from, and its place: their way back to it
+    if (this.portalIdOpen) {
+      this.portalIdLeft = this.portalIdOpen;
+      this.atLeft = this.at;
+    }
     this.portalIdOpen = '';
     this.at = '';
     this.isEditing = false;

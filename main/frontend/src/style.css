@@ -18,6 +18,9 @@
 /* so does the look of the table of the page (DocTable: the FolderView of
    react-comp-misc), kept once for every table: css/table.css */
 @import './css/table.css';
+/* and the look of who is signed in (AuthSessionLine: the AccountMenu of react-comp-misc):
+   css/account.css */
+@import './css/account.css';
 /* and what a console restyles of the other parts it is built of (the path bar in
    its bar, the size of a PanelPopup): css/console-override.css */
 @import './css/console-override.css';

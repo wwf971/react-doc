@@ -8,8 +8,14 @@
 //
 //   remoteApiCreate({ url, credentialGet?, clientInstanceIdGet?, fetchFn?, word? })
 //     url                  the service
-//     credentialGet        () -> { code, message, data: { token } } of the auth layer; absent for a
-//                          service that asks for no account (auth.kind "none" in its status)
+//     credentialGet        () -> { code, message, data: { token, tokenType?, pathPrefix? } } of the auth
+//                          layer; absent for a service that asks for no account (auth.kind "none" in
+//                          its status). a credential says how its request is sent: "{tokenType} {token}"
+//                          (Bearer when it says none) to {url}{pathPrefix}{route}. so the credential of
+//                          a link ("Link", "/l": ../../../account-link/doc/README.md) asks a service at
+//                          its link door, and one that opens no such door has no such path: a service
+//                          whose status says so (link.isLinkDoorOn false) is not asked with one at all
+//                          (-8 linkDoorOff)
 //     clientInstanceIdGet  () -> the id of this running page, sent where the service takes it
 //     word                 the service in a message ("code service")
 //   -> { url, request(method, route, args, { isPublic }), get(route), post(route), statusGet() }
@@ -54,6 +60,8 @@ export function remoteApiCreate({ url, credentialGet, clientInstanceIdGet, fetch
 
 	const request = async (method, route, args = {}, { isPublic = false } = {}) => {
 		const headerMap = {};
+		// where the credential says its requests go, below the address of the service ('': the routes themselves)
+		let pathPrefix = '';
 		// what the service says of itself decides what a request carries (asked once, kept)
 		const status = !isPublic && (credentialGet || typeof clientInstanceIdGet === 'function') ? await api.statusGet() : undefined;
 		// a service that signs nobody in (auth.kind "none") takes requests without a credential: none is
@@ -61,7 +69,12 @@ export function remoteApiCreate({ url, credentialGet, clientInstanceIdGet, fetch
 		if (!isPublic && credentialGet && !(status?.code === 0 && status.data?.auth?.kind === 'none')) {
 			const credential = await credentialGet();
 			if (credential.code !== 0) return { code: credential.code, message: credential.message, data: credential.data ?? null };
-			headerMap.Authorization = `Bearer ${credential.data.token}`;
+			headerMap.Authorization = `${credential.data.tokenType || 'Bearer'} ${credential.data.token}`;
+			pathPrefix = String(credential.data.pathPrefix ?? '');
+			// a service that says it opens no door for links is not sent the token of one
+			if (pathPrefix && status?.code === 0 && status.data?.link?.isLinkDoorOn === false) {
+				return { code: CODE_NOT_ALLOWED, message: `the ${word} takes no links`, data: { reason: 'linkDoorOff' } };
+			}
 		}
 		if (!isPublic && typeof clientInstanceIdGet === 'function') {
 			// a header the cors of a service does not allow breaks every request: sent only where its status names it
@@ -69,7 +82,7 @@ export function remoteApiCreate({ url, credentialGet, clientInstanceIdGet, fetch
 			const id = name ? clientInstanceIdGet() : '';
 			if (id) headerMap[name] = id;
 		}
-		let target = `${base}${route}`;
+		let target = `${base}${pathPrefix}${route}`;
 		const init = { method, headers: headerMap, cache: 'no-store' };
 		if (method === 'GET') {
 			const query = new URLSearchParams(Object.entries({ ...args, ...(isPublic ? {} : { timeZone: timeZoneTextGet() }) }).filter(([, value]) => value !== undefined && value !== null && value !== ''));
