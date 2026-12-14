@@ -1,0 +1,6 @@
+# A tool: the converter between 全角 and 半角 (full width and half width). Keeps nothing in its block;
+# what is typed in it lives while the page does. doc/tool-char-width.md is what an author reads.
+compList:
+  - tagName: ToolCharWidth
+    entry: ./tool-char-width-comp.js
+    export: toolCharWidthDefine

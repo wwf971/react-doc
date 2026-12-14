@@ -1,0 +1,6 @@
+# A tool: the converter between a time and a unix timestamp. Keeps nothing in its block; what is typed
+# in it lives while the page does. doc/tool-timestamp.md is what an author reads.
+compList:
+  - tagName: ToolTimestamp
+    entry: ./tool-timestamp-comp.js
+    export: toolTimestampDefine

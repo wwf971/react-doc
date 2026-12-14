@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { makeAutoObservable } from 'mobx';
-import { DateView, SegmentedControl } from '@wwf971/react-comp-misc';
+import { DateView, SegmentedControl } from '../oa-external.js';
 import { ChevronLeft, ChevronRight, Repeat, Trash2 } from '../../../../main/frontend/UICommon.js';
 import { AnchoredPopover } from '../../../../main/comp-doc/popup/AnchoredPopover.jsx';
 import { useEditOutsidePointer } from '../../../../main/comp-doc/edit/use-edit-outside-pointer.js';

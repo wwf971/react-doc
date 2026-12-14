@@ -17,7 +17,7 @@ import { EditFloatingPanel } from '../../../../main/comp-doc/edit/EditFloatingPa
 import { useEditOutsidePointer } from '../../../../main/comp-doc/edit/use-edit-outside-pointer.js';
 import { CellField } from '../../../../main/comp-doc/cell/CellField.jsx';
 import { useCell } from '../../../../main/comp-doc/cell/use-cell.js';
-import { DateView } from '@wwf971/react-comp-misc';
+import { DateView } from '../oa-external.js';
 import { oaDateAdd, oaTimeClockRangeText, oaTimeRangeText, oaTimeSpanDaysShift, oaTimeSpanInZone, oaWeekStartOf, oaZoneText, OA_WEEKDAY_LIST } from '../time/oa-time.js';
 import { oaPreferenceGet, oaTimeParseOptionsOf, oaTimePeriodsOf } from '../time/oa-config.js';
 import {

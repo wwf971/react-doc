@@ -11,6 +11,8 @@ Components for the affairs of daily life and of an office, each a block of a doc
 | [TimetableWeek](./timetable-week.md) | seven days of hours holding the cards at a time, each where its time is | `/timetable-week`, `/timetable` |
 | [Sealed › Bank card](./sealed.md#a-bank-card) (`SealedBankCard`) | a bank card of any common network: its number, expiry and security code sealed with a passphrase you give; drawn as its entries or as the card in hand (`view=card`) | `/bank-card`, `/credit-card` |
 | [Sealed › Account](./sealed.md#an-account) (`SealedAccount`) | how you sign in somewhere: its site in the clear, its user name, password and one-time codes sealed | `/account`, `/login` |
+| [Tool › Time ⇄ Unix timestamp](./tool-timestamp.md) (`ToolTimestamp`) | a converter: a unix timestamp (its unit guessed) read as a time in every common form, a time typed in any common form, by a pattern, or picked, read as its timestamps | `/timestamp`, `/tool-timestamp` |
+| [Tool › 全角 ⇄ 半角](./tool-char-width.md) (`ToolCharWidth`) | a converter between full-width and half-width characters, both ways, every pair of Unicode: letters, katakana (`ガ ⇄ ｶﾞ`), signs, Hangul, and characters standing for several (`㍼ ⇄ 昭和`, `㌔ ⇄ キロ`, `① → 1`) | `/zenkaku`, `/hankaku` |
 
 The cards at a time keep their time one way, at the granularity it is known (a day, an evening, early November), chosen in a picker (a calendar, the times of a day, the parts of a day, a month, a year) and shown in a format of the reader's choosing, with the preferences of the package (12 or 24 hours, the first day of a week, the parts of a day, a month, a year): [Times](./time.md). The events (an event, and its special types) keep their status as the history of its changes, each at a moment with its zone: [Events](./event.md#its-status).
 
@@ -35,4 +37,17 @@ Every card shares one look and one way of being edited (`comp-mdx/oa-card/`): `O
 
 The sealed cards (`comp-mdx/seal/`) are cards of the package with a layer around them: what they hold is encrypted in the page with a key made from a passphrase the reader gives, and the card layer draws and edits them open, never knowing of the seal ([Sealed cards](./sealed.md#how-it-is-sealed)).
 
+The parts of other libraries the components draw with (a calendar, a segmented control, a number dragged) are imported in one file, `comp-mdx/oa-external.js`, so the package names a library once.
+
 The timetable (`comp-mdx/timetable/`) is a component holding others: it keeps the blocks of the cards in its data and draws each with its own component ([A component holding others](../../../main/doc_page_impl_mdx_comp.md#a-component-holding-others)).
+
+## Tools
+
+**A tool** is a component that converts or computes what is typed in it and never keeps what is typed: that stays while the page does, the same when the document enters edit mode or the block opens in a popup (the [state of the block](../../../main/doc_page_impl_mdx_comp_state.md)), and is never written into the document. A click in a tool is the tool's own, in edit mode too. A tool keeping nothing else has a block of a marker and a line saying what draws it, so nothing of it is edited from the page (`meta.isReadOnly`: the converter between 全角 and 半角). A tool may keep a **setting** in its block's yaml (the zone the timestamp converter is set to): its mode changes the setting where the tool shows it, entered by the block's Edit button only, kept open in place by a card of a diagram; read, the same control changes it for that view only, and the tool comes back to the block's. The tools stand together in the menus under *Tool* (`meta.family`), and a card of a card diagram holds one as it holds every block.
+
+They share one look and one way of being made (`comp-mdx/tool/`): `OaTool.jsx` draws the surface of a card of oa with the mark of the tool and *Tool* over its title (`OaToolFrame`), its sections under a line (`OaToolSection`), a setting with its label at the left and its control at the right (`OaToolOption`), and a result with its value at the right and a copy button after it (`OaToolResult`; a result not known keeps its place, so nothing moves as the input changes); `oa-tool-define.js` registers a tool (`oaToolDefine(Comp, { leaf, Icon, meta, setting? })`, `setting`: the mode, the fields for an edit card and the yaml a new block starts with, for a tool keeping one). A new tool is its own folder under `comp-mdx/tool/`, its pure logic beside it with its tests, and one `oaToolDefine` call; data read from a standard (the pairs of Unicode) is written into a file of its own by a script in `script-build/` beside it, never typed by hand.
+
+| Tool | Converts |
+| --- | --- |
+| [Time ⇄ Unix timestamp](./tool-timestamp.md) | a timestamp in seconds, milliseconds, microseconds or nanoseconds, and a time in any common form (ISO 8601, RFC 2822, Japanese and its eras, …), by a pattern written, or picked on a calendar |
+| [全角 ⇄ 半角](./tool-char-width.md) | full-width and half-width characters, both ways, by groups of pairs read from Unicode (one for two: `ガ ⇄ ｶﾞ`; one for several: `㍼ ⇄ 昭和`, `㈱ ⇄ (株)`, `㌔ ⇄ キロ`; unfolded only: `① → 1`, `㎏ → kg`) |

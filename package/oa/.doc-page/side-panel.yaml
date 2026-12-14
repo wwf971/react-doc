@@ -15,6 +15,10 @@ sidePanelById:
             text: Weekly timetables
           - doc: ~oa/doc/sealed.md
             text: Sealed cards
+          - doc: ~oa/doc/tool-timestamp.md
+            text: "Tool: Time ⇄ Unix timestamp"
+          - doc: ~oa/doc/tool-char-width.md
+            text: "Tool: 全角 ⇄ 半角"
           - doc: ~oa/doc/time.md
             text: Times
           - doc: ~oa/doc/standards.md

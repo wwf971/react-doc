@@ -1,0 +1,371 @@
+/* The tools of oa (OaTool.jsx): the surface, the head and the rows of the cards of oa (OaCard.css), and
+   what a tool has of its own: the field a text is typed in, its settings (a label at the left, the
+   control at the right), its results (a label, the value at the right, a copy button after it), chips of
+   a choice among the ways the input is read. One face, the sans-serif of the page, figures in tabular
+   digits; every size in em, so a card of a diagram holding a tool draws it at the size of its cards */
+.oa-card.oa-tool {
+	max-width: 36em;
+	gap: 0.55em;
+	font-variant-numeric: tabular-nums;
+	/* its parts are laid out by the width it is given (a narrow card of a diagram: one column) */
+	container-type: inline-size;
+}
+
+.oa-card[data-tone="tool"] {
+	--oa-card-accent: #0e7490;
+}
+
+.dark .oa-card[data-tone="tool"] {
+	--oa-card-accent: #38bdf8;
+}
+
+.oa-tool-section {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3em;
+	padding-top: 0.5em;
+	border-top: 1px solid var(--color-fd-border);
+}
+
+.oa-tool-section-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5em;
+	min-height: 1.6em;
+}
+
+.oa-tool-section-end {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3em;
+}
+
+.oa-tool-section-label {
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.72em;
+	font-weight: 600;
+	letter-spacing: 0.07em;
+	text-transform: uppercase;
+}
+
+/* the field the input is typed in: the size of the text around it, a line under the head */
+.oa-tool-field-row {
+	display: flex;
+	align-items: center;
+	gap: 0.2em;
+	min-width: 0;
+	padding: 0 0.2em 0 0.65em;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 0.5em;
+	background: var(--color-fd-background);
+}
+
+.oa-tool-field-row:focus-within {
+	border-color: color-mix(in srgb, var(--oa-card-accent) 65%, var(--color-fd-border));
+}
+
+.oa-tool-field {
+	flex: 1;
+	min-width: 0;
+	height: 2.1em;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--color-fd-foreground);
+	font: inherit;
+	font-size: 1.05em;
+	font-variant-numeric: tabular-nums;
+	outline: none;
+}
+
+.oa-tool-field::placeholder {
+	color: var(--color-fd-muted-foreground);
+	opacity: 0.75;
+}
+
+.oa-tool-field-row.is-small {
+	padding-left: 0.5em;
+}
+
+.oa-tool-field-row.is-small .oa-tool-field {
+	height: 1.8em;
+	font-size: 0.95em;
+}
+
+/* a text of several lines typed (what a converter takes), and what it gives: the same box, the result
+   read only; one height while it is short, then scrolled, so the rows under it never move as it is
+   typed; the characters changed marked */
+.oa-tool-text {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 5.4em;
+	max-height: 18em;
+	padding: 0.45em 0.65em;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 0.5em;
+	background: var(--color-fd-background);
+	color: var(--color-fd-foreground);
+	font: inherit;
+	font-size: 1.05em;
+	line-height: 1.5;
+	resize: vertical;
+	outline: none;
+}
+
+.oa-tool-text-box {
+	position: relative;
+	display: block;
+}
+
+.oa-tool-text-box > .oa-tool-text {
+	padding-right: 2.2em;
+}
+
+.oa-tool-text-box > .oa-card-copy {
+	position: absolute;
+	top: 0.4em;
+	right: 0.4em;
+}
+
+.oa-tool-text:focus {
+	border-color: color-mix(in srgb, var(--oa-card-accent) 65%, var(--color-fd-border));
+}
+
+.oa-tool-text.is-result {
+	overflow-y: auto;
+	overscroll-behavior-y: contain;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	resize: none;
+}
+
+.oa-tool-text-empty {
+	color: var(--color-fd-muted-foreground);
+}
+
+.oa-tool-mark {
+	border-radius: 0.2em;
+	background: color-mix(in srgb, var(--oa-card-accent) 16%, transparent);
+	color: inherit;
+}
+
+/* a button at the end of a field (clear, the legend): the copy button's look */
+.oa-tool-field-row > .oa-card-copy,
+.oa-tool-option-control > .oa-card-copy {
+	opacity: 0.8;
+}
+
+/* a setting: its label at the left, its control at the right (main/diagram-design-design.md 14) */
+.oa-tool-option {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.25em 0.8em;
+	min-height: 1.9em;
+}
+
+.oa-tool-option-control {
+	display: flex;
+	flex: 1 1 auto;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.3em;
+	min-width: 0;
+	text-align: right;
+}
+
+/* a setting's control taking the place left (a pattern typed) */
+.oa-tool-option-control > .oa-tool-field-row {
+	flex: 1 1 12em;
+	max-width: 24em;
+}
+
+.oa-tool-edit-note {
+	color: var(--color-fd-muted-foreground);
+	white-space: nowrap;
+}
+
+.oa-tool-zone-text {
+	min-width: 3.4em;
+	font-weight: 600;
+	text-align: right;
+}
+
+.oa-tool-pattern-text {
+	min-width: 0;
+	color: var(--color-fd-muted-foreground);
+	overflow-wrap: anywhere;
+}
+
+/* a choice among the ways the input is read: a pill, the one taken in the accent of the tool */
+.oa-tool-chip {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 0.45em;
+	max-width: 100%;
+	padding: 0.15em 0.65em;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 999px;
+	background: var(--color-fd-background);
+	color: var(--color-fd-foreground);
+	font: inherit;
+	font-size: 0.88em;
+	text-align: left;
+	cursor: pointer;
+}
+
+.oa-tool-chip small {
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.9em;
+}
+
+.oa-tool-chip:hover {
+	background: var(--color-fd-accent);
+}
+
+.oa-tool-chip:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.oa-tool-chip[aria-pressed="true"] {
+	border-color: color-mix(in srgb, var(--oa-card-accent) 55%, transparent);
+	background: color-mix(in srgb, var(--oa-card-accent) 10%, var(--color-fd-background));
+	cursor: default;
+}
+
+/* what was taken for what the input does not say, and why it was not read: under how it was read, at
+   the right */
+.oa-tool-note-list {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 0.1em;
+	/* two lines kept: what is said of most texts (no zone written, no time written) moves nothing */
+	min-height: 2.8em;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.85em;
+	text-align: right;
+}
+
+.oa-tool-note[data-tone="warning"] {
+	color: var(--color-fd-warning, #b54708);
+}
+
+.oa-tool-note[data-tone="error"] {
+	color: var(--color-fd-error, #b42318);
+}
+
+/* a result: the value read whole at the right; the value the input was read as in the accent */
+.oa-tool-result {
+	min-height: 1.7em;
+}
+
+.oa-tool-result[data-marked] .oa-card-code {
+	color: var(--oa-card-accent);
+	font-weight: 600;
+}
+
+/* choosing by a calendar: the calendar at the left, the clock and the zone at the right */
+.oa-tool-pick {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 0.4em 1.2em;
+	align-items: start;
+}
+
+.oa-tool-pick-side {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25em;
+	min-width: 0;
+}
+
+.oa-tool-pick-side .oa-tool-option-control {
+	flex: 0 0 auto;
+}
+
+/* the legend of the patterns: a popover of the top layer, at the size of the screen */
+.oa-tool-legend {
+	box-sizing: border-box;
+	width: min(26rem, calc(100vw - 2rem));
+	padding: 0.6rem 0.8rem;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 0.6rem;
+	background: var(--color-fd-popover, var(--color-fd-card));
+	box-shadow: 0 8px 28px rgb(15 23 42 / 18%);
+	color: var(--color-fd-popover-foreground, var(--color-fd-foreground));
+	font-size: 0.78rem;
+	line-height: 1.45;
+	/* its node stays under the control that opened it (a setting, aligned to the right) */
+	text-align: left;
+}
+
+.oa-tool-legend-grid {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: baseline;
+	gap: 0.2rem 0.9rem;
+}
+
+.oa-tool-legend-token {
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.oa-tool-legend-label {
+	color: var(--color-fd-muted-foreground);
+}
+
+/* every pair of a converter, group by group: a popover of the top layer, scrolled */
+.oa-tool-legend.is-pair-list {
+	width: min(34rem, calc(100vw - 2rem));
+	max-height: min(28rem, 70vh);
+	overflow-y: auto;
+	overscroll-behavior-y: contain;
+}
+
+.oa-tool-pair-group + .oa-tool-pair-group {
+	margin-top: 0.6rem;
+}
+
+.oa-tool-pair-group-label {
+	display: block;
+	margin-bottom: 0.25rem;
+	font-weight: 600;
+}
+
+.oa-tool-pair-group-label small {
+	margin-left: 0.4rem;
+	color: var(--color-fd-muted-foreground);
+	font-weight: 400;
+}
+
+.oa-tool-pair-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.2rem 0.35rem;
+}
+
+.oa-tool-pair {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 0.3rem;
+	padding: 0.05rem 0.4rem;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 0.3rem;
+	white-space: nowrap;
+}
+
+.oa-tool-pair small {
+	color: var(--color-fd-muted-foreground);
+}
+
+@container (max-width: 30em) {
+	.oa-tool-pick {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
