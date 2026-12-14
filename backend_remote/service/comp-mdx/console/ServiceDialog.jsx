@@ -289,6 +289,7 @@ function ApiDetail({ api }) {
 			<FactGrid>
 				<Fact label="Answers" title={api.execution === 'async' ? 'async' : 'sync'}>{api.execution === 'async' ? 'its job, at once' : 'when it is done'}</Fact>
 				<Fact label="Answered to" title="page: an account signed in. service: another instance. subsystem. public: anybody, without an account">{callerText(api.callerKindList)}</Fact>
+				<Fact label="Answered for" title="instance: the instance a call names. account: the account behind the call, whether or not it holds an instance; asked by the name of the template">{api.scope === 'account' ? 'the account, whatever instances it holds' : 'one instance'}</Fact>
 				<Fact label="Answers with">{api.result?.schema?.type ?? 'nothing'}{api.result?.description ? ` · ${api.result.description}` : ''}</Fact>
 			</FactGrid>
 			<div className="doc-console-log">

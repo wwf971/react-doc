@@ -11,6 +11,8 @@
          .doc-console-place       a place: its head, its facts (.doc-fact-grid), its sections
            .doc-console-head        .doc-console-title > .doc-console-name, then .doc-console-says
            .doc-console-section     the head of a section: its title, what it says, its one action
+           .doc-console-card        a part of a place drawn apart from the others: a box, its section
+                                    head on top (RemotePlace.jsx: SectionCard)
            .doc-console-list        an ordered list whose rows are moved and taken out in place
          .doc-console-access      a notice in the place of the place: why nothing is shown, what to do
      .doc-console-popup-body      the body of a dialog of a console (its PanelPopup: console-override.css)
@@ -201,6 +203,26 @@
   font-size: 0.74rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* a part of a place drawn apart from the others (a place of many parts: what is played, who is
+   connected, how to send, the settings): a box of its own, its head on top above a thin line */
+.doc-console-card {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 14px 14px;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 10px;
+  background: var(--color-fd-card, var(--color-fd-background));
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+
+.doc-console-card > .doc-console-section {
+  padding-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-fd-border) 70%, transparent);
 }
 
 /* a small square button of a row (its ⋯, move it, take it out): one size, in its own slot */

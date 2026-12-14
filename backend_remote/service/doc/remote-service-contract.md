@@ -95,8 +95,9 @@ caller   = { kind: page | service | kernel | public,
 
 **`expose`** is what a service script exposes, normalized as on a desk ([what a service script exposes](../../../main/doc_page_impl_service_backend.md#what-a-service-script-exposes)): `meta`, `apiList`, `configDefineList`, `dependencyList`, `infra`, `instance`, `lifecycle`, `hookList`, and what the script adds of its own. Two things of it matter only here:
 
-- **`instance`**: `{ mode: single | multiple, label? }`. `multiple` when absent. `label`: what the service calls one instance (`Channel`): what a new one is named after.
+- **`instance`**: `{ mode: single | multiple, label? }`. `multiple` when absent. `label`: what the service calls one instance (`Livestream`): what a new one is named after.
 - **`callerKindList`** of an api may hold **`public`**: answered to anybody, at `/public/api/call`. An api that does not hold `page` is never answered to a page.
+- **`scope`** of an api says whom it is answered for: `instance` (one instance, the one a call names; what an api is when it says nothing) or `account`: the account behind the call, whether or not it holds an instance ([an api of the account](#an-api-of-the-account)). A script says so (`@api(..., scope="account")`). An account api is `sync`, and never holds `public`: a call without an account has none to be answered for.
 - **`linkAccess`** of an api says what an account link may ask of it: `read`, `edit`, `none` ([the link door](#the-link-door)). A script opens an api to links by saying so (`@api(..., linkAccess="read" | "edit")`). **An api that says nothing is `none`**, a query and a command alike: a service that has not said how it keeps a link inside its app answers no link. A stream api says `edit` or `none`. A template registered before links says nothing, and every api of it is `none`.
 - **The caller kinds are those of the service layer**, so a script declares them once for a desk and a cloud. `kernel` is how a script names the runtime that hosts it: here, the subsystem itself (a hook, a health it asks).
 
@@ -180,6 +181,29 @@ the instance is ready
 | `{ infra: name }` | the instance the name is routed to for this account: the explicit route, else a ready provider, one a person made before one the subsystem provisioned, the oldest first |
 
 **`/api/call`**: [a call](README.md#a-call). The parameters are checked against the declaration before the provider is asked. A sync api is answered when the provider answered, or `-6`. An async api, and a stream api, answer `{ job }` at once. Parameters too large for one row are kept in pieces (`limit.paramSizeMax` is what one call may carry).
+
+### An api of the account
+
+A service may keep something for an account beside its instances: templates of its own to make an instance from, what an instance may be set to. An api that reads or changes it says `scope: account`, and is **answered for the account, as no instance**:
+
+```text
+POST /api/call { target: { templateName: "livestream" }, api: "templateList", params: {} }
+  -> the account of the request                                       -7, -8
+  -> the template: registered                                         -3
+     not paused                                                       -4 templatePaused
+  -> the account may use it (audience, allowance: as for making an
+     instance), or holds an instance of it                            -8 audience
+  -> the api: declared, answered to this caller, to a link that asks  -3, -8 callerNotAllowed, -8 linkNotAllowed
+  -> the parameters checked against the declaration                   -1
+  -> the provider asked, with no instance (the provider contract)
+  -> its answer is the answer
+```
+
+- **A target that names the template needs no instance**, and none is looked for: `{ templateName }`, `{ templateId }` (a `versionId` beside it narrows instances, and is not read). An account that holds none is answered, and none is made for it.
+- **A target that names an instance works too** (`{ serviceId }`, `{ infra }`): the instance is found and must take calls as for any api (`-3`, `-4 disabled`), and the call is then carried the same way. **The provider is told no instance whichever target named it**, so a script cannot come to depend on which instance carried the call.
+- **An account that lost the audience keeps what it has**: one that holds an instance of the template is answered, as it still sees the template.
+- **An api of an instance asked by the name of its template is unchanged**: the one instance of the account, or its oldest; `-3` when it holds none.
+- At the door between subsystems an instance asks it the same way, as a service (`caller.kind: service`); it is not answered at `/public/api/call`.
 
 ## A call that is listened to
 
@@ -383,6 +407,12 @@ instance = { serviceId, name, kind, config, isEnabled,
              template: { templateId, name, versionId },
              owner: { userId, userName }, dependencyList,
              timeCreated }                  unix milliseconds: a provider writes a time in the zone of its reader
+
+for an api of the account (scope account), in the place of the instance:
+           { serviceId: "", name: the name of the template, kind, config: the initial config of the template,
+             isEnabled: true, template: { templateId, name, versionId },
+             owner: { userId, userName },   the account the call is answered for
+             dependencyList: [], timeCreated: 0 }
 ```
 
 `timeZone` is the zone of whoever reads the answer (`"+09"`), so a provider answers its times as texts with that zone. A hook the script does not implement (`expose.hookList`) is not sent.
@@ -395,6 +425,7 @@ instance = { serviceId, name, kind, config, isEnabled,
 | `onDestroy` | once, when it is removed | removes what it kept for the instance |
 
 - **A provider keeps everything per `(owner.userId, serviceId)`**, and trusts both: the subsystem set them.
+- **An api of the account runs as no instance**: `context.service_id` is `""`, whatever the event says, and `context.owner` is the account. What it keeps, it keeps under the account alone. The frame refuses any other api, a hook and a health reached without an instance (`-1`).
 - **A call made by an account link** carries the link beside the account (`caller.user.link`; a script reads `context.caller.link`: `{ linkId, permission, app }`, `None` for a session). The frame refuses, for every event that carries a link (one a link made, one a service handed on), an api the script did not open to links and one the link does not give, by the declaration of the script itself; a link asks no hook and no health. A script that opens an api keeps the link inside its app. A call the script makes on (`context.service_call`, an infra service) is said with the link of its own event by the frame, whatever the script holds of its caller.
 - **A provider never reads who calls from `params`.** `caller.user` is the account signed in; for `public` there is none. **Whoever runs the backend is the account served at the level `system`** (`caller.user.levelList` holds `system`): what a service keeps for every account (a group of keys a service opens to accounts) is changed by such an account alone, and the provider decides it from `levelList`, never from a role of its own.
 - **`resourceList`** of a health says what the instance holds that costs now: `[{ kind, label, state, timeSince, note }]`. A console of any service shows it.

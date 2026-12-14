@@ -23,6 +23,7 @@ This package registers no component. A console imports its modules.
    RemotePlace         the head of a place, the place of the actions
    RemoteChain         the kinds of things a service holds, as a chain
    RemoteDialog        the menu, a dialog, one field, a question, a log
+   RemoteStep          a questionnaire: one question a step, choices as cards
                      │
                      ▼
  the page: shared classes (main/frontend/src/css: console.css, fact.css,
@@ -39,9 +40,10 @@ This package registers no component. A console imports its modules.
 | `RemoteConsole.jsx` | the frame: `RemoteConsole` (the bar with the path, the note, the place, or why nothing is shown), `RemoteConsoleBlock` (a box of one height in a document), `RemoteConsolePortal` (the whole window, the place in the address) | a `spec`: its store, its places as a tree of paths, what lies at a path, its menus and dialogs; where its service is reached, when its object does not name it (`remoteGet`) |
 | `RemoteAccess.jsx` | who is served, said from the access rules of the status (`access.use`: a role, with or without MFA): the service not named, not reached, nobody signed in, no role of a rule held, no authenticator app, a session that did not pass MFA, each with the one thing to do | the word of its service |
 | `RemoteTable.jsx` | `RemoteTable` (the table of the page, `DocTable`, filling its place, its columns resized and moved and kept in the store of the console, a click and a menu per row; `isFill` false: a short list as high as its rows, above the table of the place), and the pieces of a cell: `CellTwoLine`, `CellText`, `CellNumber`, `CellIcon`, `StatusBadge`, `Fact`, `FactGrid` | the columns and the rows |
-| `RemotePlace.jsx` | `PlaceHead`, `SectionHead`, `AddButton`, `LinkButton`, and the actions: `ActionTable`, `PlaceActionList` | the words of its action kinds |
+| `RemotePlace.jsx` | `PlaceHead`, `SectionHead`, `SectionCard` (a part of a place drawn apart from the others: a box with its head on top, for a place of many parts), `AddButton`, `LinkButton`, and the actions: `ActionTable`, `PlaceActionList` | the words of its action kinds |
 | `RemoteChain.jsx` | `RemoteChain`: the kinds of things a service holds as a chain at the top of its console, each kind a tile with how many the account holds, and between two tiles how one comes of the other. It follows the width of the console (a block of a document is narrower than a portal) | the kinds: an icon, a label, a count, what each is, the words to the next |
 | `RemoteDialog.jsx` | `RemoteMenu` (the menu the store says is open), `RowMenuButton` (the ⋯ of a thing, in its head or its row), `RemotePopup` (a dialog in the size of a form, or of a log), `FieldForm` (one field), `ConfirmForm` (the question before a removal), `ActionLog` / `ActionLogPopup` | what a menu offers; what a form does |
+| `RemoteStep.jsx` | `StepForm`: a questionnaire in a dialog, for something made through choices that decide what comes next: one question a step, a bar of the steps at its top saying how many there are and which one this is (a step passed is a way back), a body of one height so the dialog does not move, the last step saying what will be made, its button greyed with why while a step is not answered. `ChoiceCardList`: the choices of a question as cards (a title, a sentence, a line of facts), for choices that need a sentence each | its steps, the question of each, what the last step makes |
 | `remote-format.js` | a size, a count, a duration, the access rules of a level in words (`accessRuleListText`, `accessRoleHeld`), a place read from its path | |
 
 ## Writing a console

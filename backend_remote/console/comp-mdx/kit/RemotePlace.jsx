@@ -33,6 +33,17 @@ export function SectionHead({ title, Icon, says, children }) {
 	);
 }
 
+// a part of a place drawn apart from the others: a box (.doc-console-card), its head on top, what it
+// holds under it. part: the name a link to this part of the place scrolls to ([data-part])
+export function SectionCard({ title, Icon, says, action, part, className = '', children }) {
+	return (
+		<section className={`doc-console-card${className ? ` ${className}` : ''}`} data-part={part}>
+			<SectionHead title={title} Icon={Icon} says={says}>{action}</SectionHead>
+			{children}
+		</section>
+	);
+}
+
 // the button that adds a thing where it goes; disabled, its title says why
 export function AddButton({ label, title, onClick, isDisabled = false, Icon = Plus }) {
 	return (

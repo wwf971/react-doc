@@ -90,6 +90,18 @@ CALLER_KIND_DEFAULT_LIST = ['page', 'service', 'kernel']
 # service subsystem of a remote backend): the backend of a desk has none
 LINK_ACCESS_LIST = ['read', 'edit', 'none']
 
+# whom an api is answered for. instance: one instance, the one a call names (what an api is
+# when it does not say). account: the account behind the call, whatever instances it holds,
+# none included: what a service keeps for an account beside its instances (its own templates
+# of an instance, what it may choose). such an api reads no instance: where instances are of
+# accounts (a backend service subsystem of a remote backend) its script is handed no instance
+# (context.service_id is ''), and it is asked by the name of its template alone. the backend
+# of a desk is one account, and answers it as any api of the instance it is asked at.
+# an account api is sync, and is never answered to public (a call without an account has none)
+API_SCOPE_LIST = ['instance', 'account']
+API_SCOPE_INSTANCE = 'instance'
+API_SCOPE_ACCOUNT = 'account'
+
 # the two kinds of services (doc_page_impl_service.md#app-services-and-infra-services):
 # app: serves documents and dashboards, keeps its state in infra services.
 # infra: serves other services (storage, logging, connections), reached by name
@@ -291,7 +303,9 @@ class ServiceContext:
     """What a service instance is given: its identity, its folder, its config,
     who calls it, the infra services it uses, and the way to call other instances.
 
-    service_id, name    the instance
+    service_id, name    the instance. service_id is '' while an api of the account
+                        runs at a backend service subsystem (scope account: answered
+                        for owner, as no instance)
     kind                app or infra
     dir_path            the instance's folder: its own script and its data
     template            the template it was created from, as recorded in its
@@ -660,8 +674,15 @@ def returns(type, description='', schema=None):
 
 
 def api(kind='query', execution='sync', description='', params=(), result=None,
-        callerKindList=None, isQueued=True, linkAccess=None):
+        callerKindList=None, isQueued=True, linkAccess=None, scope=API_SCOPE_INSTANCE):
     """Marks a method of a Service class as an api of the service.
+
+    scope           whom it is answered for (API_SCOPE_LIST): instance (one
+                    instance, the one the call names), or account: the account
+                    behind the call, whether or not it holds an instance. an
+                    account api is sync, never public, and reads nothing of an
+                    instance (context.service_id is '' at a backend service
+                    subsystem)
 
     callerKindList  who may call it: page, service, kernel (None: all three), and
                     public (anybody, without an account: never by default).
@@ -690,6 +711,7 @@ def api(kind='query', execution='sync', description='', params=(), result=None,
             'callerKindList': list(callerKindList) if callerKindList is not None else list(CALLER_KIND_DEFAULT_LIST),
             'isQueued': isQueued,
             'linkAccess': linkAccess,
+            'scope': scope,
         }
         return method
 
@@ -977,6 +999,10 @@ def _api_list_build(service_class, label):
             raise ServiceDefineError(f'{place}: linkAccess must be one of {", ".join(LINK_ACCESS_LIST)}')
         if link_access == 'read' and declared['execution'] == 'stream':
             raise ServiceDefineError(f'{place}: a stream api is asked by a link that gives edit: linkAccess is edit or none')
+        scope = declared.get('scope', API_SCOPE_INSTANCE)
+        said = api_scope_refusal_get(scope, declared['execution'], caller_kind_list)
+        if said:
+            raise ServiceDefineError(f'{place}: {said}')
         api_list.append({
             'name': name,
             'kind': declared['kind'],
@@ -985,12 +1011,36 @@ def _api_list_build(service_class, label):
             'isQueued': declared['isQueued'],
             # what an account link may ask of it: what the script said, none where it said nothing
             'linkAccess': api_link_access_get(declared),
+            # whom it is answered for: one instance, or the account whatever it holds
+            'scope': scope,
             'description': declared['description'],
             'paramList': [_param_normalize(item, f'{place} param {index}') for index, item in enumerate(declared['params'])],
             'result': _result_normalize(declared['result'], f'{place} result'),
         })
     api_list.sort(key=lambda item: item['name'])
     return api_list
+
+
+def api_scope_get(api_define):
+    """Whom an api is answered for: instance or account. A declaration that
+    does not say (one made before account apis, too) is instance."""
+    scope = api_define.get('scope')
+    return scope if scope in API_SCOPE_LIST else API_SCOPE_INSTANCE
+
+
+def api_scope_refusal_get(scope, execution, caller_kind_list):
+    """Why a declaration with this scope does not hold, in words; '' when it
+    does. One place for a script loaded on a desk and a declaration registered
+    at a backend service subsystem."""
+    if scope not in API_SCOPE_LIST:
+        return f'scope must be one of {", ".join(API_SCOPE_LIST)}'
+    if scope != API_SCOPE_ACCOUNT:
+        return ''
+    if execution != 'sync':
+        return 'an api of the account is sync: a job is of an instance'
+    if 'public' in caller_kind_list:
+        return 'an api of the account is not answered to public: a call without an account has none'
+    return ''
 
 
 def api_link_access_get(api_define):
@@ -1463,7 +1513,7 @@ def openrpc_document_build(expose, info_extra):
     (x-templateId, x-serviceId, ...).
 
     The exposure keeps the project's own names (paramList, isRequired, kind,
-    execution, callerKindList, isQueued); this is the same information in the standard form, for
+    execution, callerKindList, isQueued, scope); this is the same information in the standard form, for
     tools that read OpenRPC.
     """
     method_list = []
@@ -1483,6 +1533,7 @@ def openrpc_document_build(expose, info_extra):
             'x-callerKindList': item['callerKindList'],
             'x-isQueued': item['isQueued'],
             'x-linkAccess': api_link_access_get(item),
+            'x-scope': api_scope_get(item),
         })
     return {
         'openrpc': '1.3.2',

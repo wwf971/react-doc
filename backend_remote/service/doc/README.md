@@ -12,9 +12,9 @@ a page (a person signed in)         the backend service subsystem    a provider
 ┌──────────────────────────┐        ┌───────────────────────────┐    ┌──────────────────────┐
 │ a portal, a component    │        │ templates                 │    │ a service, deployed  │
 │                          │  call  │   livestream  (registered)│    │ by whoever runs the  │
-│ "the instance Channel 1, │ ─────► │ instances, per account    │ ─► │ backend: its script, │
-│  api sessionStart"       │        │   Channel 1 of ada        │    │ its own resources    │
-│                          │ ◄───── │   Channel 2 of ada        │ ◄─ │ (tables, machines)   │
+│ "the instance Lessons,   │ ─────► │ instances, per account    │ ─► │ backend: its script, │
+│  api livestreamOn"       │        │   Lessons of ada          │    │ its own resources    │
+│                          │ ◄───── │   Events of ada           │ ◄─ │ (tables, machines)   │
 │ never knows where the    │ answer │ who may: audience,        │    │                      │
 │ service runs             │        │   allowance, how many     │    │ answers as the       │
 └──────────────────────────┘        └───────────────────────────┘    │ instance it is told  │
@@ -58,11 +58,12 @@ template livestream
   expose                    read from the provider itself, never typed twice:
     meta                      label, description, version, author
     apiList                   every api: kind (query | command), execution (sync | async),
-                              who may call (page | service | kernel | public), parameters, result
+                              who may call (page | service | kernel | public), whom it is
+                              answered for (one instance | the account), parameters, result
     configDefineList          the keys of an instance's config, with types and defaults
     dependencyList            the infra names it uses
     instance                  { mode: single | multiple, label }: whether an account may hold
-                              several, and what one is called (a channel)
+                              several, and what one is called (a livestream)
     infra                     an infra template: the name it provides
   config                    the initial config of an instance
   use                       who may make an instance, and how many (the operator's to say)
@@ -127,18 +128,19 @@ A template says whether an account may hold several instances of it (`expose.ins
 
 | mode | an account holds | for |
 | --- | --- | --- |
-| `multiple` (when absent) | as many as `instanceCountMax` allows, each with its name, its config and its own state | a service whose instances are independent things: a channel, a queue, a store |
+| `multiple` (when absent) | as many as `instanceCountMax` allows, each with its name, its config and its own state | a service whose instances are independent things: a livestream, a queue, a store |
 | `single` | one at most | a service that is one thing per account: its settings, its inbox |
 
-- **Instances of one account are served independently**: a provider keeps what it holds under the instance, never under the account alone. Two channels of one account are two engines, two keys, two histories.
+- **Instances of one account are served independently**: a provider keeps what it holds under the instance, never under the account alone. Two livestreams of one account are two engines, two keys, two histories.
+- **What is of the account and of no instance is asked without one.** A service may keep something for an account beside its instances (its own templates to make an instance from, what an instance may be set to). An api that says it is answered for the account (`scope: account`) is asked by the name of the template, and answered whether the account holds three instances or none ([a call](#a-call)).
 - **A page names the instance it means**, by its id. A page that relies on a single-mode template names the template, and the subsystem answers the one instance.
-- **An instance is made at once**: a name of its own when none is given, in the word the service has for one instance (`Channel`, `Channel 2`), the config of the template. What a form would ask is changed afterwards, where it is shown.
+- **An instance is made at once**: a name of its own when none is given, in the word the service has for one instance (`Livestream`, `Livestream 2`), the config of the template. What a form would ask is changed afterwards, where it is shown.
 
 ## A call
 
 <!--renderComp=DiagramText-->
 ```text
-POST /api/call { target: { serviceId }, api: "sessionStart", params: { durationMinute: 90 } }
+POST /api/call { target: { serviceId }, api: "livestreamOn", params: { durationMinute: 90 } }
   -> the account of the request (its token)                         -7, -8
   -> the instance: one of this account's                            -3
   -> enabled, its template still registered                         -4
@@ -151,6 +153,7 @@ POST /api/call { target: { serviceId }, api: "sessionStart", params: { durationM
 
 - **The caller is set by the subsystem**, never by the request: who signed in, or which instance calls. A provider reads the account of a call from there, and from nowhere else.
 - **A target names an instance, a template or an infra name**: `{ serviceId }`, `{ templateId }` / `{ templateName }` (the one instance of the account, or its oldest), `{ infra: name }`.
+- **An api of the account needs no instance.** An api declared `scope: account` is answered for the account behind the call: asked by the name of its template (`target: { templateName }`) it is answered to an account that may use the template, or holds an instance of it, and the provider is told the account and no instance. No instance is made for it ([an api of the account](remote-service-contract.md#an-api-of-the-account)).
 - **An api answered to anybody** says so (`callerKindList` holds `public`), and is asked at `POST /public/api/call` without an account: a viewer with a link, a machine of the service reporting in. Such an api checks what it is handed itself; the subsystem only finds the instance.
 - **A long api is a job**: an api declared `async` answers its job at once, and `GET /job/get` says how it goes.
 - **An api that answers while it works is listened to**: an api declared `stream` emits frames (the words of a model as they are written), and a page reads them on the channel of the backend while its call runs ([a call that is listened to](remote-service-contract.md#a-call-that-is-listened-to)). Where nobody listens it is a job like any other.
@@ -206,7 +209,7 @@ requireList:                    # what the doc page relies on, by the name of a 
   - template: livestream
     backend: cloud
     isRequired: true
-    note: the channels of the portal Livestream
+    note: the livestreams of the portal Livestream
 ```
 
 <!--renderComp=DiagramText-->
@@ -363,21 +366,22 @@ comp-mdx/portal/                  the portal Services
 
 ## A walk through: a livestream
 
-A person streams from OBS to viewers. The machine that takes the stream in and hands it out costs by the hour, so it runs only while a stream is on air.
+A person streams from OBS to viewers. What takes the stream in and hands it out (a machine, a container or a channel of Amazon IVS, as the person chooses) costs by the hour, so it runs only while the livestream is on.
 
 1. **Whoever runs the backend** deploys the livestream provider (`@aws_oa/livestream`) and registers its template `livestream` at the subsystem: mode `multiple`, audience the role `product-livestream`.
 2. **A doc page** brings the console: a portal of a package, whose `service.yaml` says the backend and that it relies on `livestream`. The page is placed as a product whose sign-up policy gives the role.
-3. **A person** registers at the product, opens the portal and makes a channel: an instance, made at once. The provider gives it a stream key.
-4. **Going on air** is one call (`sessionStart`): the provider starts a machine for this instance, and ends it when the person stops, when the time is up, or when nothing was sent for a while.
-5. **The console shows the stream** it started, from the same instance, and gives a link to viewers, who are let in by an api answered to anybody.
+3. **A person** registers at the product, opens the portal and launches a livestream: an instance, made with the settings chosen (or resolved from a template of the account, kept by the provider and asked by an api of the account). The provider gives it a stream key.
+4. **Turning it on** is one call (`livestreamOn`): the provider starts an engine for this instance on the backend its settings name, and releases it when the person pauses it, when the time is up, or when nothing was sent for a while. Paused, the instance keeps everything set; turning it on again restores it.
+5. **The console shows the stream** it started and who is connected to it, from the same instance, and gives a link to viewers, who are let in by an api answered to anybody.
 
 What is whose:
 
 | | kept by | whose |
 | --- | --- | --- |
 | the template and who may use it | the subsystem | the operator's |
-| the channel: its name, its settings | the subsystem: an instance row | the person's |
-| its key, its links, its sessions, the machine on air | the provider | the person's, under that instance |
+| the livestream: its name, its settings | the subsystem: an instance row | the person's |
+| its key, its links, its history, the engine while it is on | the provider | the person's, under that instance |
+| the templates of the account (settings to launch another livestream from) | the provider, under the account | the person's |
 | the console | a release of the product | the operator's, seen by everybody let in |
 
 ## What is left for later
@@ -385,7 +389,7 @@ What is whose:
 - **A provider that is not a function of the same platform account** (a server of one's own, another cloud): the binding has a kind for it, the subsystem has one door.
 - **Progress of a job** reported while it runs; a job answers queued, running and done.
 - **A storage infra service of the cloud** (a store per consumer instance, with versions): providers keep their state in tables of their own until there is one. Objects with versions and relationships, tags and types, are there: the infra template `obj` (`@aws_oa/_doc_page_obj_backend`, its apis in `obj_contract.md`); an instance is an object space, which a doc page relies on in `requireList` and a service by the infra name `obj`.
-- **Sharing an instance** with other accounts (a channel run by two people).
+- **Sharing an instance** with other accounts (a livestream run by two people).
 - **Dashboards of a template** served from a cloud: the pages of a remote service are components of a package.
 - **Keys of the subsystem**: a program calling an api of an instance with a key of the account.
 - **The check of a deployment reading what a doc page relies on**, so a workspace that names a template the backend lacks is said before it is placed.

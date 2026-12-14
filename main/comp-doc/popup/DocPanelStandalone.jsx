@@ -21,7 +21,8 @@ import './DocPanelStandalone.css';
 //                       in that size
 //   rectChangeRequest { rect, kind: 'move' | 'resize', isEnd }
 //                       asked on every pointer move of a drag, isEnd on the
-//                       last one. a maximized panel neither moves nor resizes
+//                       last one. a maximized panel neither moves nor resizes,
+//                       and fills the window whatever its className or rect says
 //   config.isModeless   a popup that floats over the page and leaves it in
 //                       use: nothing is dimmed, a press beside it reaches the
 //                       page and closes nothing; it opens at the lower right
@@ -35,6 +36,7 @@ const HEADER_DRAG_SKIP_SELECTOR = [
 	'[role="menu"]', '[role="menuitem"]', '[role="alertdialog"]',
 ].join(', ');
 const sizeMin = { width: 320, height: 180 };
+const EXPANDED_STYLE = { width: '100%', height: '100%', maxWidth: '100%', maxHeight: '100%' };
 // what of a moved panel stays in the window: the header can always be grabbed
 const keepVisible = { x: 80, y: 32 };
 
@@ -85,7 +87,10 @@ export function DocPanelStandalone({ data = {}, config = {}, headerRightContent,
 		dragStart(event, 'move');
 	};
 
-	const panelStyle = rect ? rectStyleGet(rect) : undefined;
+	// maximized, the panel fills the window whatever size its className opens it in: a dialog's own
+	// class may name a size more precisely than .is-expanded does (a console's dialog), so the
+	// size is said where no class outweighs it
+	const panelStyle = config.isExpanded ? EXPANDED_STYLE : rect ? rectStyleGet(rect) : undefined;
 
 	const panel = (
 		<section
