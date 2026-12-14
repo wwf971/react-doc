@@ -94,13 +94,14 @@ const FINISH_BY_STOP_REASON = {
 
 // The models a page asks directly. keyMode caller: each is asked with a key of the person's own.
 //   isFallbackOn   a request the model declines is run again on another model by the API itself
+//   contextWindow  the most tokens the model reads in one request
 //   note           words of the package, as they are written (English): drawn through aiWord where a
 //                  model is listed (claude-direct-harness.js)
 export const CLAUDE_DIRECT_MODEL_LIST = [
-	{ id: 'claude-opus-5-5', label: 'Claude Opus 5.5', note: 'the default', isDefault: true, isFallbackOn: true },
-	{ id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', note: 'faster, cheaper', isFallbackOn: true },
-	{ id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', note: 'the fastest' },
-	{ id: 'claude-fable-5-2', label: 'Claude Fable 5.2', note: 'the most capable; dearer', isFallbackOn: true },
+	{ id: 'claude-opus-5-5', label: 'Claude Opus 5.5', note: 'the default', isDefault: true, isFallbackOn: true, contextWindow: 1000000 },
+	{ id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', note: 'faster, cheaper', isFallbackOn: true, contextWindow: 1000000 },
+	{ id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', note: 'the fastest', contextWindow: 1000000 },
+	{ id: 'claude-fable-5-2', label: 'Claude Fable 5.2', note: 'the most capable; dearer', isFallbackOn: true, contextWindow: 1000000 },
 ];
 export const CLAUDE_DIRECT_OPTION_DEFAULT = { effort: 'medium', maxTokens: 64000, timeoutMs: 600000, isCached: true, isBindingControlled: true };
 

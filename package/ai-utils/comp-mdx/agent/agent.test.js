@@ -143,6 +143,17 @@ test('what the person sent, as a message', async () => {
 	assert.equal(built.meta.text, 'compare with this');
 });
 
+test('a picture the host made says what it shows, in front of it', async () => {
+	const built = await userMessageBuild({
+		text: 'make this part tighter',
+		attachList: [{ id: 'a1', kind: 'image', name: 'cv-part.png', mime: 'image/png', size: 3, url: 'data:image/png;base64,BB', note: '  A picture of the document "CV": its part 学歴・職歴.  ' }, { id: 'a2', kind: 'image', name: 'own.png', url: 'data:image/png;base64,CC' }],
+	});
+	assert.deepEqual(built.message.content.map((part) => part.type), ['text', 'image_url', 'image_url', 'text']);
+	assert.equal(built.message.content[0].text, '[cv-part.png: the next picture] A picture of the document "CV": its part 学歴・職歴.');
+	assert.equal(built.meta.attachList[0].note, 'A picture of the document "CV": its part 学歴・職歴.');
+	assert.equal('note' in built.meta.attachList[1], false);
+});
+
 test('a session: the log, what is happening now, the store of the log', async () => {
 	const store = logStoreMemoryCreate();
 	const model = modelMake([
@@ -310,6 +321,32 @@ test('a picture and a file of a message are kept as files where the log keeps fi
 	// the log of the store holds the names too
 	const loaded = await store.load();
 	assert.ok(!JSON.stringify(loaded.data.entryList).includes('base64'));
+});
+
+test('every asset of a message is kept once, and listed beside it in the order it was put in', async () => {
+	const { store, keptList } = logStoreFileMake();
+	const model = modelMake([{ message: { role: 'assistant', content: 'Seen.' } }]);
+	const session = new AgentSession({ complete: model.complete, logStore: store });
+	await session.send({
+		text: 'look at plan.png',
+		partList: [{ type: 'text', text: 'look at ' }, { type: 'image_url', image_url: { url: PICTURE_LINE }, id: 'l1', name: 'plan.png' }],
+		attachList: [{ id: 'a1', kind: 'image', name: 'photo.jpg', mime: 'image/jpeg', size: 12, url: PICTURE_OVER, place: 'over' }],
+		assetList: [
+			{ id: 'a1', kind: 'image', name: 'photo.jpg', mime: 'image/jpeg', size: 12, url: PICTURE_OVER, width: 30, height: 20, place: 'over' },
+			{ id: 'l1', kind: 'image', name: 'plan.png', mime: 'image/png', size: 9, url: PICTURE_LINE, place: 'line' },
+		],
+		textPartList: [{ type: 'text', text: 'look at ' }, { type: 'asset', id: 'l1', name: 'plan.png' }],
+	});
+	// the picture of the text is named by its part and by the list: kept once
+	assert.deepEqual(keptList.map((one) => one.name), ['plan.png', 'photo.jpg']);
+	const meta = session.entryList[0].meta;
+	assert.deepEqual(meta.attachList, [
+		{ id: 'a1', kind: 'image', name: 'photo.jpg', mime: 'image/jpeg', size: 12, url: 'kept:photo.jpg', width: 30, height: 20, place: 'over' },
+		{ id: 'l1', kind: 'image', name: 'plan.png', mime: 'image/png', size: 9, url: 'kept:plan.png', place: 'line' },
+	]);
+	assert.deepEqual(meta.textPartList, [{ type: 'text', text: 'look at ' }, { type: 'asset', id: 'l1', name: 'plan.png' }]);
+	// the model reads each picture once
+	assert.deepEqual(session.entryList[0].message.content.filter((part) => part.type === 'image_url').map((part) => part.image_url.url), ['kept:photo.jpg', 'kept:plan.png']);
 });
 
 test('a picture the store of the log did not keep stays in its message as its bytes, and that is said', async () => {

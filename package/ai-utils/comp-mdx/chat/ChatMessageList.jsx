@@ -2,13 +2,16 @@ import { Component, Fragment, useEffect, useLayoutEffect, useRef, useState } fro
 import { observer } from 'mobx-react-lite';
 import { timeTextDisplay } from '../../../../main/frontend/src/lib/time-text.js';
 import { DocMenu, docMenuEntryBuild } from '../../../../main/comp-doc/edit/DocMenu.jsx';
-import { ArrowDown, ChevronDown, ChevronRight, CircleAlert, Ellipsis, GitBranch, ImageIcon, LoaderCircle, Pencil, SquareFunction, TriangleAlert } from '../../../../main/frontend/UICommon.js';
+import { ArrowDown, ChevronDown, ChevronRight, CircleAlert, Ellipsis, GitBranch, ImageIcon, Link2, LoaderCircle, Pencil, SquareFunction, TriangleAlert } from '../../../../main/frontend/UICommon.js';
 import { contentTextGet } from '../agent/agent-message.js';
 import { STATUS_ERROR, STATUS_LOADING, entryShownListBuild } from '../agent/AgentSession.js';
 import {
 	TOOL_STATE_CONFIRMING, TOOL_STATE_DECLINED, TOOL_STATE_DONE, TOOL_STATE_FAILED, TOOL_STATE_NONE, TOOL_STATE_RUNNING, TOOL_STATE_WAITING, answerFileViewBuild, answerModelViewBuild,
-	codeTextPretty, pauseTextGet, personViewBuild, toolErrorTextGet, toolStateGet, usageTextGet,
+	codeTextPretty, pauseTextGet, pendingViewBuild, personViewBuild, toolErrorTextGet, toolStateGet, usageTextGet,
 } from './chat-message.js';
+import { ATTACH_KIND_IMAGE } from './chat-asset.js';
+import { ASSET_VIEW_LIST_ALL, assetLocalUrlGet, chatAssetViewStore } from './chat-asset-local.js';
+import { ChatAssetGrid, ChatPopover, ChatAssetView, ChatAssetViewSwitch } from './ChatAsset.jsx';
 import { ChatAssetChip, ChatReferenceChip } from './ChatChip.jsx';
 import { ChatMarkdown } from './ChatMarkdown.jsx';
 import { aiWord as w } from '../word/ai-word.js';
@@ -17,12 +20,18 @@ import './Chat.css';
 // The message list: the log of a session and what is happening now (../../doc/README.md#the-message-list).
 //
 //   a message of the person   what they typed, as they typed it (never the message the model reads,
-//                             which holds more in front of it); over it the chips of what stood
-//                             over the box and of what they referred to; under it the pictures of
-//                             the line. a picture or a file kept as a file is shown from where the
-//                             keeper of the log says (session.fileUrl): a quiet frame while that is
-//                             asked, words where it is kept no more; a click opens a picture, and
-//                             saves a file
+//                             which holds more in front of it): its words, and a LABEL where a token
+//                             stood (an asset in the text, a thing referred to); under them EVERY
+//                             ASSET of the message, as the person chose (small squares, large, a
+//                             list: chat-asset-local.js), each one size before and after its picture
+//                             arrives. pointing at a label marks its asset and back; a press on
+//                             either shows it floating (ChatAsset.jsx). a picture or a file is shown
+//                             from what the page holds of it when it was sent from here, else from
+//                             where the keeper of the log says (session.fileUrl): a quiet frame while
+//                             that is asked, words where it is kept no more
+//   a message being sent      drawn at once, from what the box handed (data.pending), its assets from
+//                             the page: it is the same message once it stands in the log (its files
+//                             kept first, which takes a while)
 //   an answer                 its words, drawn as light Markdown (ChatMarkdown); under them the
 //                             tools it called, a row each with its state: a click on a row shows,
 //                             in place, what the tool was asked and what it answered; a picture a
@@ -65,6 +74,12 @@ import './Chat.css';
 //   data.session                 the session (AgentSession), or what draws as one: { entryList, status,
 //                                statusMessage, logMessage, streaming, fileUrl?, confirmPending?,
 //                                confirmAnswer? }
+//   data.pending                 optional: { hand }: what the box handed for a message being sent, not
+//                                in the log yet (ChatPanel gives it): drawn after the log, as a message
+//                                of the person
+//   config.assetView             optional: square | large | list: how the assets of a message are shown,
+//                                fixed by the host (no switch); absent: the person's choice, switched
+//                                beside a message that has some
 //   config.emptyText             what it says while the conversation is empty
 //   config.referenceSourceList   optional: [{ kind, label }], so that a thing referred to says
 //                                what its kind is called
@@ -128,8 +143,9 @@ export const ChatMessageList = observer(function ChatMessageList({ data = {}, co
 
 	const shownList = session ? entryShownListBuild(session.entryList) : [];
 	const streaming = session?.streaming ?? null;
-	// a message the person just sent is what they look at next
-	const personCount = shownList.filter((shown) => shown.role === 'user').length;
+	const pending = data.pending ?? null;
+	// a message the person just sent is what they look at next (drawn at once, before it is in the log)
+	const personCount = shownList.filter((shown) => shown.role === 'user').length + (pending ? 1 : 0);
 	useEffect(() => {
 		if (personCount > 0) latestGo();
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -148,6 +164,9 @@ export const ChatMessageList = observer(function ChatMessageList({ data = {}, co
 	const kindLabelGet =(kind) => (config.referenceSourceList ?? []).find((source) => source.kind === kind)?.label ?? '';
 	// where a picture or a file a message names is shown from: a session that keeps its files says
 	const fileUrlGet = (url) => (typeof session.fileUrl === 'function' ? session.fileUrl(url) : url);
+	// where an asset of a message is shown from: what the page holds of it (sent from here), else its url
+	const assetUrlGet = (asset) => assetLocalUrlGet(asset.id) ?? (asset.url ? fileUrlGet(asset.url) : null);
+	const assetViewFixed = ASSET_VIEW_LIST_ALL.includes(config.assetView) ? config.assetView : '';
 	// the branch actions of a message: where the host offers them, and no turn runs
 	const isBranchOffered = config.isBranchOffered === true && typeof onEvent === 'function';
 	const branchWhy = session.isBusy ? w('An answer is being written: wait for it, or stop it') : '';
@@ -176,10 +195,11 @@ export const ChatMessageList = observer(function ChatMessageList({ data = {}, co
 							<Fragment key={shown.entry.id}>
 								{/* a conversation taken up again: the pause is drawn where it was */}
 								{shown.entry.meta?.resume ? <ChatResumeLine resume={shown.entry.meta.resume} /> : null}
-								<ChatEntryPerson entry={shown.entry} kindLabelGet={kindLabelGet} menuOpen={menuOpen} fileUrlGet={fileUrlGet} />
+								<ChatEntryPerson entry={shown.entry} kindLabelGet={kindLabelGet} menuOpen={menuOpen} assetUrlGet={assetUrlGet} assetViewFixed={assetViewFixed} />
 							</Fragment>
 						)
 						: <ChatEntryAnswer key={shown.entry.id} shown={shown} streaming={streaming} modelLabelGet={config.modelLabelGet} menuOpen={menuOpen} fileUrlGet={fileUrlGet} toolViewByName={toolViewByName} entryList={session.entryList} />))}
+					{pending ? <ChatEntryPerson key="pending" pendingHand={pending.hand} kindLabelGet={kindLabelGet} assetUrlGet={assetUrlGet} assetViewFixed={assetViewFixed} /> : null}
 					{streaming ? <ChatStreaming streaming={streaming} /> : null}
 					{session.confirmPending ? <ChatConfirm key={session.confirmPending.id} pending={session.confirmPending} onAnswer={(isAllowed) => session.confirmAnswer?.(isAllowed)} /> : null}
 					{session.status === STATUS_LOADING ? (
@@ -332,34 +352,102 @@ function ChatResumeLine({ resume }) {
 	);
 }
 
-// (an observer: where a picture or a file of the message is shown from is read while it is drawn,
-// and arrives later than the message)
-const ChatEntryPerson = observer(function ChatEntryPerson({ entry, kindLabelGet, menuOpen, fileUrlGet = (url) => url }) {
-	const view = personViewBuild(entry);
-	const timeText = entryTimeTextGet(entry);
+// the words of a message as typed: a label where a token stood (an asset in the text, a thing referred
+// to). pointing at the label of an asset marks it under the words, and a press shows it
+function ChatEntryWords({ partList, hotId, kindLabelGet, onHover, onOpen }) {
 	return (
-		<div className="ai-chat-entry" data-role="user" data-author={view.author ? 'other' : undefined} onContextMenu={entryContextMenuGet(entry, menuOpen)}>
+		<div className="ai-chat-entry-text">
+			{partList.map((part, index) => {
+				if (part.type === 'text') return <Fragment key={index}>{part.text}</Fragment>;
+				if (part.type === 'asset') {
+					return (
+						<button
+							key={index}
+							type="button"
+							className="ai-chat-label"
+							data-kind="asset"
+							data-hot={hotId === part.id ? '' : undefined}
+							title={w('{name}: click to show it', { name: part.name })}
+							onPointerEnter={() => onHover(part.id)}
+							onPointerLeave={() => onHover(null)}
+							onClick={(event) => onOpen(part.id, event.currentTarget)}
+						>
+							<ImageIcon className="ai-chat-label-icon" size={11} aria-hidden="true" />
+							{part.name}
+						</button>
+					);
+				}
+				const kindText = kindLabelGet(part.kind) || part.kind;
+				return (
+					<span key={index} className="ai-chat-label" data-kind="ref" title={[kindText, part.label].filter(Boolean).join(': ')}>
+						<Link2 className="ai-chat-label-icon" size={11} aria-hidden="true" />
+						{part.label}
+					</span>
+				);
+			})}
+		</div>
+	);
+}
+
+// a message of the person: from the log (entry), or being sent (pendingHand: what the box handed)
+// (an observer: where an asset of the message is shown from is read while it is drawn, and may arrive
+// later than the message; so is how the person chose to see them)
+const ChatEntryPerson = observer(function ChatEntryPerson({ entry, pendingHand, kindLabelGet, menuOpen, assetUrlGet, assetViewFixed = '' }) {
+	const [hotId, hotIdSet] = useState('');
+	const [open, openSet] = useState(null);
+	const view = pendingHand ? pendingViewBuild(pendingHand) : personViewBuild(entry);
+	const timeText = entry ? entryTimeTextGet(entry) : '';
+	const assetView = assetViewFixed || chatAssetViewStore.view;
+	const hover = (id) => hotIdSet(id ?? '');
+	// a press on an asset (its label, or itself) shows it; on the one shown, lets it go
+	const assetOpen = (id, element) => openSet((before) => (before && before.id === id && before.element === element ? null : { id, element }));
+	// the pictures of a message of before, drawn from the parts of the message, have no name
+	const assetNamed = (asset) => (asset.name ? asset : { ...asset, name: asset.kind === ATTACH_KIND_IMAGE ? w('a picture') : w('a file') });
+	const openAsset = open ? view.assetList.find((asset) => asset.id === open.id) : null;
+	return (
+		<div className="ai-chat-entry" data-role="user" data-author={view.author ? 'other' : undefined} data-pending={pendingHand ? '' : undefined} onContextMenu={entry ? entryContextMenuGet(entry, menuOpen) : undefined}>
 			<div className="ai-chat-bubble">
-				{view.attachList.length || view.refList.length ? (
+				{/* a message of before, its words kept without their labels: what it referred to over them */}
+				{!view.textPartList && view.refList.length ? (
 					<div className="ai-chat-entry-chips" role="list">
-						{view.attachList.map((attach, index) => <ChatAssetChip key={attach.id || index} asset={attach} urlShown={attach.url ? fileUrlGet(attach.url) : undefined} />)}
 						{view.refList.map((reference) => <ChatReferenceChip key={`${reference.kind}:${reference.id}`} reference={reference} kindLabel={kindLabelGet(reference.kind)} />)}
 					</div>
 				) : null}
-				{view.text ? <div className="ai-chat-entry-text">{view.text}</div> : null}
-				{view.imageList.length ? (
-					<div className="ai-chat-entry-images">
-						{view.imageList.map((url, index) => <ChatPicture key={index} url={fileUrlGet(url)} index={index} />)}
-					</div>
+				{view.textPartList
+					? <ChatEntryWords partList={view.textPartList} hotId={hotId} kindLabelGet={kindLabelGet} onHover={hover} onOpen={assetOpen} />
+					: view.text ? <div className="ai-chat-entry-text">{view.text}</div> : null}
+				{view.assetList.length ? (
+					<ChatAssetGrid
+						assetList={view.assetList.map(assetNamed)}
+						urlGet={assetUrlGet}
+						view={assetView}
+						hotId={hotId}
+						onHover={hover}
+						onOpen={(asset, element) => assetOpen(asset.id, element)}
+					/>
 				) : null}
 			</div>
-			{timeText || view.author || menuOpen ? (
+			{timeText || view.author || menuOpen || pendingHand || view.assetList.length ? (
 				<div className="ai-chat-entry-meta">
 					{/* a message somebody else wrote says who, before when */}
 					{view.author ? <span className="ai-chat-entry-author" title={w('Written by somebody who joined this conversation, not by the person at this page')}>{view.author.name || w('Somebody else')}</span> : null}
+					{pendingHand ? <span className="ai-chat-entry-sending"><LoaderCircle className="doc-spin" size={10} aria-hidden="true" />{view.assetList.length ? w('Sending: its files are kept first') : w('Sending')}</span> : null}
 					{timeText ? <span>{timeText}</span> : null}
-					<EntryMenuButton entry={entry} menuOpen={menuOpen} />
+					{/* how the pictures and files of messages are shown: beside a message that has some */}
+					{view.assetList.length && !assetViewFixed ? <ChatAssetViewSwitch /> : null}
+					{entry ? <EntryMenuButton entry={entry} menuOpen={menuOpen} /> : null}
 				</div>
+			) : null}
+			{openAsset && open.element?.isConnected ? (
+				<ChatPopover anchorElement={open.element} label={openAsset.name} onClose={() => openSet(null)}>
+					<ChatAssetView
+						asset={assetNamed(openAsset)}
+						url={assetUrlGet(openAsset)}
+						placeText={openAsset.place === 'line' ? w('in the text') : w('with the message')}
+						isSaveOffered
+						onClose={() => openSet(null)}
+					/>
+				</ChatPopover>
 			) : null}
 		</div>
 	);

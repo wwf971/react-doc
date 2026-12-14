@@ -28,17 +28,22 @@ import './ObjectFrontend.css';
 //   onBarChange(bar)   the mode hands what its bar holds to the host, whenever that changes, and null when
 //                  it is gone: { controlList, message } (doc_page_impl_obj_frontend.md#its-bar-drawn-by-the-host),
 //                  so the host's own buttons do what the mode's would
+//   onControl(control, gone) the mode hands a control of itself to the host, once it is drawn, and null when
+//                  it is gone, with the control that is gone as the second argument
+//                  (doc_page_impl_obj_frontend.md#a-control-handed-to-the-host): what the host
+//                  may ask of what the mode draws by code (read what it shows, change it as its own
+//                  editing does). what a control holds is the mode's to say; a mode that has none hands nothing
 //
 // The mode's component receives what it receives in a block: data { ref, mode, param } and
-// config.objectFrontend, the api of the object; and config.modeHost { isBarHidden, onBarChange }, what the
-// host asks of its bar (in a block: none, the mode draws its bar).
-export const ObjectFrontendMode = observer(function ObjectFrontendMode({ object, mode: modeIdAsked = '', param: paramAsked, onBlockChange, docState, instanceKey = '', isBarHidden = false, onBarChange }) {
+// config.objectFrontend, the api of the object; and config.modeHost { isBarHidden, onBarChange, onControl },
+// what the host asks of its bar and of its control (in a block: none, the mode draws its bar).
+export const ObjectFrontendMode = observer(function ObjectFrontendMode({ object, mode: modeIdAsked = '', param: paramAsked, onBlockChange, docState, instanceKey = '', isBarHidden = false, onBarChange, onControl }) {
   const { objectFrontendStore } = useDocStores();
   const paramBlock = paramAsked ?? PARAM_NONE;
   const state = objectFrontendStore.objectGet(object);
   const { modeList, mode, param } = objectFrontendStore.modeResolve(state, modeIdAsked, paramBlock);
   const instanceId = `objectFrontendMode:${instanceKey}:${state.ref || object}:${mode?.id ?? ''}`;
-  const modeHost = useMemo(() => ({ isBarHidden: isBarHidden === true, onBarChange }), [isBarHidden, onBarChange]);
+  const modeHost = useMemo(() => ({ isBarHidden: isBarHidden === true, onBarChange, onControl }), [isBarHidden, onBarChange, onControl]);
   const service = useMemo(
     () => objectFrontendServiceBuild({
       objectFrontendStore,

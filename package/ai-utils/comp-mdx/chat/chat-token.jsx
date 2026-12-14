@@ -1,10 +1,8 @@
-import { observer } from 'mobx-react-lite';
 import { cellTokenDefine } from '../../../../main/comp-doc/cell/cell-define.js';
 import { slashActionDefine } from '../../../../main/comp-doc/slash/slash-define.js';
 import { cellBraceTextBuild } from '../../../../main/frontend/src/lib/doc-cell.js';
 import { slashEffect } from '../../../../main/frontend/src/lib/doc-slash.js';
 import { Link2, SquareSlash } from '../../../../main/frontend/UICommon.js';
-import { ATTACH_KIND_IMAGE, ATTACH_KIND_TEXT, sizeTextGet } from './chat-asset.js';
 import { CHAT_TOKEN_NAME, THING_TYPE_ASSET, THING_TYPE_REFERENCE } from './chat-box-part.js';
 import { aiWord as w } from '../word/ai-word.js';
 
@@ -19,7 +17,9 @@ import { aiWord as w } from '../word/ai-word.js';
 //   typed     "{{" and a part of a name, or /ref and a part of a name: the things of every
 //             source that match are listed, and the one chosen is written as its token
 //             an asset is never typed: pasting one writes its token
-//   its card  under a token marked in the typed text: what it names (a picture drawn), and Remove
+//   no card   a click on a token marks it (the cell editing kit); what it names is shown by the box,
+//             floating over it (ChatBox.jsx: an asset from its tile in the row, a thing referred to
+//             over its words), so nothing under the box grows past the window
 //
 // The slash of the box holds these actions and no other: /ref when the host gave sources of things
 // to refer to, and the commands of the host, each an action without a parameter (the document's
@@ -89,9 +89,6 @@ export function chatTokenBuild({ sourceList = [], commandList = [] } = {}) {
 		read: (body) => (body === '' ? undefined : {}),
 		textGet: (token, cell) => thingNameGet(boxGet(cell)?.thingGet(token.body)),
 		slashAction: actionList,
-		Card: ChatTokenCard,
-		cardTitleGet: (token, cell) => thingTitleGet(boxGet(cell)?.thingGet(token.body), boxGet(cell)),
-		cardPlaceList: ['surface'],
 	});
 }
 
@@ -101,40 +98,3 @@ function thingNameGet(thing) {
 	if (thing?.type === THING_TYPE_ASSET) return thing.asset.name;
 	return undefined;
 }
-
-function thingTitleGet(thing, box) {
-	if (thing?.type === THING_TYPE_REFERENCE) return box?.sourceList.find((source) => source.kind === thing.kind)?.label || thing.kind || w('Reference');
-	if (thing?.type === THING_TYPE_ASSET) return thing.asset.kind === ATTACH_KIND_IMAGE ? w('Picture in the line') : w('File in the line');
-	return w('Words');
-}
-
-// the card of a token of the box, under it while it is marked: what it names, and Remove (the
-// token taken out of the text, as Backspace takes it out)
-const ChatTokenCard = observer(function ChatTokenCard({ token, cell, tokenSet }) {
-	const thing = boxGet(cell)?.thingGet(token.body);
-	if (!thing) return <p className="doc-note">{w('Nothing of this message is named so: these words are sent as they are.')}</p>;
-	const asset = thing.type === THING_TYPE_ASSET ? thing.asset : null;
-	return (
-		<div className="ai-chat-token-card">
-			{asset?.kind === ATTACH_KIND_IMAGE && asset.url ? <img className="ai-chat-token-card-image" src={asset.url} alt={asset.name} /> : null}
-			<div className="doc-fact-grid is-single">
-				{thing.type === THING_TYPE_REFERENCE ? (
-					<>
-						<div className="doc-fact"><span className="doc-fact-label">{w('Name')}</span><span className="doc-fact-value" title={thing.label}>{thing.label}</span></div>
-						{thing.detail ? <div className="doc-fact"><span className="doc-fact-label">{w('Where')}</span><span className="doc-fact-value" title={thing.detail}>{thing.detail}</span></div> : null}
-					</>
-				) : (
-					<>
-						<div className="doc-fact"><span className="doc-fact-label">{w('Name')}</span><span className="doc-fact-value" title={asset.name}>{asset.name}</span></div>
-						<div className="doc-fact"><span className="doc-fact-label">{w('Size')}</span><span className="doc-fact-value">{asset.state === 'reading' ? w('being read…') : sizeTextGet(asset.size)}</span></div>
-						{asset.width ? <div className="doc-fact"><span className="doc-fact-label">{w('Pixels')}</span><span className="doc-fact-value">{asset.width} × {asset.height}</span></div> : null}
-						{asset.kind === ATTACH_KIND_TEXT ? <div className="doc-fact"><span className="doc-fact-label">{w('Sent as')}</span><span className="doc-fact-value">{w('its text, under its name')}</span></div> : null}
-					</>
-				)}
-			</div>
-			<div className="ai-chat-token-card-foot">
-				<button type="button" className="doc-button" data-danger="" onClick={() => tokenSet(null)}>{w('Remove')}</button>
-			</div>
-		</div>
-	);
-});

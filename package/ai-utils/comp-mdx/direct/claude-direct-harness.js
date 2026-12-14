@@ -13,7 +13,7 @@ import { aiWord as w } from '../word/ai-word.js';
 //     secretGet   () -> { apiKey } | undefined: the key of the person's own, read whenever Claude is asked
 //     optionGet   (model) -> what a request of that model is sent with beside the defaults
 //                 ({ effort, maxTokens }): the host's, for what its assistant does
-//   harness.modelList()            -> { code, message, data: { data: [{ id, label, note, provider, keyMode, isDefault }] } }
+//   harness.modelList()            -> { code, message, data: { data: [{ id, label, note, provider, keyMode, isDefault, contextWindow }] } }
 //   harness.sessionCreate(option)  -> an AgentSession asking Claude with that key: option as a session's
 //                                    (toolList, systemText, contextTextGet, referenceResolve, logStore,
 //                                    stepMax, confirmAsk, onEvent, resumeHintGet, isReadOnly), and modelGet
@@ -52,7 +52,7 @@ function harnessCreate({ secretGet, optionGet } = {}) {
 			code: 0, message: '',
 			// the note of a model is words of the package (written in English in the list): read when it is drawn
 			data: {
-				data: CLAUDE_DIRECT_MODEL_LIST.map((model) => ({ id: model.id, label: model.label, get note() { return model.note ? w(model.note) : ''; }, provider: CLAUDE_PROVIDER, keyMode: KEY_MODE_CALLER, isDefault: model.isDefault === true })),
+				data: CLAUDE_DIRECT_MODEL_LIST.map((model) => ({ id: model.id, label: model.label, get note() { return model.note ? w(model.note) : ''; }, provider: CLAUDE_PROVIDER, keyMode: KEY_MODE_CALLER, isDefault: model.isDefault === true, contextWindow: model.contextWindow })),
 				providerList: PROVIDER_LIST,
 			},
 		}),

@@ -69,8 +69,17 @@ import { aiWord as w } from '../word/ai-word.js';
 //                   text        what was typed, as words
 //                   partList    the same in the order it was typed, with what stands in the line:
 //                               OpenAI content parts ({ type: 'text' } | { type: 'image_url' })
-//                   attachList  what was put over the box: [{ id, kind: image | text | file, name,
-//                               mime, size, url?, text?, blob? }]
+//                   attachList  what was put WITH the message: [{ id, kind: image | text | file, name,
+//                               mime, size, url?, text?, blob?, note? }]. note: what the host says
+//                               of a picture it made (a screenshot: of what, which part), read by
+//                               the model in front of the picture
+//                   assetList   optional: EVERY asset of the message, with it or in its text, in the
+//                               order they were put in: [{ id, kind, name, mime, size, url?, blob?,
+//                               note?, width?, height?, place: line | over }]. kept beside the
+//                               message (meta.attachList), never read by the model: what is read
+//                               of them stands in partList (in the text) and attachList (with it)
+//                   textPartList  optional: what was typed as it is drawn again, a label where a
+//                               token stood (chat-box-part.js): kept as meta.textPartList
 //                   refList     the things referred to: [{ kind, id, label }]
 //                 A PICTURE OR A FILE IS KEPT AS A FILE where the store of the log keeps files
 //                 (logStore.fileKeep): the message names it by what the store answered, and never
@@ -149,17 +158,34 @@ export async function userMessageBuild(input, referenceResolve, contextText = ''
 		refList.push({ kind: reference.kind ?? '', id: reference.id ?? '', label: reference.label ?? '', isResolved });
 	}
 	const attachList = [];
+	// what is kept of an asset beside the message (never read by the model): it is drawn from this
+	const attachMetaBuild = (attach) => ({
+		id: attach.id ?? '', kind: attach.kind ?? 'file', name: attach.name ?? '', mime: attach.mime ?? '', size: Number(attach.size) || 0,
+		// a file kept as a file is named by its url (a picture as its bytes is in its part alone)
+		...(typeof attach.url === 'string' && attach.url && !attach.url.startsWith('data:') ? { url: attach.url } : {}),
+		...(typeof attach.note === 'string' && attach.note.trim() !== '' ? { note: attach.note.trim() } : {}),
+		// the size of a picture: what draws it holds its place before it is read
+		...(Number(attach.width) > 0 && Number(attach.height) > 0 ? { width: Number(attach.width), height: Number(attach.height) } : {}),
+		...(attach.place === 'line' || attach.place === 'over' ? { place: attach.place } : {}),
+	});
+	// every asset of the message (the chat box hands them: with the message, and in its text), in the
+	// order they were put in: kept as they are listed, so a picture of the text is drawn beside the
+	// others. absent (a host handing what is put with the message alone): those are listed
+	const assetGivenList = Array.isArray(given.assetList) ? given.assetList : null;
 	for (const attach of given.attachList ?? []) {
-		if (attach.kind === 'image' && attach.url) partList.push({ type: 'image_url', image_url: { url: attach.url } });
+		// a picture the host made says what it shows, in front of it (note: a screenshot of what, which part)
+		if (attach.kind === 'image' && attach.url) {
+			if (typeof attach.note === 'string' && attach.note.trim() !== '') partList.push({ type: 'text', text: `[${attach.name || 'picture'}: the next picture] ${attach.note.trim()}` });
+			partList.push({ type: 'image_url', image_url: { url: attach.url } });
+		}
 		else if (typeof attach.text === 'string' && attach.text !== '') partList.push({ type: 'text', text: `[${attach.name || 'file'}]\n${attach.text}` });
 		// a file that is neither a picture nor words is named, so the model knows it was put there and cannot be read
 		else partList.push({ type: 'text', text: `[${attach.name || 'file'}] a file${attach.mime ? ` of the type ${attach.mime}` : ''}, ${Number(attach.size) || 0} bytes: its content is not given here` });
-		attachList.push({
-			id: attach.id ?? '', kind: attach.kind ?? 'file', name: attach.name ?? '', mime: attach.mime ?? '', size: Number(attach.size) || 0,
-			// a file kept as a file is named by its url (a picture as its bytes is in its part alone)
-			...(typeof attach.url === 'string' && attach.url && !attach.url.startsWith('data:') ? { url: attach.url } : {}),
-		});
+		if (!assetGivenList) attachList.push(attachMetaBuild(attach));
 	}
+	if (assetGivenList) attachList.push(...assetGivenList.map(attachMetaBuild));
+	// what was typed as it is drawn again: words, and a label where a token stood
+	const textPartList = textPartListRead(given.textPartList);
 	// a message written by somebody else than the person at the page (who joined the conversation
 	// from elsewhere) says who wrote it, in front of what they wrote
 	const author = given.author && typeof given.author === 'object' ? { kind: String(given.author.kind ?? ''), name: String(given.author.name ?? '') } : null;
@@ -174,10 +200,23 @@ export async function userMessageBuild(input, referenceResolve, contextText = ''
 		message: { role: ROLE_USER, content: isTextOnly ? partList[0].text : isTextAll && author ? partList.map((part) => part.text).join('\n') : partList },
 		meta: {
 			text, ...(attachList.length ? { attachList } : {}), ...(refList.length ? { refList } : {}), ...(author ? { author } : {}),
+			...(textPartList.length ? { textPartList } : {}),
 			// what the host keeps beside it (where the message came from): its own keys, never read here
 			...(given.meta && typeof given.meta === 'object' ? given.meta : {}),
 		},
 	};
+}
+
+// what was typed, as it is drawn again (the chat box hands it): [{ type: 'text', text } | { type: 'asset',
+// id, name } | { type: 'ref', kind, id, label }]; anything else left out
+function textPartListRead(listInput) {
+	const list = [];
+	for (const part of Array.isArray(listInput) ? listInput : []) {
+		if (part?.type === 'text' && typeof part.text === 'string' && part.text !== '') list.push({ type: 'text', text: part.text });
+		else if (part?.type === 'asset' && part.id) list.push({ type: 'asset', id: String(part.id), name: String(part.name ?? '') });
+		else if (part?.type === 'ref') list.push({ type: 'ref', kind: String(part.kind ?? ''), id: String(part.id ?? ''), label: String(part.label ?? '') });
+	}
+	return list;
 }
 
 export class AgentSession {

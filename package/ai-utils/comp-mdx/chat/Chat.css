@@ -689,30 +689,143 @@ button.ai-chat-tool-row:focus-visible {
 	background: color-mix(in srgb, var(--color-fd-foreground) 3%, var(--color-fd-background));
 }
 
-/* something is dragged over it: an outline, which takes no room */
+/* files are dragged over it: the row over the text and the text are where they may go, the one
+   under the pointer marked (an outline, which takes no room) */
 .ai-chat-box[data-drag-over] {
-	outline: 2px dashed color-mix(in srgb, var(--color-fd-primary) 60%, var(--color-fd-border));
-	outline-offset: -2px;
+	border-color: color-mix(in srgb, var(--color-fd-primary) 45%, var(--color-fd-border));
 }
 
-.ai-chat-box-drop {
-	position: absolute;
-	inset: 0;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: inherit;
-	background: color-mix(in srgb, var(--color-fd-background) 86%, transparent);
-	font-size: 0.8rem;
-	pointer-events: none;
-}
-
-/* the row over the text: what was dropped on the box */
-.ai-chat-box-attach {
+/* ---------- the assets of the message, over its text ---------- */
+/* a square each, one size whatever it holds; told apart by where it stands: in the text (the color
+   of a token, a caret mark) or with the message (a clip) */
+.ai-chat-box-assets {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0.3rem;
-	padding: 0.55rem 0.9rem 0;
+	align-items: center;
+	gap: 0.45rem;
+	margin: 0.5rem 0.6rem 0;
+	padding: 0.15rem 0.3rem;
+	border-radius: 8px;
+}
+
+.ai-chat-box-assets[data-drop] {
+	outline: 2px dashed var(--ai-chat-token-color);
+	outline-offset: -1px;
+	background: var(--ai-chat-token-ground);
+}
+
+.ai-chat-box-assets-drop {
+	display: inline-flex;
+	align-items: center;
+	height: 2.75rem;
+	padding: 0 0.6rem;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.74rem;
+}
+
+.ai-chat-tile-place {
+	position: relative;
+	display: inline-flex;
+	flex: none;
+}
+
+.ai-chat-tile {
+	position: relative;
+	display: inline-flex;
+	box-sizing: border-box;
+	width: 2.75rem;
+	height: 2.75rem;
+	padding: 0;
+	overflow: hidden;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 7px;
+	background: var(--color-fd-muted);
+	color: var(--color-fd-muted-foreground);
+	cursor: pointer;
+}
+
+.ai-chat-tile[data-place='line'] {
+	border-color: var(--ai-chat-token-edge-color);
+}
+
+.ai-chat-tile:hover,
+.ai-chat-tile:focus-visible,
+.ai-chat-tile[data-hot],
+.ai-chat-tile[data-open] {
+	outline: 2px solid var(--ai-chat-token-color);
+	outline-offset: 1px;
+}
+
+.ai-chat-tile[data-place='over']:hover,
+.ai-chat-tile[data-place='over']:focus-visible,
+.ai-chat-tile[data-place='over'][data-open] {
+	outline-color: color-mix(in srgb, var(--color-fd-foreground) 45%, transparent);
+}
+
+/* where it stands: a mark at its corner */
+.ai-chat-tile-badge {
+	position: absolute;
+	right: 2px;
+	bottom: 2px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 0.95rem;
+	height: 0.95rem;
+	border-radius: 999px;
+	border: 1px solid var(--color-fd-border);
+	background: var(--color-fd-background);
+	color: var(--color-fd-muted-foreground);
+}
+
+.ai-chat-tile[data-place='line'] .ai-chat-tile-badge {
+	border-color: transparent;
+	background: var(--ai-chat-token-color);
+	color: #fff;
+}
+
+.ai-chat-tile-remove {
+	position: absolute;
+	top: -0.35rem;
+	right: -0.35rem;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1rem;
+	height: 1rem;
+	padding: 0;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 999px;
+	background: var(--color-fd-background);
+	color: var(--color-fd-foreground);
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 120ms;
+}
+
+.ai-chat-tile-place:hover > .ai-chat-tile-remove,
+.ai-chat-tile-place:focus-within > .ai-chat-tile-remove {
+	opacity: 1;
+}
+
+/* the inside of a square: the picture, or the kind of the file (its end of name under its icon) */
+.ai-chat-asset-face {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.1rem;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.ai-chat-asset-ext {
+	font-size: 0.56rem;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	line-height: 1;
 }
 
 /* the text: as high as its lines up to a limit, then it scrolls inside */
@@ -726,6 +839,20 @@ button.ai-chat-tool-row:focus-visible {
 }
 
 /* where the typing surface will stand, for the moment before it is drawn: its text, as high */
+/* files dragged over the text go into it, where they are let go */
+.ai-chat-box-typing[data-drop] {
+	outline: 2px dashed var(--ai-chat-token-color);
+	outline-offset: -3px;
+	border-radius: 8px;
+}
+
+/* where a thing referred to stands in the text while it is shown: what is shown floats at it */
+.ai-chat-box-anchor {
+	position: absolute;
+	visibility: hidden;
+	pointer-events: none;
+}
+
 .ai-chat-box-surface-place {
 	min-height: 1lh;
 	white-space: pre-wrap;
@@ -821,6 +948,12 @@ button.ai-chat-tool-row:focus-visible {
 	color: rgb(29 78 216 / 42%);
 }
 
+/* the name of a token whose asset is pointed at (its square), or shown */
+::highlight(ai-chat-token-hot) {
+	background-color: #2563eb;
+	color: #fff;
+}
+
 .dark ::highlight(ai-chat-token) {
 	background-color: rgb(96 165 250 / 24%);
 	color: #bfdbfe;
@@ -830,25 +963,361 @@ button.ai-chat-tool-row:focus-visible {
 	color: rgb(191 219 254 / 48%);
 }
 
-/* the card of a token, under it while it is marked */
-.ai-chat-token-card {
-	display: flex;
-	flex-direction: column;
-	gap: 0.45rem;
+.dark ::highlight(ai-chat-token-hot) {
+	background-color: #3b82f6;
+	color: #fff;
 }
 
-.ai-chat-token-card-image {
-	align-self: flex-start;
-	max-width: 100%;
-	max-height: 10rem;
-	border: 1px solid var(--color-fd-border);
+/* the colors of a token, for what is drawn as one elsewhere (a square in the text, a label of a message) */
+.ai-chat-panel,
+.ai-chat-box,
+.ai-chat-list,
+.ai-chat-asset-popup {
+	--ai-chat-token-color: #1d4ed8;
+	--ai-chat-token-ground: rgb(37 99 235 / 12%);
+	--ai-chat-token-edge-color: rgb(37 99 235 / 55%);
+}
+
+.dark .ai-chat-panel,
+.dark .ai-chat-box,
+.dark .ai-chat-list,
+.dark .ai-chat-asset-popup {
+	--ai-chat-token-color: #93c5fd;
+	--ai-chat-token-ground: rgb(96 165 250 / 22%);
+	--ai-chat-token-edge-color: rgb(147 197 253 / 60%);
+}
+
+/* ---------- a label in the words of a message sent: where a token stood ---------- */
+.ai-chat-label {
+	display: inline;
+	margin: 0;
+	padding: 0.05em 0.3em;
+	border: 0;
 	border-radius: 4px;
+	background: var(--ai-chat-token-ground);
+	color: var(--ai-chat-token-color);
+	font: inherit;
+	line-height: inherit;
+	box-decoration-break: clone;
+	-webkit-box-decoration-break: clone;
+}
+
+button.ai-chat-label {
+	cursor: pointer;
+}
+
+button.ai-chat-label:hover,
+button.ai-chat-label:focus-visible,
+.ai-chat-label[data-hot] {
+	background: var(--ai-chat-token-color);
+	color: var(--color-fd-background);
+	outline: none;
+}
+
+.ai-chat-label-icon {
+	display: inline;
+	margin-right: 0.2em;
+	vertical-align: -0.1em;
+}
+
+/* ---------- the assets of a message sent, under its words ---------- */
+/* each one size before and after its picture arrives: nothing around moves */
+.ai-chat-asset-grid {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.ai-chat-asset-grid[data-view='list'] {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.25rem;
+}
+
+.ai-chat-asset-square,
+.ai-chat-asset-large,
+.ai-chat-asset-chip {
+	position: relative;
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--color-fd-border);
+	background: var(--color-fd-background);
+	color: var(--color-fd-muted-foreground);
+	font: inherit;
+	cursor: pointer;
+}
+
+.ai-chat-asset-square {
+	display: inline-flex;
+	flex: none;
+	width: 4.5rem;
+	height: 4.5rem;
+	overflow: hidden;
+	border-radius: 8px;
+}
+
+.ai-chat-asset-square .ai-chat-asset-face {
+	padding-bottom: 0;
+}
+
+.ai-chat-asset-square[data-kind]:not([data-kind='image']) .ai-chat-asset-face {
+	padding-bottom: 0.85rem;
+}
+
+.ai-chat-asset-square-name {
+	position: absolute;
+	right: 0.25rem;
+	bottom: 0.2rem;
+	left: 0.25rem;
+	overflow: hidden;
+	color: var(--color-fd-foreground);
+	font-size: 0.6rem;
+	line-height: 1.2;
+	text-align: center;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* as wide as the message lets it, up to 20rem, and never taller than 16rem: its shape kept (--ai-chat-ratio:
+   width / height, when its size is known) */
+.ai-chat-asset-large {
+	--ai-chat-ratio: 1.6;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: min(20rem, 100%, calc(16rem * var(--ai-chat-ratio)));
+	aspect-ratio: var(--ai-chat-ratio);
+	overflow: hidden;
+	border-radius: 8px;
+}
+
+.ai-chat-asset-large > img {
+	width: 100%;
+	height: 100%;
 	object-fit: contain;
 }
 
-.ai-chat-token-card-foot {
+.ai-chat-asset-large-gone {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	font-size: 0.7rem;
+}
+
+.ai-chat-asset-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	max-width: 100%;
+	height: 1.65rem;
+	padding: 0 0.45rem 0 0.3rem;
+	border-radius: 5px;
+	font-size: 0.76rem;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+.ai-chat-asset-chip-image {
+	flex: none;
+	width: 1.15rem;
+	height: 1.15rem;
+	border-radius: 3px;
+	object-fit: cover;
+}
+
+.ai-chat-asset-chip-name {
+	min-width: 0;
+	max-width: 14rem;
+	overflow: hidden;
+	color: var(--color-fd-foreground);
+	text-overflow: ellipsis;
+}
+
+.ai-chat-asset-chip[data-gone] .ai-chat-asset-chip-name {
+	color: var(--color-fd-muted-foreground);
+	text-decoration: line-through;
+}
+
+.ai-chat-asset-chip-detail {
+	flex: none;
+	font-size: 0.7rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.ai-chat-asset-square:hover,
+.ai-chat-asset-large:hover,
+.ai-chat-asset-chip:hover,
+.ai-chat-asset-square:focus-visible,
+.ai-chat-asset-large:focus-visible,
+.ai-chat-asset-chip:focus-visible,
+.ai-chat-asset-square[data-hot],
+.ai-chat-asset-large[data-hot],
+.ai-chat-asset-chip[data-hot] {
+	outline: 2px solid var(--ai-chat-token-color);
+	outline-offset: 1px;
+}
+
+.ai-chat-asset-face[data-wait],
+.ai-chat-asset-face[data-gone] {
+	background: var(--color-fd-muted);
+}
+
+/* how they are shown: beside a message that has some, seen while the message is pointed at */
+.ai-chat-view-switch {
+	display: inline-flex;
+	opacity: 0;
+	transition: opacity 120ms;
+}
+
+.ai-chat-entry:hover .ai-chat-view-switch,
+.ai-chat-view-switch:focus-within {
+	opacity: 1;
+}
+
+.ai-chat-view-track {
+	height: 1.25rem;
+	padding: 2px;
+}
+
+.ai-chat-view-track .segmented-control-highlight {
+	top: 2px;
+	bottom: 2px;
+}
+
+.ai-chat-view-track .segmented-control-segment {
+	padding: 0 0.3rem;
+}
+
+.ai-chat-view-seg {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1rem;
+}
+
+/* a message being sent: drawn as it will stand, saying so where its time will be */
+.ai-chat-entry-sending {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
+/* ---------- one asset shown, floating ---------- */
+.ai-chat-asset-popup {
+	padding: 0;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 10px;
+	background: var(--color-fd-popover, var(--color-fd-background));
+	color: var(--color-fd-foreground);
+	box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+	font-size: 0.82rem;
+	line-height: 1.45;
+}
+
+.ai-chat-asset-popup-frame {
+	padding: 0.55rem 0.7rem 0.65rem;
+}
+
+.ai-chat-asset-view {
 	display: flex;
-	justify-content: flex-end;
+	flex-direction: column;
+	gap: 0.5rem;
+	box-sizing: border-box;
+	min-width: 15rem;
+	max-width: min(30rem, calc(100vw - 2.5rem));
+}
+
+.ai-chat-asset-view-head {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.ai-chat-asset-view-icon {
+	flex: none;
+	color: var(--color-fd-muted-foreground);
+}
+
+.ai-chat-asset-view-name {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ai-chat-asset-view-body {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 4rem;
+	border-radius: 6px;
+	background: var(--color-fd-muted);
+}
+
+/* a picture as large as the window lets it be, all of it seen */
+.ai-chat-asset-view-image {
+	display: block;
+	max-width: 100%;
+	max-height: min(52vh, 26rem);
+	object-fit: contain;
+}
+
+.ai-chat-asset-view-text {
+	box-sizing: border-box;
+	width: 100%;
+	max-height: min(50vh, 26rem);
+	margin: 0;
+	padding: 0.5rem 0.65rem;
+	overflow: auto;
+	font-size: 0.76rem;
+	line-height: 1.45;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.ai-chat-asset-view-wait,
+.ai-chat-asset-view-file {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.4rem;
+	padding: 1rem;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.76rem;
+	text-align: center;
+}
+
+.ai-chat-asset-view-note {
+	margin: 0;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.74rem;
+}
+
+.ai-chat-asset-view-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.ai-chat-asset-view-foot .doc-button {
+	gap: 0.3rem;
+	height: 1.6rem;
+	padding: 0 0.55rem;
+	font-size: 0.76rem;
+	text-decoration: none;
+}
+
+.ai-chat-asset-view-detail {
+	flex: 1 1 auto;
+	min-width: 0;
+	margin-right: 0.3rem;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.72rem;
+	font-variant-numeric: tabular-nums;
 }
 
 /* a message somebody else wrote (meta.author): its bubble keeps its side, its line says who */
@@ -879,6 +1348,11 @@ button.ai-chat-tool-row:focus-visible {
 	.ai-chat-entry-menu {
 		width: 2rem;
 		height: 1.6rem;
+	}
+
+	.ai-chat-tile-remove,
+	.ai-chat-view-switch {
+		opacity: 1;
 	}
 }
 
@@ -946,10 +1420,16 @@ button.ai-chat-tool-row:focus-visible {
 	display: inline-flex;
 }
 
+/* one frame before and after the picture arrives: nothing under it moves */
 .ai-chat-answer-picture .ai-chat-entry-image {
-	max-width: min(100%, 24rem);
-	max-height: 16rem;
+	box-sizing: border-box;
+	width: min(100%, 24rem);
+	max-width: none;
+	height: auto;
+	max-height: none;
+	aspect-ratio: 16 / 10;
 	background: var(--color-fd-background);
+	object-fit: contain;
 }
 
 /* the picture while where it is kept is asked, and where it is kept no more: one quiet frame */
@@ -982,4 +1462,144 @@ button.ai-chat-tool-row:focus-visible {
 .ai-chat-chip[data-gone] .ai-chat-chip-name {
 	color: var(--color-fd-muted-foreground);
 	text-decoration: line-through;
+}
+
+/* ---------- the context the conversation fills: a ring in the foot of the box ---------- */
+.ai-chat-context-button {
+	flex: none;
+	width: 1.6rem;
+	height: 1.6rem;
+	border-radius: 6px;
+}
+
+.ai-chat-context-ring {
+	display: block;
+}
+
+.ai-chat-context-track {
+	stroke: color-mix(in srgb, var(--color-fd-foreground) 16%, transparent);
+}
+
+.ai-chat-context-fill {
+	stroke: color-mix(in srgb, var(--color-fd-foreground) 62%, transparent);
+	transition: stroke-dasharray 300ms ease;
+}
+
+.ai-chat-context-ring[data-level='warn'] .ai-chat-context-fill {
+	stroke: #d97706;
+}
+
+.ai-chat-context-ring[data-level='full'] .ai-chat-context-fill {
+	stroke: #dc2626;
+}
+
+/* its figures, floating over it */
+.ai-chat-context-detail {
+	display: flex;
+	flex-direction: column;
+	gap: 0.55rem;
+	box-sizing: border-box;
+	width: min(21rem, calc(100vw - 2.5rem));
+}
+
+.ai-chat-context-sum {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+}
+
+.ai-chat-context-share {
+	font-size: 1.25rem;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.1;
+}
+
+.ai-chat-context-share[data-level='warn'] {
+	color: #b45309;
+}
+
+.ai-chat-context-share[data-level='full'] {
+	color: #dc2626;
+}
+
+.ai-chat-context-of {
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.76rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.ai-chat-context-bar {
+	display: block;
+	height: 6px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--color-fd-foreground) 10%, transparent);
+}
+
+.ai-chat-context-bar > span {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: color-mix(in srgb, var(--color-fd-foreground) 62%, transparent);
+}
+
+.ai-chat-context-bar[data-level='warn'] > span {
+	background: #d97706;
+}
+
+.ai-chat-context-bar[data-level='full'] > span {
+	background: #dc2626;
+}
+
+.ai-chat-context-group {
+	display: flex;
+	flex-direction: column;
+	gap: 0.15rem;
+	padding-top: 0.45rem;
+	border-top: 1px solid var(--color-fd-border);
+}
+
+.ai-chat-context-group-label {
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.72rem;
+}
+
+/* a label at the left, its value at the right */
+.ai-chat-context-row {
+	display: flex;
+	align-items: baseline;
+	gap: 0.75rem;
+	font-size: 0.78rem;
+}
+
+.ai-chat-context-row[data-sub] {
+	padding-left: 0.75rem;
+	color: var(--color-fd-muted-foreground);
+}
+
+.ai-chat-context-label {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.ai-chat-context-value {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+
+.ai-chat-context-note {
+	margin: 0;
+	color: var(--color-fd-muted-foreground);
+	font-size: 0.72rem;
+	line-height: 1.4;
+}
+
+.ai-chat-context-note[data-level='warn'] {
+	color: #b45309;
+}
+
+.ai-chat-context-note[data-level='full'] {
+	color: #dc2626;
 }

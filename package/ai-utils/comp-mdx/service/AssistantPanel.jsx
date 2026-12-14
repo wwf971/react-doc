@@ -59,6 +59,9 @@ export const AssistantPanel = observer(function AssistantPanel({ data = {}, conf
 				...panelConfig,
 				head,
 				modelLabelGet: (id) => store.modelList.find((model) => model.id === id)?.label ?? '',
+				// what the model chosen reads at once, as the service lists it: the ring of the context
+				contextWindow: store.modelSelected?.contextWindow ?? 0,
+				contextModelLabel: store.modelSelected?.label ?? '',
 				isDisabled: reason !== '' || panelConfig.isDisabled === true,
 				disabledReason: reason || panelConfig.disabledReason,
 			}}

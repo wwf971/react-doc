@@ -1,6 +1,6 @@
 import { makeAutoObservable, observable, runInAction } from 'mobx';
 import { ATTACH_KIND_FILE, assetRead, attachCheck } from './chat-asset.js';
-import { THING_TYPE_ASSET, THING_TYPE_REFERENCE, handBuild, tokenBodyBuild } from './chat-box-part.js';
+import { ASSET_PLACE_LINE, THING_TYPE_ASSET, THING_TYPE_REFERENCE, assetIsInText, assetShownListGet, handBuild, tokenBodyBuild } from './chat-box-part.js';
 import { aiWord as w } from '../word/ai-word.js';
 
 // The state of one chat box (MobX): the message being written, before it is sent.
@@ -8,23 +8,30 @@ import { aiWord as w } from '../word/ai-word.js';
 //   text            what is typed: a cell text (words and tokens {{body}})
 //   textVersion     raised when the text is set by code (the box emptied, textPut): the typing surface is
 //                   written again then, and only then
-//   thingByBody     what the tokens of the box's own kind name, by their body (chat-box-part.js):
-//                   the things referred to, and the assets standing in the line. kept until the
+//   thingByBody     the things referred to, by the body of their token (chat-box-part.js). kept until the
 //                   box is emptied: a token deleted and typed again names the same thing
-//   attachList      the assets standing over the box
+//   assetList       EVERY asset of the message, in the order it was put in: with the message (no body), or
+//                   in its text (body: its token). one whose token was deleted is kept, and is no part of
+//                   the message while its token stands nowhere (Undo brings the token back)
+//   assetShownList  the assets of the message now: the row over the text draws them
 //   notice          why something was last refused (an asset, a command), '' when nothing was
-//   isReading       an asset is still being read: the message is not sent yet
+//   isReading       an asset of the message is still being read: the message is not sent yet
 //
-//   assetTake(file, place)     an asset put in: place 'line' (pasted: a token names it) or 'over'
-//                              (dropped, chosen: a chip over the text). answers at once, and reads
-//                              the file after: { code, message, data: { place, body?, id } }
+//   assetTake(file, place, { note? })   an asset put in: place 'line' (in the text: the box writes its
+//                              token where the caret is) or 'over' (with the message). note: what the host
+//                              says of it to the model (see the method). answers at once, and reads the
+//                              file after: { code, message, data: { place, body?, id } }
+//   assetRemove(id)            out of the message: its tokens go from the text (onTokenRemove)
+//   assetOutOfText(id)         kept with the message, its tokens gone from the text
+//   assetIntoText(id)          the body its token is written with: the box writes it where the caret is
 //   referenceAdd(reference)    a thing chosen in the completion: the body its token is written with
 //   referenceItemListGet(text) the items the completion lists for a text typed
 //   handGet(cell)              what the box hands when its message is sent (handBuild)
 //   clear()                    the box emptied
 //
 // what the host gave the box (the sources, the commands, the limits of an asset) is set at every
-// render of the box (optionSet), so a completion and a paste read what holds now.
+// render of the box (optionSet), so a completion and a paste read what holds now. The tokens of
+// the text are taken out by the box that draws it: onTokenRemove(body) (the typing surface is its).
 
 let idCount = 0;
 function idMake() {
@@ -49,7 +56,7 @@ export class ChatBoxStore {
 	text = '';
 	textVersion = 0;
 	thingByBody = observable.map({}, { deep: false });
-	attachList = [];
+	assetList = [];
 	notice = '';
 	// what a source answered for a text typed, by source and text: kept while the message is written
 	searchResultByKey = observable.map({}, { deep: false });
@@ -59,11 +66,12 @@ export class ChatBoxStore {
 		this.sourceList = [];
 		this.commandList = [];
 		this.searchAskedSet = new Set();
-		// told when an asset of the line was refused after its token was written: the box takes the token out
-		this.onAssetRefuse = null;
+		// told when the tokens of an asset are to go from the text (it was refused, removed, put out of
+		// the text): the box takes them out of its typing surface
+		this.onTokenRemove = null;
 		makeAutoObservable(this, {
-			thingByBody: false, searchResultByKey: false, attachList: observable.ref,
-			option: false, sourceList: false, commandList: false, searchAskedSet: false, onAssetRefuse: false,
+			thingByBody: false, searchResultByKey: false, assetList: observable.ref,
+			option: false, sourceList: false, commandList: false, searchAskedSet: false, onTokenRemove: false,
 		}, { autoBind: true });
 	}
 
@@ -88,21 +96,34 @@ export class ChatBoxStore {
 		this.notice = String(notice ?? '');
 	}
 
+	// what a token of the box names: a thing referred to, or an asset in the text
 	thingGet(body) {
-		return this.thingByBody.get(body);
+		const reference = this.thingByBody.get(body);
+		if (reference) return reference;
+		const asset = body ? this.assetList.find((one) => one.body === body) : undefined;
+		return asset ? { type: THING_TYPE_ASSET, asset } : undefined;
 	}
 
 	// a body no thing of the box has, and no token typed by hand either
 	bodyMake(name) {
-		return tokenBodyBuild(name, (body) => this.thingByBody.has(body) || this.text.includes(`{{${body}}}`));
+		return tokenBodyBuild(name, (body) => this.thingByBody.has(body) || this.assetList.some((asset) => asset.body === body) || this.text.includes(`{{${body}}}`));
+	}
+
+	get assetShownList() {
+		return assetShownListGet(this.assetList, this.text);
+	}
+
+	assetGet(id) {
+		return this.assetList.find((asset) => asset.id === id);
+	}
+
+	// the asset is in the text now (its token stands there)
+	assetInTextIs(id) {
+		return assetIsInText(this.assetGet(id), this.text);
 	}
 
 	get isReading() {
-		if (this.attachList.some((asset) => asset.state === 'reading')) return true;
-		for (const thing of this.thingByBody.values()) {
-			if (thing.type === THING_TYPE_ASSET && thing.asset.state === 'reading') return true;
-		}
-		return false;
+		return this.assetShownList.some((asset) => asset.state === 'reading');
 	}
 
 	// ---------- things referred to ----------
@@ -192,48 +213,65 @@ export class ChatBoxStore {
 
 	// ---------- assets ----------
 
-	assetTake(file, placeInput) {
-		const info = { name: String(file?.name ?? '') || 'file', mime: String(file?.type ?? ''), size: Number(file?.size) || 0 };
+	// option.note: what the host says of the asset to the model, with it (a picture it made of what
+	// the person looks at: of what, which part). said in front of the asset, never drawn in the box
+	assetTake(file, placeInput, option = {}) {
+		const note = typeof option?.note === 'string' ? option.note.trim() : '';
+		const info = { name: String(file?.name ?? '') || 'file', mime: String(file?.type ?? ''), size: Number(file?.size) || 0, ...(note ? { note } : {}) };
 		const check = attachCheck(info, this.option);
 		if (check.code !== 0) {
 			this.notice = check.message;
 			return check;
 		}
 		// what no part of a message carries (a file that is neither a picture nor a text) has no
-		// place in the line
-		const place = placeInput === 'line' && check.data.kind !== ATTACH_KIND_FILE ? 'line' : 'over';
-		const asset = { id: idMake(), kind: check.data.kind, ...info, state: 'reading' };
-		const body = place === 'line' ? this.bodyMake(info.name) : '';
-		if (place === 'line') this.thingByBody.set(body, { type: THING_TYPE_ASSET, asset });
-		else this.attachList = [...this.attachList, asset];
+		// place in the text
+		const place = placeInput === ASSET_PLACE_LINE && check.data.kind !== ATTACH_KIND_FILE ? ASSET_PLACE_LINE : 'over';
+		const body = place === ASSET_PLACE_LINE ? this.bodyMake(info.name) : '';
+		const asset = { id: idMake(), kind: check.data.kind, ...info, state: 'reading', body };
+		this.assetList = [...this.assetList, asset];
 		this.notice = '';
-		void assetRead(file, this.option).then((result) => runInAction(() => this.assetReadApply(place, body, asset.id, result)));
+		void assetRead(file, this.option).then((result) => runInAction(() => this.assetReadApply(asset.id, result)));
 		return { code: 0, message: '', data: { place, body, id: asset.id } };
 	}
 
-	assetReadApply(place, body, id, result) {
-		if (place === 'line') {
-			const thing = this.thingByBody.get(body);
-			if (thing?.type !== THING_TYPE_ASSET || thing.asset.id !== id) return;
-			if (result.code === 0) {
-				this.thingByBody.set(body, { type: THING_TYPE_ASSET, asset: { ...thing.asset, ...result.data, state: 'ready' } });
-				return;
-			}
-			this.thingByBody.delete(body);
-			this.notice = result.message;
-			this.onAssetRefuse?.(body);
+	assetReadApply(id, result) {
+		const asset = this.assetGet(id);
+		if (!asset) return;
+		if (result.code === 0) {
+			this.assetList = this.assetList.map((one) => (one.id === id ? { ...one, ...result.data, state: 'ready' } : one));
 			return;
 		}
-		if (!this.attachList.some((asset) => asset.id === id)) return;
-		if (result.code === 0) this.attachList = this.attachList.map((asset) => (asset.id === id ? { ...asset, ...result.data, state: 'ready' } : asset));
-		else {
-			this.attachList = this.attachList.filter((asset) => asset.id !== id);
-			this.notice = result.message;
-		}
+		this.assetList = this.assetList.filter((one) => one.id !== id);
+		this.notice = result.message;
+		if (asset.body) this.onTokenRemove?.(asset.body);
 	}
 
-	attachRemove(id) {
-		this.attachList = this.attachList.filter((asset) => asset.id !== id);
+	// out of the message: from the row, and its tokens from the text
+	assetRemove(id) {
+		const asset = this.assetGet(id);
+		if (!asset) return;
+		this.assetList = this.assetList.filter((one) => one.id !== id);
+		if (asset.body) this.onTokenRemove?.(asset.body);
+	}
+
+	// kept with the message, no longer in its text
+	assetOutOfText(id) {
+		const asset = this.assetGet(id);
+		if (!asset?.body) return;
+		const body = asset.body;
+		this.assetList = this.assetList.map((one) => (one.id === id ? { ...one, body: '' } : one));
+		this.onTokenRemove?.(body);
+	}
+
+	// into the text: the body its token is written with ('' for an asset no text carries: a file that
+	// is neither a picture nor a text). the box writes the token where the caret is
+	assetIntoText(id) {
+		const asset = this.assetGet(id);
+		if (!asset || asset.kind === ATTACH_KIND_FILE) return '';
+		if (asset.body) return asset.body;
+		const body = this.bodyMake(asset.name);
+		this.assetList = this.assetList.map((one) => (one.id === id ? { ...one, body } : one));
+		return body;
 	}
 
 	// ---------- the message ----------
@@ -242,9 +280,9 @@ export class ChatBoxStore {
 	handGet(cell) {
 		return handBuild({
 			partList: cell.tokenParse(this.text),
-			thingGet: (body) => this.thingByBody.get(body),
+			thingGet: (body) => this.thingGet(body),
 			tokenTextGet: (part) => part.kind.textGet?.(part, cell),
-			attachList: this.attachList,
+			assetList: this.assetList,
 		});
 	}
 
@@ -252,7 +290,7 @@ export class ChatBoxStore {
 		this.text = '';
 		this.textVersion += 1;
 		this.thingByBody.clear();
-		this.attachList = [];
+		this.assetList = [];
 		this.notice = '';
 		this.searchResultByKey.clear();
 		this.searchAskedSet.clear();

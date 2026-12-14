@@ -2,7 +2,7 @@
 
 # ai-utils
 
-A page that talks to a language model needs three things, and this package is the three, with nothing of any backend in them. Beside them it has what an assistant working in an app needs: tools that answer pictures, tools the person is asked about first, a place for its panel, conversations that are kept and taken up again, its words in two languages, for a page without a backend a model asked from the page itself, and tools any conversation may have (the model drawing by writing a component, which runs in a sandboxed frame):
+A page that talks to a language model needs three things, and this package is the three, with nothing of any backend in them. Beside them it has what an assistant working in an app needs: tools that answer pictures, a picture of what the page draws (taken by a tool, or dragged out by the person), tools the person is asked about first, a place for its panel, conversations that are kept and taken up again, its words in two languages, for a page without a backend a model asked from the page itself, and tools any conversation may have (the model drawing by writing a component, which runs in a sandboxed frame):
 
 <!--renderComp=DiagramText-->
 ```text
@@ -155,12 +155,13 @@ logStore.fileSourceGet?(url) -> { code, message, data: { bytes | blob, mime, nam
   its bytes: for a service a model is asked through that holds a copy of the file and lost it
 ```
 
-- **What is kept** (`messageFileKeep` of `agent/agent-file.js`, when a session sends): a picture of the line (its `image_url` part), a picture over the box, and a file over the box (a text too: its words still go to the model, and the file is kept to be read again). The message names each by the url `fileKeep` answered: in its part, and in `meta.attachList` (`url`).
+- **What is kept** (`messageFileKeep` of `agent/agent-file.js`, when a session sends): every asset of the message, a picture of the text (its `image_url` part), a picture put with the message, and a file put with it (a text too: its words still go to the model, and the file is kept to be read again). **One asset is kept once**, by its id, whichever lists name it (a picture of the text is named by its part and by `assetList`). The message names each by the url `fileKeep` answered: in its part, and in `meta.attachList` (`url`).
 - **A picture a tool answered is kept the same way** (`contentFileKeep`, by the loop's `toolContentMap`): a screenshot the model took stands in its tool message by the url `fileKeep` answered, so a conversation with many of them is as small to send as one with none.
 - **What the keeper did not take stays as it came**: a picture as its data address, a file as its name, and `session.fileMessage` says which and why. A store without `fileKeep` (the log in memory) keeps every picture in its message as before.
 - **What the model reads** is the message as it is kept: a picture named by its url. The function that asks the model knows what the name stands for (a conversation service resolves `attachment:{sha256}` to an address the provider reads).
 - **Where a list shows it from**: `session.fileUrl(url)` (`FileUrlStore`): asked of `fileUrlGet` once, every url read in one drawing asked together, kept while it is valid and asked again before it ends. It is read **while a list is drawn**, and what draws it is drawn again when the address arrives: neither `fileUrl` nor the store's `get` is an action (what an action reads is followed by nobody), and the rows that read it are observers. Anything else that draws as a session (a room of a link) gives its own `fileUrl`.
-- **A file the box read** keeps the file itself (`blob` of an asset over the box, `assetRead`), and the name of a picture of the line beside its part (`name`): neither is sent to a model.
+- **A file the box read** keeps the file itself (`blob` of an asset, `assetRead`), and the id and name of a picture of the text beside its part (`id`, `name`): neither is sent to a model.
+- **The page shows what it has.** A picture sent from this page is the very picture its keeper keeps: until the page is opened again, a message shows it from the page (the box keeps what it handed, `assetLocalKeep` of `chat/chat-asset-local.js`, by the id of the asset), never waiting for an address from the keeper.
 
 ### What the person sends
 
@@ -168,10 +169,17 @@ logStore.fileSourceGet?(url) -> { code, message, data: { bytes | blob, mime, nam
 
 ```text
 { text,          what was typed, as words
-  partList,      the same in the order it was typed, with what stands in the line (a picture):
+  partList,      the same in the order it was typed, with what stands in the text (a picture):
                  OpenAI content parts { type: 'text', text } | { type: 'image_url', image_url: { url } }
-  attachList,    what was put over the box: [{ id, kind: image | text | file, name, mime, size, url?, text?, blob? }]
-                 (blob: the file itself, kept as a file where the log keeps files)
+  attachList,    what was put WITH the message: [{ id, kind: image | text | file, name, mime, size, url?, text?, blob?, note? }]
+                 (blob: the file itself, kept as a file where the log keeps files; note: what the host
+                 says of a picture it made, read by the model in front of the picture)
+  assetList,     optional: EVERY asset of the message, with it or in its text, in the order put in:
+                 [{ id, kind, name, mime, size, url?, blob?, note?, width?, height?, place: line | over }].
+                 kept beside the message as meta.attachList and drawn from it; never read by the model
+                 (what it reads of them stands in partList and attachList)
+  textPartList,  optional: what was typed as it is drawn again, a label where a token stood:
+                 [{ type: 'text', text } | { type: 'asset', id, name } | { type: 'ref', kind, id, label }]
   refList,       the things referred to: [{ kind, id, label }]
   author,        optional, { kind, name }: who wrote it, when it was not the person at the page (somebody
                  who joined the conversation from elsewhere). kept as meta.author, and said to the
@@ -180,7 +188,7 @@ logStore.fileSourceGet?(url) -> { code, message, data: { bytes | blob, mime, nam
                  the meta of its entry and read by nothing here
 ```
 
-The message the model reads is built in this order: what is true now (`contextTextGet`), the things referred to (each resolved to words by `referenceResolve`, under its label), what was put over the box, who wrote it when somebody else did, then what was typed. A picture is an `image_url` part: named by its file where the store of the log keeps files ([files of a log](#files-of-a-log)), else its data address; a file that is neither a picture nor words is named with its type and size, so the model knows it is there and cannot be read (and kept as a file, where the log keeps files).
+The message the model reads is built in this order: what is true now (`contextTextGet`), the things referred to (each resolved to words by `referenceResolve`, under its label), what was put with the message, who wrote it when somebody else did, then what was typed. A picture is an `image_url` part: named by its file where the store of the log keeps files ([files of a log](#files-of-a-log)), else its data address; a picture the host made itself has what it shows said in front of it (`note`: [A picture of the page](#a-picture-of-the-page)); a file that is neither a picture nor words is named with its type and size, so the model knows it is there and cannot be read (and kept as a file, where the log keeps files).
 
 ## A model asked from the page
 
@@ -229,7 +237,7 @@ library.create({ service, docPage, secretGet }) -> harness
               instance, as the service layer of the page hands it
   docPage     what the page names itself with at the service ('' for none)
   secretGet   () -> { apiKey } | undefined: read whenever a model is asked
-harness.modelList()            -> { code, message, data: { data: [{ id, label, note, provider, keyMode, isDefault }],
+harness.modelList()            -> { code, message, data: { data: [{ id, label, note, provider, keyMode, isDefault, contextWindow? }],
                                   providerList?: [{ name, label, type, keyMode, apiList }] } }
 harness.sessionCreate(option)  -> an AgentSession; option.keyChoiceGet: () -> where the key comes from
 harness.providerApiCall(provider, api, params, { keyChoice })
@@ -419,6 +427,26 @@ aiLanguageSet(() => myLanguage.code);     // read when a text is drawn: a functi
 - `aiWordSet((text, valueByName) => …)` is for a page that words the package itself, in place of the dictionaries.
 - **What is said to a model is not a word of the package**: the answer of a tool, why a call was not run, the note of a conversation taken up again stay as written, in English, whatever the person reads. So does what a service answered, and what a host hands in (`config.emptyText`, the words of a confirmation), which the host says in its own language.
 
+## A picture of the page
+
+`comp-mdx/shot/`: an assistant that works in an app has to **see** what the person sees, and the person has to be able to **point** at a place of it. Both are a picture of what the page draws.
+
+| who takes it | how | what the model gets |
+| --- | --- | --- |
+| **the model**, by a tool of the host (`…Screenshot`) | the tool answers `toolAnswerBuild(value, [{ url, name }])` | the picture, and beside it in words what it shows and where its things stand in it |
+| **the person**, by a button of the box (`config.actionList`: the whole thing, what is in view, a part they drag out) | the host puts it with the message: `boxStore.assetTake(file, 'over', { note })` | the picture, and in front of it the `note`: what it is a picture of |
+
+- **Where the picture comes from is the app's.** An app that draws from data of its own (a map, a diagram) makes its pictures from that data, with whatever helps a model read off a place (a grid, numbers on a frame). An app whose work is elements of the page (a document on its sheet) takes them from the page: `dom-shot.js`.
+- **`dom-shot.js`**: `domShotCanvasBuild(element, { skipSelector })` draws an element once, whole, on a canvas (`html-to-image`, loaded when a picture is first taken), leaving out what only the person at the page needs (`skipSelector`: handles, buttons of a row); `domShotCut(drawn, { rect, widthAsked })` cuts a part of it as a png, no side longer than a model reads at full size (1568 px). A tall element is cut into **pieces, top to bottom** (`domShotSliceListGet`, at the places between its parts), so its words stay as large as drawn. `domShotBoxListGet(element, selector, idGet)` says where its things stand (its parts, its cells), and `domShotBoxPlace(box, shot)` places one in a picture: the tool answers them beside the picture, in px of the picture, so *the box at the lower right* is a thing the model can name by its id.
+- **A picture is drawn from the styles the page computed**, each element as tall as its own box. So what a picture is taken of should hold its spaces inside its boxes: a gap that is the margin of a last child falling through the lower edge of its parent (margins collapsing) is in no box, and is lost in the picture, with everything under it drawn higher than the page draws it. A container that holds it (`display: flow-root`) stacks the same on the page and draws right in a picture. Compare a picture with the page once when an app first takes them.
+- **A part dragged out** (`AreaPick`): while it is asked for, a layer lies over the window; a drag that begins on the element draws a frame, and letting go hands the part (`onEvent('pick', { rect })`, client px; `domShotRectOfClient` makes it px of the element). Esc, or a press beside the element, gives up. The app under the layer takes no press meanwhile.
+
+  ```jsx
+  {store.areaPick ? <AreaPick data={{ elementGet, boundGet }} config={{ hint: t('Drag over the part to put into the message · Esc: give up') }} onEvent={(type, { rect }) => store.areaPickEnd(type === 'pick' ? rect : null)} /> : null}
+  ```
+
+- **The note of a picture** (`assetTake(file, place, { note })`) is what the host says of it to the model, in English: what it is a picture of, which part, the ids of what it shows. It is read in front of the picture (a text part of the message), kept with the entry (`meta.attachList[].note`), and not drawn in the box: the person sees the picture.
+
 ## Where the panel stands
 
 `comp-mdx/place/`: an assistant works **with** an app, so its panel stands where both are seen: beside what it works on, or floating over it. `AssistantDock` is that place, `AssistantPlaceStore` the person's choices of it (shown or not, beside or floating, how wide), kept in the browser.
@@ -517,8 +545,8 @@ In the message list a drawing **stands where its call stands**, not as a row of 
 │                               scrolls, and follows the latest          │
 ├────────────────────────────────────────────────────────────────────────┤
 │ ChatBox                                                                │
-│   [notes.md ×] [photo.png ×]             over the text: what was       │
-│                                          dropped on the box            │
+│   [img·in text] [png·clip] [txt·clip]    over the text: every asset of │
+│                                          the message, a square each    │
 │   compare {{Getting started}} with       the text: words, and tokens   │
 │   {{image.png}}                          (a thing referred to, a       │
 │                                          picture pasted)               │
@@ -534,9 +562,17 @@ In the message list a drawing **stands where its call stands**, not as a row of 
 
 **The slash** is the slash of a document ([Slash commands](../../../main/doc_page_impl_edit_slash.md#beyond-the-document-editors)): its menu, its keys, its switch (in the foot of the box). Its actions are those of the box and no other: `/ref`, the commands of the host (`commandList`: each an action without a parameter, so Enter on `/clear` runs it and its slash text goes), and what the token kinds taken from the page are typed with.
 
-**An asset in the line.** A picture pasted becomes a token where the caret is. Its label is **paint on the words of the token** (a ground and a color, by the highlight registry of the browser), not an element in the text: the line is as high as any other, and nothing moves when a label appears or goes. Backspace right after it, or Delete right before it, takes it out whole; a click on it marks it and shows what it is under it (the picture, its size, Remove). A text file pasted stands in the line too, and is sent as its content under its name, among the words. A file that is neither has no place in a line and goes over the box. Words copied together with a picture of them (a table of a spreadsheet) are pasted as words.
+**The assets of the message** are one row over the text, whatever way they came in: a small square each, one size whatever it holds (a picture as its thumbnail, a file as its kind and the end of its name), reading or read. An asset stands in one of two places, told apart on its square:
 
-**An asset over the box.** A file dropped on the box, or chosen with the button of its foot, is a chip in a row over the text, with its own Remove. The text and its caret stay where they are.
+| where it stands | how it comes there | on its square | what the model reads |
+| --- | --- | --- | --- |
+| **in the text** | pasted, or dropped on the text (where it is let go) | the color of a token, a caret mark | the picture where its token stands, a text file as its words there |
+| **with the message** | dropped on the row (or anywhere on the box but the text), chosen with the button of the foot, put in by the host | a clip | in front of the words |
+
+- **An asset in the text is a token** where it stands. Its label is **paint on the words of the token** (a ground and a color, by the highlight registry of the browser), not an element in the text: the line is as high as any other, and nothing moves when a label appears or goes. Backspace right after it, or Delete right before it, takes it out whole (Undo brings it back, and its square with it). A file that is neither a picture nor a text has no place in the words and goes with the message. Words copied together with a picture of them (a table of a spreadsheet) are pasted as words.
+- **The square and the token are one thing.** Pointing at a square marks its token in the text (its name drawn strong), and pointing at a token marks its square.
+- **A press shows it**, on its square or on its token: floating over the box (the top layer, kept in the window; never under the box past the window, and nothing in the page moves): the picture as large as the window lets it be (a text file, its words), its name, kind, size and pixels, where it stands, and what can be done: **Out of the text** (kept with the message, its token gone) or **Into the text** (its token written where the caret is), and **Remove**. Escape, its button or a press beside it close it. A thing referred to shows the same way, over its words (its name, its kind, where it is, Remove).
+- **Files dragged over the box**: the row is shown (empty, it says where to let go), the part under the pointer is outlined, and the row says what letting go does there.
 
 **What is taken.** An asset is taken when its type is among `attachAccept` and its size within `attachSizeMax`; a picture is first made smaller, to `imageSizeMax` on its longest edge, and measured then. A text file is read up to `textSizeMax`; a longer one goes as a file (its name alone). What is refused is said in the box, with the reason.
 
@@ -560,7 +596,7 @@ config.actionList          what the host lets a person put in beside a file: [{ 
 config.imageSizeMax        pixels, 1568        config.attachSizeMax   bytes, 4 MB
 config.textSizeMax         bytes, 256 kB       config.isFocusedInitial
 
-onEvent('submit', { text, partList, attachList, refList })   the message; the box is emptied
+onEvent('submit', { text, partList, attachList, assetList, refList, textPartList })   the message; the box is emptied
 onEvent('stop', {})                                          the running turn is to stop
 ```
 
@@ -570,7 +606,9 @@ What `submit` hands is what a session sends ([What the person sends](#what-the-p
 
 `ChatMessageList`: the log of a session (`data.session`) and what is happening now.
 
-- **A message of the person** is drawn as they made it: the words they typed (`meta.text`), never the message the model reads, which holds more in front of them (what was true then, what a reference resolved to). Over the words stand the chips of what stood over the box and of what was referred to; under them, the pictures of the line. A message somebody else wrote (`meta.author`: who joined the conversation from elsewhere) says who, beside when.
+- **A message of the person** is drawn as they made it: the words they typed, never the message the model reads, which holds more in front of them (what was true then, what a reference resolved to). **Where a token stood, a label** (`meta.textPartList`): an asset in the text, a thing referred to, as the box drew them. Under the words, **every asset of the message**, in the order put in (`meta.attachList`), as the person chose to see them: **small squares** (the default; a picture as its thumbnail, a file as its kind), **large** (a picture as wide as the message lets it, a file as a chip), or **a list** (a chip each: name, size). The choice is one for every message, kept in the browser, switched beside any message that has some (or fixed by the host: `config.assetView`). Pointing at a label marks its asset, and back; a press on either shows it floating, with Open and Save. A message somebody else wrote (`meta.author`: who joined the conversation from elsewhere) says who, beside when. A log of before (assets put with the message listed alone) is drawn from its parts.
+- **Nothing moves when a picture arrives.** Every asset of a message is drawn in its frame from the start: a square, a chip, or a large picture in the shape its size says (`width`, `height` kept with it); a picture an answer brought in a frame of one shape. A picture is shown from what the page holds of it when it was sent from here, else from where its keeper says.
+- **A message being sent stands at once.** A session keeps the pictures and files of a message before the message stands in its log (a service puts them in a bucket: a while). Meanwhile the list draws what the box handed (`data.pending`, given by the panel) as the message it will be, its pictures from the page, saying it is being sent; the message from the log takes its place, of the same size.
 - **A picture or a file kept as a file** is shown from where its keeper says (`session.fileUrl`): a quiet frame of the same size while that is asked, `a picture, kept no more` (a chip struck through) where it is gone. A click on a picture opens it whole; a click on the chip of a file saves it under its name.
 - **The files an answer brought** (`meta.attachList` of an answer: what a provider's servers made for it, kept as files by the host) stand under its words, as a person's stand under theirs: a picture drawn as a picture (larger than one a person put in; a click opens it), any other file as a chip (a click saves it), each shown from where its keeper says. While the host keeps them, the answer being written says so (`Saving the files of the answer`).
 - **An answer** is its words drawn as light Markdown, then the tools it called, then, small, when it was written, **the model that wrote it as a tag** (its name where the host gives one, `config.modelLabelGet`; the assistant panel gives the names the service lists), the key it was asked with where the service said (`key: Team`), the model that answered in its place where another did (`answered by …`: a refusal handed on), and its token counts. The model may change from one answer to the next: each says its own. One that was stopped says so.
@@ -597,7 +635,17 @@ What `submit` hands is what a session sends ([What the person sends](#what-the-p
 />
 ```
 
-What the box hands is sent to the session (`session.send`), Stop stops its turn (`session.stop`), and while the log is being read the box is not in use, and says so. Any other event of its parts is passed up. `data.boxStore` keeps what is being written when the panel is drawn again elsewhere.
+What the box hands is sent to the session (`session.send`) and drawn at once, until it stands in the log ([the message list](#the-message-list)), Stop stops its turn (`session.stop`), and while the log is being read the box is not in use, and says so. Any other event of its parts is passed up. `data.boxStore` keeps what is being written when the panel is drawn again elsewhere.
+
+### The context ring
+
+A conversation is sent whole with every request, and a model reads only so much at once (its **context window**). How much of it the conversation fills is a **ring** in the foot of the box, before the send control (`ChatContextRing` of `chat/ChatContext.jsx`, put there by the panel through the box's `config.footExtra`): the part filled drawn round it, amber from 70 %, red from 90 %. A press shows the figures, floating over it:
+
+- **how much now**: the share, and the tokens of the window; what the last request read (and of it, what came from the model's cache), what its answer added, what is left, and what the first request read (the system text, the tools, the first message);
+- **the conversation in all**: the requests asked, and the tokens read and written by all of them (each request reads the whole conversation again: what was paid for);
+- the model; near full, what to do (a new conversation); and that the figures are those of the last answer that said its counts (what was said since is not in them yet).
+
+The figures are the counts the answers said (`meta.usage`, `chat/chat-context.js`: `contextUsageBuild`, pure). **The window is the model's, as the service lists it** (`contextWindow` of a model of `modelList`: a provider says it of its models, [the llm service](@aws_oa/_doc_page_llm/llm_provider_contract.md#what-a-provider-says-it-is)); the assistant panel gives the window of the model chosen (`config.contextWindow`, `contextModelLabel`). A model whose window is not said has a ring that draws no share, and figures without one. `isContextShown: false` leaves the ring out.
 
 ## Files
 
@@ -623,9 +671,14 @@ comp-mdx/chat/
                                    chat-message.js: what is drawn of an entry (a message of the person,
                                    the state of a tool, token counts)
   ChatBox.jsx, ChatBoxStore.js     the box and its state; chat-token.jsx: its token kind, /ref, the
-                                   commands, the card of a token; chat-token-paint.js: the labels of
-                                   its tokens; chat-box-part.js: what it hands; chat-asset.js: an asset
-                                   taken, read, made smaller
+                                   commands; chat-token-paint.js: the labels of its tokens;
+                                   chat-box-part.js: what it hands, the assets of a message; chat-asset.js:
+                                   an asset taken, read, made smaller
+  ChatContext.jsx                  the ring of the context a conversation fills, and its figures; chat-context.js:
+                                   the figures, from the counts the answers said
+  ChatAsset.jsx                    the assets drawn: a square of the box, the assets of a message (squares,
+                                   large, a list) and the switch between them, one shown floating;
+                                   chat-asset-local.js: what the page holds of what it sent, the choice
   ChatChip.jsx, Chat.css           the chips; the styles
   *.test.js                        chat-asset, chat-box-part, chat-message, chat-markdown
 comp-mdx/service/
@@ -649,6 +702,10 @@ comp-mdx/direct/
 comp-mdx/confirm/
   AgentConfirmStore.js             what is asked about first: kinds, the person's choices, what is enforced
   AgentConfirmControl.jsx          the policy as one control; agent-confirm.test.js
+comp-mdx/shot/
+  dom-shot.js                      a picture of an element of the page: drawn once, cut into parts and pieces;
+                                   where its things stand in it; dom-shot.test.js
+  AreaPick.jsx, .css               a part of the page dragged out by the person
 comp-mdx/place/
   AssistantPlaceStore.js           shown or not, beside or floating, how wide: kept in the browser
   AssistantDock.jsx, .css          the place: a column beside the app, or the page's modeless dialog

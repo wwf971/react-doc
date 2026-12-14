@@ -13,7 +13,7 @@ import { aiWord as w } from '../word/ai-word.js';
 //                 instance, as the service layer of the page hands it
 //     docPage     what the page names itself with at the service ('' for none)
 //     secretGet   () -> { apiKey } | undefined: read whenever a model is asked
-//   harness.modelList()            -> { code, message, data: { data: [{ id, label, note, provider, keyMode, isDefault }],
+//   harness.modelList()            -> { code, message, data: { data: [{ id, label, note, provider, keyMode, isDefault, contextWindow? }],
 //                                  providerList?: [{ name, label, type, keyMode, apiList }] } }: the providers
 //                                  with the apis each declares of its own
 //   harness.providerApiCall(provider, api, params, { keyChoice })   optional: an api a provider declares of

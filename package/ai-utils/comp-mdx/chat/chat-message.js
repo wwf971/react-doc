@@ -6,7 +6,7 @@ import { aiWord as w } from '../word/ai-word.js';
 // message of a person as what they typed and put in, the state of a tool an
 // answer called, the token counts of an answer.
 //
-//   personViewBuild(entry)             { text, imageList, attachList, refList, author? }
+//   personViewBuild(entry)             { text, textPartList, assetList, refList, author? }
 //   toolStateGet(tool, streaming)      done | failed | running | waiting | none
 //   toolErrorTextGet(resultText)       what a tool that failed said went wrong
 //   usageTextGet(usage)                '15 tokens (10 in, 5 out)'
@@ -27,38 +27,79 @@ export const TOOL_STATE_DECLINED = 'declined';
 // the message of a person as they made it. its words are what they typed (meta.text): the
 // message the model reads holds more in front of them (what was true then, what a reference
 // resolved to), which nobody typed. only a log that kept no words is read from its parts.
-//   text         the words
-//   imageList    the pictures of the line: the urls of the image parts that are not those of
-//                what stood over the box
-//   attachList   what stood over the box, each kept as a file with its url (a picture, a file); a
-//                picture of an older log with the url of its part (its data address)
-//   refList      the things referred to
+//   text           the words
+//   textPartList   the same as it is drawn, a label where a token stood ([{ type: 'text', text } |
+//                  { type: 'asset', id, name } | { type: 'ref', kind, id, label }]); null for a message
+//                  that kept none (its words are drawn as they are)
+//   assetList      every asset of the message, in the order they were put in: [{ id, kind, name, mime,
+//                  size, url?, note?, width?, height?, place: line | over }]. a picture kept as a file says
+//                  its url; one sent as its bytes (a log that keeps no files) has the url of its part
+//   refList        the things referred to
 // a url is a data address, or the name of a file kept by whoever keeps the log: the list shows it
 // from where that keeper says (session.fileUrl)
 export function personViewBuild(entry) {
 	const content = entry?.message?.content;
 	const meta = entry?.meta ?? {};
-	const restList = (Array.isArray(content) ? content : [])
+	const partUrlList = (Array.isArray(content) ? content : [])
 		.filter((part) => part?.type === 'image_url' && typeof part.image_url?.url === 'string')
 		.map((part) => part.image_url.url);
-	const attachList = (meta.attachList ?? []).map((attach) => {
-		if (attach.kind !== ATTACH_KIND_IMAGE) return { ...attach };
-		// a picture kept as a file says its url: its part is not one of the line
-		if (attach.url) {
-			const index = restList.indexOf(attach.url);
-			if (index >= 0) restList.splice(index, 1);
-			return { ...attach };
+	const attachList = Array.isArray(meta.attachList) ? meta.attachList : [];
+	const textPartList = Array.isArray(meta.textPartList) && meta.textPartList.length ? meta.textPartList.map((part) => ({ ...part })) : null;
+	let assetList;
+	if (attachList.some((attach) => attach?.place === 'line' || attach?.place === 'over')) {
+		// every asset is listed with its place. the parts of the pictures stand in the message as those
+		// with it first, in their order, then those of the text, as they were typed: one without a url
+		// of its own (sent as its bytes) is drawn from its part
+		assetList = attachList.map((attach) => ({ ...attach }));
+		let index = 0;
+		for (const asset of assetList) {
+			if (asset.place !== 'over' || asset.kind !== ATTACH_KIND_IMAGE) continue;
+			const url = partUrlList[index];
+			index += 1;
+			if (!asset.url && url) asset.url = url;
 		}
-		// an older log: the pictures put over the box are the first image parts, in their order
-		return restList.length ? { ...attach, url: restList.shift() } : { ...attach };
-	});
+		const byId = new Map(assetList.map((asset) => [asset.id, asset]));
+		for (const part of textPartList ?? []) {
+			const asset = part.type === 'asset' ? byId.get(part.id) : undefined;
+			if (asset?.kind !== ATTACH_KIND_IMAGE) continue;
+			const url = partUrlList[index];
+			index += 1;
+			if (!asset.url && url) asset.url = url;
+		}
+	} else {
+		// a log of before (assets put with the message listed alone): the pictures of the text are the
+		// image parts no asset with it names
+		const restList = [...partUrlList];
+		assetList = attachList.map((attach) => {
+			if (attach.kind !== ATTACH_KIND_IMAGE) return { ...attach, place: 'over' };
+			if (attach.url) {
+				const index = restList.indexOf(attach.url);
+				if (index >= 0) restList.splice(index, 1);
+				return { ...attach, place: 'over' };
+			}
+			return restList.length ? { ...attach, url: restList.shift(), place: 'over' } : { ...attach, place: 'over' };
+		});
+		assetList.push(...restList.map((url, index) => ({ id: `line-${index + 1}`, kind: ATTACH_KIND_IMAGE, name: '', url, place: 'line' })));
+	}
 	return {
 		text: typeof meta.text === 'string' ? meta.text : contentTextGet(content),
-		imageList: restList,
-		attachList,
+		textPartList,
+		assetList,
 		refList: [...(meta.refList ?? [])],
 		// who wrote it, when it was not the person at the page (meta.author: somebody who joined the conversation)
 		...(meta.author && typeof meta.author === 'object' ? { author: { kind: String(meta.author.kind ?? ''), name: String(meta.author.name ?? '') } } : {}),
+	};
+}
+
+// the message being sent, drawn at once from what the box handed (before its files are kept and it
+// stands in the log): the same view, its assets shown from the page itself
+export function pendingViewBuild(hand) {
+	const given = hand && typeof hand === 'object' ? hand : {};
+	return {
+		text: String(given.text ?? ''),
+		textPartList: Array.isArray(given.textPartList) && given.textPartList.length ? given.textPartList : null,
+		assetList: (Array.isArray(given.assetList) ? given.assetList : given.attachList ?? []).map(({ blob: _blob, text: _text, ...asset }) => ({ ...asset, place: asset.place ?? 'over' })),
+		refList: [...(given.refList ?? [])],
 	};
 }
 

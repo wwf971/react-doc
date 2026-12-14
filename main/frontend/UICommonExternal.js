@@ -234,6 +234,9 @@ export {
   // an assistant panel beside what it works on (ai-utils: place/AssistantDock.jsx)
   PanelRight,
   Sparkles,
+  // an asset put with a message, and how the assets of a message are shown (ai-utils: chat/ChatAsset.jsx)
+  Paperclip,
+  LayoutGrid,
 } from 'lucide-react';
 export { FrameworkProvider, usePathname } from 'fumadocs-core/framework';
 export { default as Link } from 'fumadocs-core/link';

@@ -10,8 +10,10 @@ import { cellSurfaceRangeBuild } from '../../../../main/comp-doc/cell/cell-surfa
 // high as any other, and nothing moves when one appears or goes.
 //
 //   const painter = chatTokenPainterCreate();
-//   painter.paint(element, [{ start, end }])   the tokens of one surface, as offsets of its text:
-//                                              what it painted before is replaced
+//   painter.paint(element, [{ start, end, isHot? }])   the tokens of one surface, as offsets of its
+//                                              text: what it painted before is replaced. isHot: the
+//                                              token of what the person points at elsewhere (its
+//                                              asset in the row over the text), drawn stronger
 //   painter.erase()                            nothing of that surface is painted
 //
 // The registry is one for the page: every box adds its ranges to the same two highlights and takes
@@ -20,10 +22,12 @@ import { cellSurfaceRangeBuild } from '../../../../main/comp-doc/cell/cell-surfa
 export const CHAT_TOKEN_HIGHLIGHT = 'ai-chat-token';
 // the braces of a token, drawn fainter than its name
 export const CHAT_TOKEN_EDGE_HIGHLIGHT = 'ai-chat-token-edge';
+// the name of a token whose thing is pointed at elsewhere (its asset in the row over the text)
+export const CHAT_TOKEN_HOT_HIGHLIGHT = 'ai-chat-token-hot';
 const BRACE_LENGTH = 2;
 // where two highlights paint the same words, the higher one decides their color: the braces are
-// drawn as edges, over the label they are part of
-const HIGHLIGHT_PRIORITY = { [CHAT_TOKEN_HIGHLIGHT]: 0, [CHAT_TOKEN_EDGE_HIGHLIGHT]: 1 };
+// drawn as edges, over the label they are part of; a name pointed at over both
+const HIGHLIGHT_PRIORITY = { [CHAT_TOKEN_HIGHLIGHT]: 0, [CHAT_TOKEN_EDGE_HIGHLIGHT]: 1, [CHAT_TOKEN_HOT_HIGHLIGHT]: 2 };
 
 function highlightGet(name) {
 	const registry = globalThis.CSS?.highlights;
@@ -57,6 +61,7 @@ export function chatTokenPainterCreate() {
 			add(element, CHAT_TOKEN_HIGHLIGHT, token.start, token.end);
 			add(element, CHAT_TOKEN_EDGE_HIGHLIGHT, token.start, token.start + BRACE_LENGTH);
 			add(element, CHAT_TOKEN_EDGE_HIGHLIGHT, token.end - BRACE_LENGTH, token.end);
+			if (token.isHot) add(element, CHAT_TOKEN_HOT_HIGHLIGHT, token.start + BRACE_LENGTH, token.end - BRACE_LENGTH);
 		}
 	};
 	return { paint, erase };

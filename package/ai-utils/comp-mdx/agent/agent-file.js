@@ -77,12 +77,22 @@ async function keepOne(file, fileKeep) {
 }
 
 // what a person sends (AgentSession.send's input), its pictures and files kept: a picture of the
-// line and one over the box named by what fileKeep answered; a file over the box (a text, any
-// other) kept as well, so it is read again later. One that was not kept stays as it came: a picture
-// as its data address, a file as its name; failList says which, and why
+// text and one with the message named by what fileKeep answered; a file with the message (a text, any
+// other) kept as well, so it is read again later. ONE ASSET IS KEPT ONCE: a picture of the text is
+// named by its part and by the list of every asset (assetList), both by its id. One that was not kept
+// stays as it came: a picture as its data address, a file as its name; failList says which, and why
 export async function messageFileKeep(input, fileKeep) {
 	if (typeof fileKeep !== 'function' || !input || typeof input !== 'object') return { input, failList: [] };
 	const failList = [];
+	const keptById = new Map();
+	const keep = async (id, file, nameSaid) => {
+		if (id && keptById.has(id)) return keptById.get(id);
+		const kept = await keepOne(file, fileKeep);
+		if (!kept.url) failList.push({ name: nameSaid, message: kept.message });
+		if (id) keptById.set(id, kept);
+		return kept;
+	};
+	const isKeepable = (attach) => (typeof attach?.url === 'string' && attach.url.startsWith('data:')) || Boolean(attach?.blob);
 	const partList = [];
 	for (const part of Array.isArray(input.partList) ? input.partList : []) {
 		const url = part?.type === 'image_url' ? part.image_url?.url : '';
@@ -90,25 +100,36 @@ export async function messageFileKeep(input, fileKeep) {
 			partList.push(part?.type === 'image_url' ? imagePartClean(part, url) : part);
 			continue;
 		}
-		// the box names a picture of the line beside its part (name); the model reads its part alone
+		// the box names a picture of the text beside its part (id, name); the model reads its part alone
 		const mime = url.slice('data:'.length, url.indexOf(';'));
-		const kept = await keepOne({ name: part.name || 'picture', mime, size: 0, url }, fileKeep);
-		if (!kept.url) failList.push({ name: part.name || w('a picture'), message: kept.message });
+		const kept = await keep(part.id, { name: part.name || 'picture', mime, size: 0, url }, part.name || w('a picture'));
 		partList.push(imagePartClean(part, kept.url || url));
 	}
-	const attachList = [];
-	for (const attach of Array.isArray(input.attachList) ? input.attachList : []) {
-		const isKeepable = (typeof attach.url === 'string' && attach.url.startsWith('data:')) || Boolean(attach.blob);
-		if (!isKeepable) {
-			attachList.push(attach);
-			continue;
+	// an asset as a list names it: kept, its file itself (blob) never carried further
+	const listKeep = async (list) => {
+		const result = [];
+		for (const attach of list) {
+			if (!isKeepable(attach)) {
+				result.push(attach);
+				continue;
+			}
+			const kept = await keep(attach.id, fileOfAttach(attach), attach.name || w('a file'));
+			const { blob: _blob, ...rest } = attach;
+			result.push(kept.url ? { ...rest, url: kept.url } : attach);
 		}
-		const kept = await keepOne(fileOfAttach(attach), fileKeep);
-		if (!kept.url) failList.push({ name: attach.name || w('a file'), message: kept.message });
-		const { blob: _blob, ...rest } = attach;
-		attachList.push(kept.url ? { ...rest, url: kept.url } : attach);
-	}
-	return { input: { ...input, ...(Array.isArray(input.partList) ? { partList } : {}), ...(Array.isArray(input.attachList) ? { attachList } : {}) }, failList };
+		return result;
+	};
+	const attachList = await listKeep(Array.isArray(input.attachList) ? input.attachList : []);
+	const assetList = await listKeep(Array.isArray(input.assetList) ? input.assetList : []);
+	return {
+		input: {
+			...input,
+			...(Array.isArray(input.partList) ? { partList } : {}),
+			...(Array.isArray(input.attachList) ? { attachList } : {}),
+			...(Array.isArray(input.assetList) ? { assetList } : {}),
+		},
+		failList,
+	};
 }
 
 // The content of a message with its pictures kept: an image_url part carried as its bytes (a data
