@@ -290,3 +290,31 @@ test('the address of a link is the page itself, or the way in of the target the 
   assert.equal(accountLinkUrlBuild({ token: '', pageUrl: 'https://page.example/' }), '');
   assert.equal(accountLinkUrlBuild({ token: TOKEN, pageUrl: 'nowhere' }), '');
 });
+
+test('the links of an app that asks a second code: the refusal is handed on, and the request sent again once passed', async () => {
+  let isPassed = false;
+  const takenList = [];
+  let answer = true;
+  await fetchRun((url) => (isPassed || url.pathname.endsWith('/revoke')
+    ? { body: { code: 0, message: '', data: { linkList: [], describe: null, link: { linkId: 'k1' } } } }
+    : { body: { code: -7, message: 'the app app-1 asks a second factor', data: { reason: 'mfaStepUpRequired', factorList: ['authenticator'], app: 'app-1' } } }), async (callList) => {
+    const api = accountLinkApiCreate({
+      config: CONFIG, app: 'app-1',
+      credentialGet: async () => ({ code: 0, message: '', data: { token: 'access-1', tokenType: 'Bearer' } }),
+      levelRefusalTake: async (result) => { takenList.push(result.data.reason); isPassed = answer; return answer; },
+    });
+    assert.equal((await api.list()).code, 0);
+    assert.deepEqual(callList.map((call) => call.url), ['https://account.example.com/me/link/list', 'https://account.example.com/me/link/list']);
+    // turned away: the refusal is the answer, sent once
+    isPassed = false;
+    answer = false;
+    const refused = await api.create({ permissionList: ['read'], expire: '7d' });
+    assert.equal(refused.code, -7);
+    assert.equal(refused.data.reason, 'mfaStepUpRequired');
+    assert.equal(callList.filter((call) => call.url.endsWith('/create')).length, 1);
+    assert.deepEqual(takenList, ['mfaStepUpRequired', 'mfaStepUpRequired']);
+    // revoking asks nothing of the session
+    assert.equal((await api.revoke({ linkId: 'k1' })).code, 0);
+    assert.equal(takenList.length, 2);
+  });
+});

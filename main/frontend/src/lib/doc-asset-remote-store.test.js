@@ -845,7 +845,7 @@ test('what a point refuses a link with is the answer, said in words: no credenti
     linkReadOnly: 'This link only reads.',
     accountDisabled: 'The account of this link is disabled.',
     groupRequired: 'The account of this link may not use this service.',
-    linkMfaRequired: 'This link was issued before its account had to use an authenticator app: whoever shared it issues a new one.',
+    linkMfaRequired: 'This link was issued by a session that did not give what is asked now (a second code, or a way to sign in): whoever shared it issues it again.',
     linkDoorOff: 'This service takes no links.',
   };
   for (const [reason, word] of Object.entries(wordByReason)) {
@@ -900,4 +900,38 @@ test('a partition says the auth provider of its storage point, for a component t
   assert.equal(page.objectFrontendStore.partitionProviderRefGet(OBJECT_ID, 'local'), '');
   assert.equal(page.objectFrontendStore.partitionProviderRefGet(OBJECT_ID, 'nowhere'), '');
   page.remoteStore.dispose();
+});
+
+test('a point that asks a second code of the session: the auth layer is handed the refusal, and the call is made again once', async () => {
+  const authStore = authFakeCreate();
+  const takenList = [];
+  let answer = false;
+  let isPassed = false;
+  authStore.levelRefusalTake = async (ref, result) => {
+    takenList.push([ref, result.data.reason, result.data.app]);
+    isPassed = answer;
+    return answer;
+  };
+  const backend = backendFakeCreate();
+  const refusal = { code: -7, message: 'the app notebook asks a second factor', data: { reason: 'mfaStepUpRequired', factorList: ['authenticator'], way: 'password', isAuthenticatorSet: true, app: 'notebook' } };
+  const inner = backend.driver.partitionList;
+  let callCount = 0;
+  backend.driver.partitionList = async (args) => {
+    callCount += 1;
+    return isPassed ? inner(args) : refusal;
+  };
+  const page = await pageCreate({ backend, authStore });
+  authStore.signIn();
+  await settle();
+  // turned away: the refusal is the answer, said once
+  callCount = 0;
+  takenList.length = 0;
+  assert.deepEqual(await page.remoteStore.pointCall('cloud', 'partitionList'), refusal);
+  assert.equal(callCount, 1);
+  assert.deepEqual(takenList, [[PROVIDER_REF, 'mfaStepUpRequired', 'notebook']]);
+  // passed: made again, answered
+  answer = true;
+  callCount = 0;
+  assert.equal((await page.remoteStore.pointCall('cloud', 'partitionList')).code, 0);
+  assert.equal(callCount, 2);
 });

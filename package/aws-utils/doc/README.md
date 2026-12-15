@@ -104,9 +104,11 @@ mode: session
 
 Every auth provider also provides the portal **Accounts** ([the portal Accounts](#the-portal-accounts)): the same console as an app in the whole window.
 
-**Signing in happens inside the page**: a form in steps (user name and password; a new password at the first sign-in; the code of the authenticator app), in the dialog of the page or standing inline. The password goes to Cognito over https and nowhere else. A person chooses whether the session stays on this browser or lasts while the tab does. The steps and the calls are in [the auth contract](auth-contract.md#signing-in-inside-the-page).
+**Signing in happens inside the page**: a form in steps (user name and password, or the user name alone and a code sent to the address where the deployment offers it; a new password at the first sign-in; the code of the authenticator app), in the dialog of the page or standing inline. The password goes to Cognito over https and nowhere else. A person chooses whether the session stays on this browser or lasts while the tab does. The steps and the calls are in [the auth contract](auth-contract.md#signing-in-inside-the-page).
 
-**Registering is a step of the same form**, where the deployment lets people ([the auth contract](auth-contract.md#registering-inside-the-page)): an email and a password, then a link by email that leads back to the page and confirms the address. **Continue with Google** is the one way in that leaves the page ([another identity provider](auth-contract.md#signing-in-through-another-identity-provider)); a person who has an account of the same address is signed in to that account, whichever way they come in by ([one person, one account](auth-contract.md#one-person-one-account)).
+**Registering is a step of the same form**, where the deployment lets people ([the auth contract](auth-contract.md#registering-inside-the-page)): an email and a password (or no password, where the account signs in by a code sent to it), then a link by email that leads back to the page and confirms the address.
+
+**A second code asked of a session** (an app, a rule of a service, the account's own requirement: [what an app asks](auth-contract.md#what-an-app-asks)) is asked in the step-up dialog of the page: the code of the authenticator for apps, a code by email, the authenticator for apps set up (a QR code), or a sign-in again by a way that is let in; then the request is sent again. The mode `session` shows both second codes apart (the code at every sign-in, the authenticator for apps) and what the session began with and gave. **Continue with Google** is the one way in that leaves the page ([another identity provider](auth-contract.md#signing-in-through-another-identity-provider)); a person who has an account of the same address is signed in to that account, whichever way they come in by ([one person, one account](auth-contract.md#one-person-one-account)).
 
 ```text
 comp-mdx/auth/
@@ -115,6 +117,9 @@ comp-mdx/auth/
   cognito-federated.js    signing in through another identity provider of the pool: leaving the page, taking the answer
   AuthSignInModel.js      the state of the sign-in form, step by step
   AuthSignIn.jsx          the form
+  step-up-plan.js         what passes a refusal of the level of a session: the choices a step-up offers (pure)
+  AuthStepUpModel.js      the state of one step-up: a code of the authenticator for apps, a code by email, the setup
+  AuthStepUp.jsx          the step-up, drawn in the step-up dialog of the page
   account-api.js          the client of the account service
   account-link.js         account links: a page opened by a link (its session, its credential), the owner's link api, the address of a link
   AuthAccountModel.js     the state of the two modes and the portal: me, password, MFA, the console

@@ -540,3 +540,101 @@ test('what a link is refused with is said in words, by its reason', () => {
   }
 });
 
+
+// ---------- a second factor asked of a session (doc_page_impl_auth.md#a-second-factor-asked-of-a-session) ----------
+
+const REFUSAL_STEP_UP = { code: -7, message: 'enter a code', data: { reason: 'mfaStepUpRequired', factorList: ['authenticator'], way: 'password', isAuthenticatorSet: true, app: 'cv' } };
+
+function stepUpStoreMake() {
+  const stepUpList = [];
+  const { kind } = kindMake({
+    stepUpModelCreate: (input) => {
+      const model = { refusal: input.refusal, reason: input.reason, title: 'Enter a second code' };
+      stepUpList.push(model);
+      return model;
+    },
+    StepUpComp: () => null,
+  });
+  const store = new DocAuthStore(storesMake(), { kindList: [kind], url: 'https://page.example/' });
+  store.signInDone('frontend:a', { data: { token: 't-1' }, identity: { subject: 's-1', userId: 'u-1' }, keep: 'memory' });
+  return { store, stepUpList };
+}
+
+test('a refusal of the level opens the step-up of the kind, and the requests refused meanwhile wait for it', async () => {
+  const { store, stepUpList } = stepUpStoreMake();
+  const first = store.levelRefusalTake('frontend:a', REFUSAL_STEP_UP);
+  const second = store.levelRefusalTake('frontend:a', { ...REFUSAL_STEP_UP, data: { ...REFUSAL_STEP_UP.data, app: 'map-styles' } });
+  assert.equal(stepUpList.length, 1);
+  assert.equal(store.stepUp.providerRef, 'frontend:a');
+  assert.equal(store.stepUp.refusal.reason, 'mfaStepUpRequired');
+  assert.equal(store.stepUp.refusal.app, 'cv');
+  store.stepUpDone('frontend:a');
+  assert.deepEqual(await Promise.all([first, second]), [true, true]);
+  assert.equal(store.stepUp, undefined);
+});
+
+test('what is no refusal of the level, and a session of a link, are never stepped up', async () => {
+  const { store, stepUpList } = stepUpStoreMake();
+  assert.equal(await store.levelRefusalTake('frontend:a', { code: -8, data: { reason: 'roleRequired' } }), false);
+  assert.equal(await store.levelRefusalTake('frontend:a', { code: -8, data: { reason: 'linkMfaRequired' } }), false);
+  assert.equal(await store.levelRefusalTake('frontend:missing', REFUSAL_STEP_UP), false);
+  store.signInDone('frontend:a', { data: { linkToken: 'l-1' }, identity: { subject: 's-1', link: { linkId: 'k1', permission: 'read', app: 'cv', timeExpire: null } } });
+  assert.equal(await store.levelRefusalTake('frontend:a', REFUSAL_STEP_UP), false);
+  assert.equal(stepUpList.length, 0);
+});
+
+test('a step-up turned away is not asked again of the session, unless the person asks it', async () => {
+  const { store, stepUpList } = stepUpStoreMake();
+  const first = store.levelRefusalTake('frontend:a', REFUSAL_STEP_UP);
+  store.stepUpClose();
+  assert.equal(await first, false);
+  // the same refusal again (a page reading in the background): nothing opens
+  assert.equal(await store.levelRefusalTake('frontend:a', REFUSAL_STEP_UP), false);
+  assert.equal(stepUpList.length, 1);
+  // another refusal is asked
+  const other = store.levelRefusalTake('frontend:a', { code: -8, data: { reason: 'mfaSetupRequired', factorList: ['authenticator'] } });
+  assert.equal(stepUpList.length, 2);
+  store.stepUpClose();
+  assert.equal(await other, false);
+  // the person asks it (a button where the refusal is said)
+  const asked = store.levelRefusalTake('frontend:a', REFUSAL_STEP_UP, { isAsked: true, reason: 'Removing it asks its code first.' });
+  assert.equal(stepUpList.length, 3);
+  assert.equal(stepUpList[2].reason, 'Removing it asks its code first.');
+  assert.equal(store.stepUp.reason, 'Removing it asks its code first.');
+  store.stepUpDone('frontend:a');
+  assert.equal(await asked, true);
+});
+
+test('a session made anew by a step-up keeps the person, and a session of another person is not taken', async () => {
+  const { store } = stepUpStoreMake();
+  const before = store.sessionGet('frontend:a');
+  assert.equal(store.sessionReplace('frontend:a', { data: { token: 't-2' }, identity: { subject: 's-1', name: 'Ada' }, timeExpire: 99 }), true);
+  const after = store.sessionGet('frontend:a');
+  assert.equal(after.data.token, 't-2');
+  assert.equal(after.identity.userId, 'u-1');
+  assert.equal(after.identity.name, 'Ada');
+  assert.equal(after.timeExpire, 99);
+  assert.ok(after.timeSignedIn >= before.timeSignedIn);
+  assert.equal((await store.credentialGet('frontend:a', { consumer: { kind: 'test', id: 't', label: 'Test' } })).data.token, 't-2');
+  assert.equal(store.sessionReplace('frontend:a', { data: { token: 't-3' }, identity: { subject: 's-other' } }), false);
+  assert.equal(store.sessionGet('frontend:a').data.token, 't-2');
+  // signing out ends what was asked of the session
+  const pending = store.levelRefusalTake('frontend:a', REFUSAL_STEP_UP);
+  await store.signOut('frontend:a');
+  assert.equal(await pending, false);
+  assert.equal(store.stepUp, undefined);
+});
+
+test('the ways a place lets a person in by are handed to the sign-in form', () => {
+  const kind = kindMake().kind;
+  const seenList = [];
+  kind.kind.signInModelCreate = (input) => {
+    seenList.push(input.wayList);
+    return {};
+  };
+  const store = new DocAuthStore(storesMake(), { kindList: [kind], url: 'https://page.example/' });
+  void store.signInOpen('frontend:a', { wayList: ['password', 'google'] });
+  store.dialogClose();
+  store.signInModelCreate('frontend:a');
+  assert.deepEqual(seenList, [['password', 'google'], []]);
+});

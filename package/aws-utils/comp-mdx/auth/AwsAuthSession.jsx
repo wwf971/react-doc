@@ -104,6 +104,13 @@ const AwsAuthLink = observer(function AwsAuthLink({ session, consumerList }) {
   );
 });
 
+// what the services make of this session under the requirement of the account (GET /me mfaAccess)
+const MFA_ACCESS_TEXT_BY_ID = {
+  setupRequired: 'Your account admin requires a second code of this account, and it has nothing to give one with yet: our services refuse it until it has. Set up an authenticator app below.',
+  stepUpRequired: 'Your account admin requires a second code of this account, and this session has not given one yet: our services refuse it until it does. Enter the code of your authenticator app.',
+  signInRequired: 'This session began before your account could give its second code (before the requirement, or before its app was turned on): our services refuse it. Sign in again, with the code of the app.',
+};
+
 // what the account service and the user pool say of the person signed in, and what they can change
 const AwsAuthMe = observer(function AwsAuthMe({ model, session, consumerList }) {
   const { me } = model;
@@ -112,40 +119,91 @@ const AwsAuthMe = observer(function AwsAuthMe({ model, session, consumerList }) 
   // the roles the session carries: what a service reads from its credential. the account
   // service may know of a role given since; Read again brings the session up to it
   const roleList = identity.roleList ?? user?.groupList ?? [];
-  const isMfaEnabled = me.isMfaEnabled;
-  // what the services make of this session under the MFA requirement of the account (GET /me)
   const mfaAccess = user?.mfaAccess ?? 'ok';
-  const mfaText = isMfaEnabled === undefined ? 'reading' : isMfaEnabled ? 'on: its code is asked at every sign-in' : 'off';
+  return (
+    <>
+      <div className="aws-auth-section">
+        <div className="aws-auth-fact-list">
+          <AwsAuthFact label="User name" value={user?.userName || identity.userName || '—'} />
+          <AwsAuthFact label="Name" value={user?.name || identity.name || '—'} />
+          <AwsAuthFact label="Email" value={user?.email || identity.email || '—'} />
+          <AwsAuthFact label="User id" value={user?.userId || identity.userId || (me.status === 'loading' ? 'reading' : '—')} title="The id our services keep data under: it stays when another identity is linked to the person" isFigure />
+          <AwsAuthFact label="Roles" value={roleList.length > 0 ? roleList.join(', ') : 'none'} />
+          <AwsAuthFact label="Signs in with" value={signInWayText(user)} title="The identities bound to this one user: whichever a person signs in with, the user id and what is kept under it are the same" />
+          <AwsAuthFact label="Session kept" value={session.keep === 'local' ? 'on this browser, until signing out' : 'while this tab is open'} />
+          <AwsAuthFact label="Used by" value={consumerList.length > 0 ? consumerList.map((one) => one.label).join(', ') : 'nothing on this page yet'} title="Whoever asked this session for a credential on this page" />
+        </div>
+        {MFA_ACCESS_TEXT_BY_ID[mfaAccess] ? <div className="doc-auth-reason" role="status">{MFA_ACCESS_TEXT_BY_ID[mfaAccess]}</div> : null}
+        <div className="aws-auth-message" {...(me.status === 'error' ? { 'data-error': true } : {})}>{me.status === 'error' ? me.message : ''}</div>
+        <div className="aws-auth-button-row">
+          {mfaAccess === 'signInRequired' ? <button type="button" className="doc-button" data-primary onClick={() => void model.signInAgain()}>Sign in again</button> : null}
+          {mfaAccess === 'stepUpRequired' ? <button type="button" className="doc-button" data-primary onClick={() => void model.stepUpOpen()}>Enter a code…</button> : null}
+          <button type="button" className="doc-button" onClick={() => model.passwordOpen()}>Change the password…</button>
+          <button type="button" className="doc-button" disabled={me.status === 'loading'} title="reads the session anew: a role given to the account since it signed in is carried from now on" onClick={() => void model.sessionRenew()}>Read again</button>
+        </div>
+      </div>
+      <AwsAuthSecondCode model={model} />
+    </>
+  );
+});
+
+// the second codes of the account, the two kinds told apart: the code of an authenticator app the
+// pool asks at EVERY sign-in, and the authenticator for apps, asked only where an app or a service
+// asks a second code; and what this session began with and passed
+const AwsAuthSecondCode = observer(function AwsAuthSecondCode({ model }) {
+  const { me, authenticator } = model;
+  const user = me.user;
+  const isMfaEnabled = me.isMfaEnabled;
+  const signInText = isMfaEnabled === undefined ? 'reading' : isMfaEnabled ? 'on: the code of your authenticator app is asked after the password, every time' : 'off';
+  const isSet = user?.isAuthenticatorSet === true;
+  const appText = !user ? 'reading' : isSet
+    ? `set up${user.timeAuthenticatorSet ? ` ${timeTextDisplay(user.timeAuthenticatorSet)}` : ''}: asked only where a second code is needed`
+    : 'not set up';
+  const isChanging = authenticator.isPending || me.status === 'loading';
   return (
     <div className="aws-auth-section">
+      <div className="aws-auth-section-title">Second code</div>
       <div className="aws-auth-fact-list">
-        <AwsAuthFact label="User name" value={user?.userName || identity.userName || '—'} />
-        <AwsAuthFact label="Name" value={user?.name || identity.name || '—'} />
-        <AwsAuthFact label="Email" value={user?.email || identity.email || '—'} />
-        <AwsAuthFact label="User id" value={user?.userId || identity.userId || (me.status === 'loading' ? 'reading' : '—')} title="The id our services keep data under: it stays when another identity is linked to the person" isFigure />
-        <AwsAuthFact label="Roles" value={roleList.length > 0 ? roleList.join(', ') : 'none'} />
-        <AwsAuthFact label="Signs in with" value={signInWayText(user)} title="The identities bound to this one user: whichever a person signs in with, the user id and what is kept under it are the same" />
-        <AwsAuthFact label="Authenticator app" value={user?.isMfaRequired ? `${mfaText}; required by your account admin` : mfaText} />
-        <AwsAuthFact label="Session kept" value={session.keep === 'local' ? 'on this browser, until signing out' : 'while this tab is open'} />
-        <AwsAuthFact label="Used by" value={consumerList.length > 0 ? consumerList.map((one) => one.label).join(', ') : 'nothing on this page yet'} title="Whoever asked this session for a credential on this page" />
+        {user?.isMfaRequired ? <AwsAuthFact label="Required" value={`by your account admin${user.timeMfaRequired ? ` since ${timeTextDisplay(user.timeMfaRequired)}` : ''}`} title="Our services serve this account only with a session that gave a second code" /> : null}
+        <AwsAuthFact label="At every sign-in" value={signInText} title="The authenticator app the user pool asks after the password at every sign-in, through every app" />
+        <AwsAuthFact label="For apps" value={appText} title="An authenticator app kept by the account service: an app, a service or your account admin that asks a second code takes its code, once per session" />
+        <AwsAuthFact label="This session" value={sessionLevelText(user)} title="How this session began, and the second codes it gave since" />
       </div>
-      {mfaAccess !== 'ok' ? (
-        <div className="doc-auth-reason" role="status">
-          {mfaAccess === 'setupRequired'
-            ? 'Your account admin requires an authenticator app of this account: our services refuse it until the app is on. Turn it on below, then sign in again with its code.'
-            : 'This session began before your account could pass MFA (before the requirement, or before its app was turned on): our services refuse it. Sign in again, with the code of the app.'}
+      {authenticator.confirm === 'remove' ? (
+        <div className="aws-auth-confirm-row">
+          <span>Remove the authenticator for apps? Apps that ask a second code will then ask another one, or ask you to set one up again.</span>
+          <button type="button" className="doc-button" data-danger onClick={() => void model.authenticatorRemove()}>Remove</button>
+          <button type="button" className="doc-button" onClick={() => model.authenticatorConfirmSet('')}>Keep it</button>
         </div>
       ) : null}
-      <div className="aws-auth-message" {...(me.status === 'error' ? { 'data-error': true } : {})}>{me.status === 'error' ? me.message : ''}</div>
+      <div className="aws-auth-message" {...(authenticator.isError ? { 'data-error': true } : {})}>{authenticator.message}</div>
       <div className="aws-auth-button-row">
-        {mfaAccess === 'signInRequired' ? <button type="button" className="doc-button" data-primary onClick={() => void model.signInAgain()}>Sign in again</button> : null}
-        <button type="button" className="doc-button" onClick={() => model.passwordOpen()}>Change the password…</button>
-        {isMfaEnabled === false ? <button type="button" className="doc-button" data-primary onClick={() => void model.mfaOpen('session')}>Turn on the authenticator app…</button> : null}
-        <button type="button" className="doc-button" disabled={me.status === 'loading'} title="reads the session anew: a role given to the account since it signed in is carried from now on" onClick={() => void model.sessionRenew()}>Read again</button>
+        {isSet ? (
+          <>
+            <button type="button" className="doc-button" disabled={isChanging} onClick={() => void model.authenticatorSetUp()}>Set up a new one…</button>
+            <button type="button" className="doc-button" disabled={isChanging} onClick={() => model.authenticatorConfirmSet('remove')}>Remove…</button>
+          </>
+        ) : (
+          <button type="button" className="doc-button" disabled={isChanging || !user} title={!user ? 'Waiting for the account service' : ''} onClick={() => void model.authenticatorSetUp()}>Set up an authenticator for apps…</button>
+        )}
+        {isMfaEnabled === false ? <button type="button" className="doc-button" onClick={() => void model.mfaOpen('session')}>Turn on the code at every sign-in…</button> : null}
       </div>
     </div>
   );
 });
+
+// how a session began and what it passed, in plain words (GET /me session)
+const SESSION_WAY_TEXT_BY_ID = { password: 'with the password', emailCode: 'with a code sent to your address', google: 'through Google' };
+const SESSION_FACTOR_TEXT_BY_ID = { authenticator: 'the code of an authenticator app', emailCode: 'a code sent to your address' };
+
+function sessionLevelText(user) {
+  if (!user) return 'reading';
+  const level = user.session;
+  if (!level?.way) return '—';
+  const began = `began ${SESSION_WAY_TEXT_BY_ID[level.way] ?? level.way}`;
+  const passedList = (level.factorList ?? []).map((factor) => SESSION_FACTOR_TEXT_BY_ID[factor] ?? factor);
+  return passedList.length > 0 ? `${began}; gave ${passedList.join(' and ')}` : `${began}; no second code given yet`;
+}
 
 // the ways the account signs in, of the identities the user table has bound to it (GET /me
 // identityList), and which one this session came by
@@ -200,11 +258,12 @@ const AwsAuthPasswordPopup = observer(function AwsAuthPasswordPopup({ model }) {
   );
 });
 
-// the authenticator app turned on: the secret as a QR code and as text, then the first code of the app
+// the authenticator app the pool asks at every sign-in turned on: the secret as a QR code and as
+// text, then the first code of the app
 export const AwsAuthMfaPopup = observer(function AwsAuthMfaPopup({ model, owner = 'session' }) {
   const { mfa } = model;
   return (
-    <PanelPopup panelId={`awsAuthMfa-${owner}`} title="Turn on the authenticator app" isOpen={mfa.isOpen && mfa.owner === owner} onClose={() => model.mfaClose()} className="doc-auth-popup aws-auth-mfa-popup" bodyClassName="doc-auth-popup-body">
+    <PanelPopup panelId={`awsAuthMfa-${owner}`} title="Turn on the code at every sign-in" isOpen={mfa.isOpen && mfa.owner === owner} onClose={() => model.mfaClose()} className="doc-auth-popup aws-auth-mfa-popup" bodyClassName="doc-auth-popup-body">
       <form
         className="doc-auth-form"
         onSubmit={(event) => {

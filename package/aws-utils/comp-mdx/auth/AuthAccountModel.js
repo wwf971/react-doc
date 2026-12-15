@@ -1,6 +1,6 @@
 import { makeAutoObservable, runInAction } from 'mobx';
 import { AUTH_ROLE_ACCOUNT_ADMIN } from '../../../../main/frontend/src/store/DocAuthStore.ts';
-import { accountAdminGet, accountAdminPost, accountMeGet } from './account-api.js';
+import { accountAdminGet, accountAdminPost, accountAuthenticatorPost, accountMeGet } from './account-api.js';
 import { cognitoMfaBegin, cognitoMfaConfirm, cognitoMfaUriBuild, cognitoPasswordChange, cognitoUserGet } from './cognito-api.js';
 
 // The state of the modes of one Cognito auth provider (AwsAuthSession, AwsAuthAdmin): what the
@@ -11,7 +11,10 @@ import { cognitoMfaBegin, cognitoMfaConfirm, cognitoMfaUriBuild, cognitoPassword
 //
 //   me         the person as our services know them (GET /me), and what the pool says of MFA
 //   password   the dialog changing the password
-//   mfa        the dialog turning on the authenticator app: the secret, the code typed
+//   mfa        the dialog turning on the authenticator app asked at every sign-in: the secret, the code typed
+//   authenticator   the authenticator for apps (asked only where something asks a second code): set up
+//              and removed through the step-up of the kind (the dialog of the auth layer), its question
+//              and what the last change answered
 //   admin      the console: users, requests, roles (the groups of the pool), the user chosen, the
 //              form open, the question open
 
@@ -31,8 +34,12 @@ export class AuthAccountModel {
     status: 'idle', reason: '', message: '', userList: [], requestList: [], groupList: [],
     userIdSelected: '', confirm: '', action: { status: 'idle', message: '', isError: false }, form: formEmpty(),
   };
+  // the authenticator for apps: the question open ('remove'), a change on its way, what it answered
+  authenticator = { confirm: '', isPending: false, message: '', isError: false };
   // the person the state above was read for: read again when another one signs in
   subjectLoaded = '';
+  // the session the console last offered a step-up for (its time of sign-in): offered once per session
+  levelStepUpTried = 0;
 
   constructor({ authStore, providerRef }) {
     this.authStore = authStore;
@@ -78,6 +85,7 @@ export class AuthAccountModel {
     if (subject === this.subjectLoaded) return;
     this.subjectLoaded = subject;
     this.me = { status: 'idle', message: '', user: undefined, isMfaEnabled: undefined };
+    this.authenticator = { confirm: '', isPending: false, message: '', isError: false };
     this.admin = { ...this.admin, status: 'idle', reason: '', message: '', userList: [], requestList: [], groupList: [], userIdSelected: '', confirm: '', form: formEmpty() };
     if (subject && !this.isLinkSession) void this.meLoad();
   }
@@ -108,6 +116,79 @@ export class AuthAccountModel {
       };
       if (user?.userId) this.authStore.identitySet(this.providerRef, { userId: user.userId, ...(user.name ? { name: user.name } : {}), ...(user.email ? { email: user.email } : {}) });
     });
+  }
+
+  // ---------- a second code of the session ----------
+
+  // how this session began, as the account service said it ('' before it answered)
+  get sessionWay() {
+    return String(this.me.user?.session?.way ?? '');
+  }
+
+  // a refusal of the level of the session as a service would answer it, for the step-up of the kind
+  levelRefusalBuild(reason, patch = {}) {
+    const user = this.me.user ?? {};
+    return {
+      code: reason === 'mfaSetupRequired' ? -8 : -7,
+      message: '',
+      data: {
+        reason, factorList: ['authenticator'], way: this.sessionWay,
+        isAuthenticatorSet: user.isAuthenticatorSet === true, isAuthenticatorAtSignIn: user.isMfaEnabled === true, ...patch,
+      },
+    };
+  }
+
+  // the requirement of the account asks a code this session can pass now (mfaAccess stepUpRequired):
+  // the step-up of the kind asks it, then the account is read again
+  async stepUpOpen() {
+    const isPassed = await this.authStore.levelRefusalTake(this.providerRef, this.levelRefusalBuild('mfaStepUpRequired'), { isAsked: true });
+    if (isPassed) await this.meLoad();
+  }
+
+  authenticatorConfirmSet(confirm) {
+    this.authenticator = { ...this.authenticator, confirm, message: '', isError: false };
+  }
+
+  // an authenticator for apps set up (or a new one in the place of the one the account has): the
+  // step-up of the kind does it, asking first what the account service asks before (a code by email,
+  // the code of the one it has)
+  async authenticatorSetUp() {
+    const isReplacing = this.me.user?.isAuthenticatorSet === true;
+    this.authenticator = { confirm: '', isPending: false, message: '', isError: false };
+    const isPassed = await this.authStore.levelRefusalTake(this.providerRef, this.levelRefusalBuild('mfaSetupRequired', { isAuthenticatorSet: false }), {
+      isAsked: true,
+      reason: isReplacing
+        ? 'A new authenticator app takes the place of the one your account has.'
+        : 'An authenticator app for the apps that ask a second code.',
+    });
+    if (!isPassed) return;
+    runInAction(() => {
+      this.authenticator = { ...this.authenticator, message: 'The authenticator app is set up: this session passed it.' };
+    });
+    await this.meLoad();
+  }
+
+  // the account has no authenticator for apps any more. a session that passed it asks it: one that
+  // did not is asked its code first (the step-up of the kind)
+  async authenticatorRemove() {
+    if (this.authenticator.isPending) return;
+    this.authenticator = { confirm: '', isPending: true, message: '', isError: false };
+    const send = async () => {
+      const credential = await this.tokenGet();
+      return credential.code === 0 ? accountAuthenticatorPost(this.config, credential.data.token, 'remove') : credential;
+    };
+    let result = await send();
+    if (result.code === -8 && result.data?.reason === 'authenticatorProofRequired') {
+      const isPassed = await this.authStore.levelRefusalTake(this.providerRef, this.levelRefusalBuild('mfaStepUpRequired', { isAuthenticatorSet: true }), {
+        isAsked: true, reason: 'Removing the authenticator app asks its code first.',
+      });
+      result = isPassed ? await send() : { code: -1, message: 'It was not removed: its code was not given.', data: null };
+    }
+    runInAction(() => {
+      this.authenticator = { confirm: '', isPending: false, message: result.code === 0 ? 'The authenticator app was removed from the account.' : result.message, isError: result.code !== 0 };
+      if (result.code === 0 && result.data?.user && this.me.user) this.me = { ...this.me, user: { ...this.me.user, ...result.data.user } };
+    });
+    if (result.code === 0) await this.meLoad();
   }
 
   // a session our services refuse for the MFA requirement of the account: it is replaced by a sign-in
@@ -254,6 +335,14 @@ export class AuthAccountModel {
     ]);
     runInAction(() => {
       const failure = [userResult, requestResult, groupResult].find((result) => result.code !== 0);
+      // the session does not pass what the account asks of it (its requirement): the step-up of the
+      // kind is offered, and the console read again once it is passed
+      if (failure && this.levelStepUpTried !== this.session.timeSignedIn) {
+        this.levelStepUpTried = this.session.timeSignedIn;
+        void this.authStore.levelRefusalTake(this.providerRef, failure).then((isPassed) => {
+          if (isPassed) void this.adminLoad();
+        });
+      }
       if (failure) {
         this.admin = {
           ...this.admin, status: failure.code === -8 ? 'refused' : 'error', reason: failure.code === -8 ? String(failure.data?.reason ?? '') : '',

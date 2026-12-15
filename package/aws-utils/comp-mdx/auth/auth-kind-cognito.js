@@ -1,9 +1,11 @@
 import { cognitoRefresh, cognitoSignOut, cognitoSignUpConfirm, identityOfTokensGet } from './cognito-api.js';
-import { accountPolicyTake } from './account-api.js';
+import { accountAuthOfStatusRead, accountPolicyTake, accountStatusGet } from './account-api.js';
 import { federatedReturnRead, federatedReturnTake } from './cognito-federated.js';
 import { accountLinkApiCreate, accountLinkUrlBuild, linkCredentialGet, linkReturnRead, linkReturnTake, linkSessionCheck } from './account-link.js';
 import { AuthSignInModel } from './AuthSignInModel.js';
 import { AuthSignIn } from './AuthSignIn.jsx';
+import { AuthStepUpModel } from './AuthStepUpModel.js';
+import { AuthStepUp } from './AuthStepUp.jsx';
 
 // The auth kind cognito (contract: doc/auth-contract.md; what a kind is: react-doc
 // main/doc_page_impl_auth.md#auth-kinds-of-a-package). The auth layer of the page calls it for a
@@ -114,8 +116,14 @@ export const authKindCognito = {
     if (data?.refreshToken) await cognitoSignOut(config, data);
   },
 
-  signInModelCreate: ({ provider, authStore, intent, notice, policy, isSignUpOffered }) => new AuthSignInModel({ provider, authStore, intent, notice, policy, isSignUpOffered }),
+  signInModelCreate: ({ provider, authStore, intent, notice, policy, isSignUpOffered, wayList }) => new AuthSignInModel({ provider, authStore, intent, notice, policy, isSignUpOffered, wayList }),
   SignInComp: AuthSignIn,
+
+  // what a backend asked of the session signed in beyond who it is (doc/auth-contract.md#what-an-app-asks):
+  // the code of the authenticator for apps, a code sent to the address, the authenticator set up, or a
+  // sign-in again by a way that is let in. opened by the auth layer in its step-up dialog
+  stepUpModelCreate: ({ provider, authStore, refusal, reason }) => new AuthStepUpModel({ provider, authStore, refusal, reason }),
+  StepUpComp: AuthStepUp,
 
   // a session is a session of a user pool and the app client a page signs in with, whichever
   // object of whichever doc page names them: a person who signed in at one page of an address
@@ -150,13 +158,17 @@ export const authKindCognito = {
     // a link of an account: its account service says what it opens
     if (data.type === 'link') return linkReturnTake({ provider, data, authStore });
     if (data.type === 'confirm') {
-      // the link of a confirmation email names the app client it was sent for
-      if (data.clientId !== config.clientId) return { code: CODE_NOT_MINE, message: 'the link is of another user pool' };
+      // a registration is confirmed through the sign-up client of the pool (the status of the account
+      // service names it); the link names the client a page signs in with, or that one
+      const auth = config.accountApiUrl ? accountAuthOfStatusRead(config, await accountStatusGet(config)) : accountAuthOfStatusRead(config, undefined);
+      if (data.clientId !== config.clientId && data.clientId !== auth.clientIdSignUp) return { code: CODE_NOT_MINE, message: 'the link is of another user pool' };
       const field = { userName: data.userName, email: data.userName };
       if (!data.userName || !data.code) return { code: -1, message: 'The link is not whole: open it from the email again.', data: { notice: { text: 'The link is not whole: open it from the email again.', isError: true } } };
-      const result = await cognitoSignUpConfirm(config, data.userName, data.code);
+      const result = await cognitoSignUpConfirm(config, data.userName, data.code, auth.clientIdSignUp);
       if (result.code !== 0) return { code: result.code, message: result.message, data: { notice: { text: result.message, isError: true, field } } };
-      const text = result.data.isAlready ? 'The address of this account is confirmed already: sign in.' : 'Your email address is confirmed: sign in.';
+      // an account registered without a password signs in by a code sent to its address
+      const how = auth.wayList.includes('emailCode') ? ' (with your password, or by a code sent to your address)' : '';
+      const text = result.data.isAlready ? `The address of this account is confirmed already: sign in${how}.` : `Your email address is confirmed: sign in${how}.`;
       return { code: 0, message: text, data: { notice: { text, field } } };
     }
     if (data.type === 'federated') {
@@ -173,6 +185,6 @@ export const authKindCognito = {
 
   // the links of an account (@react-doc/backend_remote/account-link/doc/README.md): what its owner
   // manages them with, for one app, and the address of one
-  linkApiCreate: ({ config, credentialGet, app }) => accountLinkApiCreate({ config, credentialGet, app }),
+  linkApiCreate: ({ config, credentialGet, app, levelRefusalTake }) => accountLinkApiCreate({ config, credentialGet, app, levelRefusalTake }),
   linkUrlBuild: ({ link, pageUrl, gate }) => accountLinkUrlBuild({ token: link?.key || link?.token || '', pageUrl, gate }),
 };

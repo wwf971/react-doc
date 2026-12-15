@@ -368,7 +368,7 @@ GET  /product/list                              { productList }
 GET  /product/get         ?productId            { product, targetList }
 POST /product/create      { name?, says?, note? }                               { product }
 POST /product/meta/set    { productId, name?, says?, note? }                    { product }
-POST /product/permission/set { productId, permission: { role } }                { product }
+POST /product/permission/set { productId, permission: { role, app? } }         { product }
 POST /product/part/set    { productId, partList: [{ path, deploymentId }] }     { product }
 POST /product/entry/set   { productId, entry: { portalId } }                    { product }
 POST /product/gate/set    { productId, gateList: [{ key, title?, says?, intent, policy?, isDefault? }] }
@@ -378,7 +378,8 @@ POST /product/delete      { productId }         {}
 POST /product/upgrade     { productId }         { product }
 
 product = { productId, name, says, note,
-            permission: { role },               the role an account holds to be let in ("": nobody but its owner)
+            permission: { role,                 the role an account holds to be let in ("": nobody but its owner)
+                          app },                the app of the shared config whose pages it shows ("": none)
             partList: [{ path, deploymentId, deploymentName, isEntry,
                          buildReady: buildBrief | null,
                          pin }],                 what its deployment builds of its doc pages
@@ -394,6 +395,7 @@ product = { productId, name, says, note,
 - **Every route that changes a product asks for the level `system`** of the access rules (`-8` `roleRequired` with `level: "system"`): a product lets other accounts in. Reading is the account's.
 - **`product/create`** makes a product at once: no part, no role, no way in. It is placed nowhere yet.
 - **`permission.role`** is one role of the [auth layer](../../../main/doc_page_impl_auth.md#accounts-and-roles), by its name. The service keeps no list of who holds it: an account says its roles with its credential. A change holds at every target of the product within seconds, and turns every cookie given before it away.
+- **`permission.app`** names an [app of the shared config](../../config/doc/README.md#apps) (`access.appByName`; lower case letters, digits, `. _ -`; `""` for none; left out of a request: kept as it is). The way in asks what that app asks of the session that enters, and of the session that issued a link that enters ([what a target answers](#what-a-target-answers)). A change turns every cookie given before it away, as one of the role does. An app the shared config has not asks nothing more than the role, and the check says so (`appUnknown`).
 - **`partList`** is the whole list: each a deployment of the account (`-3` otherwise) at a **path** of the product's address: `""` for the entry part, else one word (`guide`: lower case letters, digits, `-`). Two parts at one path, and a path that is a way in or `__gate`, are `-1`. A part is named, and held: its deployment is not removed while the product names it. A change of the parts shows with the next release.
 - **`entry.portalId`** is a [portal](../../../main/doc_page_impl_portal.md) of the entry part, as its check lists them (`docPage:{alias}/doc`: the documents of one of its doc pages; `frontend:{objectId}/{name}`: an app). It decides where the bare address of a target leads, at once and without a build.
 - **`gateList`** is the whole list of the [ways in](#the-ways-in-of-a-product). A product with none has the plain one.
@@ -434,7 +436,7 @@ check = { productId, isPlaceable,
 ```
 
 - **`isPlaceable`** is false when a release would have nothing to open: no entry part, a part whose deployment is gone, a part with no build that was built.
-- **What does not agree is said, and stops nothing**: no role (`noRole`: only the owner is let in), a way in that names a policy the backend has not (`policyUnknown`) or one that does not give the role (`policyRoleNotGiven`: a person registers there and is not let in), an entry portal the entry part does not list (`entryUnknown`).
+- **What does not agree is said, and stops nothing**: no role (`noRole`: only the owner is let in), a way in that names a policy the backend has not (`policyUnknown`) or one that does not give the role (`policyRoleNotGiven`: a person registers there and is not let in), an entry portal the entry part does not list (`entryUnknown`), an app the shared config has not (`appUnknown`: the way in asks nothing more than the role).
 - **`policyList` is empty where the backend has no shared config**; a role is then typed, and given by an account admin.
 
 ## What a target answers
@@ -467,10 +469,14 @@ GET  /gate/info    ?key | ?host  &gate?     anybody
 POST /gate/enter   { key, gate? }           a visitor signed in
                    { token, cookieName, maxAgeSec, audience }
 
-  -> the visitor may see it (the audience table above;        the token
-     a product: it holds the role, or is its owner)
-  -> else                                                     -8  notInAudience
-                                                              data: { audience, role?, policy? }
+  -> the visitor may not see it (the audience table above;   -8  notInAudience
+     a product: it holds the role, or is its owner)               data: { audience, role?, policy? }
+  -> a product that names an app: the session does not        -7  wayNotAllowed | mfaStepUpRequired |
+     meet what the app asks (the shared config, apps)             mfaSignInRequired
+                                                              -8  mfaSetupRequired
+                                                              data: { factorList?, way, isAuthenticatorSet?,
+                                                                      isAuthenticatorAtSignIn?, wayList?, app }
+  -> else                                                     the token
 
 POST /gate/link/enter   { key, token }      anybody: token is the token of an account link
                    { token, cookieName, maxAgeSec, audience }      what /gate/enter answers
@@ -480,16 +486,19 @@ POST /gate/link/enter   { key, token }      anybody: token is the token of an ac
   -> its account must use MFA, and the session that           -8  linkMfaRequired
      issued the link had not passed it
   -> key is no target that shows a product                    -3
-  -> its account is the owner of the product, or holds        the token, of that account; it ends
-     the role of the product now                              with the link at the latest
-  -> else                                                     -8  notInAudience
-                                                              data: { audience, role, policy: "" }
+  -> its account is not the owner of the product, nor holds   -8  notInAudience
+     the role of the product now                                  data: { audience, role, policy: "" }
+  -> the product names an app, and the session that issued    -8  linkMfaRequired
+     the link did not meet what the app asks                      data: { app }
+  -> else                                                     the token, of that account; it ends
+                                                              with the link at the latest
 ```
 
 `key` is the key of a target; `host` a name [given to one](#addresses-and-domains), for a way in that has no key in its address. `name` is the name of the deployment placed there, or of the product. `/gate/info` of a target that shows nothing is `-3`.
 
 - **`policy` of a refusal** is the sign-up policy of the way in asked for, when it names one: what the page may ask the account service for, once, before it asks to enter again ([ways in](../../product/doc/README.md#ways-in)). The deployment service gives no role.
 - **The page of the way in is one page for every target.** For a product it says the product and the way in asked for, and stands the sign-in form in the page, opened as the way in says.
+- **What the app of a product asks is asked at its way in** ([what an app asks](../../../package/aws-utils/doc/auth-contract.md#what-an-app-asks)): the page steps up the session as the refusal says (a code of the authenticator for apps, a code sent to the address) and asks `/gate/enter` again; a session that can pass nothing now signs in again. The owner is asked it too. A link is let in where the session that issued it would have been: it keeps that session's level.
 - **`/gate/link/enter` lets a visitor in as the account that issued the link**, without signing in ([account links](../../account-link/doc/README.md#the-deployment-service-a-product)): a link that is active, whatever it gives (`read` or `edit` says what the services behind the pages answer, not who sees the pages), of an account the product lets in. The roles are those the account holds now, read where accounts are kept: a link carries no token that says them. `maxAgeSec` is `gate.tokenExpireSec`, or what is left of the link when that is less; a link revoked after it was let in is refused by every service at once, and its cookie of the pages lasts until its own end. The refusal offers no sign-up policy: a link registers nobody. It is the one route a link opens here: the service has no link door.
 
 ## Addresses and domains

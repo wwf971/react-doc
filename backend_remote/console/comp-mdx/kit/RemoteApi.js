@@ -6,7 +6,7 @@
 // It knows no backend: a service is a url, and a credential is whatever the auth layer of the page
 // hands out for it.
 //
-//   remoteApiCreate({ url, credentialGet?, clientInstanceIdGet?, fetchFn?, word? })
+//   remoteApiCreate({ url, credentialGet?, clientInstanceIdGet?, fetchFn?, word?, levelRefusalTake? })
 //     url                  the service
 //     credentialGet        () -> { code, message, data: { token, tokenType?, pathPrefix? } } of the auth
 //                          layer; absent for a service that asks for no account (auth.kind "none" in
@@ -18,6 +18,10 @@
 //                          (-8 linkDoorOff)
 //     clientInstanceIdGet  () -> the id of this running page, sent where the service takes it
 //     word                 the service in a message ("code service")
+//     levelRefusalTake     (result) -> Promise<boolean>: a request refused with a reason (-7, -8) handed on,
+//                          true when the session now passes what was asked (a second code, a way it began:
+//                          the auth layer's levelRefusalTake, react-doc main/doc_page_impl_auth.md
+//                          #a-second-factor-asked-of-a-session); the request is then sent once more
 //   -> { url, request(method, route, args, { isPublic }), get(route), post(route), statusGet() }
 //
 // What a platform answers before the service runs (a 401 of a gateway, a 429) has another shape: it
@@ -53,7 +57,7 @@ function answerOfStatus(status, word) {
 	return { code: -1, message: `the ${word} answered ${status} without a result`, data: null };
 }
 
-export function remoteApiCreate({ url, credentialGet, clientInstanceIdGet, fetchFn, word = 'service' }) {
+export function remoteApiCreate({ url, credentialGet, clientInstanceIdGet, fetchFn, word = 'service', levelRefusalTake }) {
 	const base = String(url ?? '').replace(/\/+$/, '');
 	const send = fetchFn ?? ((...argList) => fetch(...argList));
 	let statusPromise = null;
@@ -102,11 +106,21 @@ export function remoteApiCreate({ url, credentialGet, clientInstanceIdGet, fetch
 		return { code: payload.code, message: String(payload.message ?? ''), data: payload.data ?? null };
 	};
 
+	// a request refused for what it asks of the session (a second code, a way it began) is handed to
+	// whoever can have it passed, and sent once more when it was: a refused request did nothing. which
+	// refusals those are is theirs to say (a link is never stepped up: answered false)
+	const requestStepped = async (method, route, args = {}, option = {}) => {
+		const result = await request(method, route, args, option);
+		if (option.isPublic || typeof levelRefusalTake !== 'function') return result;
+		if ((result.code !== CODE_NOT_SIGNED_IN && result.code !== CODE_NOT_ALLOWED) || !result.data?.reason) return result;
+		return (await levelRefusalTake(result)) ? request(method, route, args, option) : result;
+	};
+
 	const api = {
 		url: base,
-		request,
-		get: (route) => (args) => request('GET', route, args),
-		post: (route) => (args) => request('POST', route, args),
+		request: requestStepped,
+		get: (route) => (args) => requestStepped('GET', route, args),
+		post: (route) => (args) => requestStepped('POST', route, args),
 		// what the service is; asked once, and again after a failure
 		statusGet: () => {
 			if (!statusPromise) {

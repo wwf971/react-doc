@@ -100,6 +100,8 @@ may it make an instance of THIS template?      the audience of the template
                                                + an allowance of the account
 how many may it hold?                          instanceCountMax of the template, or of an
                                                allowance; one where the template says single
+what does the session reaching it pass?        what an app asks, where an app of the shared
+                                               config names the template (access.appByName)
 ```
 
 **The audience** of a template is set by whoever runs the backend:
@@ -121,6 +123,7 @@ service/*:           { instanceCountMax: 1 }                    # every template
 - **A role of a product opens a service the same way it opens the product.** A template whose audience lists the role `product-livestream` is used by whoever registered at a way in of that product: the sign-up policy gives the role, and the role is in the audience. Nothing of the service knows the product.
 - **What an account may is kept with the account; what it holds is counted where it is held.** The subsystem counts the instances of the account when it is asked, and every template answered to an account says `usage: { isAllowed, instanceCount, instanceCountMax }`.
 - **A template an account may not use is not shown to it.** Its instances made before stay, and work.
+- **An app may make a template its data** ([apps](../../config/doc/README.md#apps): `data.templateList`): every instance of it, and every call to one, is then asked what the app asks of the session that reaches it (a way it began, a second factor), at every door, and the providers are handed the level of that session to ask the same of what they keep ([what an app asks](remote-service-contract.md#what-an-app-asks)). Who may use a template and what a session must pass to reach an instance are two questions: an account the audience lets in is still asked the factor.
 
 ## One instance, or several
 

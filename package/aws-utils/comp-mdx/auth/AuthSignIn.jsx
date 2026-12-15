@@ -1,4 +1,5 @@
 import { observer } from 'mobx-react-lite';
+import { SegmentedControl } from '@wwf971/react-comp-misc';
 
 // The sign-in form of the kind cognito (contract: doc/auth-contract.md#signing-in-inside-the-page,
 // #registering-inside-the-page), drawn in the dialog of the page's auth layer or inline
@@ -12,13 +13,30 @@ export const AuthSignIn = observer(function AuthSignIn({ model }) {
     void model.submit();
   };
   const step = STEP_BY_ID[model.step] ?? STEP_BY_ID.credential;
+  const of = (value) => (typeof value === 'function' ? value(model) : value);
+  const submitLabel = of(step.submitLabel);
   // another identity provider is a way in beside the fields: at signing in and at registering
   const federatedList = model.step === 'credential' || model.step === 'signUp' ? model.federatedList : [];
+  // a code sent to the address, beside the password: a way in under the fields too
+  const isEmailCodeWay = model.step === 'credential' && model.isPasswordShown && !model.isPasswordAsked && model.isEmailCodeOffered;
+  const isWayRuled = federatedList.length > 0 || isEmailCodeWay;
   return (
     <form className="doc-auth-form" data-step={model.step} onSubmit={submitHandle} autoComplete="on">
-      <div className="doc-auth-title">{step.title}</div>
-      <div className="doc-auth-note">{typeof step.note === 'function' ? step.note(model) : step.note}</div>
-      {step.fieldList.map((field) => <AuthField key={field.key} model={model} field={field} />)}
+      <div className="doc-auth-title">{of(step.title)}</div>
+      <div className="doc-auth-note">{of(step.note)}</div>
+      {model.step === 'signUp' && model.signUpWayList.length > 1 ? (
+        <div className="doc-auth-field">
+          <span className="doc-auth-field-label">Sign in with</span>
+          <SegmentedControl
+            data={{ valueSelected: model.signUpWay, segList: [{ value: 'password', labelText: 'A password' }, { value: 'emailCode', labelText: 'A code by email' }] }}
+            config={{ isDisabled: model.isPending, widthModeSegment: 'auto' }}
+            onEvent={(eventType, eventData) => {
+              if (eventType === 'valueSelectedChange') model.fieldSet('signUpWayChosen', eventData.valueSelected);
+            }}
+          />
+        </div>
+      ) : null}
+      {of(step.fieldList).map((field) => <AuthField key={field.key} model={model} field={field} />)}
       {model.step === 'credential' ? (
         <label className="doc-auth-check" title="Checked: still signed in after the browser is closed. Unchecked: signed in while this tab is open.">
           <input type="checkbox" checked={model.isKept} onChange={(event) => model.fieldSet('isKept', event.target.checked)} />
@@ -27,12 +45,21 @@ export const AuthSignIn = observer(function AuthSignIn({ model }) {
       ) : null}
       <div className="doc-auth-message" {...(model.isError ? { 'data-error': true } : {})}>{model.message}</div>
       <div className="doc-auth-button-row">
-        {step.submitLabel ? <button type="submit" className="doc-button" {...(step.isSubmitPlain ? {} : { 'data-primary': true })} disabled={model.isPending}>{model.isPending ? 'Working…' : step.submitLabel}</button> : null}
+        {submitLabel ? <button type="submit" className="doc-button" {...(step.isSubmitPlain ? {} : { 'data-primary': true })} disabled={model.isPending}>{model.isPending ? 'Working…' : submitLabel}</button> : null}
         {model.step !== 'credential' ? <button type="button" className="doc-button" disabled={model.isPending} onClick={() => model.stepSet('credential')}>{step.backLabel ?? 'Back to sign in'}</button> : null}
       </div>
-      {federatedList.length > 0 ? (
+      {isWayRuled ? (
         <>
           <div className="doc-auth-way-rule">or</div>
+          {isEmailCodeWay ? (
+            <button
+              type="button" className="doc-auth-way" data-way="emailCode" disabled={model.isPending}
+              title="No password: a code is sent to the address of the account, and you type it here."
+              onClick={() => void model.run(() => model.emailCodeStart())}
+            >
+              Email me a code
+            </button>
+          ) : null}
           {federatedList.map((one) => (
             <button
               key={one.id} type="button" className="doc-auth-way" data-way={one.way}
@@ -44,6 +71,11 @@ export const AuthSignIn = observer(function AuthSignIn({ model }) {
             </button>
           ))}
         </>
+      ) : null}
+      {model.step === 'emailCode' ? (
+        <div className="doc-auth-link-row">
+          <button type="button" className="doc-auth-link" disabled={model.isPending} onClick={() => void model.emailCodeResend()}>Send a new code</button>
+        </div>
       ) : null}
       {model.step === 'credential' ? (
         <div className="doc-auth-link-row">
@@ -79,15 +111,24 @@ const FIELD_PASSWORD_NEW_LIST = [
   { key: 'passwordNewRepeat', label: 'Once more', type: 'password', autoComplete: 'new-password' },
 ];
 
+const FIELD_USER_NAME = { key: 'userName', label: 'User name', name: 'username', autoComplete: 'username', isFocused: true };
+const FIELD_PASSWORD = { key: 'password', label: 'Password', type: 'password', name: 'password', autoComplete: 'current-password' };
+
 const STEP_BY_ID = {
   credential: {
     title: 'Sign in',
-    note: 'The password goes to Amazon Cognito and nowhere else; this page keeps the session it answers.',
+    // no password field where a code sent to the address is the one way in here
+    note: (model) => (model.isPasswordShown
+      ? 'The password goes to Amazon Cognito and nowhere else; this page keeps the session it answers.'
+      : 'No password: a code is sent to the address of the account, and you type it here. Amazon Cognito sends it and checks it.'),
+    submitLabel: (model) => (model.isPasswordShown ? 'Sign in' : 'Email me a code'),
+    fieldList: (model) => (model.isPasswordShown ? [FIELD_USER_NAME, FIELD_PASSWORD] : [FIELD_USER_NAME]),
+  },
+  emailCode: {
+    title: 'Enter the code from your email',
+    note: (model) => `A code was sent to ${model.emailDestination || 'the address of the account'}. Type it here; it works for a few minutes.`,
     submitLabel: 'Sign in',
-    fieldList: [
-      { key: 'userName', label: 'User name', name: 'username', autoComplete: 'username', isFocused: true },
-      { key: 'password', label: 'Password', type: 'password', name: 'password', autoComplete: 'current-password' },
-    ],
+    fieldList: [{ key: 'code', label: 'Code', isCode: true, autoComplete: 'one-time-code', isFocused: true }],
   },
   passwordNew: {
     title: 'Choose a password',
@@ -115,19 +156,23 @@ const STEP_BY_ID = {
   },
   signUp: {
     title: 'Create an account',
-    note: 'The account is its email address. An email with a link is sent to it: the account is used once that link was opened. The password goes to Amazon Cognito and nowhere else.',
+    note: (model) => (model.signUpWay === 'password'
+      ? 'The account is its email address. An email with a link is sent to it: the account is used once that link was opened. The password goes to Amazon Cognito and nowhere else.'
+      : 'The account is its email address, with no password: each time you sign in, a code is sent to it. First an email with a link is sent: the account is used once that link was opened.'),
     submitLabel: 'Create the account',
     backLabel: 'I have an account',
-    fieldList: [
+    fieldList: (model) => [
       { key: 'email', label: 'Email', type: 'email', name: 'email', autoComplete: 'username', isFocused: true },
       { key: 'name', label: 'Name', autoComplete: 'name' },
-      { key: 'passwordNew', label: 'Password', type: 'password', autoComplete: 'new-password' },
-      { key: 'passwordNewRepeat', label: 'Once more', type: 'password', autoComplete: 'new-password' },
+      ...(model.signUpWay === 'password' ? [
+        { key: 'passwordNew', label: 'Password', type: 'password', autoComplete: 'new-password' },
+        { key: 'passwordNewRepeat', label: 'Once more', type: 'password', autoComplete: 'new-password' },
+      ] : []),
     ],
   },
   signUpSent: {
     title: 'Open the link of the email',
-    note: (model) => `An email was sent to ${model.email || 'the address of the account'}. Open its link: it comes back to this page, confirms the address, and lets you sign in. It works for 24 hours.`,
+    note: (model) => `An email was sent to ${model.email || 'the address of the account'}. Open its link: it comes back to this page, confirms the address, and lets you sign in${model.signUpWay === 'emailCode' ? ' with a code sent to it' : ''}. It works for 24 hours.`,
     submitLabel: 'Send the email again',
     isSubmitPlain: true,
     fieldList: [],

@@ -179,3 +179,59 @@ test('the storage driver: the client instance sent where the service takes it; a
     globalThis.WebSocket = WebSocketReal;
   }
 });
+
+test('a ticket refused for what a space of an app asks of the session is handed on, and asked again once it was passed', async () => {
+  const { SocketFake, socketList } = socketClassFake();
+  const timer = timerFake();
+  const refusal = { code: -7, message: 'the app notebook asks a second factor', data: { reason: 'mfaStepUpRequired', factorList: ['authenticator'], app: 'notebook' } };
+  let isPassed = false;
+  let ticketCount = 0;
+  const takenList = [];
+  let answer = true;
+  const channelOf = () => notifyChannelCreate({
+    label: 'Cloud',
+    ticketGet: async () => { ticketCount += 1; return isPassed ? ticketOk() : refusal; },
+    ticketRefusalTake: async (result) => { takenList.push(result.data.reason); isPassed = answer; return answer; },
+    WebSocketClass: SocketFake,
+    timer,
+  });
+  const channel = channelOf();
+  channel.open();
+  await settle();
+  assert.deepEqual(takenList, ['mfaStepUpRequired']);
+  assert.equal(ticketCount, 2);
+  assert.equal(socketList.length, 1);
+  channel.close();
+  // turned away: refused, and not asked again
+  isPassed = false;
+  answer = false;
+  ticketCount = 0;
+  const refused = channelOf();
+  refused.open();
+  await settle();
+  assert.equal(refused.stateGet().status, 'refused');
+  assert.equal(ticketCount, 1);
+  assert.equal(socketList.length, 1);
+});
+
+test('a topic heard only from a ticket naming it: the channel is opened anew with a new ticket', async () => {
+  const { SocketFake, socketList } = socketClassFake();
+  const timer = timerFake();
+  let ticketCount = 0;
+  const channel = notifyChannelCreate({
+    label: 'Cloud',
+    ticketGet: async () => { ticketCount += 1; return ticketOk(String(ticketCount).repeat(32).slice(0, 32)); },
+    WebSocketClass: SocketFake,
+    timer,
+  });
+  channel.open();
+  await settle();
+  socketList[0].accept();
+  socketList[0].tell({ code: -8, message: 'a topic of an app is heard from a ticket naming it', data: { reason: 'topicTicketRequired', app: 'notebook' } });
+  await settle();
+  assert.equal(socketList[0].closeCode, 1000);
+  assert.equal(ticketCount, 2);
+  assert.equal(socketList.length, 2);
+  assert.equal(socketList[1].url, `wss://example.invalid/main?ticket=${'2'.repeat(32)}`);
+  channel.close();
+});

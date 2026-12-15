@@ -12,6 +12,8 @@ export const SERVICE_STATE_NOT_REACHED = 'notReached';
 export const SERVICE_STATE_ROLE = 'roleRequired';
 export const SERVICE_STATE_MFA_SETUP = 'mfaSetupRequired';
 export const SERVICE_STATE_MFA_SIGN_IN = 'mfaSignInRequired';
+export const SERVICE_STATE_MFA_STEP_UP = 'mfaStepUpRequired';
+export const SERVICE_STATE_WAY = 'wayNotAllowed';
 export const SERVICE_STATE_REFUSED = 'refused';
 
 const CODE_NOT_SIGNED_IN = -7;
@@ -39,10 +41,12 @@ export function serviceListRead(remote) {
 	});
 }
 
-// the state of one service for the account signed in -> { state, says, action }
+// the state of one service for the account signed in -> { state, says, action, actionLabel? }
 //   status    what GET /status answered ({ code, message, data }), undefined while it is asked
 //   account   what GET /account answered, undefined while it is asked
-//   says      one sentence a person reads; action: what is left to them ('', 'signIn', 'mfaSetup', 'readAgain')
+//   says      one sentence a person reads; action: what is left to them ('', 'signIn', 'stepUp', 'readAgain')
+//             stepUp: the service asks more of the session than who it is (a second code, a way it began):
+//             the step-up of the auth layer passes it (actionLabel: the words of its button)
 export function serviceStateBuild({ url, status, account, roleList = [] }) {
 	if (!url) return { state: SERVICE_STATE_NOT_NAMED, says: 'The page names no address for this service.', action: '' };
 	if (!status) return { state: SERVICE_STATE_READING, says: '', action: '' };
@@ -58,10 +62,16 @@ export function serviceStateBuild({ url, status, account, roleList = [] }) {
 	const reason = String(account.data?.reason ?? '');
 	if (account.code === CODE_NOT_ALLOWED && reason === 'roleRequired') return roleState(ruleText);
 	if (account.code === CODE_NOT_ALLOWED && reason === 'mfaSetupRequired') {
-		return { state: SERVICE_STATE_MFA_SETUP, says: 'The role this account holds here is served with MFA only: turn on an authenticator app for the account, then sign in again with its code.', action: 'mfaSetup' };
+		return { state: SERVICE_STATE_MFA_SETUP, says: 'The role this account holds here is served with a second code only, and the account has nothing to give one with yet: set up an authenticator app.', action: 'stepUp', actionLabel: 'Set up…' };
 	}
 	if (account.code === CODE_NOT_SIGNED_IN && reason === 'mfaSignInRequired') {
-		return { state: SERVICE_STATE_MFA_SIGN_IN, says: 'This session did not pass MFA: sign in again, with the password and the code of the authenticator app.', action: 'signIn' };
+		return { state: SERVICE_STATE_MFA_SIGN_IN, says: 'This session did not pass MFA: sign in again, with the password and the code of the authenticator app.', action: 'stepUp', actionLabel: 'Sign in again…' };
+	}
+	if (account.code === CODE_NOT_SIGNED_IN && reason === 'mfaStepUpRequired') {
+		return { state: SERVICE_STATE_MFA_STEP_UP, says: 'The role this account holds here is served with a second code: this session has not given one yet.', action: 'stepUp', actionLabel: 'Enter a code…' };
+	}
+	if (account.code === CODE_NOT_SIGNED_IN && reason === 'wayNotAllowed') {
+		return { state: SERVICE_STATE_WAY, says: 'This service does not let in the way this session began: sign in again another way.', action: 'stepUp', actionLabel: 'Sign in again…' };
 	}
 	if (account.code === CODE_NOT_SIGNED_IN) return { state: SERVICE_STATE_MFA_SIGN_IN, says: 'The service did not accept the session: sign in again.', action: 'signIn' };
 	return { state: SERVICE_STATE_REFUSED, says: account.message || 'The service refused the account.', action: 'readAgain' };

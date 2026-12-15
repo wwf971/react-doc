@@ -7,6 +7,10 @@
 // every method answers { code, message, data } and nothing else at the top level, with the codes
 // of the contract; -9 is this driver's own: the service was not reached. an answer AWS gives
 // itself (a 401 of the authorizer, a 429, a 413) is turned into that shape here.
+// a refusal is handed up with its data as the service said it: what the data of an app asks of the
+// session (-7/-8 mfaStepUpRequired, mfaSetupRequired, mfaSignInRequired, wayNotAllowed with
+// factorList, way, …) is passed by the person through the auth layer, which the storage layer of the
+// page hands it to (levelRefusalTake), and the call is made again there: a driver sends one request.
 //
 //   point                 the storage point as declared: config.url, config.space (absent: its id)
 //   credentialGet         Promise<{ code, data: { token, tokenType?, pathPrefix? }, message }>: the access
@@ -285,10 +289,13 @@ export function awsStorageDriverCreate({ point, credentialGet, clientInstanceIdG
 
   // a channel on the space of the point: what the service tells of its partitions, as the storage
   // layer reads it. its ticket is asked only of a service listing notify; one without it says so once
-  driver.notifyOpen = ({ onNotification, onStateChange }) => {
+  // levelRefusalTake: a ticket refused for what a space of an app asks of the session, handed to the
+  // auth layer (the ticket names the space, so it is asked of a session that meets the app)
+  driver.notifyOpen = ({ onNotification, onStateChange, levelRefusalTake }) => {
     const topic = `space/${space}`;
     const channel = notifyChannelCreate({
       label,
+      ticketRefusalTake: levelRefusalTake,
       ticketGet: async () => {
         const status = await statusGet();
         if (status.code !== 0) return status;

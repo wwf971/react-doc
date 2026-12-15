@@ -127,18 +127,25 @@ export async function linkReturnTake({ provider, data, authStore }) {
 //   credentialGet   () -> { code, message, data: { token, tokenType } } of the auth layer
 //   app             the key the page names itself with at the services
 // null where the provider names no account service
-export function accountLinkApiCreate({ config, credentialGet, app }) {
+// levelRefusalTake(result) -> Promise<boolean>: a request refused for what the app of the links asks of
+// the session (list, create and set ask it; revoke and remove ask nothing), handed to the auth layer;
+// true once the session passed it, and the request is sent again once
+export function accountLinkApiCreate({ config, credentialGet, app, levelRefusalTake }) {
   if (!config?.accountApiUrl) return null;
-  const call = async (route, body, pick) => {
-    let result;
+  const send = async (route, body) => {
     try {
       const credential = await credentialGet();
       if (credential.code !== 0) return { code: credential.code, message: credential.message, data: credential.data ?? null };
       if (String(credential.data?.tokenType ?? 'Bearer') !== 'Bearer') return { code: CODE_NOT_ALLOWED, message: 'a link issues no link', data: { reason: 'linkNotAllowed' } };
-      result = await accountMeLinkPost(config, credential.data, route, body);
+      return await accountMeLinkPost(config, credential.data, route, body);
     } catch (error) {
       return { code: -9, message: `the links were not asked (${String(error?.message ?? error)})`, data: null };
     }
+  };
+  const call = async (route, body, pick) => {
+    let result = await send(route, body);
+    const isRefusedWithReason = (result.code === CODE_AUTH_REQUIRED || result.code === CODE_NOT_ALLOWED) && result.data?.reason;
+    if (isRefusedWithReason && typeof levelRefusalTake === 'function' && await levelRefusalTake(result)) result = await send(route, body);
     if (result.code !== 0) return result;
     return { code: 0, message: result.message, data: pick(result.data ?? {}) };
   };

@@ -79,6 +79,12 @@ optional, for a kind whose providers show a person their own account:
 accountMode                               the mode of a provider where a person sees and changes their
                                              account; Account… of the session line opens it
 
+optional, for a kind whose sessions a backend may ask more of than who they are (below):
+stepUpModelCreate({ provider, authStore, refusal, reason })
+                                          -> the state of one step-up: what passes the refusal now (a code,
+                                             a factor set up, a sign-in again by a way let in)
+StepUpComp                                the component drawing it, in the step-up dialog of the page
+
 optional, for a kind whose accounts issue links (a session of a link, below):
 linkApiCreate({ config, credentialGet, app })
                                           -> the link api of the accounts for one app: list, create, set,
@@ -165,6 +171,7 @@ signInOpen(ref, { intent: 'signUp' })             the dialog, opened at the step
 - **The place a form stands at may say under which sign-up policy a person registers there** (`policy`: a name the backend of the kind knows; none: its general one), and that nobody registers there at all (`isSignUpOffered: false`). The layer hands both to the kind, and knows nothing of what a policy is: a page of an application registers its people under a policy of its own, so that they are given what that application needs and nothing else ([named policies](../backend_remote/config/doc/README.md#named-policies)).
 - **An account signed in may take what a policy gives**: `policyTake(ref, policy)` asks the backend of the kind (`policyTake` of the kind), then makes the credential anew, so what was given (roles) is in it. For a place a person may use only with them, asked once the place refused: the [way in of a product](../backend_remote/product/doc/README.md#ways-in). A kind without sign-up policies answers `-3`.
 
+- **The place may also say the ways a person signs in by there** (`wayList`: `password`, `emailCode`, `google`; none: every way the provider has). The layer hands it to the kind with the rest; it is what the [step-up](#a-second-factor-asked-of-a-session) passes when an app refused the way a session began.
 - **Whether a person may register is the backend's to say**, never the page's: the kind asks what is offered (for `cognito`, the status of its account service) and shows the steps that are; a form opened to register where nobody may says so and offers what is left (signing in, asking for an account).
 - **An account that registered is an account like any other** to the layer: an identity with the roles its backend gave it. What it may then use is decided where it is used ([Accounts and roles](#accounts-and-roles)).
 
@@ -243,6 +250,35 @@ linkUrlBuild(ref, link, { pageUrl, gate })   the address of a link, from where t
 
 The link api is the one the package [public-link](../package/public-link/doc/README.md#the-contract) manages links with: a page hands it to a `PublicLinkStore` with the target `{ app }`, and builds each address with `linkUrlBuild`.
 
+## A second factor asked of a session
+
+A backend may ask more of a session than who it is: **how it began** (its way: a password, a code sent to the address, another identity provider) and **which second factor it passed** (the code of an authenticator app, a code sent to the address on top of the password). An app asks it of the session that reaches its data, a rule of a service of the roles it serves, an account admin of one account ([what an app asks](../backend_remote/config/doc/README.md#apps)). A request that does not meet it is refused with one of four reasons, the same at every service:
+
+<!--renderComp=DiagramText-->
+```text
+-7 wayNotAllowed       the session began a way not let in here      sign in again, one of the ways let in
+-7 mfaStepUpRequired   a factor the session can pass now            a code, and the session goes on
+-7 mfaSignInRequired   only signing in again passes it              sign in again (the factor is asked there)
+-8 mfaSetupRequired    the account has nothing it could pass        set one up, then its code
+```
+
+<!--renderComp=DiagramText-->
+```text
+whoever sent the request                 the auth layer                      the kind of the provider
+  a refusal of the level ────────────►  levelRefusalTake(ref, result)  ──►  stepUpModelCreate: what passes it
+                                          the step-up dialog of the page      a code of an app, a code by email,
+                                                                              an app set up, a sign-in again
+  true: sent once more  ◄────────────   passed (stepUpDone)            ◄──  new tokens: sessionReplace
+  false: the refusal is the answer      turned away (stepUpClose)
+```
+
+- **Whoever sent the request hands the refusal on**, as it hands on the refusal of a link (`linkRefusalTake`): the storage layer at every call of a point and for the ticket of its notification channel (a channel refused so is opened anew once the session passed it), the service backends of the page at every call, the link api of the accounts (`linkApiCreate` is handed `levelRefusalTake`), the client of every console of the remote backend, the way in of a product. The layer reads the four reasons (`lib/doc-auth-level.js`) and nothing else: a role an account lacks is not passed by a code.
+- **Passed, the request is sent once more.** A refused request did nothing, so sending it again is safe; it is sent once, and a second refusal is the answer.
+- **The step-up opens by itself, once per session and refusal.** Reaching data of an app is what the person was doing, so the dialog opens when the refusal comes, wherever the request was sent from, and the requests refused meanwhile wait for the one dialog. A person who closes it is not asked the same again by that session (a page reading in the background asks nothing twice): the place that shows the refusal offers it with a button (`isAsked`), with the words of `authLevelRefusalTextGet` and `authLevelActionLabelGet`.
+- **The step-up keeps the person signed in.** What it asks is added to the session: a code checked by a backend marks the session there, and a factor the identity provider asks itself makes new tokens, a session of its own, which the kind gives the layer (`sessionReplace`: the same person only; the session before is ended at the provider). Only `mfaSignInRequired` and `wayNotAllowed` sign in again, through the sign-in dialog of the page, offering the ways let in.
+- **A link never steps up.** A session of a link is let in as it was issued, or refused in the words of a link (`linkMfaRequired`); the layer answers `false` for it at once.
+- **What passes what is the kind's.** The layer knows the four reasons; which code a provider asks, and how a factor is set up, is its kind's (for `cognito`: the authenticator for apps of its account service, a code by email through the pool, [its contract](../package/aws-utils/doc/auth-contract.md#what-an-app-asks)).
+
 ## Who is signed in
 
 `AuthSessionLine` is the one control that says who is signed in to a provider and changes it: the `AccountMenu` of react-comp-misc in the look of the page (`css/account.css`). Signed in, a button with the initial and the name opens a menu: who it is, **Account…** (the kind's `accountMode`, the mode of the provider where a person sees and changes their account, in a dialog), **Sign out**; nobody signed in, the same button reads **Sign in** (**Sign in again** for a session that ended). The two states take the same place, so a bar does not move. It is shown wherever a session matters: the bar of a portal or a console, a storage point in the Asset service tab, the modes of a provider (the account mode itself offers no Account…: `isAccountOffered={false}`). A tab that uses an account through a link shows the name of that account with a quiet tag, **Shared link** (**Shared link · read only** where the link only reads), and its menu offers one thing: **Leave**, which stops using the link in that tab. The package exports it (`@wwf971/react-doc`), so a component of any package shows a session the same way.
@@ -313,15 +349,24 @@ linkRefusalTake(ref, result)         what a backend answered a request of a link
 linkApiGet(ref, app)                 the link api of the accounts of a provider for one app, for the person signed in | null
 linkUrlBuild(ref, link, { pageUrl?, gate? })
                                      the address a holder of a link opens
-signInOpen(ref, { reason?, intent?, policy?, isSignUpOffered? })
+signInOpen(ref, { reason?, intent?, policy?, isSignUpOffered?, wayList? })
                                      Promise<boolean>: true once signed in, false when the dialog was closed;
                                      intent 'signUp': opened to register, where the kind offers it;
                                      policy: the sign-up policy a person registers under there, by its name;
-                                     isSignUpOffered false: nobody registers there
-signInModelCreate(ref, { intent?, policy?, isSignUpOffered? })
+                                     isSignUpOffered false: nobody registers there;
+                                     wayList: the ways a person signs in by there ([]: any)
+signInModelCreate(ref, { intent?, policy?, isSignUpOffered?, wayList? })
                                      the state of a sign-in form of a provider, for a form standing inline
 policyTake(ref, policy)              Promise<{ code, message, data }>: the account signed in takes what a
                                      named sign-up policy of its backend gives; its credential is made anew after
+levelRefusalTake(ref, result, { isAsked?, reason? })
+                                     Promise<boolean>: a refusal of the level of the session handed on; the
+                                     step-up of the kind asks the person; true once passed (send the request
+                                     again, once). isAsked: asked even when turned away before; reason: why
+stepUp, stepUpDone(ref), stepUpClose()
+                                     the step-up dialog open now; the kind says it passed; the person turned it away
+sessionReplace(ref, { data, identity?, timeExpire? })
+                                     the session of the same person made anew by its kind (a step-up gave new tokens)
 returnState                          a return to the page being taken: { status, kindId, providerRef, message }
 noticeByRef, noticeTake(ref)         what a return left for the sign-in form of a provider, taken once
 signOut(ref)
@@ -342,7 +387,8 @@ frontend/plugin/doc-auth-config.ts        the auth kinds the packages declare (a
 frontend/plugin/doc-source.ts             config.authDeclared; docAuthKindList of the virtual module: the modules of the kinds
 frontend/src/store/DocAuthStore.ts        the layer: providers, sessions, the dialog, credentials
 frontend/src/DocPageMdx.jsx               data.authKindList -> authStore; DocAuthPopup mounted
-comp-doc/auth/DocAuthPopup.jsx            the sign-in dialog of the page
+comp-doc/auth/DocAuthPopup.jsx            the sign-in dialog of the page, and the step-up dialog beside it
+frontend/src/lib/doc-auth-level.js        a refusal of the level of a session: read, told apart, said in words
 comp-doc/auth/AuthSignInPanel.jsx         the same form standing inline in the page
 comp-doc/auth/AuthSessionLine.jsx         who is signed in to a provider: Sign in, or the account's menu (Account…, Sign out);
                                           for a session of a link: the account, the tag Shared link, Leave

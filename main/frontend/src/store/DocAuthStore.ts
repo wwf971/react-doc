@@ -1,4 +1,5 @@
 import { autorun, makeAutoObservable, observable, runInAction } from 'mobx';
+import { authLevelRefusalKeyGet, authLevelRefusalRead } from '../lib/doc-auth-level.js';
 
 // The auth service layer of the page (design: doc_page_impl_auth.md): it signs a person in
 // against an identity provider, holds the sessions that succeeded, and hands a credential of a
@@ -37,6 +38,20 @@ import { autorun, makeAutoObservable, observable, runInAction } from 'mobx';
 //                                             isSignUpOffered false: nobody registers at this place
 //   SignInComp                              a React component drawing that model, in the dialog of the page
 //                                             or inline (AuthSignInPanel): ({ model, provider, authStore, reason })
+//                                             (wayList of the input: the ways the place lets a person sign in
+//                                             by, [] any: a refusal wayNotAllowed says them)
+//
+// optional, for a kind whose sessions may be asked more than who they are (a second factor, a way
+// they began: doc_page_impl_auth.md#a-second-factor-asked-of-a-session):
+//
+//   stepUpModelCreate({ provider, authStore, refusal, reason })
+//                                           the state of one step-up: what passes the refusal (a code of an
+//                                             app, a code by email, an app set up, a sign-in again). it calls
+//                                             authStore.stepUpDone(ref) once the session passed it, and
+//                                             authStore.sessionReplace(ref, …) when passing it made new tokens.
+//                                             refusal: authLevelRefusalRead of what a backend answered
+//   StepUpComp                              the component drawing it, in the step-up dialog of the page:
+//                                             ({ model, provider, authStore })
 //
 // optional, for a kind whose providers show a person their own account:
 //
@@ -62,11 +77,12 @@ import { autorun, makeAutoObservable, observable, runInAction } from 'mobx';
 // optional, for a kind whose accounts issue links (a public link of an account: anyone holding it
 // uses one app as that account, doc_page_impl_auth.md#a-session-of-a-link):
 //
-//   linkApiCreate({ config, credentialGet, app })
+//   linkApiCreate({ config, credentialGet, app, levelRefusalTake })
 //                                           -> the link api of the accounts for one app (list, create, set,
 //                                             revoke, remove, each answering { code, message, data }), asked
 //                                             with the credential of the person signed in; null where the
-//                                             provider names nothing that keeps links
+//                                             provider names nothing that keeps links. levelRefusalTake: what
+//                                             the app of the links asks of the session, handed to the layer
 //   linkUrlBuild({ config, link, pageUrl, gate })
 //                                           -> the address a holder of the link opens, from where the
 //                                             owner's page is opened (pageUrl) and, where that page is
@@ -160,14 +176,16 @@ export type AuthKind = {
     sessionCheck: (input: { config: Record<string, any>; data: any }) => { isUsable: boolean; identity?: Partial<AuthIdentity>; timeExpire?: number };
     credentialGet: (input: { config: Record<string, any>; data: any; consumer: AuthConsumer; isFresh?: boolean }) => Promise<AuthResult>;
     signOut: (input: { config: Record<string, any>; data: any }) => Promise<void>;
-    signInModelCreate?: (input: { provider: AuthProvider; authStore: DocAuthStore; intent?: AuthIntent; notice?: AuthNotice; policy?: string; isSignUpOffered?: boolean }) => any;
+    signInModelCreate?: (input: { provider: AuthProvider; authStore: DocAuthStore; intent?: AuthIntent; notice?: AuthNotice; policy?: string; isSignUpOffered?: boolean; wayList?: string[] }) => any;
     SignInComp: any;
+    stepUpModelCreate?: (input: { provider: AuthProvider; authStore: DocAuthStore; refusal: AuthLevelRefusal; reason: string }) => any;
+    StepUpComp?: any;
     sessionKeyGet?: (input: { config: Record<string, any> }) => string;
     policyTake?: (input: { config: Record<string, any>; data: any; policy: string }) => Promise<AuthResult>;
     returnRead?: (input: { url: string }) => (Record<string, any> & { paramList?: string[] }) | undefined;
     returnTake?: (input: { provider: AuthProvider; data: Record<string, any>; authStore: DocAuthStore }) => Promise<AuthResult>;
     accountMode?: string;
-    linkApiCreate?: (input: { config: Record<string, any>; credentialGet: () => Promise<AuthResult>; app: string }) => any | null;
+    linkApiCreate?: (input: { config: Record<string, any>; credentialGet: () => Promise<AuthResult>; app: string; levelRefusalTake?: (result: AuthResult) => Promise<boolean> }) => any | null;
     linkUrlBuild?: (input: { config: Record<string, any>; link: { key?: string; token?: string }; pageUrl: string; gate: { key?: string; base?: string } | null }) => string;
   };
 };
@@ -177,8 +195,16 @@ export type AuthIntent = 'signIn' | 'signUp';
 
 // what the place a sign-in form stands at says of it: what it opens for, the sign-up policy a
 // person registers under there (a name the backend of the kind knows; '': its general one), and
-// whether anybody registers there at all
-export type AuthSignInOption = { intent?: AuthIntent; policy?: string; isSignUpOffered?: boolean };
+// whether anybody registers there at all; and the ways a person may sign in by there (a refusal
+// wayNotAllowed of an app says them; [] or absent: any the provider offers)
+export type AuthSignInOption = { intent?: AuthIntent; policy?: string; isSignUpOffered?: boolean; wayList?: string[] };
+
+// a refusal of the level of a session (doc_page_impl_auth.md#a-second-factor-asked-of-a-session), as
+// authLevelRefusalRead (lib/doc-auth-level.js) reads it
+export type AuthLevelRefusal = {
+  reason: string; code: number; message: string; factorList: string[]; way: string; wayList: string[];
+  isAuthenticatorSet: boolean; isAuthenticatorAtSignIn: boolean; app: string;
+};
 
 // what a return to the page left for the sign-in form of a provider to say: "your address is
 // confirmed: sign in", or why another identity provider did not sign the person in
@@ -212,7 +238,7 @@ export const AUTH_LINK_REFUSAL_TEXT_BY_REASON: Record<string, string> = {
   linkReadOnly: 'This link only reads.',
   linkNotAllowed: 'This link does not open that: it opens one app of its account, and nothing else of it.',
   groupRequired: 'The account of this link may not use this service.',
-  linkMfaRequired: 'This link was issued before its account had to use an authenticator app: whoever shared it issues a new one.',
+  linkMfaRequired: 'This link was issued by a session that did not give what is asked now (a second code, or a way to sign in): whoever shared it issues it again.',
   linkDoorOff: 'This service takes no links.',
 };
 
@@ -300,6 +326,13 @@ export class DocAuthStore {
   sessionAsideByRef = new Map<string, AuthSession>();
   // the link api handed out, by provider, app and person: the same one while the same person asks
   linkApiByKey = new Map<string, any>();
+  // the step-up dialog: one at a time. refusal: what a backend asked of the session; reason: one line
+  // of whoever opened it; model: the state of the kind's step-up
+  stepUp: { providerRef: string; refusal: AuthLevelRefusal; reason: string; model: any } | undefined = undefined;
+  stepUpResolveList: ((isPassed: boolean) => void)[] = [];
+  // the refusals a person turned away, by provider: not asked again for the same session unless the
+  // person asks (isAsked), so a page reading in the background throws no dialog twice
+  stepUpDeclinedByRef = new Map<string, { sessionMark: string; keySet: Set<string> }>();
 
   constructor(stores: Stores, options: { kindList?: AuthKind[]; url?: string } = {}) {
     this.stores = stores;
@@ -317,6 +350,9 @@ export class DocAuthStore {
       panelCountByRef: false,
       sessionAsideByRef: false,
       linkApiByKey: false,
+      stepUp: observable.ref,
+      stepUpResolveList: false,
+      stepUpDeclinedByRef: false,
     });
     this.returnBegin(options.url);
   }
@@ -510,9 +546,28 @@ export class DocAuthStore {
       // a session of a link is never kept beyond the tab, whatever its kind says
       timeSignedIn: Date.now(), timeExpire: input.timeExpire ?? 0, keep: isLink ? 'session' : input.keep ?? 'session', data: input.data,
     });
-    // another person than before: what consumers kept of the one before goes
-    if (subjectBefore && subjectBefore !== identity.subject) this.sessionEndNotify(ref);
+    // another person than before: what consumers kept of the one before goes, and what was asked of
+    // the session before is asked of nobody
+    if (subjectBefore && subjectBefore !== identity.subject) {
+      if (this.stepUp?.providerRef === ref) this.stepUpResolve(false);
+      this.sessionEndNotify(ref);
+    }
     if (this.dialog?.providerRef === ref) this.dialogResolve(true);
+  }
+
+  // the session of the person signed in, made anew by its kind without a sign-in: passing a second
+  // factor began a session of its own, with new tokens (doc_page_impl_auth.md#a-second-factor-asked-of-a-session).
+  // the same person only (else false, nothing changed); kept where the session before was kept, and
+  // what a backend told of the person (the user id) stays. consumers are told nothing: nobody left
+  sessionReplace(ref: string, input: { data: any; identity?: Partial<AuthIdentity>; timeExpire?: number }): boolean {
+    const session = this.sessionByRef.get(ref);
+    if (!session || session.status !== 'signedIn' || session.identity?.link) return false;
+    const identity = { ...identityEmpty(), ...(session.identity ?? {}), ...(input.identity ?? {}) };
+    if (identity.subject !== (session.identity?.subject ?? '')) return false;
+    // a credential on its way is of the session before
+    this.credentialPromiseByRef.delete(ref);
+    this.sessionSet({ ...session, data: input.data, identity, timeExpire: input.timeExpire ?? session.timeExpire, timeSignedIn: Date.now() });
+    return true;
   }
 
   // what a backend told about the person (the user id of our own user table, a name)
@@ -538,6 +593,8 @@ export class DocAuthStore {
       this.sessionSet(this.sessionEmptyBuild(ref, provider.kindId));
       this.consumerListByRef.delete(ref);
     });
+    // what was asked of the session that ended is asked of nobody now
+    if (this.stepUp?.providerRef === ref) this.stepUpResolve(false);
     this.sessionEndNotify(ref);
     const kind = this.kindById.get(provider.kindId);
     if (session?.data && kind) {
@@ -609,6 +666,8 @@ export class DocAuthStore {
         credentialGet: () => (this.sessionByRef.get(ref)?.identity?.link
           ? Promise.resolve({ code: -8, message: 'a link issues no link' })
           : this.credentialGet(ref, { consumer: CONSUMER_LINK_API })),
+        // what the app of the links asks of the session (a second code): asked of the person, then sent again
+        levelRefusalTake: (result: AuthResult) => this.levelRefusalTake(ref, result),
       }) ?? null);
     }
     return this.linkApiByKey.get(key);
@@ -737,6 +796,7 @@ export class DocAuthStore {
     return this.kindById.get(provider.kindId)?.kind.signInModelCreate?.({
       provider, authStore: this, intent: notice?.intent ?? options.intent ?? 'signIn', notice,
       policy: options.policy ?? '', isSignUpOffered: options.isSignUpOffered !== false,
+      wayList: Array.isArray(options.wayList) ? options.wayList.map(String) : [],
     });
   }
 
@@ -762,7 +822,7 @@ export class DocAuthStore {
       if (this.isSignedIn(ref)) return Promise.resolve(true);
     }
     if (this.dialog && this.dialog.providerRef !== ref) this.dialogResolve(false);
-    if (!this.dialog) this.dialog = { providerRef: ref, reason: options.reason ?? '', model: this.signInModelCreate(ref, { intent: options.intent, policy: options.policy, isSignUpOffered: options.isSignUpOffered }) };
+    if (!this.dialog) this.dialog = { providerRef: ref, reason: options.reason ?? '', model: this.signInModelCreate(ref, { intent: options.intent, policy: options.policy, isSignUpOffered: options.isSignUpOffered, wayList: options.wayList }) };
     return new Promise((resolve) => {
       this.dialogResolveList.push(resolve);
     });
@@ -777,6 +837,69 @@ export class DocAuthStore {
     const resolveList = this.dialogResolveList;
     this.dialogResolveList = [];
     for (const resolve of resolveList) resolve(isSignedIn);
+  }
+
+  // ---------- a second factor asked of a session ----------
+
+  // what a backend refused a request with for the level of the session (a second factor it did not
+  // pass, a way it did not begin by: lib/doc-auth-level.js), handed on by whoever sent the request.
+  // the kind of the provider asks the person what passes it, in the step-up dialog of the page.
+  // Promise<boolean>: true once the session passed it (the request is sent again, once), false when
+  // it was not passed (the dialog closed, no such refusal, nothing a kind asks).
+  //   isAsked   the person asked for it (a button where the refusal is said): asked even when the
+  //             person turned the same refusal away before. otherwise a refusal turned away is not
+  //             asked again of the same session, so a page reading in the background asks once
+  //   reason    one line said above it, why it is asked (the dialog says the refusal's own otherwise)
+  // never for a session of a link: a link is let in as it was issued, or refused (linkMfaRequired)
+  levelRefusalTake(ref: string, result: { code?: number; message?: string; data?: any } | undefined, option: { isAsked?: boolean; reason?: string } = {}): Promise<boolean> {
+    const refusal = authLevelRefusalRead(result) as AuthLevelRefusal | undefined;
+    if (!refusal) return Promise.resolve(false);
+    const provider = this.providerGet(ref);
+    if (provider.status !== 'ready') return Promise.resolve(false);
+    const session = this.sessionByRef.get(ref);
+    if (!session || session.status !== 'signedIn' || session.identity?.link) return Promise.resolve(false);
+    const stepUpModelCreate = this.kindById.get(provider.kindId)?.kind.stepUpModelCreate;
+    if (!stepUpModelCreate) return Promise.resolve(false);
+    // one is open: of this provider, whatever it asks, the requests refused meanwhile wait for it (each
+    // is refused again when it asked something else, and asks that then); of another, not now
+    if (this.stepUp && this.stepUp.providerRef !== ref) return Promise.resolve(false);
+    if (!this.stepUp) {
+      const declined = this.stepUpDeclinedByRef.get(ref);
+      if (!option.isAsked && declined?.sessionMark === sessionMarkGet(session) && declined.keySet.has(authLevelRefusalKeyGet(refusal))) return Promise.resolve(false);
+      const reason = String(option.reason ?? '');
+      this.stepUp = { providerRef: ref, refusal, reason, model: stepUpModelCreate({ provider, authStore: this, refusal, reason }) };
+    }
+    return new Promise((resolve) => {
+      this.stepUpResolveList.push(resolve);
+    });
+  }
+
+  // the kind's step-up passed: the session is what the backend asked (the requests waiting for it are
+  // sent again)
+  stepUpDone(ref: string) {
+    if (this.stepUp?.providerRef === ref) this.stepUpResolve(true);
+  }
+
+  // the person turned it away (closed the dialog): not asked again of this session unless they ask
+  stepUpClose() {
+    const stepUp = this.stepUp;
+    if (!stepUp) return;
+    const session = this.sessionByRef.get(stepUp.providerRef);
+    if (session?.status === 'signedIn') {
+      const sessionMark = sessionMarkGet(session);
+      const declined = this.stepUpDeclinedByRef.get(stepUp.providerRef);
+      const keySet = declined?.sessionMark === sessionMark ? declined.keySet : new Set<string>();
+      keySet.add(authLevelRefusalKeyGet(stepUp.refusal));
+      this.stepUpDeclinedByRef.set(stepUp.providerRef, { sessionMark, keySet });
+    }
+    this.stepUpResolve(false);
+  }
+
+  private stepUpResolve(isPassed: boolean) {
+    this.stepUp = undefined;
+    const resolveList = this.stepUpResolveList;
+    this.stepUpResolveList = [];
+    for (const resolve of resolveList) resolve(isPassed);
   }
 
   // ---------- credentials for consumers ----------
@@ -890,6 +1013,12 @@ export class DocAuthStore {
   consumerListGet(ref: string): (AuthConsumer & { timeLast: number })[] {
     return this.consumerListByRef.get(ref) ?? [];
   }
+}
+
+// one session as a step-up turned away is remembered for: the person and the moment it began (a
+// session of its own after a sign-in or a step-up asks again)
+function sessionMarkGet(session: AuthSession): string {
+  return `${session.identity?.subject ?? ''}|${session.timeSignedIn}`;
 }
 
 // ---------- what the browser keeps of a session ----------

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { AuthSessionLine, AuthSignInPanel, authLinkDoorAnswerRead, authLinkRefusalTextGet, useDocStores } from '@wwf971/react-doc';
+import {
+	AuthSessionLine, AuthSignInPanel, authLevelActionLabelGet, authLevelRefusalIs, authLevelRefusalTextGet, authLinkDoorAnswerRead, authLinkRefusalTextGet, useDocStores,
+} from '@wwf971/react-doc';
 import { CODE_NOT_ALLOWED, CODE_NOT_SIGNED_IN, deployApiCreate } from '../console/DeployApi.js';
 import { AUDIENCE_SAYS_BY_ID, GATE_INTENT_LABEL_BY_ID, audienceLabelGet, gateCookieBuild, gateDestinationGet, gateHrefGet, gatePlaceRead, gateReturnHrefGet } from '../console/deploy-format.js';
 import { GATE_LINK_OUTCOME_ENDED, GATE_LINK_OUTCOME_REFUSED, gateLinkEnter } from './gate-link.js';
@@ -17,7 +19,12 @@ import '../console/RemoteDeploy.css';
 //                        no key: the target the address lies below (gatePlaceRead)
 //                        no gate: the default way in of the product (what /gate/info answers then)
 //   GET  /gate/info      anybody: what is there, who it is for; a product: its way in
-//   POST /gate/enter     the account signed in: a token of that target, or -8 notInAudience
+//   POST /gate/enter     the account signed in: a token of that target, or -8 notInAudience, or what
+//                        the app of the product asks of the session beyond who it is (a second code, a
+//                        way it began: -7/-8 mfaStepUpRequired, mfaSetupRequired, mfaSignInRequired,
+//                        wayNotAllowed). the auth layer asks the person that once by itself (its step-up
+//                        dialog) and the request is sent again; turned away, the way in says what is asked,
+//                        with the button that asks it
 //   POST /gate/link/enter   whoever holds a link of an account: the same token, let in by the link
 //
 // A visitor who came by a link of an account (the address carries ?auth=…link&token=…, taken by the
@@ -51,6 +58,7 @@ const STEP_SIGN_IN = 'signIn';
 const STEP_ENTERING = 'entering';
 const STEP_TAKING = 'taking';
 const STEP_REFUSED = 'refused';
+const STEP_LEVEL = 'level';
 const STEP_ENTERED = 'entered';
 const STEP_ERROR = 'error';
 
@@ -92,8 +100,12 @@ export const DeployGate = observer(function DeployGate({ config = {} }) {
 	const api = useMemo(() => (url ? deployApiCreate({
 		url,
 		credentialGet: providerRef && authStore ? () => authStore.credentialGet(providerRef, { consumer: CONSUMER }) : undefined,
+		// what the app of the product asks of the session beyond who it is: asked of the person, then sent again
+		levelRefusalTake: providerRef && authStore ? (result) => authStore.levelRefusalTake(providerRef, result) : undefined,
 	}) : null), [url, providerRef, authStore]);
-	const [state, setState] = useState({ step: STEP_READING, info: null, audienceList: [], message: '' });
+	const [state, setState] = useState({ step: STEP_READING, info: null, audienceList: [], message: '', refusal: null });
+	// the visitor passed what was asked on a click: the way in is asked again
+	const [tryCount, setTryCount] = useState(0);
 	// what the link the visitor came by was refused with, said above the sign-in. kept apart from
 	// the state of one asking: the session of the link ends with the refusal, which asks again
 	const [linkSays, setLinkSays] = useState('');
@@ -148,12 +160,17 @@ export const DeployGate = observer(function DeployGate({ config = {} }) {
 			if (policy && authStore && !isLink && takenKeyRef.current !== `${sessionKey}|${policy}`) {
 				takenKeyRef.current = `${sessionKey}|${policy}`;
 				set({ step: STEP_TAKING });
-				const taken = await authStore.policyTake(providerRef, policy);
+				let taken = await authStore.policyTake(providerRef, policy);
+				// the account itself asks a second code of the session first (its requirement)
+				if (authLevelRefusalIs(taken) && await authStore.levelRefusalTake(providerRef, taken)) taken = await authStore.policyTake(providerRef, policy);
+				if (authLevelRefusalIs(taken)) return set({ step: STEP_LEVEL, refusal: taken, message: authLevelRefusalTextGet(taken) });
 				if (taken.code === CODE_NOT_SIGNED_IN) return set({ step: STEP_SIGN_IN, message: taken.message });
 				if (taken.code !== 0) return set({ step: STEP_REFUSED, message: taken.message });
 				set({ step: STEP_ENTERING });
 				entered = await api.gateEnter({ key, gate: gateKey });
 			}
+			// what the app asks of the session, turned away: said, with the button that asks it again
+			if (!isLink && authLevelRefusalIs(entered)) return set({ step: STEP_LEVEL, refusal: entered, message: authLevelRefusalTextGet(entered) });
 			if (entered.code === CODE_NOT_SIGNED_IN) return set({ step: STEP_SIGN_IN, message: entered.message });
 			if (entered.code === CODE_NOT_ALLOWED) return set({ step: STEP_REFUSED, message: entered.data?.reason === REASON_NOT_IN_AUDIENCE ? '' : entered.message });
 			if (entered.code !== 0) return set({ step: STEP_ERROR, message: entered.message });
@@ -165,7 +182,7 @@ export const DeployGate = observer(function DeployGate({ config = {} }) {
 			return undefined;
 		})();
 		return () => { isLive = false; };
-	}, [api, place, sessionKey, isSessionPending]);  // eslint-disable-line react-hooks/exhaustive-deps
+	}, [api, place, sessionKey, isSessionPending, tryCount]);  // eslint-disable-line react-hooks/exhaustive-deps
 
 	if (!service) return <p className="doc-error">This component is a mode of a deployment service (ObjectFrontend).</p>;
 	if (!url) return <Frame title="No deployment service is named" says={<>The entry of this object says where its service is reached: <code>metadata.remoteDeploy</code> holds <code>url</code> and <code>authProvider</code>.</>} />;
@@ -177,6 +194,17 @@ export const DeployGate = observer(function DeployGate({ config = {} }) {
 	const name = info?.name || 'This site';
 	if (step === STEP_NOTHING) return <Frame title="Nothing is at that address" says="The site was taken away, or the address is not a site." />;
 	if (step === STEP_ERROR) return <Frame title="The way in did not answer as expected" says={message} isError />;
+	if (step === STEP_LEVEL) {
+		const stepUp = async () => {
+			if (await authStore?.levelRefusalTake(providerRef, state.refusal, { isAsked: true })) setTryCount((count) => count + 1);
+		};
+		return (
+			<Frame title={info?.product ? info.product.name : name} says={message} isProduct={Boolean(info?.product)}>
+				<button type="button" className="doc-button" data-primary onClick={() => void stepUp()}>{authLevelActionLabelGet(state.refusal)}</button>
+				{sessionLine}
+			</Frame>
+		);
+	}
 	if (info?.product) return <GateProduct step={step} info={info} place={place} providerRef={providerRef} message={message} linkSays={linkSays} isLinkSession={isLinkSession} sessionLine={sessionLine} />;
 	const forWhom = info ? `${audienceLabelGet(audienceList, info.audience)}. ${AUDIENCE_SAYS_BY_ID[info.audience] ?? ''}`.trim() : '';
 	if (step === STEP_SIGN_IN) {

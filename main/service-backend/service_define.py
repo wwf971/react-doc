@@ -337,6 +337,16 @@ class ServiceContext:
     health_set(...)     what the instance says of its own health
     service_call, service_job_get, service_resolve
                         calls of the apis of other instances, as this instance
+    app_require(kind, value)
+                        what the app of a piece of data the script reaches asks of the
+                        session behind the call (@react-doc/backend_remote/config/doc/README.md#apps;
+                        kind: type, space, template, docPage): raises the refusal unless
+                        it is met -> the app, '' for none. app_of, app_is_named: the app
+                        alone, whether any app names data of a kind. level_keep,
+                        app_require_kept: what a link the script issues keeps of the
+                        session that issued it, and asking it of whoever holds the link.
+                        a desk has no apps: nothing is asked there (a backend service
+                        subsystem asks them: its provider frame answers these)
     """
 
     def __init__(self, service_id, name, dir_path, template, config, runtime=None, kind='app',
@@ -608,6 +618,34 @@ class ServiceContext:
         caller_current = self.caller
         chain = caller_current.chain if caller_current is not None else ()
         return ServiceCaller('service', service_id=self.service_id, chain=chain + (self.service_id,))
+
+    # what an app asks of the data a script keeps: nothing on a desk, which names no app and has one
+    # account. a backend service subsystem hands its provider the apps and the level of the session
+    # behind each call, and the context of its provider answers these
+
+    def app_is_named(self, kind):
+        """Whether an app names data of this kind (type, space, template, docPage)."""
+        return False
+
+    def app_of(self, kind, value):
+        """The app a piece of data is of, by what it is; '' for none."""
+        return ''
+
+    def app_require(self, kind, value):
+        """What the app of a piece of data asks, asked of the session behind the
+        call: raises the refusal (ServiceError) unless it is met -> the app, ''
+        for data of no app."""
+        return ''
+
+    def level_keep(self):
+        """What a link the script issues keeps of the session that issues it
+        ({ way, factorList }); None where nothing is asked."""
+        return None
+
+    def app_require_kept(self, kind, value, level, time_ms):
+        """app_require for whoever holds a link the script issued, which kept
+        the level of the session that issued it (level_keep) at time_ms."""
+        return ''
 
 
 class Service:

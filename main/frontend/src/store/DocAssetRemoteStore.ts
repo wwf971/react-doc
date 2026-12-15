@@ -4,6 +4,7 @@ import {
 } from '../lib/doc-asset-storage-cache.js';
 import { clientInstanceActorIsSelf, clientInstanceIdGet } from '../lib/doc-client-instance.js';
 import { authLinkDoorAnswerRead, authLinkRefusalRead } from './DocAuthStore.js';
+import { authLevelRefusalIs } from '../lib/doc-auth-level.js';
 import {
   objectFrontendAssetAcceptCheck, objectFrontendAssetKeyFree, objectFrontendAssetNamingRead, objectFrontendAssetPathNormalize,
   objectFrontendIdOfRefGet, objectFrontendPartitionGroupPathBuild, objectFrontendRefBuild, OBJECT_FRONTEND_KEY_REGEX,
@@ -418,6 +419,14 @@ export class DocAssetRemoteStore {
       // made now may be taken. asked again once when the session says something else afterwards.
       // a link has nothing to make anew (its token is all it is): its refusal is the answer
       if (result?.code === REMOTE_CODE_FORBIDDEN && !linkAccess && await this.credentialIsRenewed(point)) result = await driver[method](args);
+      // refused for what the data asks of the session (a second code, a way it began: what an app asks
+      // of its data, doc_page_impl_auth.md#a-second-factor-asked-of-a-session): the auth layer asks the
+      // person, then the call is made again, once. a refused call did nothing; a link never steps up
+      if (!linkAccess && authLevelRefusalIs(result) && await this.stores.authStore?.levelRefusalTake?.(this.providerRefOfPointGet(point), result)) {
+        result = await driver[method](args);
+        // the channel of the point refused before the session passed it is opened anew
+        this.notifyReopenIfRefused(point.id);
+      }
       if (!result || typeof result.code !== 'number') return fail(-1, `the driver of ${point.id} answered ${method} without a result`);
       if (linkAccess && (result.code === REMOTE_CODE_AUTH_REQUIRED || result.code === REMOTE_CODE_FORBIDDEN)) {
         // a link the point refuses as revoked or ended: the auth layer ends its session. what the
@@ -736,10 +745,15 @@ export class DocAssetRemoteStore {
       const entry: { channel: any; scope: string; driver: any } = { channel: undefined, scope, driver };
       this.notifyChannelByPointId.set(point.id, entry);
       const isCurrent = () => this.notifyChannelByPointId.get(point.id) === entry;
+      const providerRef = this.providerRefOfPointGet(point);
+      const isLink = Boolean(this.pointLinkAccessGet(point));
       try {
         entry.channel = driver.notifyOpen({
           onNotification: (notification: any) => { if (isCurrent()) this.notifyAccept(point.id, notification); },
           onStateChange: (state: any) => { if (isCurrent()) this.notifyStateAccept(point.id, state); },
+          // a ticket refused for what a space of an app asks of the session: the auth layer asks the
+          // person (a link never steps up)
+          levelRefusalTake: isLink ? undefined : (result: any) => this.stores.authStore?.levelRefusalTake?.(providerRef, result) ?? Promise.resolve(false),
         });
       } catch (error: any) {
         this.notifyChannelByPointId.delete(point.id);
@@ -752,6 +766,16 @@ export class DocAssetRemoteStore {
       held.channel?.close?.();
       runInAction(() => this.notifyByPointId.delete(pointId));
     }
+  }
+
+  // a channel refused (its ticket asked more of the session than it had) opened anew: the session
+  // passed a second code since
+  private notifyReopenIfRefused(pointId: string) {
+    const held = this.notifyChannelByPointId.get(pointId);
+    if (!held || this.notifyStateGet(pointId).status !== 'refused') return;
+    this.notifyChannelByPointId.delete(pointId);
+    held.channel?.close?.();
+    this.notifySync();
   }
 
   // the channel opened, closed, waiting to open again. each time it opens, what was read before

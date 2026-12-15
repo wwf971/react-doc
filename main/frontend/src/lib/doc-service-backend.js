@@ -7,7 +7,9 @@
 //
 //   serviceBackendStateBuild(patch)             the state of a backend, every key present
 //   serviceBackendStateOfAnswerGet(result)      what an answer of a backend says of it:
-//                                               { status, code, reason, message }
+//                                               { status, code, reason, message, refusal }
+//   serviceBackendLevelRefusalGet(state)        what a refused backend asked of the session beyond
+//                                               who it is (a second code, a way it began), or null
 //   serviceRequireStateBuild(require, list)     whether a requirement is met, and where
 //   serviceBackendIdOfTargetGet(target, input)  the backend a call of a target goes to
 //
@@ -16,6 +18,11 @@
 //   -7  nobody is signed in, or the session is not accepted
 //   -8  refused, with data.reason
 //   -9  not reached
+// a refusal of the LEVEL of a session (-7/-8 mfaStepUpRequired, mfaSetupRequired, mfaSignInRequired,
+// wayNotAllowed: lib/doc-auth-level.js) is no "signed out": the backend serves the account once the
+// session passes it, and the store hands it to the auth layer (levelRefusalTake), which asks the person
+// and sends the request again once
+import { authLevelRefusalRead } from './doc-auth-level.js';
 
 export const SERVICE_BACKEND_ID_LOCAL = 'local';
 
@@ -31,14 +38,15 @@ export const serviceRequireStatusList = ['met', 'noInstance', 'templateMissing',
 //              up             it answered its registry for the account signed in
 //              down           not reached, or it failed (message)
 //              signedOut      it asks an account and nobody is signed in to its auth provider
-//              refused        it does not serve the account (reason: roleRequired, mfaSetupRequired, …)
+//              refused        it does not serve the account (reason: roleRequired, mfaSetupRequired, …;
+//                             refusal: the answer it refused with, { code, message, data })
 //              typeMissing    no package of the page brings its type
 //              configInvalid  its config, or its auth provider, does not read (message)
 //   info       what it says of itself (its status route), when it was reached
 //   account, templateList, instanceList, infraList   its registry, while up
 export function serviceBackendStateBuild(patch = {}) {
   return {
-    status: 'loading', code: 0, reason: '', message: '', info: null, account: null,
+    status: 'loading', code: 0, reason: '', message: '', refusal: null, info: null, account: null,
     templateList: [], instanceList: [], infraList: [],
     ...patch,
   };
@@ -49,9 +57,19 @@ export function serviceBackendStateOfAnswerGet(result) {
   const code = Number(result?.code ?? -1);
   const reason = String(result?.data?.reason ?? '');
   const message = String(result?.message ?? '');
-  if (code === SERVICE_BACKEND_CODE_SIGN_IN && !reason) return { status: 'signedOut', code, reason, message };
-  if (code === SERVICE_BACKEND_CODE_SIGN_IN || code === SERVICE_BACKEND_CODE_REFUSED) return { status: 'refused', code, reason, message };
-  return { status: 'down', code, reason, message };
+  if (code === SERVICE_BACKEND_CODE_SIGN_IN && !reason) return { status: 'signedOut', code, reason, message, refusal: null };
+  if (code === SERVICE_BACKEND_CODE_SIGN_IN || code === SERVICE_BACKEND_CODE_REFUSED) {
+    return { status: 'refused', code, reason, message, refusal: { code, message, data: result?.data ?? null } };
+  }
+  return { status: 'down', code, reason, message, refusal: null };
+}
+
+// what a refused backend asked of the session beyond who it is, as the auth layer reads it (a second
+// code it did not give, a way it did not begin by): what a person can pass, where the page offers it
+// on a click. null for a backend that is not refused so, and for an answer kept before refusals were
+export function serviceBackendLevelRefusalGet(state) {
+  if (state?.status !== 'refused' || !state.refusal) return null;
+  return authLevelRefusalRead(state.refusal) ?? null;
 }
 
 // the instances of a registry made of a template of a name: by the name each recorded when it was made
@@ -204,7 +222,16 @@ const REQUIRE_STATUS_SAYS = {
   down: { tone: 'error', text: 'not reached' },
 };
 
-export function serviceBackendStatusSaysGet(status) {
+// reason: why a refused backend refused; one that asks more of the session says what is asked
+const LEVEL_REFUSED_SAYS_BY_REASON = {
+  mfaStepUpRequired: { tone: 'plain', text: 'a code is asked' },
+  mfaSetupRequired: { tone: 'plain', text: 'a second code is asked' },
+  mfaSignInRequired: { tone: 'plain', text: 'sign in again' },
+  wayNotAllowed: { tone: 'plain', text: 'sign in another way' },
+};
+
+export function serviceBackendStatusSaysGet(status, reason = '') {
+  if (status === 'refused' && LEVEL_REFUSED_SAYS_BY_REASON[reason]) return LEVEL_REFUSED_SAYS_BY_REASON[reason];
   return BACKEND_STATUS_SAYS[status] ?? { tone: 'plain', text: String(status ?? '') };
 }
 

@@ -73,6 +73,11 @@ export { StoreContext, useDocStores } from './store/context.js';
 // component asked itself with the credential of a link, as the page says it)
 export { useAuthSessionAccess } from './store/context.js';
 export { AUTH_LINK_ENDED_TEXT, authLinkDoorAnswerRead, authLinkRefusalRead, authLinkRefusalTextGet } from './store/DocAuthStore.js';
+// a refusal of the level of a session (doc_page_impl_auth.md#a-second-factor-asked-of-a-session): a
+// second factor or a way to have begun by that a backend asks. whoever sent the request hands it to
+// the layer (useDocStores().authStore.levelRefusalTake), which asks the person and answers whether to
+// send it again; these say it in words where a page shows it instead
+export { AUTH_LEVEL_REASON_LIST, authLevelActionLabelGet, authLevelRefusalIs, authLevelRefusalRead, authLevelRefusalTextGet, authWayListText } from './lib/doc-auth-level.js';
 // a federated module loaded with the page's own react and mobx: what a console of a package loads the
 // module of a remote service with (lib/doc-service-federation.js)
 export { remoteModuleLoad } from './lib/doc-service-federation.js';

@@ -20,13 +20,36 @@ export const ACCOUNT_FORM_BY_KIND = {
 // the actions asked again before they are done (model.adminConfirmSet), and what is said once done
 export const ACCOUNT_CONFIRM_BY_ID = {
   disable: { action: 'disable', label: 'Disable', done: 'The account is disabled: it cannot sign in, and its sessions were ended.', question: (user) => `Disable ${user.userName}? It cannot sign in until it is enabled again.` },
-  mfaReset: { action: 'mfa/reset', label: 'Turn off', done: 'The authenticator app of the account was turned off.', question: (user) => `Turn off the authenticator app of ${user.userName}?` },
+  // a lost device: both second codes go, the one asked at every sign-in and the authenticator for apps
+  mfaReset: {
+    action: 'mfa/reset', label: 'Turn off', done: 'The second codes of the account were turned off: the code at every sign-in and its authenticator for apps.',
+    question: (user) => `Turn off the second codes of ${user.userName}? The code at every sign-in and its authenticator for apps both go (for a lost device).`,
+  },
   mfaRequire: {
     action: 'mfa/require', body: { isRequired: true }, label: 'Require', done: 'MFA is required of the account: its sessions were ended, and our services serve it only with one that passed MFA.',
     question: (user) => `Require MFA of ${user.userName}? Every session it holds ends now; it signs in again with the code of its authenticator app${user.isMfaEnabled ? '' : ', which it must turn on first'}.`,
   },
   delete: { action: 'delete', label: 'Delete', done: 'The account was deleted.', question: (user) => `Delete ${user.userName} for good? What our services hold under its user id stays.` },
 };
+
+// the second codes an account has, in a few words: the authenticator app the pool asks at every
+// sign-in ("at sign-in") and the authenticator for apps of the account service ("for apps")
+export function secondCodeTextGet(user) {
+  const list = [];
+  if (user?.isMfaEnabled) list.push('at sign-in');
+  if (user?.isAuthenticatorSet) list.push('for apps');
+  return list.length > 0 ? list.join(', ') : 'none';
+}
+
+// the same, said in full (a tooltip, the line under a fact)
+export function secondCodeDetailGet(user, timeTextDisplay) {
+  const signIn = user?.isMfaEnabled ? 'The code at every sign-in is on.' : 'The code at every sign-in is off.';
+  const app = user?.isAuthenticatorSet
+    ? `An authenticator for apps is set up${user.timeAuthenticatorSet ? ` since ${timeTextDisplay(user.timeAuthenticatorSet)}` : ''}.`
+    : 'No authenticator for apps.';
+  const required = user?.isMfaRequired ? ` A second code is required since ${timeTextDisplay(user.timeMfaRequired)}.` : '';
+  return `${signIn} ${app}${required}`;
+}
 
 // the actions done at once, with what is said once done
 export const ACCOUNT_ACTION_BY_ID = {

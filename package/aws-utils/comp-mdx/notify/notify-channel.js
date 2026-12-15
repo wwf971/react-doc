@@ -5,9 +5,12 @@
 // its notifications mean is the caller's (the storage driver turns them into what the storage
 // layer reads).
 //
-//   notifyChannelCreate({ label, ticketGet, onNotification, onStateChange, WebSocketClass?, timer? })
+//   notifyChannelCreate({ label, ticketGet, onNotification, onStateChange, ticketRefusalTake?, WebSocketClass?, timer? })
 //     ticketGet()        Promise<{ code, message, data: { ticket, url, topicList, pingIntervalSec } }>:
 //                        POST /notify/ticket of the service, with the token and the client instance
+//     ticketRefusalTake(result)   Promise<boolean>: a ticket refused with a reason (-7, -8) handed on;
+//                        true when the session now passes what was asked (a second code the data of
+//                        an app asks: the auth layer's levelRefusalTake), and the ticket is asked again
 //     onNotification(n)  { topic, event, time, actor: { userId, clientInstanceId }, detail }
 //     onStateChange(s)   { status, message, timeOpened, retryCount }
 //                          connecting   a ticket asked, the socket opening
@@ -15,7 +18,11 @@
 //                          waiting      closed, opened again after a while
 //                          unsupported  the service has no channel (-3): not asked again
 //                          refused      the person may not have one (-7, -8): not asked again until
-//                                       the caller opens a new channel (another session)
+//                                       the caller opens a new channel (another session, or one that
+//                                       passed a second code since)
+//
+// A topic of a space of an app is heard only from a ticket naming it, given to a session that meets
+// the app: a channel told so (a frame refused -8 topicTicketRequired) is opened anew, with a new ticket.
 //                          closed       closed by the caller
 //   -> { open(), close(), stateGet() }
 
@@ -27,7 +34,7 @@ const RETRY_DELAY_MAX_MS = 60000;
 const PING_INTERVAL_DEFAULT_SEC = 300;
 
 export function notifyChannelCreate({
-  label = 'the service', ticketGet, onNotification, onStateChange,
+  label = 'the service', ticketGet, onNotification, onStateChange, ticketRefusalTake,
   WebSocketClass = globalThis.WebSocket, timer = { setTimeout: (...args) => globalThis.setTimeout(...args), clearTimeout: (id) => globalThis.clearTimeout(id) },
 }) {
   let state = { status: 'closed', message: '', timeOpened: 0, retryCount: 0 };
@@ -83,6 +90,11 @@ export function notifyChannelCreate({
       return;
     }
     const data = frame?.data;
+    // a topic of an app is heard from a ticket naming it: a new ticket, a new channel
+    if (frame?.code === CODE_FORBIDDEN && data?.reason === 'topicTicketRequired') {
+      reopen();
+      return;
+    }
     // an answer (a ping, a subscription) needs nothing here; a frame of no kind is not ours
     if (frame?.code !== 0 || data?.kind !== 'notification') return;
     try {
@@ -96,11 +108,23 @@ export function notifyChannelCreate({
     if (!isWanted) return;
     const generationOfRun = ++generation;
     stateSet({ status: 'connecting', message: '' });
-    let ticket;
-    try {
-      ticket = await ticketGet();
-    } catch (error) {
-      ticket = { code: -9, message: String(error?.message ?? error), data: null };
+    const ticketAsk = async () => {
+      try {
+        return await ticketGet();
+      } catch (error) {
+        return { code: -9, message: String(error?.message ?? error), data: null };
+      }
+    };
+    let ticket = await ticketAsk();
+    // refused for what the data asks of the session (a space of an app): passed, asked again once
+    if ((ticket?.code === CODE_AUTH_REQUIRED || ticket?.code === CODE_FORBIDDEN) && ticket.data?.reason && typeof ticketRefusalTake === 'function') {
+      let isPassed = false;
+      try {
+        isPassed = await ticketRefusalTake(ticket);
+      } catch {
+        isPassed = false;
+      }
+      if (isPassed && isWanted && generationOfRun === generation) ticket = await ticketAsk();
     }
     if (!isWanted || generationOfRun !== generation) return;
     if (ticket?.code !== 0 || !ticket.data?.ticket || !ticket.data?.url) {
@@ -151,6 +175,19 @@ export function notifyChannelCreate({
     };
     // an error is followed by a close, which decides
     socketOfRun.onerror = () => {};
+  };
+
+  // the socket in hand dropped, and a new channel opened at once (a new ticket)
+  const reopen = () => {
+    const socketHeld = socket;
+    socket = undefined;
+    pingStop();
+    try {
+      socketHeld?.close(1000);
+    } catch {
+      // closing what is closing already
+    }
+    void connect();
   };
 
   return {

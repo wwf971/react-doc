@@ -43,6 +43,7 @@ It is a [public link](../../../package/public-link/doc/README.md) like the link 
 | its roles | what its token says | what the account holds **now** (read where accounts are kept) |
 | the access rules of a service | applied | applied the same |
 | where a rule asks MFA | the session passed it | the session that **issued the link** had passed it |
+| data of an app that asks more ([apps](../../config/doc/README.md#apps)) | the session meets what the app asks (it may step up) | the session that **issued the link** met it: the link keeps the level of that session (how it began, the factors it passed) |
 | which services | every service | those that open the link door (below); any other has no such path |
 | which routes | every route the rules serve | the routes the service lists for a link, each for `read` or for `edit` |
 | what of the account | everything | what it has **under the app of the link** |
@@ -54,6 +55,7 @@ It is a [public link](../../../package/public-link/doc/README.md) like the link 
 - **Reading is decided by the service, never by the page.** A page that opened a link with `read` shows no way to change anything; a request that would change something is refused by the service all the same (`-8`, `data.reason: linkReadOnly`).
 - **What a link does not open is refused, not hidden** (`-8`, `data.reason: linkNotAllowed`): a route a service does not list for links, a thing of another app, anything of the account itself.
 - **A link issues no link, and no key.** Only a person signed in does.
+- **A link of an app that asks more is the owner's to see with what the app asks.** Listing, issuing and changing the links of such an app asks the session of the owner what the app asks (the page steps up); revoking and removing ask nothing more. So a session that does not meet the app cannot take a link a session that did issued.
 
 ## The routes of the accounts
 
@@ -93,7 +95,7 @@ A service opens the door by answering its routes below `/l/` too, with no check 
 1. **The link**: its row found by the hash of the token; unknown, revoked or past its end: `-7`.
 2. **The account** it belongs to: not disabled (`-8 accountDisabled`), the roles it holds now, the access rules of the service at the level `use` as for a session. Where a rule asks MFA, or the account must use it: the session that issued the link had passed it, and the link was issued since the account was asked to (`-8 linkMfaRequired` otherwise).
 3. **The route**: one the service lists for a link, and the permission it lists it for is given by the link (`-8 linkNotAllowed`, `-8 linkReadOnly`).
-4. **The app**: what the request names is of the app of the link (a service says how: below).
+4. **The app**: what the request names is of the app of the link (a service says how: below). And where the data it reaches is of an app that asks more ([apps](../../config/doc/README.md#apps)), the session that issued the link met it (`-8 linkMfaRequired`, `data.app`, otherwise: its owner issues it again, signed in as the app asks).
 5. It is answered **as the account**, with the link said beside it: whatever a service keeps of who did something (an actor of a change) says the link.
 
 A service that opens no door has no such path: a link reaches nothing of it.

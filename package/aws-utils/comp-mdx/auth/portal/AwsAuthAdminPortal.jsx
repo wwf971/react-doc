@@ -13,7 +13,7 @@ import { useDocStores } from '../../../../../main/frontend/src/store/context.js'
 import { timeTextDisplay } from '../../../../../main/frontend/src/lib/time-text.js';
 import { authAccountModelGet } from '../AuthAccountModel.js';
 import { AwsAuthMfaPopup } from '../AwsAuthSession.jsx';
-import { ACCOUNT_ACTION_BY_ID, ACCOUNT_CONFIRM_BY_ID, ACCOUNT_FORM_BY_KIND, accountStateGet, roleNoteGet } from '../account-admin-word.js';
+import { ACCOUNT_ACTION_BY_ID, ACCOUNT_CONFIRM_BY_ID, ACCOUNT_FORM_BY_KIND, accountStateGet, roleNoteGet, secondCodeDetailGet, secondCodeTextGet } from '../account-admin-word.js';
 
 // The portal Accounts of a Cognito auth provider (../../../doc/README.md#the-portal-accounts): the
 // console of the account admin as an app in the whole window, drawn with the Material UI kit of
@@ -393,10 +393,10 @@ function accountColumnListGet(model, roleLit) {
 		// two chips a line at least: an account of many roles takes a few lines, not one a role
 		{ key: 'groupList', title: 'Roles', widthSample: 'account-admin  asset-service', render: (user) => <RoleChipList roleList={user.groupList ?? []} roleLit={roleLit} /> },
 		{
-			key: 'mfa', title: 'MFA', isNoWrap: true, widthSample: 'on  required',
+			key: 'mfa', title: 'Second code', isNoWrap: true, widthSample: 'at sign-in, for apps  required',
 			render: (user) => (
-				<Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-					<span>{user.isMfaEnabled ? 'on' : 'off'}</span>
+				<Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }} title={secondCodeDetailGet(user, timeTextDisplay)}>
+					<span>{secondCodeTextGet(user)}</span>
 					{user.isMfaRequired ? <Chip size="small" label="required" color="primary" variant="outlined" sx={{ height: 20, fontSize: 11 }} title={`required since ${timeTextDisplay(user.timeMfaRequired)}`} /> : null}
 				</Stack>
 			),
@@ -422,7 +422,7 @@ function accountActionListGet(model, user) {
 	return [
 		{ id: 'passwordReset', label: 'Reset the password' },
 		{ id: 'sessionRevoke', label: 'End sessions' },
-		{ id: 'mfaReset', label: 'Turn off MFA…', disabled: !user.isMfaEnabled, disabledWhy: 'Its authenticator app is off' },
+		{ id: 'mfaReset', label: 'Turn off MFA…', disabled: !user.isMfaEnabled && !user.isAuthenticatorSet, disabledWhy: 'It has no second code: the code at every sign-in is off, and no authenticator for apps is set up' },
 		user.isMfaRequired ? { id: 'mfaUnrequire', label: 'Stop requiring MFA' } : { id: 'mfaRequire', label: 'Require MFA…' },
 		user.status === 'disabled' ? { id: 'enable', label: 'Enable' } : { id: 'disable', label: 'Disable…', disabled: isSelf, disabledWhy: 'An account admin does not disable itself' },
 		{ id: 'delete', label: 'Delete…', disabled: isSelf, disabledWhy: 'An account admin does not delete itself' },
@@ -464,8 +464,9 @@ const AccountDialog = observer(function AccountDialog({ model, user, onClose }) 
 					sub={roleList.length ? `${countText(roleList.length, 'role')}: what the account may use` : 'it may use nothing yet'} onClick={editRoles} actionLabel="Edit roles" />
 				<FactTile caption="State" icon={<UserRound size={17} aria-hidden />} main={accountStateGet(user)}
 					sub={user.status === 'disabled' ? 'it cannot sign in' : user.cognitoStatus === 'FORCE_CHANGE_PASSWORD' ? 'the first sign-in is pending' : 'it can sign in'} />
-				<FactTile caption="Authenticator app" icon={<Smartphone size={17} aria-hidden />} main={user.isMfaEnabled ? 'on' : 'off'}
-					sub={user.isMfaRequired ? `required since ${timeTextDisplay(user.timeMfaRequired)}` : 'not required'} />
+				<FactTile caption="Second code" icon={<Smartphone size={17} aria-hidden />} main={secondCodeTextGet(user)}
+					sub={`${user.isAuthenticatorSet && user.timeAuthenticatorSet ? `for apps since ${timeTextDisplay(user.timeAuthenticatorSet)}; ` : ''}${user.isMfaRequired ? `required since ${timeTextDisplay(user.timeMfaRequired)}` : 'not required'}`}
+					title={secondCodeDetailGet(user, timeTextDisplay)} />
 				<FactTile caption="Email" icon={<Mail size={17} aria-hidden />} main={user.email || 'none'} sub={user.name ? `name: ${user.name}` : 'no name given'} />
 				<FactTile caption="Created" icon={<CalendarClock size={17} aria-hidden />} main={timeTextDisplay(user.timeCreated)} sub={user.userId} title={`user id ${user.userId}`} />
 			</FactTileGrid>

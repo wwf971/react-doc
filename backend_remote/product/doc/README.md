@@ -27,7 +27,8 @@ The [management center](../../center/doc/README.md) is for people who make thing
 ## The concepts
 
 - **A product** is workspaces of one account placed as one application for other people. It has a name and a line that says what it is.
-- **Its permission** is what a person must hold to use it: **a role** of the [auth layer](../../../main/doc_page_impl_auth.md#accounts-and-roles) (`product-cv`). Only an account that holds it is let in. A product names one role, and nothing else decides.
+- **Its permission** is what a person must hold to use it: **a role** of the [auth layer](../../../main/doc_page_impl_auth.md#accounts-and-roles) (`product-cv`). Only an account that holds it is let in. A product names one role, and nothing else decides who may.
+- **Its app** is the [app of the shared config](../../config/doc/README.md#apps) whose pages it shows (`cv`): what that app asks of a session (a way it began, a second factor) its way in asks too, before it gives the cookie. A product names one app, or none.
 - **Its parts** are what it shows: each a [deployment](../../deploy/doc/README.md#the-concepts) (one workspace with its doc pages, under an environment) at a path of the product's address. The part at the path `/` is **the entry part**.
 - **Its entry** is what the address opens once a person is in: the entry part, at one of its [portals](../../../main/doc_page_impl_portal.md) (the documents of one of its doc pages, or an app of one of their objects).
 - **A way in** is a page a person signs in or registers at. A product has one or more, each with a word in the address (`join`), a title, what the form opens with (signing in, or registering), and the **sign-up policy** a person registers under there. One of them is the default: where a visitor without a cookie is sent.
@@ -42,7 +43,7 @@ A product is no subsystem. Each piece lies with whoever keeps that sort of thing
 | --- | --- | --- |
 | **the deployment service** | the product: its parts, its entry, its ways in, the role it names; the target type that shows it; the way in asking whether an account holds the role | a product is deployments placed at an address with a say on who sees them: all of it is what this service keeps ([contract](../../deploy/doc/remote-deploy-contract.md#products)) |
 | **accounts** (the auth layer and its identity provider) | who holds the role | a role is what an account holds; no service keeps a list of members beside it |
-| **the shared config** | the named sign-up policies: who may register under one, and the roles it gives | who may make an account and what it is given is the deployment's to say, in one place ([SignUp](../../config/doc/README.md#named-policies)) |
+| **the shared config** | the named sign-up policies: who may register under one, and the roles it gives; the app the product names: what it asks of a session, and which data is its | who may make an account and what it is given, and what a session must pass to reach the data of an app, are the deployment's to say, in one place ([SignUp](../../config/doc/README.md#named-policies), [apps](../../config/doc/README.md#apps)) |
 | **the vault service** | nothing new: the workspaces of a product are roots of its owner like any other | a product changes nothing of what a root is |
 | **the code service** | nothing new: the environment of a part is its owner's | a product is built by its owner |
 
@@ -99,6 +100,7 @@ A [target](../../deploy/doc/README.md#who-sees-it-who-edits-it) that not everybo
 - **A way in is words and a policy, not a page of its own.** The page is the one of the backend; a way in says its title, its line, what the form opens with, and under which policy a person registers there. So a product has a page to register at and a page to sign in at, or one page per campaign, without building anything.
 - **Registering there makes an account, and signing in there takes the policy.** A person who registers at a way in is decided by its policy, before an account is made. Signed in, an account that does not hold the role yet is given what the policy gives, when the policy lets its address in: the way in asks the account service, once, and enters. The same holds for a person who had an account before (one of the management center, one of another product): they sign in, and are given the role the same way. Nobody registers twice.
 - **A way in that names no policy only signs in.** An account that does not hold the role is told so there.
+- **A way in asks what the app of the product asks.** The pages of a product reach the data of its app (the storage partitions of its types, the conversations of its doc page), and every service asks the session there what the app asks. The way in asks the same before it gives the cookie, of every account the role lets in, its owner too: a session that did not pass the factor the app asks is told how to pass it (`-7 mfaStepUpRequired`: the page asks the code and enters again; `-7 mfaSignInRequired`, `-7 wayNotAllowed`, `-8 mfaSetupRequired`), and is given nothing meanwhile. A link enters where the session that issued it would have (`-8 linkMfaRequired` otherwise). A cookie given before the app asked more lasts until its own end; the services refuse the data all the same.
 - **The session is one.** The way in and the pages of the product are opened at one address, so the session a person began at the way in is the one the application reads its data with ([one session of an identity provider](../../../main/doc_page_impl_auth.md#sessions)).
 - **A link of an account is another way in.** A person of the product may share what they have in it by an [account link](../../account-link/doc/README.md): an address of the way in that carries the link, `{product address}__gate/?key={target}&auth=cognito.link&token=…`. Whoever opens it signs in nowhere: the way in enters by the link (`POST /gate/link/enter`), takes no policy, and opens the application as the account that issued the link, to read only or to read and change, as its owner said. The tab keeps that for itself, so a person signed in in the same browser stays who they are ([a session of a link](../../../main/doc_page_impl_auth.md#a-session-of-a-link)). A link that works no more is said there, with the sign-in of the way in below it; a link of an account the product does not let in is told so.
 
@@ -117,6 +119,7 @@ the operator, in the console Deploy
   a deployment of the workspace           built; its portals as the product wants them
   New product                             made at once
     Permission: the role                  picked among those the policies give
+                and the app               whose requirement its way in asks (the spec's app, else its policy)
     Parts: the deployment, at /           more workspaces at paths of their own
     Entry: a portal of the entry part     picked among those its check lists
     Ways in: join (registers, policy cv), signin

@@ -94,7 +94,6 @@ export const CenterHome = observer(function CenterHome({ center, onDocOpen }) {
 						isLast={index === serviceList.length - 1}
 						onOpen={() => portalOpen(service)}
 						onSignIn={() => void authStore.signInOpen(providerRef, { reason: `The ${service.label.toLowerCase()} are used with a session that passed MFA.` })}
-						onAccountOpen={accountOpen}
 					/>
 				))}
 			</div>
@@ -128,7 +127,7 @@ function ServiceMark({ service, portalStore, size }) {
 	return <span className="remote-center-mark">{portal ? <PortalIcon portal={portal} definition={portalStore.compGet?.(portal)?.definition} size={size} /> : null}</span>;
 }
 
-const ServiceBlock = observer(function ServiceBlock({ store, service, portalStore, isLast, onOpen, onSignIn, onAccountOpen }) {
+const ServiceBlock = observer(function ServiceBlock({ store, service, portalStore, isLast, onOpen, onSignIn }) {
 	const state = store.stateGet(service.key);
 	const account = store.serviceGet(service.key)?.account;
 	const isOk = state.state === SERVICE_STATE_OK;
@@ -160,7 +159,7 @@ const ServiceBlock = observer(function ServiceBlock({ store, service, portalStor
 						<span>{state.says}</span>
 						<span className="remote-center-block-act">
 							{state.action === 'signIn' ? <button type="button" className="doc-button" data-primary onClick={onSignIn}>Sign in again</button> : null}
-							{state.action === 'mfaSetup' && onAccountOpen ? <button type="button" className="doc-button" onClick={onAccountOpen}>Open the account</button> : null}
+							{state.action === 'stepUp' ? <button type="button" className="doc-button" data-primary onClick={() => void store.stepUp(service.key)}>{state.actionLabel}</button> : null}
 							{state.action ? <button type="button" className="doc-button" onClick={() => void store.serviceLoad(service.key)}>Read again</button> : null}
 						</span>
 					</div>

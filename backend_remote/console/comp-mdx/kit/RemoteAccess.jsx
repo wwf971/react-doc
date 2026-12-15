@@ -1,10 +1,12 @@
 import { observer } from 'mobx-react-lite';
+import { authLevelActionLabelGet, authLevelRefusalRead, authLevelRefusalTextGet } from '@wwf971/react-doc';
 import { ACCESS_ERROR, ACCESS_OK, ACCESS_REFUSED, ACCESS_SIGNED_OUT } from './RemoteConsoleStore.js';
 import { accessRuleListText } from './remote-format.js';
 
 // Why nothing of the account is shown yet, and the one thing to do about it: the service not named,
-// not reached, nobody signed in, the role missing, no authenticator app, a session older than the
-// app. Every service of the remote backend says who is served the same way (its status: access, the
+// not reached, nobody signed in, the role missing, a second code the session did not give (or a way
+// it did not begin by: what the service asks of the session, passed through the step-up of the auth
+// layer, which the client of the service offers once by itself). Every service of the remote backend says who is served the same way (its status: access, the
 // rules an account satisfies one of, each a role with or without MFA; its refusals: a reason), so
 // every console says it the same way.
 //
@@ -36,11 +38,26 @@ export const RemoteAccess = observer(function RemoteAccess({ store, url, provide
 	if (access.state === ACCESS_SIGNED_OUT) return frame('Nobody is signed in', rule, [<button key="in" type="button" className="doc-button" data-primary onClick={signIn}>Sign in</button>]);
 	if (access.state === ACCESS_REFUSED) {
 		if (access.reason === 'roleRequired') return frame('The account holds no role this service serves', <>{rule} An account admin gives a role, in the account console. Once it is given, read again: nobody has to sign in again for a role.</>, [readAgain]);
-		if (access.reason === 'mfaSetupRequired') return frame('The account has no authenticator app', <>The role this account holds here is served with MFA only. Turn on an authenticator app for the account (the session of the account, in the documents of this page), then sign in again with its code.</>, [docOpen, readAgain]);
-		if (access.reason === 'mfaSignInRequired') return frame('This session did not pass MFA', <>{access.message || 'It began before the authenticator app of the account was on.'} Sign in again, with the password and the code of the app.</>, [<button key="in" type="button" className="doc-button" data-primary onClick={signIn}>Sign in again</button>]);
+		// what the service asks of the session beyond who it is: the step-up of the auth layer passes it
+		const refusal = authLevelRefusalRead({ code: access.code, message: access.message, data: access.data ?? { reason: access.reason } });
+		if (refusal) {
+			const stepUp = async () => {
+				if (await authStore?.levelRefusalTake(providerRef, { code: access.code, message: access.message, data: access.data ?? { reason: access.reason } }, { isAsked: true })) void store.load();
+			};
+			const stepUpButton = <button key="step" type="button" className="doc-button" data-primary onClick={() => void stepUp()}>{authLevelActionLabelGet(refusal)}</button>;
+			return frame(LEVEL_TITLE_BY_REASON[refusal.reason], authLevelRefusalTextGet(refusal), [stepUpButton, refusal.reason === 'mfaSetupRequired' ? docOpen : null, readAgain]);
+		}
 		return frame('The service refused the account', access.message, [readAgain], true);
 	}
 	if (access.state === ACCESS_ERROR) return frame('The service did not answer as expected', access.message, [readAgain], true);
 	if (access.state === ACCESS_OK) return frame('Reading what the account holds', url);
 	return frame('Reading what the account holds', rule);
 });
+
+// what a console says first of a session the service asks more of
+const LEVEL_TITLE_BY_REASON = {
+	mfaStepUpRequired: 'This session has not given its second code',
+	mfaSetupRequired: 'The account has no second code yet',
+	mfaSignInRequired: 'This session did not pass MFA',
+	wayNotAllowed: 'This session began a way the service does not let in',
+};

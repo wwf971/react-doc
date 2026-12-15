@@ -25,6 +25,12 @@
   font-size: 0.75rem;
 }
 
+/* the step-up dialog: room for a QR code and its key under the words */
+.doc-panel-popup.doc-auth-step-up-popup {
+  width: min(28rem, 92vw);
+  height: min(32rem, 88vh);
+}
+
 /* the account of the person signed in (Account… of the session line): the account mode of the provider */
 .doc-panel-popup.doc-auth-account-popup {
   width: min(36rem, 94vw);
@@ -226,6 +232,13 @@
 .doc-auth-way:disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+/* several ways one above the other (what passes a second code): the buttons of another way in */
+.doc-auth-way-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
 }
 
 /* the links under a form: a row that keeps its height whether it has links yet or not */

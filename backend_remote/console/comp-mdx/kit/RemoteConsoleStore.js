@@ -11,7 +11,7 @@ import { keyReasonGet } from './remote-format.js';
 //
 //   new Store({ consumer, apiCreate, metadataKey })
 //     consumer     who asks the auth layer for a credential: { kind, id, label }
-//     apiCreate    ({ url, credentialGet, clientInstanceIdGet }) -> the client of the contract: every
+//     apiCreate    ({ url, credentialGet, clientInstanceIdGet, levelRefusalTake }) -> the client of the contract: every
 //                  route as a call, with statusGet() and overviewGet()
 //     metadataKey  where the entry of the object names its service (metadata.{key}), for a message
 //   connect({ url, providerRef, authStore, authMissingText })
@@ -135,6 +135,9 @@ export class RemoteConsoleStore {
 				url: urlNext,
 				credentialGet: refNext && authStore ? () => authStore.credentialGet(refNext, { consumer: this.option.consumer }) : undefined,
 				clientInstanceIdGet,
+				// what a service asks of the session beyond who it is (a second code, a way it began): the
+				// auth layer asks the person, and the request is sent again once it is passed
+				levelRefusalTake: refNext && authStore?.levelRefusalTake ? (result) => authStore.levelRefusalTake(refNext, result) : undefined,
 			})
 			: null;
 		this.service = { state: 'idle', data: null, message: '' };
@@ -209,8 +212,9 @@ export class RemoteConsoleStore {
 		await this.overviewRead({ isFreshTried: false });
 	}
 
-	accessSet(state, { code = 0, reason = '', message = '' }) {
-		this.access = { state, code, reason, message };
+	// data: what a refusal said beside its reason (what a level refusal asks of the session)
+	accessSet(state, { code = 0, reason = '', message = '', data = null }) {
+		this.access = { state, code, reason, message, data };
 		if (state !== ACCESS_OK) this.overview = null;
 		this.isReading = false;
 	}
@@ -237,7 +241,7 @@ export class RemoteConsoleStore {
 			} else if (result.code === CODE_NOT_SIGNED_IN && !result.data?.reason) {
 				this.accessSet(ACCESS_SIGNED_OUT, {});
 			} else if (result.code === CODE_NOT_SIGNED_IN || result.code === CODE_NOT_ALLOWED) {
-				this.accessSet(ACCESS_REFUSED, { code: result.code, reason: String(result.data?.reason ?? ''), message: result.message });
+				this.accessSet(ACCESS_REFUSED, { code: result.code, reason: String(result.data?.reason ?? ''), message: result.message, data: result.data ?? null });
 			} else {
 				this.accessSet(ACCESS_ERROR, { code: result.code, message: result.message });
 			}

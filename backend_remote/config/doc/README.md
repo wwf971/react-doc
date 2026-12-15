@@ -79,6 +79,72 @@ a request, at a level of a service
 - **A service says its rules** in `GET /status` (`access: { use: [rule], system: [rule] }`), as they hold now, so a page shows who is served without knowing the shared config. The page only shows; the service decides at every request.
 - **A role is a name.** The section names roles; that they exist where accounts are kept (on AWS: groups of the user pool) is the deployment's to see to.
 
+### Apps
+
+**What an app asks of a session, and which data is the app's.** A rule of a service says who the service serves; an **app** (a product, an application whose people sign in at its page) may ask more of the session that reaches **its data**, wherever that data is kept: that it began a certain way, and that it passed a second factor. The section says it per app, beside the services:
+
+```yaml
+access:
+  serviceByName: { … }
+  appByName:
+    cv:
+      isMfaRequired: true
+      factorList: [authenticator, emailCode]   # what counts as the second factor (left out: authenticator)
+      wayList: [password, google]              # how the session may have begun (left out: any)
+      data:
+        typeList: [cv.*]                       # objects of these types (cv.*: every type of the package cv)
+        docPageList: [cv]                      # what the doc page names itself with at the services
+    map-styles:
+      wayList: [password, emailCode, google]
+      data:
+        spaceList: [map-styles]                # storage spaces that are the app's whole
+    ela:
+      isMfaRequired: true
+      data:
+        typeList: [course, "zettel:*"]         # objects an object space keeps, by the name of their type
+        templateList: [ela]                    # templates of the backend service subsystem
+```
+
+| key | says |
+| --- | --- |
+| `wayList` | the ways a session may have begun to reach the app's data: `password`, `emailCode` (a code sent to the address, no password), `google`. Left out: any |
+| `isMfaRequired` | the session must have passed a second factor of `factorList` |
+| `factorList` | what counts: `authenticator` (the code of an authenticator app: the one asked at every sign-in, or the one kept for the apps that ask it), `emailCode` (a code sent to the address, on top of the password). Left out: `authenticator` |
+| `data.typeList` | types of objects: a type (`cv.jp`), or the beginning of types and `*` (`cv.*`: every type of the package cv; `zettel:*`): the storage partitions of frontend objects of them (by their type), the objects an object space keeps (by the name of their type), what an index found in them |
+| `data.spaceList` | storage spaces, by their key, that are the app's whole |
+| `data.templateList` | templates of the [backend service subsystem](../../service/doc/README.md): their instances, and every call to them |
+| `data.docPageList` | the key a doc page names itself with at the services: the conversations and prompts filed under it, and the account links of it |
+
+<!--renderComp=DiagramText-->
+```text
+a request reaches data of the app cv (a partition of a cv.jp object, at the storage service)
+  -> the rules of the service, as above                      (roleRequired, accountDisabled, …)
+  -> the session began a way cv does not let in              -7  wayNotAllowed
+                                                             (data: wayList, way, app)
+  -> cv asks a second factor, and the session passed none of factorList:
+       it can pass one now (a code)                          -7  mfaStepUpRequired
+       only signing in again passes it                       -7  mfaSignInRequired
+       the account has nothing it could pass                 -8  mfaSetupRequired
+                                                             (data: factorList, way, isAuthenticatorSet,
+                                                              isAuthenticatorAtSignIn, app)
+  -> else served
+
+a link, a key, the token of a way in reaches it
+  -> the session that made it met what cv asks, at that time  served
+  -> else                                                     -8  linkMfaRequired | keyMfaRequired (data: app)
+another service asks it for the account (its peer door)
+  -> by the level of the session or link it works for, handed over with the request
+  -> none handed over                                         -8  levelRequired (between services only)
+```
+
+- **The requirement follows the data, not the page.** A session that reached the data of an app through another app's page, or through no page, is asked the same. So an app that asks MFA is not opened by a session of another app that asked none.
+- **Data is the app's by what it already is**: its type, the key of its space, the template it is an instance of. Nothing new is written on the data, and nothing is moved; what the section says holds at the next request.
+- **Data of no app asks nothing more than the service.** A type, a space, a template no app names is served by the rules of the service alone.
+- **One app per piece of data**: the first app in the order of the section that names it.
+- **Stepping up keeps the session.** A session that is asked a factor it can pass now is not signed out: the page asks the code and sends the request again ([the auth contract](../../../package/aws-utils/doc/auth-contract.md#what-an-app-asks)).
+- **Who decides is the deployment**, as for the rules of the services: an app says nothing of what it asks. Its [product](../../product/doc/README.md) names the app (`app` of its spec) so that its way in asks the same.
+- **What the services do with it**: the storage service asks it of a partition of an app's type and of a space of an app; the backend service subsystem of an instance of an app's template, and it hands the level of the session to the providers, which ask it of an object of an app's type and of a conversation of an app's doc page; the deployment service at the way in of a product of the app; the share service of a link to a canvas of an app's type. A link, a key, the token of a way in is served where the session that made it would have been.
+
 ## SignUp
 
 **Who may make an account by themselves, in which way, and what it is given.**
@@ -105,6 +171,7 @@ signUp:
 | --- | --- |
 | `password` | an email and a password, confirmed by a link sent to the email |
 | `google` | a Google account, where the identity provider of the deployment federates Google. A way the deployment has not is not offered, whatever the section says |
+| `emailCode` | an email and no password, confirmed by a link sent to the email; the person then signs in with a code sent to the email each time. Offered where the identity provider of the deployment signs people in by such a code |
 
 - **The policy is applied where an account is made**, by whoever keeps accounts (the account service of the identity provider), **before** an account exists or an email leaves. A page only reads what is offered (`signUp` of the status of the account service: `mode`, `wayList`) to show the right buttons; a registration sent past the page is refused the same way, with a reason a page reads (`notOffered`, `wayNotOffered`, `notListed`, `full`).
 - **`roleList` is what makes a new account useful**: with the rules of [Access](#access) it says what a person can do the moment they have confirmed their address. The two sections are read together, and changed together.

@@ -1,4 +1,4 @@
-<!-- The contract of the storage type aws-utils.remote: what a storage point of this type declares, and every request the page sends to the storage service. This document is the source of truth; the AWS backend (aws_oa `_doc_page_storage`) is written to answer it. Parent document: README.md. The layer it plugs into: @react-doc/main/doc_page_impl_asset_storage.md. -->
+<!-- The contract of the storage type aws-utils.remote: what a storage point of this type declares, every request the page sends to the storage service, and what the session must meet where the data is of an app of the deployment. This document is the source of truth; the AWS backend (aws_oa `_doc_page_storage`) is written to answer it. Parent document: README.md. The layer it plugs into: @react-doc/main/doc_page_impl_asset_storage.md. -->
 
 # Storage Contract of `aws-utils.remote`
 
@@ -70,8 +70,8 @@ Nothing secret is written in the file: the url and the reference are public, and
 | `-2` | 409 | the data changed since the caller read it (`hashBase` does not match) |
 | `-1` | 500, 503 | the service itself failed, whatever was asked. `503`: a write that could not get past the writes of others; sending it again is right |
 | `-3` | 404 | no such space, partition, item, version or record; no such route, or a route asked with the other method |
-| `-7` | 401 | no token, or one the service does not accept; `data.reason: mfaSignInRequired` for a session of an account that must use MFA and began before it could ([the auth contract](auth-contract.md#an-account-that-must-use-mfa)) |
-| `-8` | 403 | the token is good, and the account may not do this: it is disabled, it lacks the group the service asks for, or the space is not its own. `data.reason` says which: `accountDisabled`, `groupRequired`, `mfaSetupRequired` (the account must use MFA and has no authenticator app on), `spaceForbidden` (kept for shared spaces: never answered while a space belongs to one account) |
+| `-7` | 401 | no token, or one the service does not accept; `data.reason: mfaSignInRequired` for a session of an account that must use MFA and began before it could ([the auth contract](auth-contract.md#an-account-that-must-use-mfa)); `wayNotAllowed`, `mfaStepUpRequired`, `mfaSignInRequired` for a session that does not meet what the app of the data asks ([What an app asks](#what-an-app-asks)) |
+| `-8` | 403 | the token is good, and the account may not do this: it is disabled, it lacks the group the service asks for, or the space is not its own. `data.reason` says which: `accountDisabled`, `groupRequired`, `mfaSetupRequired` (the account must use MFA and has no authenticator app on; or the app of the data asks a second factor, and the account has none the session could pass), `spaceForbidden` (kept for shared spaces: never answered while a space belongs to one account) |
 | `-10` | 413 | over a limit of the service; `data.limit` names it: a key of `limit` of `/status`, or `answerSizeMax` for an answer too large to send |
 
 The codes `-4`, `-5` and `-6` of the asset layer are the page's own and are never answered by the service; `-9` is what the page says when the service cannot be reached.
@@ -106,6 +106,38 @@ So a storage point can only reach the data of its own space, and a person only t
 
 Sharing a space between accounts is not part of this contract yet ([what is left](README.md#what-is-left-for-later)).
 
+## What an app asks
+
+A deployment may say that some data is an **app's**, and what the app asks of the session that reaches it: that it began a certain way, that it passed a second factor ([apps of the shared config](../../../backend_remote/config/doc/README.md#apps)). At this service data is an app's by what it already is:
+
+- **a space**, by its key (`data.spaceList` of the app): everything in it is the app's;
+- **a partition**, by the type of its object (`ownerTypeId` said when it was made, held against `data.typeList`: `cv.jp`, or `cv.*` for every type of the package `cv`), in whatever space it lies.
+
+A request that reaches such data must meet what its app asks (both apps, where the space is of one and the partition of another), after everything above. Else:
+
+| code, `data.reason` | data | the page |
+| --- | --- | --- |
+| `-7 wayNotAllowed` | `wayList`, `way`, `app` | signs the person in again, a way the app lets in |
+| `-7 mfaStepUpRequired` | `factorList`, `way`, `isAuthenticatorSet`, `isAuthenticatorAtSignIn`, `app` | asks a code the session can pass now, and sends the request again ([the auth contract](auth-contract.md#what-an-app-asks)) |
+| `-7 mfaSignInRequired` | the same | signs the person in again, with the code of the authenticator app |
+| `-8 mfaSetupRequired` | the same | leads the person to set up the authenticator for apps |
+
+**Who is served what:**
+
+| a session that does not meet the app | |
+| --- | --- |
+| served, as ever | `GET /account`, `/space/list`, `/space/get`, `/partition/list`: what says that a space or a partition exists, its key, its type, its counts and its revision, never what it holds. So a page finds its partition, and learns from the refusal of what reads it that the session must step up |
+| refused | every route that names a partition of the app (its index, its items, versions, records, dependencies, groups, its bytes and uploads, its name, its deletion mark, its index made again), and of any partition of a space of the app; `partition/create` of the app's type, or in its space (asked before anything is made); `space/ensure`, `space/meta/set` of a space of the app; `space/delete` of a space holding a partition of the app; an upload in parts of a partition of the app (`target`, `get`, `complete`, `abort`) |
+| `POST /item/search` | refused where it looks into a partition of the app: one named by `partitionId`, or, without it, any partition of the space. Never answered with the hits left out, so `total` says nothing of what the app's partitions hold; a page that has not stepped up searches a partition of no app by naming it |
+| `GET /data/upload/parted/list` | refused for a space of the app; in another space it answers the uploads of the partitions the session reaches, and leaves out those of a partition of the app |
+| `POST /notify/ticket` | refused for a space of the app (named by `space` or in `topicList`). A channel of another space hears the partitions of an app's type in it as `partition/list` says them: which one changed and its revision, never what it holds |
+
+- **The requirement follows the data.** A partition of a `cv.jp` object is asked what `cv` asks in whichever space it lies, through whichever page; data no app names is served as this contract says, and a deployment that names no app serves everything as before.
+- **A step-up keeps the session**: the page asks the code, the next request of the same session is served. A session that met the app is served its data until it ends; another session of the account is asked again.
+- **A [request of an account link](#a-request-of-an-account-link)** is asked it for the session that issued the link: `-8 linkMfaRequired` (`data.app`) where that session did not meet the app, whatever the link gives. Nobody steps up a link: its owner issues it again, signed in as the app asks.
+- **A request another service of the backend makes for the account** (the public links of a canvas of the asset service) is asked it for the session, or the link, that service acts for, by the level it hands over, with the same refusals. One that hands over none reaches no data of an app that asks anything (`-8 levelRequired`).
+- **Apps that do not read** in the deployment are a failure of the service (`-1`, http 500) for every route that reaches data: it never guesses what an app asks.
+
 ## A request of an account link
 
 A page that was opened by an [account link](../../../backend_remote/account-link/doc/README.md#the-storage-service) asks the same routes at **the link door**: `{config.url}/l{route}`, with `Authorization: Link {token}` in the place of the access token. The service answers it as the account that issued the link, within three limits:
@@ -121,6 +153,7 @@ A page that was opened by an [account link](../../../backend_remote/account-link
 
   A route of the second row asked with a link that only reads is `-8 linkReadOnly`; one of the third is `-8 linkNotAllowed` for every link.
 - **The account as it is now.** A link that is none, revoked or past its end is `-7` (`data.reason`: `linkUnknown`, `linkRevoked`, `linkExpired`), at its very next request: the page ends its session of the link. An account that is disabled, that no longer holds the group the service asks for, or that must use MFA since the link was issued, is `-8` (`accountDisabled`, `groupRequired`, `linkMfaRequired`). A deployment that takes no link answers `-8 linkDoorOff`.
+- **What an app asks** of the data a request reaches ([above](#what-an-app-asks)) is asked of the session that issued the link, as it was then: `-8 linkMfaRequired` with `data.app` where it did not meet it. A link issued before links kept the level of their session counts as issued by a session of the password alone, with the authenticator where that session had passed MFA.
 
 What a link changes says the link: the event of the item carries `linkId` beside `userId`, and so does the actor of its notification. A [notification channel](#notifications) opened with a ticket of a link hears the topic of its space and no other (`topicList`, when said, names that topic alone), and takes no `subscribe`. `/item/search` of a link never has the index of an account made: an account without one is answered that nothing is found.
 
@@ -290,6 +323,7 @@ filter = { groupPath?, lang?, exact?: { name: value } }
 - **What an item is found by follows its writes, a moment later.** No write waits for it or fails by it. `total` may count a hit that the answer leaves out as no longer true.
 - **`partition/index/sync`** makes what the items of one partition are found by again from the items: `count` items of it are found by a search, `removedCount` things nothing stood behind were dropped. It is what brings back what was missed (a service whose index was away for long), and it changes no item and no revision.
 - **`limit`** is at most `searchLimitMax` hits at once (`-10`).
+- **Partitions of an app** are searched by a session that meets the app ([What an app asks](#what-an-app-asks)): a search of the whole space holding one, or naming one, is refused otherwise, never answered with its hits left out.
 - **A deployment without the set** answers both routes `-3` (`data.reason: featureUnserved`). One whose index is not available to the account, or cannot answer now, answers `-4` with the reason; items are written and read as ever.
 
 ### Records
@@ -412,6 +446,7 @@ topic   space/{key}      every change of the partitions of that space of the acc
 
 - **One topic per space.** `space/{key}` names a space by its key in the account of the ticket, whether it exists yet or not: a channel opened before the first write of a point hears of that write, and a space made again under its key is heard again. A page subscribes to the space of each point it holds partitions of, and leaves out the notifications of partitions it does not hold.
 - A ticket naming no topic opens a channel that hears nothing until it subscribes; `space` alone stands for `topicList: ["space/{space}"]`.
+- **A space of an app** ([What an app asks](#what-an-app-asks)) is heard from a ticket naming it, which is given to a session that meets the app. A `subscribe` to it on a channel that is open is refused (`-8`, `data.reason: topicTicketRequired`, `data.app`): a frame carries no session to ask. The page asks a new ticket naming it.
 
 | event | when | `detail` |
 | --- | --- | --- |

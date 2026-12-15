@@ -52,6 +52,16 @@ async function accountCall(config, method, route, { body, token } = {}) {
 
 export const accountStatusGet = (config) => accountCall(config, 'GET', '/status');
 
+// what the status says of how the pool signs people in and registers them: { wayList, clientIdSignUp }
+//   wayList          the ways a person signs in by (password always; emailCode, google where it has them)
+//   clientIdSignUp   the app client a page registers with (SignUp, ConfirmSignUp, ResendConfirmationCode):
+//                    auth.signUpClientId, else the provider's own
+export function accountAuthOfStatusRead(config, status) {
+  const auth = status?.code === 0 ? status.data?.auth : undefined;
+  const wayList = Array.isArray(auth?.wayList) ? auth.wayList.map(String) : ['password', ...((config?.federated?.providerList ?? []).map((one) => one.way).filter(Boolean))];
+  return { wayList, clientIdSignUp: String(auth?.signUpClientId || config?.clientId || '') };
+}
+
 export const accountRegisterRequest = (config, { email, name, note }) => accountCall(config, 'POST', '/register/request', { body: { email, name, note } });
 
 // what a link of an account opens, asked by the page it opened (no account, no credential):
@@ -73,6 +83,15 @@ export const accountPolicyTake = (config, token, policy) => accountCall(config, 
 // the links of the account signed in (account-link.js makes the link api of them): route is
 // list | create | set | revoke | remove
 export const accountMeLinkPost = (config, token, route, body) => accountCall(config, 'POST', `/me/link/${route}`, { token, body });
+
+// the authenticator for apps of the account signed in (doc/auth-contract.md#the-authenticator-for-apps):
+//   start     {}          -> { secret, uri }    a new secret, not the account's yet (shown as a QR code)
+//   confirm   { code }    -> { user }           the secret becomes the account's; this session passed it
+//   check     { code }    -> { user, session }  this session passed it (a step-up)
+//   remove    {}          -> { user }           the account has none any more
+// -8 authenticatorProofRequired (data.factorList: what the session passes first), -1 codeMismatch | authenticatorNone,
+// -10 authenticatorAttempt (too many wrong codes for a while)
+export const accountAuthenticatorPost = (config, token, route, body = {}) => accountCall(config, 'POST', `/me/authenticator/${route}`, { token, body });
 
 // ---------- for an account admin ----------
 

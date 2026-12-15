@@ -39,7 +39,11 @@ export class CenterStore {
 			const url = String(urlByKey[service.key] ?? '');
 			this.serviceByKey.set(service.key, {
 				url,
-				api: url ? remoteApiCreate({ url, credentialGet: (option) => this.credentialGet(option), word: `${service.label.toLowerCase()} service` }) : null,
+				api: url ? remoteApiCreate({
+					url, credentialGet: (option) => this.credentialGet(option), word: `${service.label.toLowerCase()} service`,
+					// what a service asks of the session beyond who it is: the auth layer asks the person, once
+					levelRefusalTake: (result) => this.levelRefusalTake(result),
+				}) : null,
 				status: undefined, account: undefined, isReading: false,
 			});
 		}
@@ -49,6 +53,19 @@ export class CenterStore {
 	credentialGet({ isFresh = false } = {}) {
 		if (!this.providerRef || !this.authStore) return Promise.resolve({ code: -7, message: 'the center names no auth provider' });
 		return this.authStore.credentialGet(this.providerRef, { consumer: CONSUMER, isFresh });
+	}
+
+	// a refusal of the level of the session (a second code, a way it began) handed to the auth layer:
+	// true once the session passes it. isAsked: the person asked (a button of a block)
+	levelRefusalTake(result, option = {}) {
+		if (!this.providerRef || !this.authStore?.levelRefusalTake) return Promise.resolve(false);
+		return this.authStore.levelRefusalTake(this.providerRef, result, option);
+	}
+
+	// the step-up a block offers: once passed, every service is read again (each may have asked it)
+	async stepUp(key) {
+		const isPassed = await this.levelRefusalTake(this.serviceByKey.get(key)?.account, { isAsked: true });
+		if (isPassed) await this.load();
 	}
 
 	get isSignedIn() {

@@ -6,7 +6,7 @@ import { PanelPopup } from '../../../../main/comp-doc/popup/PanelPopup.jsx';
 import { timeTextDisplay } from '../../../../main/frontend/src/lib/time-text.js';
 import { DocTable } from '../../../../main/comp-doc/kit/DocTable.jsx';
 import { authAccountModelGet } from './AuthAccountModel.js';
-import { ACCOUNT_CONFIRM_BY_ID, ACCOUNT_FORM_BY_KIND, accountStateGet, roleNoteGet } from './account-admin-word.js';
+import { ACCOUNT_CONFIRM_BY_ID, ACCOUNT_FORM_BY_KIND, accountStateGet, roleNoteGet, secondCodeDetailGet, secondCodeTextGet } from './account-admin-word.js';
 import { AwsAuthMfaPopup } from './AwsAuthSession.jsx';
 import './AwsAuth.css';
 
@@ -134,7 +134,7 @@ const AwsAuthAdminConsole = observer(function AwsAuthAdminConsole({ model }) {
               : <button type="button" className="doc-button" disabled={!user || isPending || isSelf} title={isSelf ? 'An admin does not disable itself' : 'It cannot sign in, its sessions end, our services refuse it'} onClick={() => model.adminConfirmSet('disable')}>Disable</button>}
             <button type="button" className="doc-button" disabled={!user || isPending} title="A new invitation while the first sign-in is pending; else a reset code by email" onClick={() => void model.adminUserAction('password/reset', 'An email to choose a new password was sent.')}>Reset the password</button>
             <button type="button" className="doc-button" disabled={!user || isPending} title="Every session of the account ends; it signs in again" onClick={() => void model.adminUserAction('session/revoke', 'Every session of the account was ended.')}>End sessions</button>
-            <button type="button" className="doc-button" disabled={!user || isPending || !user?.isMfaEnabled} title={user?.isMfaRequired ? 'For a lost device: the app is turned off, and the account, still required, must turn one on again' : 'For a lost device: the authenticator app is turned off'} onClick={() => model.adminConfirmSet('mfaReset')}>Turn off MFA</button>
+            <button type="button" className="doc-button" disabled={!user || isPending || !(user?.isMfaEnabled || user?.isAuthenticatorSet)} title={!user || user.isMfaEnabled || user.isAuthenticatorSet ? (user?.isMfaRequired ? 'For a lost device: the code at every sign-in and the authenticator for apps go, and the account, still required, must set one up again' : 'For a lost device: the code at every sign-in and the authenticator for apps go') : 'The account has no second code'} onClick={() => model.adminConfirmSet('mfaReset')}>Turn off MFA</button>
             {user?.isMfaRequired
               ? <button type="button" className="doc-button" disabled={isPending} title="Our services serve the account again with a session that did not pass MFA" onClick={() => void model.adminUserAction('mfa/require', 'MFA is no longer required of the account.', { isRequired: false })}>Stop requiring MFA</button>
               : <button type="button" className="doc-button" disabled={!user || isPending} title="Our services serve the account only with a session that passed MFA; every session it holds ends now" onClick={() => model.adminConfirmSet('mfaRequire')}>Require MFA…</button>}
@@ -167,10 +167,10 @@ const ACCOUNT_COLUMN_LIST = [
   { id: 'state', label: 'State', width: 80, render: (one) => <span className="doc-badge-outline" {...stateAttributeGet(one)}>{accountStateGet(one)}</span> },
   { id: 'roles', label: 'Roles', width: 160, render: (one) => <CellText text={(one.groupList ?? []).join(', ')} /> },
   {
-    id: 'mfa', label: 'MFA', width: 104,
+    id: 'mfa', label: 'Second code', width: 150,
     render: (one) => (
-      <span className="aws-auth-cell-mfa" title={one.isMfaRequired ? `required since ${timeTextDisplay(one.timeMfaRequired)}` : ''}>
-        {one.isMfaEnabled ? 'on' : 'off'}{one.isMfaRequired ? <span className="doc-badge-outline" data-primary>required</span> : null}
+      <span className="aws-auth-cell-mfa" title={secondCodeDetailGet(one, timeTextDisplay)}>
+        {secondCodeTextGet(one)}{one.isMfaRequired ? <span className="doc-badge-outline" data-primary>required</span> : null}
       </span>
     ),
   },

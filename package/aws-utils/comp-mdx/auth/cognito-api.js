@@ -45,6 +45,8 @@ function messageOfErrorGet(errorType, message) {
     case 'InvalidPasswordException': return message || 'The password does not meet the rules of the user pool.';
     case 'LimitExceededException':
     case 'TooManyRequestsException': return 'Too many attempts: wait a while and try again.';
+    // a step-up the pool cannot give the session (it began another way than the password)
+    case 'InvalidParameterException': return /level cannot be satisfied/i.test(message) ? 'A code sent to your address cannot be asked of this session: it did not begin with the password. Sign in again with the password.' : message || errorType;
     default: return message || errorType || 'Cognito refused the request.';
   }
 }
@@ -78,17 +80,24 @@ export function signUpRefusalText(text) {
 // ---------- registering ----------
 // (contract: doc/auth-contract.md#registering-inside-the-page)
 
-// a new account of an address, with the password the person chose. Cognito sends the email that
-// confirms the address; its link leads back to returnUrl when the deployment lists that page.
+// a page registers through the sign-up client of the pool (auth.signUpClientId of the status of the
+// account service), the one client that may write the address; a pool without one through clientId.
+// clientIdSignUp: that client, as the caller read it ('' : the provider's own)
+const clientIdSignUpOf = (config, clientIdSignUp) => clientIdSignUp || config.clientId;
+
+// a new account of an address, with the password the person chose, or with none (the person then
+// signs in by a code sent to the address: the way emailCode, said to the account service in the
+// client metadata). Cognito sends the email that confirms the address; its link leads back to
+// returnUrl when the deployment lists that page.
 // data: { isConfirmed, destination } (destination: where the email went, masked by Cognito)
 // policy: the named sign-up policy the page registers the person under ('' : the general one).
-export async function cognitoSignUp(config, { email, password, name = '', returnUrl = '', policy = '' }) {
+export async function cognitoSignUp(config, { email, password = '', name = '', returnUrl = '', policy = '', clientIdSignUp = '' }) {
   const attributeList = [{ Name: 'email', Value: email }];
   if (name) attributeList.push({ Name: 'name', Value: name });
-  const metadata = { ...(returnUrl ? { returnUrl } : {}), ...(policy ? { policy } : {}) };
+  const metadata = { ...(returnUrl ? { returnUrl } : {}), ...(policy ? { policy } : {}), ...(password ? {} : { way: 'emailCode' }) };
   const result = await cognitoCall(config.region, 'SignUp', {
     // the user name of an account a person registers is its address: one account per address
-    ClientId: config.clientId, Username: email, Password: password, UserAttributes: attributeList,
+    ClientId: clientIdSignUpOf(config, clientIdSignUp), Username: email, ...(password ? { Password: password } : {}), UserAttributes: attributeList,
     ...(Object.keys(metadata).length > 0 ? { ClientMetadata: metadata } : {}),
   });
   if (result.code !== 0) {
@@ -101,8 +110,8 @@ export async function cognitoSignUp(config, { email, password, name = '', return
 
 // the address of a registration confirmed with the code of its email (the link carries it).
 // data.isAlready: the account was confirmed before (the link opened a second time)
-export async function cognitoSignUpConfirm(config, userName, code) {
-  const result = await cognitoCall(config.region, 'ConfirmSignUp', { ClientId: config.clientId, Username: userName, ConfirmationCode: code });
+export async function cognitoSignUpConfirm(config, userName, code, clientIdSignUp = '') {
+  const result = await cognitoCall(config.region, 'ConfirmSignUp', { ClientId: clientIdSignUpOf(config, clientIdSignUp), Username: userName, ConfirmationCode: code });
   if (result.code === 0) return { code: 0, message: '', data: { isAlready: false } };
   if (result.data?.errorType === 'NotAuthorizedException' && /CONFIRMED/.test(result.message)) return { code: 0, message: '', data: { isAlready: true } };
   // Cognito does not say which: the link was used already (the address is confirmed then), or it
@@ -114,8 +123,8 @@ export async function cognitoSignUpConfirm(config, userName, code) {
 }
 
 // the email that confirms an address, sent again
-export const cognitoSignUpResend = (config, userName, returnUrl = '') => cognitoCall(config.region, 'ResendConfirmationCode', {
-  ClientId: config.clientId, Username: userName, ...(returnUrl ? { ClientMetadata: { returnUrl } } : {}),
+export const cognitoSignUpResend = (config, userName, returnUrl = '', clientIdSignUp = '') => cognitoCall(config.region, 'ResendConfirmationCode', {
+  ClientId: clientIdSignUpOf(config, clientIdSignUp), Username: userName, ...(returnUrl ? { ClientMetadata: { returnUrl } } : {}),
 });
 
 // ---------- signing in ----------
@@ -128,27 +137,70 @@ export async function cognitoSignIn(config, userName, password) {
   return authAnswerRead(result, userName);
 }
 
-// the answer to a challenge: NEW_PASSWORD_REQUIRED ({ NEW_PASSWORD }), SOFTWARE_TOKEN_MFA ({ SOFTWARE_TOKEN_MFA_CODE })
+// the answer to a challenge: NEW_PASSWORD_REQUIRED ({ NEW_PASSWORD }), SOFTWARE_TOKEN_MFA ({ SOFTWARE_TOKEN_MFA_CODE }),
+// EMAIL_OTP ({ EMAIL_OTP_CODE }), SELECT_CHALLENGE ({ ANSWER: 'EMAIL_OTP' }: the code comes in the next call;
+// { ANSWER: 'SOFTWARE_TOKEN_MFA', SOFTWARE_TOKEN_MFA_CODE }: together). asked of the app client the
+// challenge was begun with
 export async function cognitoChallengeAnswer(config, challenge, responseMap) {
   const result = await cognitoCall(config.region, 'RespondToAuthChallenge', {
-    ChallengeName: challenge.name, ClientId: config.clientId, Session: challenge.session,
+    ChallengeName: challenge.name, ClientId: challenge.clientId || config.clientId, Session: challenge.session,
     ChallengeResponses: { USERNAME: challenge.userName, ...responseMap },
   });
-  return authAnswerRead(result, challenge.userName);
+  return authAnswerRead(result, challenge.userName, challenge.clientId ?? '');
 }
 
-function authAnswerRead(result, userName) {
+// tokens, or the challenge Cognito asks next: { name, session, userName, parameters, availableList, clientId? }
+// (availableList: what a SELECT_CHALLENGE offers; clientId: the client it was begun with, when not the provider's)
+function authAnswerRead(result, userName, clientId = '') {
   if (result.code !== 0) return result;
   const answer = result.data;
-  if (answer.AuthenticationResult) return { code: 0, data: { tokens: tokensRead(answer.AuthenticationResult) }, message: '' };
+  if (answer.AuthenticationResult) return { code: 0, data: { tokens: tokensRead(answer.AuthenticationResult, '', clientId) }, message: '' };
   if (answer.ChallengeName) {
     const parameters = answer.ChallengeParameters ?? {};
     return {
       code: 0, message: '',
-      data: { challenge: { name: answer.ChallengeName, session: answer.Session, userName: parameters.USER_ID_FOR_SRP || parameters.USERNAME || userName, parameters } },
+      data: {
+        challenge: {
+          name: answer.ChallengeName, session: answer.Session, userName: parameters.USER_ID_FOR_SRP || parameters.USERNAME || userName, parameters,
+          availableList: Array.isArray(answer.AvailableChallenges) ? answer.AvailableChallenges.map(String) : [],
+          ...(clientId ? { clientId } : {}),
+        },
+      },
     };
   }
   return { code: -1, data: null, message: 'Cognito answered neither tokens nor a challenge.' };
+}
+
+// ---------- a code sent to the address ----------
+// (contract: doc/auth-contract.md#signing-in-inside-the-page, #what-an-app-asks)
+
+// signing in without a password, by a code Cognito sends to the address of the account (where the
+// pool offers it: emailCode in auth.wayList of the status of the account service). data as
+// cognitoSignIn: { tokens }, or { challenge }:
+//   EMAIL_OTP          the code of the email is asked (parameters.CODE_DELIVERY_DESTINATION: where it went, masked)
+//   SELECT_CHALLENGE   the pool offers a choice (availableList): with EMAIL_OTP among it, chosen by
+//                      cognitoChallengeAnswer(…, { ANSWER: 'EMAIL_OTP' }); without, the account signs in by
+//                      its password only (its authenticator app is asked at every sign-in)
+export async function cognitoSignInByEmailCode(config, userName) {
+  const result = await cognitoCall(config.region, 'InitiateAuth', {
+    AuthFlow: 'USER_AUTH', ClientId: config.clientId, AuthParameters: { USERNAME: userName, PREFERRED_CHALLENGE: 'EMAIL_OTP' },
+  });
+  return authAnswerRead(result, userName);
+}
+
+// the level the pool steps a session up to by a code sent to the address
+export const COGNITO_ACR_EMAIL_CODE = 'urn:cognito:loa:3';
+
+// a code sent to the address, asked of a session that is signed in and began with the password (a
+// step-up): the challenge EMAIL_OTP, whose answer is NEW tokens, a session of its own. Whoever asked
+// keeps them in the place of the session before and revokes its refresh token (cognitoSignOut)
+export async function cognitoStepUpByEmailCode(config, tokens, userName) {
+  const clientId = clientIdOf(config, tokens);
+  const result = await cognitoCall(config.region, 'InitiateAuth', {
+    AuthFlow: 'USER_AUTH', ClientId: clientId,
+    AuthParameters: { USERNAME: userName, ACCESS_TOKEN: tokens.accessToken, TARGET_ACR_VALUES: COGNITO_ACR_EMAIL_CODE },
+  });
+  return authAnswerRead(result, userName, tokens?.clientId ?? '');
 }
 
 // the tokens of a session, with when the access token ends (ms)

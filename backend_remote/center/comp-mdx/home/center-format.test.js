@@ -33,8 +33,15 @@ test('an account the service does not serve is told why, and what is left to it'
 	assert.equal(serviceStateBuild({ url: URL_SERVICE, status: STATUS, account: { code: -8, data: { reason: 'roleRequired' } }, roleList: ['doc-page-user'] }).state, 'roleRequired');
 	assert.deepEqual(
 		[serviceStateBuild({ url: URL_SERVICE, status: STATUS, account: { code: -8, data: { reason: 'mfaSetupRequired' } } }), serviceStateBuild({ url: URL_SERVICE, status: STATUS, account: { code: -7, data: { reason: 'mfaSignInRequired' } } })].map((one) => [one.state, one.action]),
-		[['mfaSetupRequired', 'mfaSetup'], ['mfaSignInRequired', 'signIn']],
+		[['mfaSetupRequired', 'stepUp'], ['mfaSignInRequired', 'stepUp']],
 	);
+	// a session the service asks more of than who it is: the step-up of the auth layer passes it, said in its words
+	assert.deepEqual(
+		['mfaStepUpRequired', 'wayNotAllowed'].map((reason) => serviceStateBuild({ url: URL_SERVICE, status: STATUS, account: { code: -7, data: { reason } } })).map((one) => [one.state, one.action, one.actionLabel]),
+		[['mfaStepUpRequired', 'stepUp', 'Enter a code…'], ['wayNotAllowed', 'stepUp', 'Sign in again…']],
+	);
+	// a -7 that says no reason is the session itself: signing in again
+	assert.equal(serviceStateBuild({ url: URL_SERVICE, status: STATUS, account: { code: -7, data: null } }).action, 'signIn');
 	assert.equal(serviceStateBuild({ url: URL_SERVICE, status: STATUS, account: { code: -1, message: 'the service failed' } }).says, 'the service failed');
 });
 

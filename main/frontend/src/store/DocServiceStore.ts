@@ -20,6 +20,7 @@ import {
   serviceTargetClean,
 } from '../lib/doc-service-backend.js';
 import { authLinkDoorAnswerRead, authLinkRefusalRead } from './DocAuthStore.js';
+import { authLevelRefusalIs } from '../lib/doc-auth-level.js';
 import { clientInstanceIdGet } from '../lib/doc-client-instance.js';
 import { dashboardDataTextBuild } from '../../../comp-doc/service/service-dashboard-data.js';
 
@@ -144,6 +145,8 @@ export type ServiceBackendState = {
   code: number;
   reason: string;
   message: string;
+  // what a refused backend answered: { code, message, data } (what it asks of the session, a level refusal)
+  refusal: { code: number; message: string; data: any } | null;
   info: any;
   account: any;
   templateList: any[];
@@ -199,6 +202,9 @@ type AuthStoreReader = {
   // through, and what a backend answered a request of it handed on (a link revoked or ended ends its session)
   sessionLinkGet?: (ref: string) => { linkId: string; permission: string; app: string } | null;
   linkRefusalTake?: (ref: string, result: { code?: number; data?: any }) => boolean;
+  // a refusal of the level of the session (doc_page_impl_auth.md#a-second-factor-asked-of-a-session)
+  // handed on: the person is asked what passes it; true once it is passed, and the request is sent again
+  levelRefusalTake?: (ref: string, result: { code?: number; message?: string; data?: any }, option?: { isAsked?: boolean }) => Promise<boolean>;
 };
 
 export type ServiceDependency = { name: string; isRequired?: boolean; onUnavailable?: 'report' | 'reject' };
@@ -824,6 +830,11 @@ export class DocServiceStore {
       this.backendFreshNextSet.add(backendId);
       registry = await clientCall(() => client.registryGet());
     }
+    // refused for what it asks of the session (a second code, a way it began): the auth layer asks
+    // the person, once a session (a refusal turned away is said by the backend's state, with a button)
+    if (!isLink && ref && authLevelRefusalIs(registry) && await authStore?.levelRefusalTake?.(ref, registry)) {
+      registry = await clientCall(() => client.registryGet());
+    }
     if (registry.code !== 0) {
       // a link the backend refuses as revoked or ended: the auth layer ends its session. what a
       // link that is still good is refused with is a refusal of this backend alone, in words (a
@@ -944,6 +955,11 @@ export class DocServiceStore {
     const ref = this.backendProviderRefGet(backend);
     const isLink = Boolean(ref && this.authStore?.sessionLinkGet?.(ref));
     let result = await clientCall(() => call(client));
+    // refused for what it asks of the session: asked of the person, then sent again, once (a refused
+    // request did nothing, so it is safe to send again)
+    if (!isLink && ref && authLevelRefusalIs(result) && await this.authStore?.levelRefusalTake?.(ref, result)) {
+      result = await clientCall(() => call(client));
+    }
     if (isLink) result = this.linkAnswerRead(ref, result);
     const isSessionEnded = result.code === SERVICE_BACKEND_CODE_SIGN_IN && !result.data?.reason;
     if (isSessionEnded || result.code === SERVICE_BACKEND_CODE_UNREACHABLE || result.code === SERVICE_CODE_NOT_FOUND || result.code === SERVICE_CODE_NOT_READY) {

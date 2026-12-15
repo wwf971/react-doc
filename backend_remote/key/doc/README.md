@@ -21,7 +21,7 @@ a program (react-doc remote push, a job of a ci)
 
 ## The concepts
 
-- **A key** belongs to one account at one service. It has a name, its **grants**, when it ends (at most a year), when it was last used, and whether the session that made it had passed MFA. Its secret is shown once, when it is made, and kept nowhere: the service keeps a hash of it.
+- **A key** belongs to one account at one service. It has a name, its **grants**, when it ends (at most a year), when it was last used, and the **level of the session that made it**: how that session began and the second factors it had passed (`level: { way, factorList }`; `isMfaPassed` beside it, as before). Its secret is shown once, when it is made, and kept nowhere: the service keeps a hash of it.
 - **A grant** is one permission over named things: `version.push` over a vault, or over one doc page of it. A permission opens a few routes, and answers them only when the request names what the grant names. A key has a list of grants.
 - **A permission** is declared by the service, with the routes it opens and what a grant of it names. A service that declares none gives no key.
 - **Its token** is what a program sends: `rdk_{userId}_{keyId}_{secret}`, as `Authorization: Key {token}`.
@@ -35,6 +35,7 @@ a program (react-doc remote push, a job of a ci)
 | its roles | what its token says | what the account holds **now** (read where accounts are kept) |
 | the access rules of the service | applied | applied the same |
 | where a rule asks MFA | the session passed it | the session that **made the key** had passed it |
+| where an app asks more of the data reached ([apps](../../config/doc/README.md#apps)) | the session meets it (or steps up) | the session that **made the key** met it (`-8 keyMfaRequired` otherwise: a program is asked no code) |
 | which routes | every route the rules serve | the routes its grants open, for what they name |
 | what every account shares (the level `system`) | where the rules serve it | never |
 | making and revoking keys | yes | never: a key makes no key |
@@ -54,19 +55,21 @@ POST /key/create    { name?, grantList: [grant], expireDay? }      { key, token 
 POST /key/revoke    { keyId }                                       {}
 
 key   = { keyId, name, grantList, tokenHint,            tokenHint: rdk_…{the last 4 of its secret}
-          isMfaPassed, actor, timeCreated, timeExpire, timeUsed, isExpired }
+          isMfaPassed, level: { way, factorList },      the session that made it: how it began, what it passed
+          actor, timeCreated, timeExpire, timeUsed, isExpired }
 grant = { permission, …what it names }                  { permission: "version.push", vaultId, docPageId? }
 permission = { permission, label, says, scopeList: [{ key, isRequired }] }
 ```
 
 - **`key/create`** checks each grant: a permission of the service (`-1`), what it names is the account's (`-3`). `expireDay`: 1 to 365, 90 when left out. An account holds at most `keyCountMax` keys of a service.
+- **`level`** is what the key keeps of the session that made it, so the key is served where that session would have been. A key made before keys kept it, or made at the maintenance door, is read as before: it began with the password, and passed the authenticator where `isMfaPassed` says so.
 - **`GET /status`** says whether the service takes keys and what they may be given: `key: { isKeyDoorOn, pathPrefix, permissionList }`.
 
 | code at the key door | means |
 | --- | --- |
 | `-7` | no key, a key that is none (mistyped, revoked), or `keyExpired` |
 | `-8` `keyNotAllowed` | no grant of the key opens this route for what the request names |
-| `-8` `keyMfaRequired` | the rules ask MFA of the account's role, and the session that made the key had not passed it |
+| `-8` `keyMfaRequired` | the rules ask MFA of the account's role, and the session that made the key had not passed it; or an app asks more of the data reached than that session met (`data.app`) |
 | `-8` `roleRequired`, `accountDisabled` | as for a session, with the roles the account holds now |
 | `-8` `keyDoorOff` | the service takes no key where it runs |
 

@@ -25,8 +25,8 @@ As for every service of the remote backend ([what the subsystems share](../../RE
 | `-3` | 404 | not found: the route, the template, the instance, the api, the job; `data.reason` `channelOff`: this backend has no channel |
 | `-4` | 409 | not ready. `data.reason`: `disabled`, `error`, `creating` (the instance), `templateGone` (its template is no longer registered), `templatePaused` (whoever runs the backend paused its template), `providerUnreachable`, `infraUnavailable` (an infra name the call depends on has no ready instance), `channelClosed` (the channel a call names is not open) |
 | `-6` | 504 | the provider did not answer in time |
-| `-7` | 401 | nobody is signed in, or the session is not accepted. At [the link door](#the-link-door), `data.reason`: `linkUnknown`, `linkRevoked`, `linkExpired` |
-| `-8` | 403 | refused. `data.reason`: `roleRequired`, `mfaSetupRequired`, `accountDisabled` (the access rules), `audience` (the account may not use the template), `callerNotAllowed` (the api is not answered to this caller), `dependencyNotDeclared`, `maintainDoorOnly`; at [the link door](#the-link-door) `linkNotAllowed`, `linkReadOnly`, `linkMfaRequired`, `linkDoorOff` |
+| `-7` | 401 | nobody is signed in, or the session is not accepted. `data.reason` `wayNotAllowed`, `mfaStepUpRequired`, `mfaSignInRequired`: what [an app asks](#what-an-app-asks) of the session (the page steps up and asks again). At [the link door](#the-link-door), `data.reason`: `linkUnknown`, `linkRevoked`, `linkExpired` |
+| `-8` | 403 | refused. `data.reason`: `roleRequired`, `mfaSetupRequired`, `accountDisabled` (the access rules, and [what an app asks](#what-an-app-asks)), `audience` (the account may not use the template), `callerNotAllowed` (the api is not answered to this caller), `dependencyNotDeclared`, `maintainDoorOnly`, `levelRequired` (a service at the door between subsystems handed no level where an app asks something); at [the link door](#the-link-door) `linkNotAllowed`, `linkReadOnly`, `linkMfaRequired`, `linkDoorOff` |
 | `-10` | 413 | a limit. `data.limit`: `instanceCountMax` (of this template, for this account), `single`, `accountInstanceCountMax` (of every template together), `actionOpenCountMax`, `paramSizeMax`, `configSizeMax`; at the maintenance door `templateCountMax`, `exposeSizeMax`, `templateMemberCountMax` |
 | `-11` | | stopped by the page itself: what a client answers a listened call it gave up (never sent by a backend) |
 
@@ -46,7 +46,36 @@ A component written for both reads `data.reason` where it has one.
 - **The level `system`** is asked by what changes what other accounts find: the audience of a template.
 - **Who is listed is answered to whoever may change it.** `use.nameList` and `use.roleList` of a template are answered whole by `GET /template/get` to an account served at the level `system` (and at the maintenance door, with the binding of its provider as `provider`). Everywhere else they are left empty: who else may use a template is no account's to read. `audience`, `instanceCountMax` and `usage` are answered to every account that sees the template.
 - **Per template**: the audience and the allowances ([who may use a service](README.md#who-may-use-a-service)).
+- **Per app**: what an app asks of the session that reaches its data ([below](#what-an-app-asks)).
 - Three sorts of routes: answered to anybody (`/status`, `/public/api/call`), to an account the subsystem serves (everything else), and at the maintenance door only (`/maintain/…`).
+
+### What an app asks
+
+An **app** of the shared config (`access.appByName`: [apps](../../config/doc/README.md#apps)) may name templates of the subsystem as its data (`data.templateList`). **An instance of such a template is that app's, and so is every call to it**: whoever reaches it meets what the app asks of a session (a way it began, a second factor), at every door, at every request (never once for an instance: what the app asks may change while it lives).
+
+| asked of the session behind the request | not asked |
+| --- | --- |
+| `/instance/create` (and an instance provisioned for what another requires, or for a subsystem), `/api/call` (an api of an instance, an api of the account asked by the name of the template, a call at the door between subsystems), `/job/get` (a job keeps the answer of a call), `/instance/get` with `isHealthAsked`, `/instance/update`, `/instance/enable`, `/instance/delete` | what a list says of an instance (`/registry`, `/overview`, `/instance/list`, `/infra/list`, `/instance/get` and `/instance/resolve` without its health): its name, its template, its state. A template itself (`/template/get`): it is every account's, no app's data |
+
+```text
+a call of an instance of a template an app names
+  -> the rules of the subsystem, the route, the api, the link        (as below)
+  -> what the app asks, of the session behind the request:
+       a page              its session                               -7 wayNotAllowed | mfaStepUpRequired | mfaSignInRequired,
+                                                                     -8 mfaSetupRequired (data: factorList, way,
+                                                                     isAuthenticatorSet, isAuthenticatorAtSignIn, app)
+       a link              the session that issued it                -8 linkMfaRequired (data: app)
+       an instance, a subsystem (the door between subsystems)
+                           the level it hands over (args.level)       as that session would be answered;
+                                                                     none handed over: -8 levelRequired
+       anybody (/public/api/call)   nobody signed in                 -7 mfaSignInRequired (data: app)
+       the maintenance door                                          nothing is asked
+  -> the provider asked, with the level and the apps (the provider contract), so it asks the same of what it keeps
+```
+
+- **The requirement follows the data**: an instance of an app is asked the same whichever page, link or instance reaches it. A template no app names asks nothing more than the subsystem.
+- **A refusal of a provider is passed back unchanged** (its code, its `data`): an object of an app's type, a conversation of an app's doc page, refuse the same way at the service that keeps them, and the page steps up and asks again.
+- **The apps are read while the subsystem runs**, like the rules: a change holds within about a minute. Apps that do not read are a failure (`-1`), never "nothing asked".
 
 ## Shapes
 
@@ -90,7 +119,10 @@ caller   = { kind: page | service | kernel | public,
                                                     made by an account link (#the-link-door); absent: a session
              serviceId,                    the calling instance, for kind service
              system?,                      the calling subsystem of the backend, in its place (#a-subsystem-that-relies-on-a-service)
-             clientInstanceId, chain: [serviceId] }
+             clientInstanceId, chain: [serviceId],
+             level? }                      the level of the session behind the call, in the provider contract
+                                           only (#what-an-app-asks): { way, factorTimeByName, isAuthenticatorSet,
+                                           isAuthenticatorAtSignIn, via? }; absent at the maintenance door
 ```
 
 **`expose`** is what a service script exposes, normalized as on a desk ([what a service script exposes](../../../main/doc_page_impl_service_backend.md#what-a-service-script-exposes)): `meta`, `apiList`, `configDefineList`, `dependencyList`, `infra`, `instance`, `lifecycle`, `hookList`, and what the script adds of its own. Two things of it matter only here:
@@ -284,6 +316,7 @@ any other route of an account, every route of the maintenance door  never  -8 li
 ```
 
 - **A request there is read as one of a link, never of a session.** The link is read first (`-7` `linkUnknown`, `linkRevoked`, `linkExpired`, whatever it asks), then its account: not disabled (`-8 accountDisabled`), the roles it holds now, the access rules of the level `use` as for a session (`-8 roleRequired`), and, where a rule asks MFA or the account must use it, that the session that issued the link had passed it (`-8 linkMfaRequired`). Then the route: one listed above (`-8 linkNotAllowed`), for a permission the link gives (`-8 linkReadOnly`).
+- **A link is served where the session that issued it was.** A link keeps the level of that session (how it began, the factors it had passed); where [an app asks](#what-an-app-asks) more of the data a call reaches (an instance of its template, an object, a conversation of it at the provider), that level is asked: `-8 linkMfaRequired` (`data.app`) when it does not meet it, since nobody holding a link is asked a code. A link of before, which kept no level, is read as having begun with the password and passed the authenticator where it says `isMfaPassed`.
 - **An api answers a link only where its service said so** (`linkAccess` of its declaration: `read`, `edit`). The subsystem refuses a call the link does not give before the provider is asked: `-8 linkNotAllowed` for an api its service did not open to links (nothing said, or `none`: what is of the account itself), `-8 linkReadOnly` for one opened for `edit`, asked by a link that only reads. A stream api is asked by a link that gives `edit`. So a service that knows nothing of links is closed to them, with no change to it.
 - **The caller says the link**: `caller.user.link = { linkId, permission, app }`, beside the account it acts as, with `levelList: ["use"]`: a link is never served at the level `system`. A provider keeps a link inside its app: whatever it files under a key of a doc page, it answers a link only what is filed under `link.app`.
 - **A link makes, changes, enables and removes no instance, and sets nothing of a template.** It reads no registry and no list: it finds an instance by a target (`/instance/resolve`), and the template of that instance by its id (`/template/get`).
@@ -339,12 +372,13 @@ A provider asks the subsystem as an instance: an infra service by its name, anot
 ```text
 { kind: peer, userId, method: POST, path: /api/call,
   args: { target, api, params, caller: { serviceId, chain },
-          stream?, isWaited?, secret? } }
+          stream?, isWaited?, secret?, level? } }
 ```
 
 - **A stream api asked by an instance.** `stream` is the descriptor the instance was handed for its own call, handed on as it is: the frames of the callee go where its own go. `isWaited` asks the subsystem to wait for the answer like for a sync api, so the caller reads it where it called. Such a call may take as long as a job: the platform has a door for it that waits that long (on AWS the worker function). Without either, a stream api answers its job, as to a page.
 - **`secret`** is handed on only when the calling api says so (`service_call(..., secret=…)`): a service decides what of a secret it was trusted with another service sees.
 - `caller.serviceId` must be an instance of that account (`-8 callerNotAllowed`). Its dependency list must hold the infra name of an infra target (`-8 dependencyNotDeclared`). `caller.user` is the account the chain began with, handed on as the provider was handed it.
+- **`level`** of the arguments is the level of the session the call works for, handed on as the provider was handed it (`caller.level` of its own event; the frame of the provider sets it, never a script). The subsystem takes it off the arguments, asks it what an app asks of the instance called ([what an app asks](#what-an-app-asks)), and hands it to the callee as its `caller.level`. A call that hands none is refused where an app asks anything (`-8 levelRequired`).
 - **A call that began with an account link goes on with it**: `caller.user.link` is handed on unchanged, and the service asked reads it as the first one did. A link that does not read, or one said beside another account than the one of the request, refuses the call (`-8 linkNotAllowed`): it is never carried on as a call of a session, nor at the level `system`. **The service that is asked decides, by its own declaration**: the frame of its provider refuses an api it did not open to links (`-8 linkNotAllowed`), and one opened for `edit` when the link only reads (`-8 linkReadOnly`), whoever handed the link on. The subsystem checks `linkAccess` for the call the link itself makes.
 - An instance already in `chain` is refused (`-1`): the call would come back to itself.
 - The callee reads the caller as `{ kind: service, serviceId, user }`, with the account the chain began with.
@@ -357,7 +391,8 @@ A service is relied on by a doc page ([how a doc page relies on a service](READM
 ```text
 { kind: peer, userId, method: POST, path: /api/call,
   args: { target: { infra: name }, api, params,
-          caller: { system: name, user?: { userName, roleList } } } }
+          caller: { system: name, user?: { userName, roleList } },
+          level? } }         the level of the session it works for (as the provider contract's caller.level)
 ```
 
 ```text
@@ -373,6 +408,7 @@ none can be made                                             -4 infraUnavailable
 - **A subsystem relies on infra names, and on nothing else.** It names no instance by its id and no template: which instance answers is the routing of the account, as for every infra name.
 - **Which subsystem may ask for which name is said to the subsystem** (its config), not by the request. `caller.system` only says which line is meant; who reaches the door at all is the platform's.
 - **`caller.user`** is the account as the asking subsystem read it from the session it works for: its roles are what the audience of a template is decided with when an instance is made, since nobody signed in at this door. Its id is always the account of the request.
+- **`level`** is the level of that session, as the asking subsystem read it (`{ way, factorTimeByName, isAuthenticatorSet, isAuthenticatorAtSignIn }`, with `via: "link"` for a request of an account link): what [an app asks](#what-an-app-asks) of an instance, and what the provider asks of what it keeps (a document of the index of an app's space), is asked of it. A subsystem that hands none is refused where an app asks anything (`-8 levelRequired`).
 - **An instance is made only for what is relied on.** The routes that make, change and remove instances stay closed at this door. What was made says for whom (`provision: { mode: auto, infra, requiredBy }`), and the account sees it, and removes it, like any instance of its own.
 - **An account that may not use the template is made none.** The asking subsystem is answered `-4`, and what it wanted the service for is then not served to that account; nothing else of it fails.
 - **The callee reads the caller as `{ kind: service, system, user }`**, with no `serviceId`. An api answered to services is answered to a subsystem; one answered to pages only is not.
@@ -390,11 +426,13 @@ What a provider answers. The subsystem sends one event, the provider answers `{ 
   instance, caller, timeZone }
      -> {}                                  a refusal ends what the subsystem was doing
 
-{ kind: "service", op: "api", api, params, instance, caller, timeZone, jobId?, stream?, secret? }
+{ kind: "service", op: "api", api, params, instance, caller, timeZone, jobId?, stream?, secret?, appByName? }
      -> the api's own answer
         stream   where the frames of a stream api go: { kind, endpoint, connectionId, callId }, the
                  platform's to read (on AWS: a connection of the websocket api, posted to by the provider)
         secret   what the call carries that is kept nowhere
+        appByName  the apps of the shared config as the subsystem read them for this event (absent: none);
+                 with caller.level, what the provider asks of the data it keeps (#what-an-app-asks)
 
 { kind: "service", op: "clear" }
      -> { isSupported, removedCount }       everything the provider still keeps, of every instance: asked once,
@@ -426,6 +464,7 @@ for an api of the account (scope account), in the place of the instance:
 
 - **A provider keeps everything per `(owner.userId, serviceId)`**, and trusts both: the subsystem set them.
 - **An api of the account runs as no instance**: `context.service_id` is `""`, whatever the event says, and `context.owner` is the account. What it keeps, it keeps under the account alone. The frame refuses any other api, a hook and a health reached without an instance (`-1`).
+- **What an app asks of the data a provider keeps.** Every event with a caller carries the level of the session behind it (`caller.level`; absent at the maintenance door) and the apps of the shared config (`appByName`), so a provider reads no shared config of its own. A script asks `context.app_require(kind, value)` where it reaches a piece of data that is an app's by what it is (`type`: an object of a type, `space`, `template`, `docPage`: what is filed under a doc page): the frame raises the refusal, which the subsystem passes back to the page unchanged (`-7 wayNotAllowed | mfaStepUpRequired | mfaSignInRequired`, `-8 mfaSetupRequired`, with `factorList`, `way`, `isAuthenticatorSet`, `isAuthenticatorAtSignIn`, `app`; `-8 linkMfaRequired` for a call of an account link). A caller with no level is asked nothing. `context.app_is_named(kind)` says whether any app names data of a kind (a script that reads something only to ask it skips the read). A call the script makes on hands the level on (`args.level`), set by the frame from the event. A link the script issues keeps `context.level_keep()` (`{ way, factorList }`) and is served where that session was: `context.app_require_kept(kind, value, level, time_ms)` answers `-8 linkMfaRequired` otherwise. On a desk nothing is asked: it has no apps.
 - **A call made by an account link** carries the link beside the account (`caller.user.link`; a script reads `context.caller.link`: `{ linkId, permission, app }`, `None` for a session). The frame refuses, for every event that carries a link (one a link made, one a service handed on), an api the script did not open to links and one the link does not give, by the declaration of the script itself; a link asks no hook and no health. A script that opens an api keeps the link inside its app. A call the script makes on (`context.service_call`, an infra service) is said with the link of its own event by the frame, whatever the script holds of its caller.
 - **A provider never reads who calls from `params`.** `caller.user` is the account signed in; for `public` there is none. **Whoever runs the backend is the account served at the level `system`** (`caller.user.levelList` holds `system`): what a service keeps for every account (a group of keys a service opens to accounts) is changed by such an account alone, and the provider decides it from `levelList`, never from a role of its own.
 - **`resourceList`** of a health says what the instance holds that costs now: `[{ kind, label, state, timeSince, note }]`. A console of any service shows it.

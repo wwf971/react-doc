@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { observable, runInAction } from 'mobx';
 import { DocServiceStore } from '../store/DocServiceStore.ts';
 import {
-  serviceBackendIdOfTargetGet, serviceBackendStateBuild, serviceBackendStateOfAnswerGet, serviceRequireStateBuild,
+  serviceBackendIdOfTargetGet, serviceBackendLevelRefusalGet, serviceBackendStateBuild, serviceBackendStateOfAnswerGet, serviceBackendStatusSaysGet, serviceRequireStateBuild,
 } from './doc-service-backend.js';
 
 // the service backends a doc page declares and what it relies on
@@ -58,9 +58,29 @@ test('a requirement that names no backend is looked for at every backend, in the
 
 test('what a failed answer says of a backend', () => {
   assert.equal(serviceBackendStateOfAnswerGet({ code: -7, message: 'no token' }).status, 'signedOut');
-  assert.deepEqual(serviceBackendStateOfAnswerGet({ code: -7, message: 'again', data: { reason: 'mfaSignInRequired' } }), { status: 'refused', code: -7, reason: 'mfaSignInRequired', message: 'again' });
+  assert.deepEqual(serviceBackendStateOfAnswerGet({ code: -7, message: 'again', data: { reason: 'mfaSignInRequired' } }), {
+    status: 'refused', code: -7, reason: 'mfaSignInRequired', message: 'again', refusal: { code: -7, message: 'again', data: { reason: 'mfaSignInRequired' } },
+  });
   assert.equal(serviceBackendStateOfAnswerGet({ code: -8, data: { reason: 'roleRequired' } }).reason, 'roleRequired');
   assert.equal(serviceBackendStateOfAnswerGet({ code: -9, message: 'not reached' }).status, 'down');
+  assert.equal(serviceBackendStateOfAnswerGet({ code: -9, message: 'not reached' }).refusal, null);
+});
+
+test('a backend that asks more of the session than who it is says what, and a person can pass it', () => {
+  const data = { reason: 'mfaStepUpRequired', factorList: ['authenticator', 'emailCode'], way: 'password', isAuthenticatorSet: true, isAuthenticatorAtSignIn: false, app: 'cv' };
+  const state = serviceBackendStateBuild(serviceBackendStateOfAnswerGet({ code: -7, message: 'enter a code', data }));
+  assert.equal(state.status, 'refused');
+  const refusal = serviceBackendLevelRefusalGet(state);
+  assert.equal(refusal.reason, 'mfaStepUpRequired');
+  assert.deepEqual(refusal.factorList, ['authenticator', 'emailCode']);
+  assert.equal(refusal.app, 'cv');
+  // a role it lacks is no refusal of the session: nothing a code passes
+  assert.equal(serviceBackendLevelRefusalGet(serviceBackendStateBuild(serviceBackendStateOfAnswerGet({ code: -8, data: { reason: 'roleRequired' } }))), null);
+  assert.equal(serviceBackendLevelRefusalGet(serviceBackendStateBuild({ status: 'up' })), null);
+  // what the settings say of it, in a few words
+  assert.equal(serviceBackendStatusSaysGet('refused', 'mfaStepUpRequired').text, 'a code is asked');
+  assert.equal(serviceBackendStatusSaysGet('refused', 'wayNotAllowed').text, 'sign in another way');
+  assert.equal(serviceBackendStatusSaysGet('refused', 'roleRequired').text, 'refused');
 });
 
 test('a target goes to the backend it names, the one that holds it, or the one a requirement resolved to', () => {
@@ -113,7 +133,7 @@ function authStoreMake({ isSignedIn = true, roleList = ['user'] } = {}) {
 
 // a backend of the test: its registry in memory, served to a session holding the role "user"
 function driverMake() {
-  const server = { templateList: [TEMPLATE], instanceList: [], callList: [], isReachable: true, roleServed: 'user' };
+  const server = { templateList: [TEMPLATE], instanceList: [], callList: [], isReachable: true, roleServed: 'user', levelAsked: '', isLevelPassed: false };
   const driver = {
     configProblemGet: (config) => (typeof config.url === 'string' && config.url.startsWith('https://') ? '' : 'url is the https address of the backend'),
     clientCreate: ({ backend, credentialGet, clientInstanceIdGet }) => {
@@ -123,6 +143,8 @@ function driverMake() {
         const credential = credentialGet ? await credentialGet() : { code: 0, data: { token: '' } };
         if (credential.code !== 0) return { code: credential.code, message: credential.message, data: null };
         if (!credential.data.token.includes(server.roleServed)) return { code: -8, message: 'the account holds no role this asks for', data: { reason: 'roleRequired' } };
+        // what an app asks of the session beyond who it is, until the session passed it
+        if (server.levelAsked && !server.isLevelPassed) return { code: -7, message: 'a second code is asked', data: { reason: server.levelAsked, factorList: ['authenticator'], way: 'password', isAuthenticatorSet: true, isAuthenticatorAtSignIn: false, app: 'cv' } };
         return { code: 0, message: '', data: run() };
       };
       return {
@@ -516,5 +538,51 @@ test('a backend that opens no door for links refuses the link for itself alone: 
   await settle();
   assert.equal(server.callList.length, countBefore + 1);
   assert.equal(authStore.state.isEnded, false);
+  store.dispose();
+});
+
+test('a backend that asks a second code of the session: the auth layer is handed the refusal, and the request is sent again once', async () => {
+  const authStore = authStoreMake();
+  const levelCallList = [];
+  // the person passes it once, then turns the next one away
+  let answer = true;
+  const { store, server } = storeMake({ backendList: [CLOUD], requireList: [REQUIRE], authStore });
+  authStore.levelRefusalTake = async (ref, result, option) => {
+    levelCallList.push({ ref, reason: result.data.reason, option });
+    if (answer) server.isLevelPassed = true;
+    return answer;
+  };
+  await settle();
+  server.levelAsked = 'mfaStepUpRequired';
+  const registryCountBefore = server.callList.filter((call) => call.name === 'registryGet').length;
+  await store.backendRefresh('cloud');
+  // the registry was refused, passed, and asked again
+  assert.equal(store.backendGet('cloud').state.status, 'up');
+  assert.deepEqual(levelCallList.map((one) => [one.ref, one.reason]), [['frontend:acc', 'mfaStepUpRequired']]);
+  assert.equal(server.callList.filter((call) => call.name === 'registryGet').length, registryCountBefore + 2);
+
+  // a call refused, the step-up turned away: the refusal is the answer, and the call was sent once
+  server.isLevelPassed = false;
+  answer = false;
+  await store.instanceCreate({ backendId: 'cloud', templateName: 'livestream' });
+  const countBefore = server.callList.filter((call) => call.name === 'apiCall').length;
+  const called = await store.apiCall({ templateName: 'livestream', backendId: 'cloud' }, 'channelGet', { a: 1 });
+  assert.equal(called.code, -7);
+  assert.equal(called.data.reason, 'mfaStepUpRequired');
+  assert.equal(server.callList.filter((call) => call.name === 'apiCall').length, countBefore + 1);
+
+  // passed this time: the same call is answered
+  answer = true;
+  const calledAgain = await store.apiCall({ templateName: 'livestream', backendId: 'cloud' }, 'channelGet', { a: 2 });
+  assert.equal(calledAgain.code, 0);
+  assert.equal(server.callList.filter((call) => call.name === 'apiCall').length, countBefore + 3);
+
+  // a refusal of the state of the backend says what is asked, for a button that passes it
+  server.isLevelPassed = false;
+  answer = false;
+  await store.backendRefresh('cloud');
+  const state = store.backendGet('cloud').state;
+  assert.equal(state.status, 'refused');
+  assert.equal(serviceBackendLevelRefusalGet(state).reason, 'mfaStepUpRequired');
   store.dispose();
 });

@@ -144,3 +144,38 @@ test('a service that says it opens no door for links is not sent the token of on
 	assert.deepEqual([refused.code, refused.data], [-7, null]);
 });
 
+test('a request refused for what the service asks of the session is handed on, and sent once more when it was passed', async () => {
+	let isPassed = false;
+	const refusal = { code: -7, message: 'enter a code', data: { reason: 'mfaStepUpRequired', factorList: ['authenticator'], way: 'password', isAuthenticatorSet: true } };
+	const service = serviceFake((url) => {
+		if (url.pathname === '/status') return { body: STATUS };
+		if (url.pathname === '/role') return { body: { code: -8, message: 'no role', data: { reason: 'roleRequired' } } };
+		if (url.pathname === '/plain') return { body: { code: -7, message: 'not signed in', data: null } };
+		return { body: isPassed ? { code: 0, data: { saved: true } } : refusal };
+	});
+	const takenList = [];
+	let answer = false;
+	const api = remoteApiCreate({
+		url: 'https://service.example.com', fetchFn: service.fetchFn,
+		credentialGet: async () => ({ code: 0, message: '', data: { token: 'token-1' } }),
+		levelRefusalTake: async (result) => {
+			takenList.push(result.data.reason);
+			if (result.data.reason !== 'mfaStepUpRequired') return false;
+			isPassed = answer;
+			return answer;
+		},
+	});
+	const countOf = (path) => service.callList.filter((one) => one.url.includes(path)).length;
+	// turned away: the refusal is the answer, and the request was sent once
+	assert.deepEqual(await api.post('/item/set')({ a: 1 }), refusal);
+	assert.equal(countOf('/item/set'), 1);
+	// passed: sent once more, and answered
+	answer = true;
+	assert.deepEqual(await api.post('/item/set')({ a: 1 }), { code: 0, message: '', data: { saved: true } });
+	assert.equal(countOf('/item/set'), 3);
+	// a refusal it does not pass is the answer as it was; one that says no reason is not handed on
+	assert.equal((await api.get('/role')()).data.reason, 'roleRequired');
+	assert.equal((await api.get('/plain')()).code, -7);
+	assert.deepEqual(takenList, ['mfaStepUpRequired', 'mfaStepUpRequired', 'roleRequired']);
+	assert.equal(countOf('/role'), 1);
+});

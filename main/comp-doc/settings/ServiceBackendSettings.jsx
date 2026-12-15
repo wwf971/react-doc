@@ -1,7 +1,8 @@
 import { observer } from 'mobx-react-lite';
 import { Cloud, LoaderCircle, LogIn, Plug, Plus, RotateCw, Server, Trash2, TriangleAlert } from '../../frontend/UICommon.js';
 import { useDocStores } from '../../frontend/src/store/context.js';
-import { serviceBackendStatusSaysGet, serviceRequireStatusSaysGet, SERVICE_BACKEND_ID_LOCAL } from '../../frontend/src/lib/doc-service-backend.js';
+import { serviceBackendLevelRefusalGet, serviceBackendStatusSaysGet, serviceRequireStatusSaysGet, SERVICE_BACKEND_ID_LOCAL } from '../../frontend/src/lib/doc-service-backend.js';
+import { authLevelActionLabelGet, authLevelRefusalTextGet } from '../../frontend/src/lib/doc-auth-level.js';
 import { timeTextDisplay } from '../../frontend/src/lib/time-text.js';
 import { DocTable } from '../kit/index.js';
 import { ServiceCard, StatusSays, ViewHead } from './ServiceSettingsParts.jsx';
@@ -74,7 +75,7 @@ export const BackendGroup = observer(function BackendGroup() {
 const BackendCard = observer(function BackendCard({ backend }) {
   const { serviceStore } = useDocStores();
   const type = serviceStore.backendTypeGet(backend.type);
-  const says = serviceBackendStatusSaysGet(backend.state.status);
+  const says = serviceBackendStatusSaysGet(backend.state.status, backend.state.reason);
   return (
     <ServiceCard
       icon={<Cloud size={20} aria-hidden="true" />}
@@ -151,7 +152,7 @@ export const BackendView = observer(function BackendView({ backend }) {
   const { serviceStore, authStore } = useDocStores();
   const { state } = backend;
   const type = serviceStore.backendTypeGet(backend.type);
-  const says = serviceBackendStatusSaysGet(state.status);
+  const says = serviceBackendStatusSaysGet(state.status, state.reason);
   const providerRef = serviceStore.backendProviderRefGet(backend);
   const provider = providerRef ? authStore?.providerGet(providerRef) : undefined;
   const session = providerRef ? authStore?.sessionGet(providerRef) : undefined;
@@ -207,11 +208,16 @@ const BackendStateNotice = observer(function BackendStateNotice({ backend, provi
   }
   const isSignedOut = state.status === 'signedOut';
   const roleList = (state.info?.access?.use ?? []).map((rule) => rule?.role).filter(Boolean);
-  const hint = state.status === 'refused' && state.reason === 'roleRequired' && roleList.length > 0
-    ? 'An account admin gives the account one of these roles; then ask again.'
-    : state.status === 'typeMissing'
-      ? 'The doc page names that package in the packageList of its entry.'
-      : '';
+  // it asks more of the session than who it is (a second code, a way it began): the person passes it
+  // here, then the backend is asked again
+  const levelRefusal = serviceBackendLevelRefusalGet(state);
+  const hint = levelRefusal
+    ? authLevelRefusalTextGet(levelRefusal)
+    : state.status === 'refused' && state.reason === 'roleRequired' && roleList.length > 0
+      ? 'An account admin gives the account one of these roles; then ask again.'
+      : state.status === 'typeMissing'
+        ? 'The doc page names that package in the packageList of its entry.'
+        : '';
   return (
     <div className="doc-service-notice" data-error={isSignedOut ? undefined : ''} role={isSignedOut ? 'status' : 'alert'}>
       <div className="doc-service-notice-title">
@@ -225,6 +231,16 @@ const BackendStateNotice = observer(function BackendStateNotice({ backend, provi
           <button type="button" className="doc-button" data-primary="" onClick={() => void authStore.signInOpen(providerRef, { reason: `The service backend ${backend.label} asks an account.` })}>
             <LogIn size={12} aria-hidden="true" />
             <span>Sign in to {providerName}</span>
+          </button>
+        ) : null}
+        {levelRefusal && providerRef && authStore ? (
+          <button
+            type="button" className="doc-button" data-primary=""
+            onClick={async () => {
+              if (await authStore.levelRefusalTake(providerRef, state.refusal, { isAsked: true })) void serviceStore.backendRefresh(backend.id);
+            }}
+          >
+            <span>{authLevelActionLabelGet(levelRefusal)}</span>
           </button>
         ) : null}
         {state.status === 'down' || state.status === 'refused' ? (
