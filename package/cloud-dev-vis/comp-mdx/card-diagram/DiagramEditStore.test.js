@@ -761,6 +761,35 @@ test('a line of a draft whose structure is given keeps data of its own, its card
 	assert.deepEqual(store.create, { position: { x: 10, y: 20 }, actionId: 'pick', param: { from: { nodeId: 'source', handleId: 'c-a' } } });
 });
 
+test('a node of a draft whose structure is given: a value its host keeps in its data where the scope says so, its card drawn by the host', () => {
+	const scope = { isStructureFixed: true, fieldIsEditable: () => false, nodeDataIsEditable: (node, keyPath) => node.id === 'settings' && keyPath[0] === 'rule' };
+	const store = new DiagramEditStore(scopedSourceCreate(), 'diagram', undefined, registry, scope);
+	// what the scene stands for, held on one of its nodes: one step, taken back as one, taken away with undefined
+	assert.equal(store.nodeDataSet('settings', ['rule'], { compare: 'pipeline', stepList: [{ op: 'trim' }] }), true);
+	assert.deepEqual(store.nodeGet('settings').data.rule, { compare: 'pipeline', stepList: [{ op: 'trim' }] });
+	assert.equal(store.undo(), true);
+	assert.equal(store.nodeGet('settings').data.rule, undefined);
+	assert.equal(store.redo(), true);
+	assert.equal(store.nodeDataSet('settings', ['rule'], undefined), true);
+	assert.equal(store.nodeGet('settings').data.rule, undefined);
+	// nothing else of a node, nor a node the scope does not name, nor one that is not there
+	assert.equal(store.nodeDataSet('settings', ['title'], 'Other'), false);
+	assert.equal(store.nodeDataSet('source', ['rule'], 1), false);
+	assert.equal(store.nodeDataSet('none', ['rule'], 1), false);
+	// a scope saying nothing of it: the data of its nodes is given
+	const given = new DiagramEditStore(scopedSourceCreate(), 'diagram', undefined, registry, { isStructureFixed: true });
+	assert.equal(given.nodeDataSet('settings', ['rule'], 1), false);
+	// the card of the node: the host's, beside it, when the host draws one; else the values its data declares
+	store.select('settings');
+	const render = () => 'the host card';
+	const hosted = cardModelBuild({ store, change: operation => operation(), handlePositionGet: positionGet, nodeCardGet: node => (node.id === 'settings' ? { title: 'How it is compared', kindLabel: 'Rule', width: 460, render } : null) });
+	assert.deepEqual([hosted.title, hosted.kindLabel, hosted.view.type, hosted.view.width, hosted.view.render()], ['How it is compared', 'Rule', 'host', 460, 'the host card']);
+	assert.equal(cardModelBuild({ store, change: operation => operation(), handlePositionGet: positionGet, nodeCardGet: () => null }), null, 'no value to change, no card of its own: none');
+	// a row of a card is not the card: the editor's card of the row
+	store.select('source', { rowId: 'b' });
+	assert.notEqual(cardModelBuild({ store, change: operation => operation(), handlePositionGet: positionGet, nodeCardGet: () => ({ title: 'X', render }) })?.view?.type, 'host');
+});
+
 test('the box of a node scrolls only what its card holds beyond it by more than a few pixels', async () => {
 	const { NODE_OVERFLOW_SCROLL_MIN, nodeOverflowIsScroll } = await import('./DiagramNodeOverflow.js');
 	const box = (scrollWidth, clientWidth, scrollHeight = 48, clientHeight = 48) => ({ scrollWidth, clientWidth, scrollHeight, clientHeight });

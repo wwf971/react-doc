@@ -20,7 +20,7 @@ import { containFooterFieldKey } from './DiagramContainFooter.js';
 import { CONTAIN_DIRECTION_FREE, containFreePlaceOf, containIndexAt, endpointIsDangling, pointNodeIdBuild } from './DiagramERData.js';
 import { diagramRemovalManyOf, diagramRemovalOf, diagramRemovalOfKey } from './DiagramRemove.js';
 import { ALIGN_LABEL, ALIGN_LIST, DISTRIBUTE_LABEL, DISTRIBUTE_LIST, alignPlanOf, arrangeReasonGet, distributePlanOf, selectBoxIsAllowed, selectCountReasonGet, selectKeyListManyOf, selectKeyOfConnection, selectKeyOfNode, selectTargetOfKey } from './DiagramSelect.js';
-import { createActionListForTarget } from './DiagramCreateTarget.js';
+import { createActionListForTarget, createActionListMadeFor } from './DiagramCreateTarget.js';
 import { nodeTakeDataGet, nodeTakeTargetGet } from './DiagramNodeTake.js';
 import { DiagramRemoveConfirm } from './DiagramRemoveConfirm.jsx';
 import { DEPTH_MOVE_DESCRIPTION, DEPTH_MOVE_KEY, DEPTH_MOVE_LABEL, DEPTH_MOVE_LIST, depthTargetOfKey } from './DiagramDepth.js';
@@ -64,9 +64,15 @@ const dropOf = (connection, from) => connection.source === from.nodeId && (conne
 //   editSelect    { nodeId, rowId?, fieldId?, propId?, connectionId?, isCell? }: what is focused
 //                 when the editor opens (the thing clicked to start it); isCell: its value typed
 //   onEditRest(report)   the author stepped out of everything: nothing is focused any more
-//   createSourceList, createActionList, createRequest   of the panel of a double-click
+//   createSourceList, createActionList, createRequest   of the panel of a double-click; an entry of
+//                 createActionList naming a kind of target (targetKindList) is offered on a
+//                 right-click of such a thing too, narrowed by its targetIs (DiagramCreateTarget.js)
+//   createWordsGet(target, editor)   { heading?, placeholder? }: the words of the panel of a right-click on
+//                 that target, in the host's language (else the editor's: Actions, What to do with it)
 //   lineCardGet(connection, editor)   the edit card of a line, drawn by the host: { title, kindLabel?,
 //                 width?, render() } or null (a draft whose structure is given: card-diagram-impl.md#the-card-of-a-line-drawn-by-the-host)
+//   nodeCardGet(node, editor)   the same for a node of such a draft: its card drawn by the host, or
+//                 null (the values its data declares)
 //   connectEmpty({ from, position, connectionId?, role? }, editor)   a line let go where no handle
 //                 takes it: true when the host took it (opened a search of what to join it to); else
 //                 a new line opens the create panel there, offering what can take it (the sources'
@@ -578,31 +584,41 @@ export const DiagramVisualEdit = observer(function DiagramVisualEdit({ data, con
 	};
 	const editor = store && isAllowed ? {
 		store, isLocked, change, canvas, kind,
+		// the edit left without what it changed, as Cancel of the bar does: for a host's command that
+		// changes what the draft is of by itself (a thing removed: its draft is of nothing any more)
+		editCancel: () => cancel(),
 		// ---- the features this viewport offers (their sessions) ----
 		featureList,
 		paneClick: position => featureList.some(item => item.paneClick?.(position, editor)),
 		// what the panel offers for its target (DiagramCreateTarget.js): the host's entries for that kind of
 		// target alone (making a thing at a place is never offered on a right-click of a card), the engine's
 		// and the features', built for the target
-		createActionListGet: target => [...createActionListForTarget(config.createActionList, target), ...selectionActionListGet(target), ...holdActionListGet(target), ...groupActionListGet(target), ...containActionListGet(target), ...containFooterActionListGet(target), ...handleActionListGet(target), ...lineLabelActionListGet(target), ...depthActionListGet(target), ...featureList.flatMap(item => item.createActionListGet?.(target ?? { kind: 'canvas' }, editor) ?? []), ...thingRemoveActionListGet(target)],
+		createActionListGet: target => [...createActionListForTarget(config.createActionList, target, editor), ...selectionActionListGet(target), ...holdActionListGet(target), ...groupActionListGet(target), ...containActionListGet(target), ...containFooterActionListGet(target), ...handleActionListGet(target), ...lineLabelActionListGet(target), ...depthActionListGet(target), ...featureList.flatMap(item => item.createActionListGet?.(target ?? { kind: 'canvas' }, editor) ?? []), ...thingRemoveActionListGet(target)],
 		// a node or a line moved in depth, as one step: front, forward, backward, back (DiagramDepth.js);
 		// forward and backward pass the nearest thing lying on it as the canvas draws them
 		depthMove: (target, how) => { let isChanged = false; change(() => { isChanged = store.depthMove(target, how, { geometry: depthGeometry }); }); return isChanged; },
 		// what words typed in the create panel make there: a feature's answer first, else the host's
 		// (config.createTextGet: card-diagram-impl.md#sources-of-the-create-panel)
 		createTextGet: target => featureList.map(item => item.createTextGet?.(target ?? { kind: 'canvas' }, editor)).find(Boolean) ?? config.createTextGet?.(target ?? { kind: 'canvas' }, editor) ?? undefined,
-		// the edit card of a line, when the host draws it (config.lineCardGet)
+		// the edit card of a line, when the host draws it (config.lineCardGet); of a node (config.nodeCardGet)
 		lineCardGet: connection => (connection && config.lineCardGet ? config.lineCardGet(connection, editor) ?? null : null),
+		nodeCardGet: node => (node && config.nodeCardGet ? config.nodeCardGet(node, editor) ?? null : null),
 		// a node resized by its corners: its new box, as one step; a feature placing it writes it its way
 		nodeResize: (nodeId, rect) => change(() => featureList.some(item => item.nodeResize?.(nodeId, rect, editor)) || store.nodeResize(nodeId, rect)),
 		// a right-click: the panel of a double-click with what can be done there: on a node or a line
 		// its place in depth (the engine's own), and what a feature or the host offers for it; on the
-		// empty canvas what a feature offers. false leaves the browser's own menu
+		// empty canvas what a feature offers, or the host made for a right-click there (an entry naming
+		// the kind of what was clicked: DiagramCreateTarget.js). false leaves the browser's own menu
 		contextOpen: (targetGiven) => {
 			// a thing of many selected at once: what can be done with all of them
 			const keyOfTarget = targetGiven.kind === 'node' ? selectKeyOfNode(targetGiven.nodeId) : targetGiven.kind === 'line' ? selectKeyOfConnection(targetGiven.connectionId) : null;
-			const target = keyOfTarget && store.selectManyHas(keyOfTarget) ? { kind: 'selection', position: targetGiven.position, label: `${store.selectKeyList.length} selected` } : targetGiven;
-			if (isLocked || (!featureList.length && !selectionActionListGet(target).length && !holdActionListGet(target).length && !groupActionListGet(target).length && !depthActionListGet(target).length && !handleActionListGet(target).length && !lineLabelActionListGet(target).length && !thingRemoveActionListGet(target).length) || !editor.createActionListGet(target).length) return false;
+			const targetOf = keyOfTarget && store.selectManyHas(keyOfTarget) ? { kind: 'selection', position: targetGiven.position, label: `${store.selectKeyList.length} selected` } : targetGiven;
+			// the words of its panel, where the host says them
+			const words = config.createWordsGet?.(targetOf, editor) ?? null;
+			const target = words ? { ...targetOf, ...(words.heading ? { label: words.heading } : {}), ...(words.placeholder ? { placeholder: words.placeholder } : {}) } : targetOf;
+			const isOffered = featureList.length || selectionActionListGet(target).length || holdActionListGet(target).length || groupActionListGet(target).length || depthActionListGet(target).length || handleActionListGet(target).length
+				|| lineLabelActionListGet(target).length || thingRemoveActionListGet(target).length || createActionListMadeFor(config.createActionList, target, editor).length;
+			if (isLocked || !isOffered || !editor.createActionListGet(target).length) return false;
 			if (target.kind === 'selection') { /* what is selected stays */ }
 			else if (target.kind === 'node') store.select(target.nodeId);
 			else if (target.kind === 'line') store.selectConnection(target.connectionId);

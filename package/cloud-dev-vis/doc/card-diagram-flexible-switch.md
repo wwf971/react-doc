@@ -400,6 +400,11 @@ edit
   registry?              the kinds the draft may hold, else the viewport's
   createSourceList?, createActionList?     of the panel of a double-click, while editing
   lineCardGet?(connection, editor)         the card of a line, drawn by the provider (card-diagram-impl.md#the-card-of-a-line-drawn-by-the-host)
+  nodeCardGet?(node, editor)               the card of a node, the same way
+  nodeDataIsEditable?(node, keyPath)       a value the provider keeps in the data of a node of a structure given
+                         (what the scene stands for, held on one of its nodes: react draws the scene again from it)
+  createWordsGet?(target, editor)          the words of the panel of a right-click there; what it offers is
+                         createActionList, its entries naming the kinds they are for (targetKindList, targetIs, reasonGet)
   connectEmpty?({ from, position, connectionId?, role? }, editor)   a line let go where no handle takes it:
                          true when the provider took it (card-diagram-impl.md#a-line-let-go-where-nothing-takes-it)
   featureList?           the feature layers offered while editing (parametric-canvas: the tool bar and the
@@ -422,7 +427,7 @@ edit
 
 **Save** hands the draft to `edit.save`: a failure is said in the bar and the draft stays. The edit ends once the canvas under it holds the scene made from what was written (`providerVersion` moved, two frames to draw it), so what was there before is never seen again; a provider set while the save runs keeps the edit (`sceneEditSave`).
 
-db-migration-tool edits a check plan's action so (how a column is compared a choice in its row, the column it is held against its line, its settings the properties of a label, its name the title) and an option set mapping (what an option is written as a choice in its row and its line), in `graph/check-plan-scenes.js` and `graph/check-plan-scene-edit.js`.
+db-migration-tool edits a check plan's action so (how a column is compared a choice in its row, the column it is held against its line, its settings the properties of a label, its name the title) and an option set mapping (what an option is written as a choice in its row and its line), in `graph/check-plan-scenes.js` and `graph/check-plan-scene-edit.js`; and the scene of one column compared (`graph/check-column-edit.js`): the rule held by a node of the draft, the scene drawn again from it at every change, a card of the provider's beside each card, what a right-click offers made for each card.
 
 ## Under the animation layer
 

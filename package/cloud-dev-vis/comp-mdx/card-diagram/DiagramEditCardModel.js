@@ -965,7 +965,8 @@ export function cardModelBuild(editor) {
 
 // the edit card of a draft whose structure is given: what is focused, with the values of it that
 // may change, and those its data declares to say (a setting only shown). A row lists its fields
-// and properties; a node its properties; a line, the two things it joins and its removal
+// and properties; a node its properties; a line, the two things it joins and its removal. A node or
+// a line whose card the host draws (nodeCardGet, lineCardGet): the host's card
 function cardModelFixedBuild(editor) {
 	const { store } = editor;
 	const display = store.display;
@@ -1009,6 +1010,10 @@ function cardModelFixedBuild(editor) {
 		], actionList: [{ id: 'connection-remove', label: 'Remove line', kind: 'danger', act: () => change(() => store.connectionRemove(connection.id)) }] }]);
 	}
 	if (!node) return null;
+	// a node whose card the host draws (config.nodeCardGet), as a line's: what the node stands for is the
+	// host's to change, its words and its fields beside the node (card-diagram-impl.md#the-card-of-a-line-drawn-by-the-host)
+	const hostNode = display.rowId ? null : editor.nodeCardGet?.(node);
+	if (hostNode) return { title: String(hostNode.title ?? node.data?.title ?? node.data?.name ?? node.id), kindLabel: hostNode.kindLabel ?? '', tabList: [], tabId: null, segmentList: [], view: { type: 'host', width: hostNode.width, render: hostNode.render } };
 	const schema = cardSchemaGet(node, store.registry);
 	const row = display.rowId && schema ? store.rowsGet(node).find(item => item.id === display.rowId) : undefined;
 	if (row) return modelOf(rowNameGet(row, schema) || row.id, schema.labelRow, [{ id: 'row', label: '', propertyList: propertyListOf([...schema.fieldList, ...schema.rowPropertyList], row, row.id), actionList: [] }]);

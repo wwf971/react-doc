@@ -88,6 +88,8 @@ export const strokeDashList = [
 //                      The cards draw no toolbar and no handle adder, the edit card offers the
 //                      values alone, and a line let go off a handle is taken away
 //   fieldIsEditable(node, rowId, fieldId) -> boolean   which values; every one when absent
+//   nodeDataIsEditable(node, keyPath) -> boolean   a value the host keeps in the data of a node, set
+//                      by nodeDataSet (what a scene stands for, held on one of its nodes); none when absent
 //   react(value, valueBefore) -> value | undefined     after every change, what follows from it
 //                      (a line from a cell, a cell from a line, the look of a line): written
 //                      with the change as one step of the history
@@ -866,7 +868,9 @@ export class DiagramEditStore {
 	// (an item of a list: the list closes up); a path one past the end of a list adds to it. Validated
 	// by the kind like every change, as one step (groupKey: a text being typed)
 	nodeDataSet(nodeId, keyPath, value, { groupKey = null } = {}) {
-		if (this.isStructureFixed) return false;
+		// a draft whose structure is given takes a value its host keeps in the data of a node, where the
+		// scope says so (nodeDataIsEditable), as it takes one kept on a line
+		if (this.isStructureFixed && !(this.nodeGet(nodeId) && this.scope?.nodeDataIsEditable?.(this.nodeGet(nodeId), keyPath))) return false;
 		return this.changeApply((documentNext) => {
 			const path = [...this.nodePathGet(nodeId), 'data', ...keyPath];
 			if (value === undefined) { if (documentNext.hasIn(path)) documentNext.deleteIn(path); }

@@ -369,7 +369,7 @@ export const DiagramCreateNode = observer(function DiagramCreateNode({ data }) {
 		<AnchoredPopover key={`${data.position.x}:${data.position.y}`} anchorRef={rootRef} placement="corner" isTracked isShownFirst className="doc-vis-create-popover">
 		<DiagramCreatePanel position={data.position} editor={editor} objectService={config?.object} sessionKey={`diagram-create:${config?.instanceId ?? 'diagram'}`} sourceList={isOfThing ? undefined : config?.createSourceList} actionList={connect ? undefined : editor.createActionListGet?.(target) ?? config?.createActionList} actionIdInitial={editor.store.create?.actionId} actionParam={editor.store.create?.param}
 			textTake={isOfThing || connect ? undefined : editor.createTextGet?.(target)} connect={connect}
-			isActionOnly={isOfThing} {...(isOfThing ? { heading: target.label ?? 'Actions', placeholder: 'What to do with it', ariaLabel: 'Actions' } : {})} />
+			isActionOnly={isOfThing} {...(isOfThing ? { heading: target.label ?? 'Actions', placeholder: target.placeholder ?? 'What to do with it', ariaLabel: 'Actions' } : target?.label ? { heading: target.label, ...(target.placeholder ? { placeholder: target.placeholder } : {}) } : {})} />
 		</AnchoredPopover>
 	</div>;
 });

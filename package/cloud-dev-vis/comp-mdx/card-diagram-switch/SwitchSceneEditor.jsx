@@ -56,6 +56,7 @@ export const SwitchSceneEditor = observer(function SwitchSceneEditor({ store, co
 	const editScope = useMemo(() => (edit ? {
 		isStructureFixed: Boolean(edit.isStructureFixed),
 		fieldIsEditable: (node, rowId, fieldId) => (node.id === SWITCH_TITLE_EDIT_ID && session?.hasTitle ? Boolean(edit.isTitleEditable) && fieldId === 'text' : edit.fieldIsEditable ? edit.fieldIsEditable(node, rowId, fieldId) !== false : true),
+		nodeDataIsEditable: edit.nodeDataIsEditable,
 		react: edit.react,
 	} : null), [edit, session]);
 	const configEdit = useMemo(() => ({
@@ -63,8 +64,9 @@ export const SwitchSceneEditor = observer(function SwitchSceneEditor({ store, co
 		editScope, editLabel: edit?.label ?? 'Scene',
 		viewInitial: session?.camera ?? undefined, onViewChange: (view) => store.sceneEditCameraSet(view),
 		createSourceList: edit?.createSourceList, createActionList: edit?.createActionList, sourcePath: key, blockIndex: 0, instanceId: key, height: store.box?.height ?? 600,
-		// the card of a line drawn by the scene's host, and a line let go where nothing takes it (card-diagram-impl.md)
-		lineCardGet: edit?.lineCardGet, connectEmpty: edit?.connectEmpty,
+		// the card of a line or of a node drawn by the scene's host, the words of the panel of a right-click, and a
+		// line let go where nothing takes it (card-diagram-impl.md)
+		lineCardGet: edit?.lineCardGet, nodeCardGet: edit?.nodeCardGet, createWordsGet: edit?.createWordsGet, connectEmpty: edit?.connectEmpty,
 		// the feature layers the scene offers while it is edited (edit.featureList: a scene only partly
 		// made from data may offer the parametric canvas; one made again from data at each change does not)
 		featureList: edit?.featureList ?? [],
