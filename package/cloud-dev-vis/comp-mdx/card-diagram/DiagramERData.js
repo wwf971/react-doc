@@ -1,4 +1,4 @@
-import { routeNormalize, routeTypeHasAnchors } from './DiagramRoute.js';
+import { LABEL_ORIENTATION_LIST, routeNormalize, routeTypeHasAnchors } from './DiagramRoute.js';
 import { CONTAIN_FOOTER_HEIGHT, containFooterRead } from './DiagramContainFooter.js';
 import { CARD_FOOTER_ANCHOR } from './TableCardSchema.js';
 import { nodeStyleRead } from './DiagramNodeStyle.js';
@@ -356,6 +356,11 @@ export function diagramNormalize(input, registry, resolve, height = 620) {
 		// isPositionSet: its place along the line is the author's, which no arranger changes; absent, it
 		// is free, standing where it was written or last placed (card-diagram-impl.md#the-label-of-a-line)
 		if (label.isPositionSet !== undefined && typeof label.isPositionSet !== 'boolean') throw new Error(`${id}.label.isPositionSet must be true or false.`);
+		// orientation: its words level (horizontal, the default) or turned along the line where they stand
+		if (label.orientation !== undefined && !LABEL_ORIENTATION_LIST.includes(label.orientation)) throw new Error(`${id}.label.orientation is one of ${LABEL_ORIENTATION_LIST.join(', ')}.`);
+		// drawn as a card label (EdgeLabelCard.jsx): an icon (a word of CARD_ICON_BY_NAME) before its words in a
+		// round mark of its tone, a note under them (card-diagram-impl.md#the-label-of-a-line)
+		for (const key of ['icon', 'note', 'tone']) if (label[key] !== undefined && typeof label[key] !== 'string') throw new Error(`${id}.label.${key} is a text.`);
 		let route = own(connection, 'route') ? connection.route : connectionDefault.route;
 		if (route != null) {
 			if (renderer.type === 'polyline') list(mapping(route, `${id}.route`).waypoints, `${id}.waypoints`).forEach(item => point(item, `${id}.waypoint`));

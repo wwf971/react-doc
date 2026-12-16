@@ -13,3 +13,8 @@ source:
 sidePanelById:
   main:
     file: ./side-panel.yaml
+  # the package without the documents of the card diagram framework, for a workspace that
+  # lists those in a doc page of their own (side-panel.yaml says more)
+  series:
+    file: ./side-panel.yaml
+    sidePanel: series

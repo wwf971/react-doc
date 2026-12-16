@@ -861,6 +861,46 @@
 }
 
 .doc-vis-edge-label[data-search='match'] { background: rgb(250 204 21 / 55%); }
+
+/* a line's label drawn as a card label (EdgeLabelCard.jsx): a pill with a clear edge, a round mark of its tone
+   holding its icon, its words bold, a note under them; the look of a brief card, as large as a card's pill
+   standing beside it (what it stands for drawn as a card: an app's input of a function), so the two read as
+   one thing. The same on the canvas of the switch layer, in a still picture and in the editor */
+.doc-vis-edge-label.is-label-card, .doc-switch-edge-label.is-label-card, .doc-diagram-static-label.is-label-card {
+	--doc-card-accent: #64748b;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+	min-height: 0;
+	padding: 0.3rem 0.75rem 0.3rem 0.35rem;
+	border: 1px solid color-mix(in srgb, var(--doc-card-accent) 45%, var(--color-fd-border));
+	border-radius: 999px;
+	background: var(--color-fd-background);
+	box-shadow: 0 1px 4px rgb(15 23 42 / 10%);
+	color: var(--color-fd-foreground);
+	line-height: 1.2;
+	text-align: left;
+}
+.is-label-card[data-tone='blue'] { --doc-card-accent: #2563eb; }
+.is-label-card[data-tone='teal'] { --doc-card-accent: #0d9488; }
+.is-label-card[data-tone='green'] { --doc-card-accent: #16a34a; }
+.is-label-card[data-tone='amber'] { --doc-card-accent: #d97706; }
+.is-label-card[data-tone='red'] { --doc-card-accent: #dc2626; }
+.is-label-card[data-tone='violet'] { --doc-card-accent: #7c3aed; }
+.doc-edge-label-card-icon {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2rem;
+	height: 2rem;
+	border-radius: 999px;
+	background: var(--doc-card-accent);
+	color: #fff;
+}
+.doc-edge-label-card-words { display: grid; min-width: 0; gap: 0.05rem; }
+.doc-edge-label-card-title { font-size: 0.9rem; font-weight: 650; line-height: 1.2; }
+.doc-edge-label-card-note { color: var(--color-fd-muted-foreground); font-size: 0.7rem; font-weight: 450; line-height: 1.2; }
 .doc-vis-edge-label[data-search='current'] { background: rgb(249 115 22 / 55%); }
 
 .doc-er-diagram-flow .react-flow__controls {

@@ -9,7 +9,7 @@ import { EditHistory } from './DiagramEditHistory.js';
 import { nodeSizeModeIdListOf, nodeSizeModeOf, nodeSizeOfMode } from './DiagramNodeResize.js';
 import { diagramArrangeRun } from './DiagramArrange.js';
 import { cardRowDisplayIdListOf, cardRowDisplayWithout, cardViewDefaultGet, cardViewListGet, cardViewListPrune, cardViewRowListGet, cardViewSourceOf } from './TableCardData.js';
-import { routeAnchorCoupleSet, routeAnchorHandleSet, routeAnchorHandlesPull, routeAnchorIdNext, routeAnchorInsertAt, routeAnchorMove, routeAnchorPlaceOf, routeAnchorRemove, routeCompact, routeEndHandleSet, routeNormalize, routeTypeFamilyGet, routeTypeHasAnchors } from './DiagramRoute.js';
+import { LABEL_ORIENTATION_LIST, routeAnchorCoupleSet, routeAnchorHandleSet, routeAnchorHandlesPull, routeAnchorIdNext, routeAnchorInsertAt, routeAnchorMove, routeAnchorPlaceOf, routeAnchorRemove, routeCompact, routeEndHandleSet, routeNormalize, routeTypeFamilyGet, routeTypeHasAnchors } from './DiagramRoute.js';
 import { CARD_COMP_TYPE, CARD_COMP_WIDTH, cardCompDataOf, cardCompNodeCreate } from './CardCompData.js';
 import { CARD_ASSET_CACHE_KEY, CARD_ASSET_PENDING_CREATE, CARD_ASSET_PENDING_KEY, DIAGRAM_CARD_DATA_KEY, cardCompPendingOf, cardCompReferenceOf, diagramCardDataModeOf } from './CardCompAssetHome.js';
 import { cardIconTextStrip } from './CardIconTokenData.js';
@@ -2407,6 +2407,23 @@ export class DiagramEditStore {
 		if (index < 0) return false;
 		if (this.connections[index].label?.isPositionSet !== true) return true;
 		return this.changeApply(documentNext => documentNext.deleteIn(['connections', index, 'label', 'isPositionSet']));
+	}
+
+	// how the words of the label are turned (label.orientation): level, written as nothing (as every
+	// label was before it could be turned), along the line where they stand when they fit there, or
+	// along it always (alongForce)
+	connectionLabelOrientationGet(connectionId) { const orientation = this.connectionGet(connectionId)?.label?.orientation; return LABEL_ORIENTATION_LIST.includes(orientation) ? orientation : 'horizontal'; }
+	connectionLabelOrientationSet(connectionId, orientation) {
+		const index = this.connections.findIndex(connection => connection.id === connectionId);
+		if (index < 0) return false;
+		if (this.connections[index].label == null) { this.message = 'The line has no label: add one first.'; return false; }
+		if (!LABEL_ORIENTATION_LIST.includes(orientation)) { this.message = `The words of a label are ${LABEL_ORIENTATION_LIST.slice(0, -1).join(', ')} or ${LABEL_ORIENTATION_LIST.at(-1)}.`; return false; }
+		if (this.connectionLabelOrientationGet(connectionId) === orientation) return true;
+		return this.changeApply(documentNext => {
+			const path = ['connections', index, 'label', 'orientation'];
+			if (orientation !== 'horizontal') documentNext.setIn(path, orientation);
+			else documentNext.deleteIn(path);
+		});
 	}
 
 	// the presentation of a connection: label, lineType, stroke, strokeWidth,

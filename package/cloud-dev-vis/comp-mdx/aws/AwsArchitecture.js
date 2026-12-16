@@ -2,13 +2,16 @@ import { diagramArrangeApply } from '../card-diagram/DiagramArrange.js';
 import { diagramArrangerLanesAcross, diagramArrangerLanesDown, diagramArrangerLayers } from '../card-diagram/DiagramArrangeLayers.js';
 import { diagramGeometryEstimateBuild } from '../card-diagram/DiagramArrangeOutline.js';
 import { switchPathLast, switchPathNormalize, switchPathParent } from '../card-diagram-switch/SwitchData.js';
+import { AWS_MARK_ONLY_TYPE_LIST } from './aws-node-registry.js';
 
 // A system on AWS described as data, and the scenes drawn from it (doc/aws.md#scenes-generated-from-a-description):
 // a provider of the switching layer, as a migration is drawn from its data items. The description is
 // what a deployment script can write from the plan it makes resources from; every scene is a function
 // of it, with stable ids, laid out by the layer arrangers.
 //
-//   description   { version: 1, title?, root?, height?, depthMax?, clientList?, groupList }
+//   description   { version: 1, title?, root?, height?, depthMax?, rowList?, clientList?, groupList }
+//   rowList       [[id, …], …]   the rows of {root}, top to bottom: groups and clients by id, each row
+//                                left to right; what no row names stands where its lines put it
 //   client        { id, title, text?, tone? }                       outside every group: a page, a script
 //   group         { id, label, project?, description?, icon?, tone?, resourceList, relationList?, flowList? }
 //   resource      { id, kind, name, data?, isEdge?, detail? }       kind: a renderer type of the AWS registry
@@ -30,6 +33,14 @@ const CARD_WIDTH = 300;
 const NOTE_WIDTH = 230;
 const STEP_STYLE = { stroke: '#2563eb', strokeWidth: 2 };
 const LINK_STYLE = { stroke: '#64748b', strokeWidth: 1.5 };
+// how far the lines of {root} keep from the frames and from each other
+const ROOT_LINE_SPACING = 22;
+// and of a group's resources, its overview and its flows: cards sized by an estimate, so their lines
+// are routed again once the cards are drawn (routeWhenMeasured of the switch layer)
+const GROUP_LINE_SPACING = 16;
+const ROUTE_MEASURED = { lineSpacing: GROUP_LINE_SPACING };
+// and inside a frame of the first scene, drawn small
+const FRAME_LINE_SPACING = 10;
 
 const mapping = (value, field) => {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${field} must be a mapping.`);
@@ -101,22 +112,29 @@ export function awsArchitectureNormalize(input) {
 			return { ...flow, label: String(flow.label ?? flow.id), stepList };
 		});
 	}
+	const rowList = listOf(value.rowList, 'rowList').map((row, index) => listOf(row, `rowList[${index}]`).map((id) => {
+		if (!clientById.has(id) && !groupIdSet.has(id)) throw new Error(`rowList[${index}] names ${id}, which is neither a group nor a client.`);
+		return id;
+	}));
 	const root = switchPathNormalize(value.root ?? AWS_ARCHITECTURE_ROOT);
-	return { title: String(value.title ?? ''), root, height: value.height, depthMax: value.depthMax, clientById, groupList, resourceByKey };
+	return { title: String(value.title ?? ''), root, height: value.height, depthMax: value.depthMax, rowList, clientById, groupList, resourceByKey };
 }
 
 // ---------- the nodes
 
 const handle = (id, direction, side) => ({ id, direction, anchor: { target: 'body', side } });
-const lineOf = (id, [source, handleSource], [target, handleTarget], label, extra = {}) => ({ id, source: { nodeId: source, handleId: handleSource }, target: { nodeId: target, handleId: handleTarget }, ...(label ? { label: { text: label } } : {}), ...extra });
+// a label runs along its line (label.orientation): many lines run side by side here, and a label level
+// across a vertical stretch would read as its neighbor's as much as its own
+const lineOf = (id, [source, handleSource], [target, handleTarget], label, extra = {}) => ({ id, source: { nodeId: source, handleId: handleSource }, target: { nodeId: target, handleId: handleTarget }, ...(label ? { label: { text: label, orientation: 'along' } } : {}), ...extra });
 
 // a resource as its card, or as its mark (aws-mark: at a glance, and where it belongs to another
 // group, whose own scene draws its card): under one id in every view, so a switch moves the card
-// into its mark
+// into its mark. A service the series draws as a mark only (a WebSocket API, a distribution of
+// CloudFront: AWS_MARK_ONLY_LOOK_BY_TYPE) is its mark in every view
 function resourceNodeBuild(model, key, { isMark, isExternal }) {
 	const resource = model.resourceByKey.get(key);
-	const node = isMark || isExternal
-		? { id: key, renderer: { type: 'aws-mark' }, data: { name: resource.name, resourceType: resource.kind }, handles: [] }
+	const node = isMark || isExternal || AWS_MARK_ONLY_TYPE_LIST.includes(resource.kind)
+		? { id: key, renderer: { type: 'aws-mark' }, data: { name: resource.name, resourceType: resource.kind, ...(isExternal ? { group: model.groupList.find((group) => group.id === resource.group)?.label } : {}) }, handles: [] }
 		: { id: key, renderer: { type: resource.kind }, size: { width: CARD_WIDTH, height: 'auto' }, data: { ...resource.data, name: resource.name }, handles: [] };
 	if (isExternal) node.link = `${model.root}/${resource.group}`;
 	else if (resource.detail) node.link = `${model.root}/${resource.group}/${resource.id}`;
@@ -178,16 +196,16 @@ function groupEndListOf(model, group) {
 function groupViewListBuild(model, group, registry) {
 	const endList = groupEndListOf(model, group);
 	const relationList = group.relationList.map((relation, index) => ({ ...relation, id: `r${index + 1}` }));
-	const resources = arranged(graphBuild(model, endList, relationList, { groupId: group.id }), registry);
-	const overview = arranged(graphBuild(model, endList, relationList, { groupId: group.id, isMark: true }), registry, diagramArrangerLayers, { gapCard: 40 });
+	const resources = arranged(graphBuild(model, endList, relationList, { groupId: group.id }), registry, diagramArrangerLayers, { gapCard: 72, lineSpacing: GROUP_LINE_SPACING });
+	const overview = arranged(graphBuild(model, endList, relationList, { groupId: group.id, isMark: true }), registry, diagramArrangerLayers, { gapCard: 48, lineSpacing: GROUP_LINE_SPACING });
 	// what the frame of the group shows where everything else is drawn around it: its own resources
 	// alone, as marks, and what passes between them
 	const ownSet = new Set(group.resourceList.map((resource) => resource.key));
-	const frame = arranged(graphBuild(model, endList.filter((end) => ownSet.has(end)), relationList.filter((relation) => ownSet.has(relation.from) && ownSet.has(relation.to)), { groupId: group.id, isMark: true }), registry, diagramArrangerLayers, { gapCard: 40 });
+	const frame = arranged(graphBuild(model, endList.filter((end) => ownSet.has(end)), relationList.filter((relation) => ownSet.has(relation.from) && ownSet.has(relation.to)), { groupId: group.id, isMark: true }), registry, diagramArrangerLayers, { gapCard: 40, lineSpacing: FRAME_LINE_SPACING });
 	const viewList = [
-		{ id: 'resources', label: 'Resources', title: `${group.label}: its resources`, diagram: resources },
-		{ id: 'overview', label: 'Overview', title: `${group.label} at a glance`, diagram: overview },
-		{ id: 'frame', label: 'Inside', isAvailableFocused: false, diagram: frame },
+		{ id: 'resources', label: 'Resources', title: `${group.label}: its resources`, diagram: resources, routeWhenMeasured: ROUTE_MEASURED },
+		{ id: 'overview', label: 'Overview', title: `${group.label} at a glance`, diagram: overview, routeWhenMeasured: ROUTE_MEASURED },
+		{ id: 'frame', label: 'Inside', isAvailableFocused: false, diagram: frame, routeWhenMeasured: { lineSpacing: FRAME_LINE_SPACING } },
 	];
 	// a flow: the same cards where they stand in the resources, its steps as the lines
 	const positionById = new Map(resources.nodes.map((node) => [node.id, node.position]));
@@ -207,7 +225,7 @@ function groupViewListBuild(model, group, registry) {
 			const top = Math.min(...rectList.map((rect) => rect.y));
 			graph.nodes.push({ id: `note.${flow.id}`, renderer: { type: 'card-note' }, position: { x: right + 80, y: top }, size: { width: 260, height: 'auto' }, data: { title: String(flow.note.title ?? flow.label), text: flow.note.text === undefined ? undefined : String(flow.note.text), tone: flow.note.tone ?? 'blue' }, handles: [] });
 		}
-		viewList.push({ id: flow.id, label: flow.label, title: flow.title ? String(flow.title) : `${group.label}: ${flow.label}`, diagram: arranged(handleSpreadByPlace(graph, registry), registry, diagramArrangerLanesDown) });
+		viewList.push({ id: flow.id, label: flow.label, title: flow.title ? String(flow.title) : `${group.label}: ${flow.label}`, diagram: arranged(handleSpreadByPlace(graph, registry), registry, diagramArrangerLanesDown, { lineSpacing: GROUP_LINE_SPACING }), routeWhenMeasured: ROUTE_MEASURED });
 	}
 	return viewList;
 }
@@ -306,7 +324,17 @@ function rootDiagramBuild(model, registry, groupSizeById) {
 		const label = line.labelList.length > 2 ? `${line.labelList.slice(0, 2).join(' · ')} …` : line.labelList.join(' · ');
 		return lineOf(line.id, [line.from, handleAdd(line.from, handle(`out-${line.id}`, 'out', 'bottom'))], [line.to, handleAdd(line.to, handle(`in-${line.id}`, 'in', 'top'))], label);
 	});
-	return arranged({ nodes: [...nodeById.values()], connections }, registry, diagramArrangerLayers, { gapCard: 90, gapLayer: 90 });
+	// the rows the description gives: a layer each, the order of a row kept by where its cards start
+	const layerById = {};
+	model.rowList.forEach((row, layer) => row.forEach((id, at) => {
+		const nodeId = model.clientById.has(id) ? id : `group.${id}`;
+		const node = nodeById.get(nodeId);
+		if (!node) return;
+		layerById[nodeId] = layer;
+		node.position = { x: at * 10, y: layer * 10 };
+	}));
+	// routed roomily: the lines between the frames run long, past many frames, beside many others
+	return arranged({ nodes: [...nodeById.values()], connections }, registry, diagramArrangerLayers, { gapCard: 130, gapLayer: 90, lineSpacing: ROOT_LINE_SPACING, ...(model.rowList.length ? { layerById } : {}) });
 }
 
 // the size of the frame of a group: its inside drawn at one scale in every frame (a smaller one only

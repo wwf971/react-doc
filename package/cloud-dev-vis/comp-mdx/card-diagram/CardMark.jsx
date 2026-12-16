@@ -1,7 +1,8 @@
 import { observer } from 'mobx-react-lite';
 import { Boxes } from '../../../../main/frontend/UICommon.js';
 import { ANCHOR_CYLINDER_CAP } from './DiagramERData.js';
-import { CARD_MARK_ANCHOR, CARD_MARK_ANCHOR_FOOT, cardMarkContractBuild, cardMarkOutlineOf, cardMarkSizeOf } from './CardMarkData.js';
+import { CARD_ICON_BY_NAME } from './CardIconName.js';
+import { CARD_MARK_ANCHOR, CARD_MARK_ANCHOR_FOOT, cardMarkContractBuild, cardMarkNormalize, cardMarkOutlineOf, cardMarkPropertyList, cardMarkSearchMatch, cardMarkShapeOf, cardMarkSizeOf } from './CardMarkData.js';
 import './CardMark.css';
 
 // A mark (card-diagram-impl.md#marks): a shape with its name under it, for a picture of a system at
@@ -66,3 +67,32 @@ export function cardMarkKindBuild({ type, label, shape, width, contentGet, creat
 	});
 	return { type, label, contract, schema: null, Card, ...(create ? { create } : {}) };
 }
+
+// the mark of the base series (card-mark, CardMarkData.js): a thing of any kind at a glance, its icon a
+// word of CARD_ICON_BY_NAME, its shape said by its data, so one kind draws a tile, a circle and a cylinder
+const cardMarkContract = cardMarkContractBuild({
+	markContentGet: (data) => ({ title: data.title, text: data.text, Icon: CARD_ICON_BY_NAME[data.icon], tone: data.tone }),
+	anchorOutlineOf: (node, anchorId) => (anchorId === CARD_MARK_ANCHOR ? cardMarkOutlineOf(cardMarkShapeOf(node.data?.shape)) : 'rect'),
+	dataNormalize: cardMarkNormalize,
+	searchMatch: cardMarkSearchMatch,
+	propertyList: cardMarkPropertyList,
+});
+
+const CardMarkGeneric = observer(function CardMarkGeneric({ node, nodeId, anchorRef }) {
+	return <CardMark node={node} nodeId={nodeId} anchorRef={anchorRef} content={cardMarkContract.markContentGet(node.data ?? {})} shape={cardMarkShapeOf(node.data?.shape)} />;
+});
+
+export const cardMarkNodeKind = {
+	type: 'card-mark',
+	label: 'Mark',
+	contract: cardMarkContract,
+	schema: null,
+	Card: CardMarkGeneric,
+	create: {
+		description: 'A thing at a glance: a tile, a circle or a cylinder with its icon, its name and a line under it.', icon: Boxes, keywordList: ['mark', 'overview', 'icon', 'tile', 'thing'],
+		nodeCreate: (idNext) => ({ id: idNext('mark'), renderer: { type: 'card-mark' }, data: { title: 'Thing', icon: 'boxes', tone: 'slate' }, handles: [
+			{ id: 'in', direction: 'in', anchor: { side: 'left' } },
+			{ id: 'out', direction: 'out', anchor: { side: 'right' } },
+		] }),
+	},
+};

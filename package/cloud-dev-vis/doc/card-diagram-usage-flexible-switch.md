@@ -577,6 +577,94 @@ sceneList:
         - { id: verify, label: Verify, tone: green }
 ```
 
+## Focus: a part of a scene, explained
+
+A scene can take a reader through its parts one at a time. List them in `focusList` (on the scene, or on a view of it): the reader chooses one in a panel at the right of the canvas, the part is framed in red, the rest veiled, and a card explaining it stands beside the frame, joined to it by a line. **Whole picture**, first in the panel, takes the frame away. The view does not move by itself: a reader who wants it to ticks **Move the view to the part chosen** at the top of the panel, and the camera then glides to show the frame and its card each time a part is chosen.
+
+```yaml
+- path: /shop
+  label: Shop
+  focusList:
+    - id: orders
+      label: The orders table                 # in the panel
+      nodeIdList: [orders]                    # what the frame surrounds: these nodes, together
+      side: right                             # where the card stands: right (the default), left, top, bottom; or at: { x, y }
+      width: 420                              # of the card (360 by default)
+      title: What the orders table keeps      # of the card (its label without one)
+      text: |-                                # its words; an empty line between paragraphs
+        One row per order.
+
+        Written once, when the order is paid.
+      rowHead: [key, what the row holds]      # optional: the heads of the rows below
+      rowList:                                # optional: facts in two columns
+        - { label: 'o#{orderId}', text: the order: its customer, its total }
+        - { label: 'o#{orderId} / line#{n}', text: one line of the order }
+  diagram: { ... }
+```
+
+<!--renderComp=CardDiagramSwitch,height=460,title=A scene with focuses-->
+```yaml
+version: 1
+sceneList:
+  - path: /shop
+    label: Shop
+    focusList:
+      - id: page
+        label: The page
+        nodeIdList: [page]
+        side: bottom
+        text: What a customer opens. It asks the api for everything it shows.
+      - id: data
+        label: Where orders are kept
+        nodeIdList: [api, orders]
+        title: The api and its table
+        text: The api checks who asks, then reads and writes the orders table.
+        rowHead: [key, what the row holds]
+        rowList:
+          - { label: 'o#{orderId}', text: an order }
+          - { label: 'o#{orderId} / line#{n}', text: one line of it }
+    diagram:
+      defaults:
+        connection: { renderer: { type: smoothstep } }
+      nodes:
+        - { id: page, renderer: { type: card-note }, position: { x: 0, y: 0 }, size: { width: 180, height: auto }, data: { title: The page, tone: blue }, handles: [{ id: out, direction: out, anchor: { side: right } }] }
+        - { id: api, renderer: { type: card-note }, position: { x: 280, y: 0 }, size: { width: 180, height: auto }, data: { title: The api, tone: teal }, handles: [{ id: in, direction: in, anchor: { side: left } }, { id: out, direction: out, anchor: { side: right } }] }
+        - { id: orders, renderer: { type: card-database }, position: { x: 560, y: -30 }, size: { width: 140, height: 110 }, data: { title: orders, tone: violet }, handles: [{ id: in, direction: in, anchor: { side: left } }] }
+      connections:
+        - { id: a, source: { nodeId: page, handleId: out }, target: { nodeId: api, handleId: in } }
+        - { id: b, source: { nodeId: api, handleId: out }, target: { nodeId: orders, handleId: in } }
+```
+
+- **Where the card stands**: beside the frame, on its `side`, its edge facing the frame a little apart, aligned with the frame's start. It may stand over another part of the scene: that part is veiled. Choose the side where the scene has room, or write `at` (where its corner stands, in the units of the scene).
+- **One focus, one thing to say**: a node, a group of nodes that work together, a background holding a service. Give a table its own focus and list what its rows hold in `rowList`.
+- **The panel keeps a strip at the right** of the viewport (where the viewport is wide enough): the scene is fitted beside it at rest. Fold the panel and the scene takes the strip back.
+- A focus is drawn only where the scene is focused on the canvas: embedded in a card, a scene shows none.
+
+How it is drawn: [Focus](card-diagram-flexible-switch.md#focus).
+
+## In several languages
+
+A document's words can be written in several languages, the reader choosing one in the bar of the block. Say the languages at the top of the document, then write any text as a mapping of language to words: a title, the words of a card, the label of a line, the words of a background, a focus and its explanation.
+
+```yaml
+version: 1
+languageList: [en, jp]                 # the first is shown when the page says nothing else
+sceneList:
+  - path: /a
+    label: { en: Door, jp: 入口 }
+    diagram:
+      nodes:
+        - id: x
+          renderer: { type: card-note }
+          data: { title: { en: The door, jp: 入口 }, text: '{prefix}--api' }   # a text in one language stays a text
+```
+
+- **The switch** stands in the bar of a scene written in more than one language; it holds for every scene of the block. Without a choice, the block is read in the language of the document around it, where the scenes have it, else the first of `languageList`.
+- **A text without one of the languages** shows its first words in that language.
+- **Edited**: the visual editor edits the scene in the language shown; what is typed is written into that language, and the other languages stay.
+
+How it works: [Languages](card-diagram-flexible-switch.md#languages).
+
 ## Under the animation layer
 
 A switching viewport can move between **states** under the clock of the [animation](card-diagram-usage-animation.md): a state names a scene, and a transition plays the way between two scenes. A component generating its scenes passes them to `SwitchAnimation` with this part of the document:

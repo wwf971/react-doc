@@ -1,5 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { legendKeyClassOf } from '../card-diagram/CardLegendData.js';
+import { EdgeLabelCard, labelCardClassOf, labelCardToneOf, labelIsCard } from '../card-diagram/EdgeLabelCard.jsx';
 import { observer } from 'mobx-react-lite';
 import { reaction } from 'mobx';
 import { Controls, EdgeLabelRenderer, ReactFlow, ReactFlowProvider, useNodesInitialized, useReactFlow, useStoreApi } from '@xyflow/react';
@@ -14,11 +15,13 @@ import { DiagramSearchBar, useDiagramSearchHost } from '../card-diagram/DiagramS
 import { DiagramCreatePanel } from '../card-diagram/DiagramCreatePanel.jsx';
 import { AnchoredPopover } from '../../../../main/comp-doc/popup/AnchoredPopover.jsx';
 import { DiagramPinLayer } from '../card-diagram/DiagramPinLayer.jsx';
+import { SwitchFocusLayer, SwitchFocusPanel } from './SwitchFocusLayer.jsx';
 import '../card-diagram/DiagramVisualEdit.css';
 import { diagramCanvasLineListGet, diagramCanvasRegister } from '../card-diagram/DiagramCanvasRegistry.js';
 import { depthZIndexTopGet, diagramDepthZIndexMapOf } from '../card-diagram/DiagramDepth.js';
 import '../card-diagram/DiagramER.css';
-import { SwitchContext, SwitchStaticScene, pathLabelPointAt } from './SwitchStatic.jsx';
+import { SwitchContext, SwitchStaticScene, pathLabelPlaceAt } from './SwitchStatic.jsx';
+import { labelTransformOf } from '../card-diagram/DiagramRoute.js';
 import { SWITCH_ZOOM_MAX, SWITCH_ZOOM_MIN, switchEdgeHoverStyleBuild, switchPresentationBuild } from './SwitchData.js';
 
 // The one React Flow canvas of a switching viewport: the nodes of the scene shown, or
@@ -74,7 +77,8 @@ const SwitchEdge = observer(function SwitchEdge(props) {
 	const hoverProps = { onPointerEnter: () => isPointerOnSet(true), onPointerLeave: () => isPointerOnSet(false), onFocus: () => isPointerOnSet(true), onBlur: () => isPointerOnSet(false) };
 	const isPathNeeded = hasLabel || isHovered;
 	const d = useMemo(() => (isPathNeeded ? connectionPathBuild(connection, props) : ''), [isPathNeeded, connection, props.sourceX, props.sourceY, props.targetX, props.targetY, props.sourcePosition, props.targetPosition]);
-	const point = useMemo(() => (hasLabel && d ? pathLabelPointAt(d, connection.label) : null), [hasLabel, d, connection.label.position, connection.label.distance]); // eslint-disable-line react-hooks/exhaustive-deps
+	// where its label stands, and the angle its words are turned by when they run along the line
+	const point = useMemo(() => (hasLabel && d ? pathLabelPlaceAt(d, connection.label) : null), [hasLabel, d, connection.label.position, connection.label.distance, connection.label.orientation]); // eslint-disable-line react-hooks/exhaustive-deps
 	// the words of the lines stay over every line and card, also one with a depth, as in a scene drawn still
 	// (SwitchStatic.jsx: zIndexLabel): a line with a depth of its own is an svg of its own with that z-index, over
 	// the layer of the labels, which has none
@@ -83,6 +87,8 @@ const SwitchEdge = observer(function SwitchEdge(props) {
 	const labelZIndex = zIndexTop ? zIndexTop + 1 : undefined;
 	const hoverStyle = isHovered ? switchEdgeHoverStyleBuild(connection.style) : null;
 	const labelHoverClass = isHovered ? ' is-line-hovered' : '';
+	// the label marked in the color of its line while either is pointed at, as the line is
+	const labelPlaceStyle = point ? { transform: `translate(${point.x}px, ${point.y}px) ${labelTransformOf(point.angle)}`, zIndex: labelZIndex, '--doc-switch-line-color': connection.style?.stroke } : null;
 	// a line of a kind a legend shows or hides (legendKey): its label hidden with it
 	const legendClass = connection?.legendKey ? ` ${legendKeyClassOf(connection.legendKey)}` : '';
 	// React Flow marks a line as not panning the canvas, for dragging its ends; here it takes the
@@ -98,11 +104,12 @@ const SwitchEdge = observer(function SwitchEdge(props) {
 				{connection.link ? (
 					<button
 						type="button"
-						className={`doc-switch-edge-label is-link nodrag nopan${labelHoverClass}${legendClass}`}
+						className={`doc-switch-edge-label is-link nodrag nopan${labelHoverClass}${legendClass}${labelCardClassOf(connection.label)}`}
+						data-tone={labelCardToneOf(connection.label)}
 						data-edge-id={props.id}
 						data-search={searchState}
 						title={connection.linkTitle}
-						style={{ transform: `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`, zIndex: labelZIndex }}
+						style={labelPlaceStyle}
 						{...hoverProps}
 						onContextMenu={commandOpen}
 						onClick={(event) => {
@@ -111,10 +118,10 @@ const SwitchEdge = observer(function SwitchEdge(props) {
 							switchLineLinkOpen(store, connection.link);
 						}}
 					>
-						{connection.label.text}
+						{labelIsCard(connection.label) ? <EdgeLabelCard label={connection.label}>{connection.label.text}</EdgeLabelCard> : connection.label.text}
 					</button>
 				) : (
-					<div className={`doc-switch-edge-label is-hoverable nodrag nopan${labelHoverClass}${legendClass}`} data-edge-id={props.id} data-search={searchState} {...hoverProps} onContextMenu={commandOpen} style={{ transform: `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`, zIndex: labelZIndex }}>{connection.label.text}</div>
+					<div className={`doc-switch-edge-label is-hoverable nodrag nopan${labelHoverClass}${legendClass}${labelCardClassOf(connection.label)}`} data-tone={labelCardToneOf(connection.label)} data-edge-id={props.id} data-search={searchState} {...hoverProps} onContextMenu={commandOpen} style={labelPlaceStyle}>{labelIsCard(connection.label) ? <EdgeLabelCard label={connection.label}>{connection.label.text}</EdgeLabelCard> : connection.label.text}</div>
 				)}
 			</EdgeLabelRenderer>
 		) : null}
@@ -323,6 +330,10 @@ const SwitchSearchHost = observer(function SwitchSearchHost({ store, search, hos
 
 // what the scene on the canvas pins to the viewport (a legend): over the canvas, still while it moves
 const SwitchPinLayer = observer(function SwitchPinLayer({ store, registry, config }) {
+	// the scenes made anew while the same path is shown (a block read in another language): the entries are a plain map,
+	// the provider says they changed
+	void store.provider;
+	void store.flowVersion;
 	const pinList = store.entryByPath.get(store.pathFlow)?.canvas.graph?.pinList;
 	return <DiagramPinLayer pinList={pinList} registry={registry} config={config} />;
 });
@@ -388,7 +399,7 @@ export const SwitchCanvas = observer(function SwitchCanvas({ store, config, regi
 				<DiagramRenderContext.Provider value={context}>
 					<SwitchContext.Provider value={switchContext}>
 						<DiagramSearchPathContext.Provider value={searchPathGet}>
-							<SwitchFlow store={store}>{children}</SwitchFlow>
+							<SwitchFlow store={store}><SwitchFocusLayer store={store} />{children}</SwitchFlow>
 						</DiagramSearchPathContext.Provider>
 						<SwitchMask store={store} />
 						<SwitchMeasureHost store={store} />
@@ -398,6 +409,7 @@ export const SwitchCanvas = observer(function SwitchCanvas({ store, config, regi
 			</ReactFlowProvider>
 			<SwitchCommandPanel store={store} />
 			<SwitchPinLayer store={store} registry={registry} config={config} />
+			<SwitchFocusPanel store={store} />
 			{store.loadError ? (
 				<div className="doc-er-diagram-message is-error doc-switch-error" role="alert">
 					<strong>This scene could not be drawn.</strong>

@@ -8,6 +8,8 @@
 .doc-resource-card.is-aws-storage, .doc-card-mark.is-aws-storage { --resource-accent: #7aa116; --doc-card-accent: #7aa116; }
 .doc-resource-card.is-aws-security, .doc-card-mark.is-aws-security { --resource-accent: #dd344c; --doc-card-accent: #dd344c; }
 .doc-resource-card.is-aws-management, .doc-card-mark.is-aws-management { --resource-accent: #e7157b; --doc-card-accent: #e7157b; }
+.doc-resource-card.is-aws-integration, .doc-card-mark.is-aws-integration { --resource-accent: #e7157b; --doc-card-accent: #e7157b; }
+.doc-resource-card.is-aws-ai, .doc-card-mark.is-aws-ai { --resource-accent: #01a88d; --doc-card-accent: #01a88d; }
 
 /* the cards of rows with fixed fields: an attribute's name, a method, a path */
 .doc-aws-row-card .doc-aws-attribute-name, .doc-aws-row-card .doc-aws-route-path { font-variant-numeric: tabular-nums; font-size: 0.68rem; overflow-wrap: anywhere; }

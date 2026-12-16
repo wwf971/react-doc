@@ -1032,6 +1032,33 @@ test('the position of a label is free or set; set, it is a part of the line, typ
 	assert.equal(store.isDirty, false);
 });
 
+test('the words of a label stand level or along the line: level is written as nothing, along as orientation', () => {
+	const source = JSON.parse(noteSourceCreate());
+	source.nodes[0].handles = [{ id: 'out', direction: 'out', anchor: { side: 'right' } }];
+	source.connections = [{ id: 'ab', source: { nodeId: 'a', handleId: 'out' }, target: { nodeId: 'b', handleId: 'in' }, label: { text: 'reads' } }];
+	const store = new DiagramEditStore(JSON.stringify(source), 'diagram', undefined, cardDiagramNodeRegistry);
+	const editor = { store, change: operation => operation(), handlePositionGet: positionGet, navigate: path => store.pathSet(path), labelPartGet: () => 0.5 };
+	store.selectConnection('ab');
+	const propertyOf = id => cardModelBuild(editor).view.sectionList.find(section => section.id === 'line').propertyList.find(property => property.id === id);
+	assert.equal(propertyOf('labelOrientation').value, 'horizontal');
+	assert.equal(propertyOf('labelOrientation').set('along'), true);
+	assert.deepEqual(store.connectionGet('ab').label, { text: 'reads', orientation: 'along' });
+	assert.equal(store.connectionLabelOrientationGet('ab'), 'along');
+	// level again: nothing written, as a label was before it could be turned
+	assert.equal(store.connectionLabelOrientationSet('ab', 'horizontal'), true);
+	assert.deepEqual(store.connectionGet('ab').label, { text: 'reads' });
+	assert.equal(store.connectionLabelOrientationSet('ab', 'sideways'), false);
+	assert.match(store.message, /horizontal, along or alongForce/);
+	// along always: written as it is
+	assert.equal(store.connectionLabelOrientationSet('ab', 'alongForce'), true);
+	assert.equal(store.connectionGet('ab').label.orientation, 'alongForce');
+	assert.equal(propertyOf('labelOrientation').value, 'alongForce');
+	assert.equal(store.connectionLabelRemove('ab'), true);
+	assert.equal(store.connectionLabelOrientationSet('ab', 'along'), false);
+	while (store.undo());
+	assert.equal(store.isDirty, false);
+});
+
 // card-diagram-impl.md#a-container: a card selected or found in a stack that scrolls is brought
 // into view in it, and its controls stand beside the stack, at its top
 test('a stack scrolls to a card it holds, and says where its controls stand', () => {

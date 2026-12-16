@@ -1,5 +1,6 @@
 # The side panel of the package's doc page: the documents demonstrating its
 # components first, its design documents below.
+sidePanelDefault: main
 sidePanelById:
   main:
     tree:
@@ -34,3 +35,23 @@ sidePanelById:
               - doc: ~cloud-dev-vis/doc/power-platform.md
               - doc: ~cloud-dev-vis/doc/aws.md
               - doc: ~cloud-dev-vis/doc/card-diagram-arrange.md
+  # what the package has besides the card diagram framework: its Power Platform and AWS series.
+  # A workspace that shows the framework's documents in a doc page of their own (react-doc's
+  # doc_page/card-diagram binds them) mounts the package with this panel, so that each document
+  # is listed once: docPageList: [{ dir: .../package/cloud-dev-vis, sidePanel: series }]
+  series:
+    tree:
+      - id: cloud-dev-vis
+        text: cloud-dev-vis
+        doc: ~cloud-dev-vis/doc/README.md
+        defaultOpen: true
+        children:
+          - doc: ~cloud-dev-vis/comp-mdx/power-platform/comp-powerplatform.md
+          - doc: ~cloud-dev-vis/comp-mdx/aws/comp-aws.md
+          - id: series-design
+            text: Design
+            defaultOpen: false
+            children:
+              - doc: ~cloud-dev-vis/doc/power-platform.md
+              - doc: ~cloud-dev-vis/doc/power-platform-migration.md
+              - doc: ~cloud-dev-vis/doc/aws.md

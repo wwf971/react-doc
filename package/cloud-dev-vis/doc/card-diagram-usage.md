@@ -14,6 +14,7 @@ A diagram is node cards joined by connection lines on a canvas, written as YAML.
 | many diagrams in one viewport, switched by path, one inside a card of another | `CardDiagramSwitch`, `DiagramERSwitch`, `DiagramAwsSwitch` | [Card Diagram Scenes](card-diagram-usage-flexible-switch.md) |
 | to shape a line by hand | anchors and handles on any of them | [Connection Lines](card-diagram-connection-line.md) |
 | to draw by hand with tools (shapes, words, patterns), keep a group placed by rules that one number changes, or stand many things on shared lines that are moved together (a locator) | `viewport.featureList: [parametric-canvas]` on any of them | [Drawing on a Card Diagram](card-diagram-usage-parametric-canvas.md) |
+| to take a reader through the parts of a scene, one at a time, each explained; its words in several languages | `focusList` of a scene, `languageList` of the document (`CardDiagramSwitch` and its family) | [Focus](card-diagram-usage-flexible-switch.md#focus-a-part-of-a-scene-explained), [In several languages](card-diagram-usage-flexible-switch.md#in-several-languages) |
 | to try something out | [the playground](card-diagram.playground.md), a document git ignores, under **Playground** in the side panel (a fresh clone has none: the item creates it) | [Playground documents](../../../main/doc_page_impl_test.md#playground-documents) |
 
 Each feature layer has a usage document of its own beside this one, named after it: [card-diagram-usage-animation.md](card-diagram-usage-animation.md) (states), [card-diagram-usage-flexible-switch.md](card-diagram-usage-flexible-switch.md) (scenes), [card-diagram-usage-parametric-canvas.md](card-diagram-usage-parametric-canvas.md) (drawing, groups placed by rules, reference points, locators). This document says when to reach for one; the details are there.
@@ -85,6 +86,7 @@ Reach for a card that exists before drawing one of your own: each already knows 
 | a few settings of the whole diagram, or of something with no card of its own | `card-label` | a pill as wide as its words (*Settings*); what it carries is the `propertyList` of its data, shown and changed in the edit card beside it ([labels](card-diagram-impl.md#labels)): not a card of settings |
 | what a diagram says of each row of a card (how a column is compared, what an option is written as) | `fieldExtraList` of the card | a further column of the card itself, a choice or a text ([the table card](card-diagram-impl.md#the-table-card)): not a second card beside it, nor words on its lines |
 | what a long series leaves out | `card-three-dots` | "298 batches" between the first and the last; a line may leave the dots, without the square of a handle (`isMarkerHidden`) |
+| a thing at a glance, in a picture of a whole system: an app, a person, a package, a service | `card-mark` | a tile with its icon, its name and a small line under it; `shape: circle` for a person, `cylinder` for a store; a line leaving downward starts under its words ([Cards and marks](#cards-and-marks)) |
 | a database, a store | `card-database` | a cylinder with its name inside, two rings across its body (`isBandHidden: true`: a plain one); its fill and its edge set as a shape's (`style: { fill, stroke }`) |
 | a thing among many, in a graph of what relates to what | `card-icon`, with `card-caption` over a group | a small round mark with its name beside it, a dot for its state; lines end on the mark (`anchor: { target: icon }`). In a narrow place, laid out by the [outline arranger](card-diagram-arrange.md#the-outline-arranger) |
 | which of a set relates to which | `card-matrix` | rows and columns with a mark where they meet; a cell may be a [link](card-diagram-usage-flexible-switch.md#a-link-to-a-scene); rows and columns divided into groups by thick lines (`isGroupStart`), and **a band** (`band: { id, tone }`) shading a row or a column across the matrix, lighter where a row and a column of one band cross: a set of things read as a cross (a cycle of a migration order) |
@@ -172,7 +174,26 @@ connections:
   - { id: b-c, source: { nodeId: b, handleId: out }, target: { nodeId: c, handleId: in }, label: { text: '' } }  # a label, no words yet
 ```
 
-A line has a label or has none; a label with no words is still a label (read, nothing is drawn; edited, an empty box to type in). Where a label stands is **free** (an arranger may place it) or **set** (`isPositionSet: true` with `position`, its position ratio from 0 at the start of the line to 1 at its end: no arranger moves it); in the editor a label dragged along its line is set where it is dropped, and the lock beside it frees it again. Write `label` only when the line has one. Its words are typed on the line in the editor: a click on the label types them, **+ Label** on a line selected adds one, the button above the label of a line selected (or **Remove label** of its right-click menu) takes it away; emptying the words keeps it. An icon goes among the words as in every label of a canvas (`/icon`, `{{icon:NAME}}`). Details: [The label of a line](card-diagram-impl.md#the-label-of-a-line).
+A line has a label or has none; a label with no words is still a label (read, nothing is drawn; edited, an empty box to type in). Where a label stands is **free** (an arranger may place it) or **set** (`isPositionSet: true` with `position`, its position ratio from 0 at the start of the line to 1 at its end: no arranger moves it); in the editor a label dragged along its line is set where it is dropped, and the lock beside it frees it again. Write `label` only when the line has one. Its words are typed on the line in the editor: a click on the label types them, **+ Label** on a line selected adds one, the button above the label of a line selected (or **Remove label** of its right-click menu) takes it away; emptying the words keeps it. An icon goes among the words as in every label of a canvas (`/icon`, `{{icon:NAME}}`). **Where many lines run side by side**, write `orientation: along` in a label (or in `defaults.connection.label` for all of them): its words then run along its line where it stands, down a vertical stretch, so it is plainly that line's. Where the line is too short for its words it stays level, not to run into the cards at its ends; `orientation: alongForce` turns it everywhere. The edit card has it as **Words**. Details: [The label of a line](card-diagram-impl.md#the-label-of-a-line).
+
+<!--renderComp=CardDiagram,height=340-->
+```yaml
+version: 1
+viewport: { view: auto }
+defaults:
+  connection: { renderer: { type: step }, label: { orientation: along } }
+nodes:
+  - { id: page, renderer: { type: card-note }, position: { x: 160, y: 0 }, size: { width: 200, height: auto }, data: { title: The page, text: asks three services }, handles: [ { id: a, direction: out, anchor: { side: bottom, offset: 0.3 } }, { id: b, direction: out, anchor: { side: bottom, offset: 0.5 } }, { id: c, direction: out, anchor: { side: bottom, offset: 0.7 } } ] }
+  - { id: code, renderer: { type: card-note }, position: { x: 0, y: 240 }, size: { width: 150, height: auto }, data: { title: Code }, handles: [ { id: in, direction: in, anchor: { side: top } } ] }
+  - { id: vault, renderer: { type: card-note }, position: { x: 185, y: 240 }, size: { width: 150, height: auto }, data: { title: Vault }, handles: [ { id: in, direction: in, anchor: { side: top } } ] }
+  - { id: deploy, renderer: { type: card-note }, position: { x: 370, y: 240 }, size: { width: 150, height: auto }, data: { title: Deploy }, handles: [ { id: in, direction: in, anchor: { side: top } } ] }
+connections:
+  - { id: to-code, source: { nodeId: page, handleId: a }, target: { nodeId: code, handleId: in }, label: { text: libraries, position: 0.86 } }
+  - { id: to-vault, source: { nodeId: page, handleId: b }, target: { nodeId: vault, handleId: in }, label: { text: the files of a page, position: 0.5 } }
+  - { id: to-deploy, source: { nodeId: page, handleId: c }, target: { nodeId: deploy, handleId: in }, label: { text: builds, position: 0.8, orientation: horizontal } }
+```
+
+The two lines at the left read their labels down their vertical stretches; the one at the right keeps its words level (`orientation: horizontal`, as a label is when nothing is written). Moved nearer a corner (`position: 0.8` for `libraries`), a label along its line would run past the bend: it stands level there, unless it is `alongForce`.
 
 ## Lines out of the bottom of a card: the footer
 
@@ -232,7 +253,7 @@ Routes of lines work the same in all of them, also in a scene embedded in a card
 
 ## Cards and marks
 
-A thing seen at a glance is a **mark**: a shape with its name under it (a rounded square, a circle, a cylinder, with the icon of what it is), for a picture of a whole system. A mark is a node of a kind of its own, which a series offers for what it draws so: the AWS series has `aws-mark`, a resource of any of its kinds (`resourceType`), with its name and its service under it.
+A thing seen at a glance is a **mark**: a shape with its name under it (a rounded square, a circle, a cylinder, with the icon of what it is), for a picture of a whole system. A mark is a node of a kind of its own, which a series offers for what it draws so: the AWS series has `aws-mark`, a resource of any of its kinds (`resourceType`), with its name and its service under it. The base series has `card-mark` for anything else (`data: { title, text, icon, tone, shape }`), so every diagram can show a page, a person or a vendor beside the resources in the same vocabulary of shapes.
 
 ```yaml
 nodes:

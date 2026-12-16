@@ -19,9 +19,14 @@ import { SCENE_TREE_BLOCK_KEY, sceneKeyOf, sceneTreeKeyRead } from './SwitchScen
 //   targetById   what a click on a node focuses (a key of the tree)
 //   moreById     the keys a node "more" stands for
 const ROW_STEP = 42;
-const INDENT = 34;
 const SIDE_MAX = 6;
 const NODE_SIZE = { width: 220, height: 34 };
+// how far the others stand right of the scene focused: its lane (the middle of its mark, half the height of
+// a node) and the straight run a stepped line keeps out of a mark before it turns (20, the offset of React
+// Flow's smoothstep), and a little more. Nearer, a line from the left of one above turned short of the lane
+// and stepped back into it, a small jog (the user saw it, 2026-12-16)
+const SMOOTHSTEP_OFFSET = 20;
+const INDENT = Math.ceil(NODE_SIZE.height / 2) + SMOOTHSTEP_OFFSET + 4;
 const handles = [
 	{ id: 'top', direction: 'in', anchor: { target: 'icon', side: 'top' } },
 	{ id: 'bottom', direction: 'out', anchor: { target: 'icon', side: 'bottom' } },

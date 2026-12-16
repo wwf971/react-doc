@@ -1,7 +1,7 @@
 import { diagramGeometryMovedBuild } from './DiagramArrange.js';
 import { anchorPointEstimate, diagramGeometryEstimateBuild } from './DiagramArrangeOutline.js';
 import { CARD_FOOTER_HEIGHT, cardFooterIsShown } from './TableCardData.js';
-import { diagramLabelsPlace, diagramLaneCountByGapGet, diagramLineSceneGet, diagramLinesRoute, LANE_SPACING_MIN } from './DiagramArrangeRouter.js';
+import { diagramLabelsPlace, diagramLaneCountByGapGet, diagramLaneWidthOf, diagramLineSceneGet, diagramLinesRoute } from './DiagramArrangeRouter.js';
 import { labelBandWidthOf } from './DiagramLabelPlace.js';
 
 // The arrangers of a diagram read downward (card-diagram-arrange.md#the-layer-arrangers): what a
@@ -9,7 +9,10 @@ import { labelBandWidthOf } from './DiagramLabelPlace.js';
 //
 //   layers         places the cards in layers by their lines, what a line goes to under what it
 //                  comes from, the cards of one layer side by side; turns the handles of the cards
-//                  as a whole to face each other; routes every right-angled line in a lane of its own
+//                  as a whole to face each other; routes every right-angled line in a lane of its own.
+//                  options.layerById { nodeId: layer } puts a card in the layer its author chose;
+//                  options.lineSpacing routes roomily: lines that far from the cards and from each
+//                  other, the way with the fewest crossings taken (DiagramArrangeRouter.js)
 //   lanes-down     keeps the cards where they are, in rows; routes the lines between the rows
 //   lanes-across   keeps the cards where they are, in columns; routes the lines between the columns
 //
@@ -64,7 +67,7 @@ function linesRoute(diagram, geometry, options, isDown) {
 	// a label whose position the author set is not put in a band, nor counted for its width
 	const labelFixedIdList = (diagram.connections ?? []).filter((connection) => connection.label?.isPositionSet === true).map((connection) => connection.id);
 	const labelWidthById = options.labelBand === true ? Object.fromEntries((diagram.connections ?? []).filter((connection) => connection.label?.text && !labelFixedIdList.includes(connection.id)).map((connection) => [connection.id, labelBandWidthOf([connection.label.text])])) : {};
-	const { routeById, reportList, labelDistanceById } = diagramLinesRoute({ ...scene, measureType: 'step', laneMargin: options.laneMargin, labelBand: options.labelBand, labelWidthById, labelFixedIdList });
+	const { routeById, reportList, labelDistanceById } = diagramLinesRoute({ ...scene, measureType: 'step', laneMargin: options.laneMargin, labelBand: options.labelBand, labelWidthById, labelFixedIdList, lineSpacing: options.lineSpacing });
 	const routeByIdDrawn = isDown ? Object.fromEntries(Object.entries(routeById).map(([id, route]) => [id, routeTurn(route)])) : routeById;
 	const reportListDrawn = [...scene.reportList, ...reportList].map((report) => (isDown && report.kind === 'skipped' && /top or bottom/.test(report.message) ? { ...report, message: `${report.connectionId}: both of its ends leave a card through its left or right side, which lanes between rows do not route` } : report));
 	const labels = diagramLabelsPlace(diagram, geometry, routeByIdDrawn, { ...options, labelDistanceById });
@@ -89,6 +92,15 @@ function layerByNodeGet(idList, lineList) {
 	};
 	idList.forEach((id) => layerOf(id, []));
 	return layerById;
+}
+
+// the layers an author gave (options.layerById: { nodeId: layer }), the others where their lines put
+// them; numbered again from 0 with no empty layer between
+function layerByNodeGiven(idList, lineList, layerGiven) {
+	const layerById = layerByNodeGet(idList, lineList);
+	for (const id of idList) if (Number.isFinite(layerGiven?.[id])) layerById.set(id, layerGiven[id]);
+	const indexOf = new Map([...new Set(layerById.values())].sort((a, b) => a - b).map((layer, index) => [layer, index]));
+	return new Map([...layerById].map(([id, layer]) => [id, indexOf.get(layer)]));
 }
 
 // the order of the cards of a layer: as they stand left to right when they were placed apart
@@ -226,7 +238,7 @@ export const diagramArrangerLayers = {
 		if (idList.length === 0) return {};
 		const origin = options.origin ?? { x: Math.min(...idList.map((id) => rectById.get(id).x)), y: Math.min(...idList.map((id) => rectById.get(id).y)) };
 		const lineList = (diagram.connections ?? []).filter((line) => line.source?.nodeId && line.target?.nodeId).map((line) => ({ from: line.source.nodeId, to: line.target.nodeId }));
-		const layerOf = layerByNodeGet(idList, lineList);
+		const layerOf = options.layerById ? layerByNodeGiven(idList, lineList, options.layerById) : layerByNodeGet(idList, lineList);
 		const layerList = [];
 		for (const id of idList) (layerList[layerOf.get(id)] ??= []).push(id);
 		const layerOrder = layerOrderBuild(layerList.map((list) => list ?? []), rectById, lineList);
@@ -262,7 +274,9 @@ export const diagramArrangerLayers = {
 		const positionFirst = placeWith(new Map());
 		const handleSideList = handleSpread(diagram, sideList, positionFirst, rectById);
 		const sceneFirst = diagramLineSceneGet(diagram, geometryTurn(diagramGeometryMovedBuild(geometryFooted, positionFirst, handleSideList, { endChangedOf })), options);
-		const gapByLayer = new Map([...diagramLaneCountByGapGet(sceneFirst.lineList.filter((line) => layerOf.has(line.sourceNodeId) && layerOf.has(line.targetNodeId)), layerOf)].map(([gap, count]) => [gap, Math.max(gapLayer, LANE_SPACING_MIN * (count + 1))]));
+		// a roomy routing (lineSpacing) keeps its lanes that far apart and from the cards: a gap is as high as that needs
+		const laneMargin = options.laneMargin > 0 ? options.laneMargin : options.lineSpacing > 0 ? options.lineSpacing : 0;
+		const gapByLayer = new Map([...diagramLaneCountByGapGet(sceneFirst.lineList.filter((line) => layerOf.has(line.sourceNodeId) && layerOf.has(line.targetNodeId)), layerOf)].map(([gap, count]) => [gap, Math.max(gapLayer, diagramLaneWidthOf(count, laneMargin, options.lineSpacing))]));
 		const positionById = Object.fromEntries(Object.entries(placeWith(gapByLayer)).filter(([id]) => !lockedSet.has(id)));
 		const geometryMoved = diagramGeometryMovedBuild(geometryFooted, positionById, handleSideList, { endChangedOf });
 		return { positionById, handleSideList, ...linesRoute(diagram, geometryMoved, options, true) };

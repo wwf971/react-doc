@@ -22,9 +22,19 @@ export const CARD_MARK_SHAPE_LIST = ['tile', 'circle', 'cylinder'];
 export const CARD_MARK_SIZE = 60;
 export const CARD_MARK_SIZE_MIN = 24;
 export const CARD_MARK_WIDTH = 132;
-// the words under the mark: a gap, a line of title, a line of text
-export const CARD_MARK_LABEL_HEIGHT = 38;
+// the words under the mark: a gap, a line of title, a line of text, and a little air under them, so
+// the handle of a line leaving downward (the anchor `foot`) does not stand on the words
+export const CARD_MARK_LABEL_HEIGHT = 42;
 export const CARD_MARK_HEIGHT = CARD_MARK_SIZE + CARD_MARK_LABEL_HEIGHT;
+// a name too long for a line takes two (CardMark.css clamps it at two): the width of a letter of it, a line of it
+const CARD_MARK_TITLE_LETTER = 6.5;
+const CARD_MARK_TITLE_LINE = 17;
+
+// how tall a mark is drawn, before it is: one line of name more when the name does not fit in one
+export function cardMarkHeightEstimate(title, width = CARD_MARK_WIDTH) {
+	const lineCount = Math.min(2, Math.max(1, Math.ceil((String(title ?? '').length * CARD_MARK_TITLE_LETTER) / Math.max(40, width - 8))));
+	return CARD_MARK_HEIGHT + (lineCount - 1) * CARD_MARK_TITLE_LINE;
+}
 // the anchors the handles of a mark are drawn on: the mark, and under the words
 export const CARD_MARK_ANCHOR = 'mark';
 export const CARD_MARK_ANCHOR_FOOT = 'foot';
@@ -68,7 +78,36 @@ export function cardMarkContractBuild({ shape = 'tile', width = CARD_MARK_WIDTH,
 		anchorOutlineOf: (_node, anchorId) => (anchorId === CARD_MARK_ANCHOR ? cardMarkOutlineOf(shapeKnown) : 'rect'),
 		markShape: shapeKnown,
 		sizeDefault: { width, height: CARD_MARK_HEIGHT },
+		// what an arranger assumes of its height: its name may take two lines
+		...(extra.markContentGet ? { sizeEstimate: (node) => ({ height: cardMarkHeightEstimate(extra.markContentGet(node.data ?? {})?.title, typeof node.size?.width === 'number' ? node.size.width : width) }) } : {}),
 		resizeAxisList: [],
 		...extra,
 	};
 }
+
+// ---------- the mark of the base series (card-mark)
+//
+// a thing of any kind at a glance, where no series has a mark for it (an app, a person, a package, a
+// service of another vendor): data: { title, text?, icon?, tone?, shape? }. icon: a word of
+// CARD_ICON_BY_NAME; shape: of the node, not of the kind (a person a circle, a store a cylinder), so
+// its outline is read from the data
+const cardMarkToneList = ['blue', 'teal', 'green', 'amber', 'red', 'violet', 'slate'];
+
+export function cardMarkNormalize(data) {
+	if (data.shape !== undefined && data.shape !== '' && !CARD_MARK_SHAPE_LIST.includes(data.shape)) throw new Error(`card-mark: shape is one of ${CARD_MARK_SHAPE_LIST.join(', ')}.`);
+	if (data.tone !== undefined && data.tone !== '' && !cardMarkToneList.includes(data.tone)) throw new Error(`card-mark: tone is one of ${cardMarkToneList.join(', ')}.`);
+	return data;
+}
+
+// what a search finds in it: its words, never how it looks
+export function cardMarkSearchMatch(node, helper) {
+	const { title, text } = node.data ?? {};
+	return [title, text].some((one) => helper.test(one)) ? { partList: [], childList: [], isWhole: true } : null;
+}
+
+export const cardMarkPropertyList = [
+	{ id: 'title', label: 'Name', kind: 'text' },
+	{ id: 'text', label: 'Text', kind: 'text' },
+	{ id: 'shape', label: 'Shape', kind: 'enum', valueDefault: 'tile', values: CARD_MARK_SHAPE_LIST, valueLabels: { tile: 'Tile', circle: 'Circle', cylinder: 'Cylinder' } },
+	{ id: 'tone', label: 'Tone', kind: 'enum', valueDefault: 'slate', values: cardMarkToneList, valueLabels: Object.fromEntries(cardMarkToneList.map((tone) => [tone, tone[0].toUpperCase() + tone.slice(1)])) },
+];

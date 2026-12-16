@@ -28,6 +28,7 @@ import { CardSheetSwitch } from './CardSheetSwitch.jsx';
 import { CardSheetCallout } from './CardSheetCallout.jsx';
 import { cardSheetCalloutNormalize, cardSheetCalloutSearchMatch } from './CardSheetCalloutData.js';
 import { CardImage } from './CardImage.jsx';
+import { cardMarkNodeKind } from './CardMark.jsx';
 import { cardImageNormalize, cardImageSearchMatch } from './CardImageData.js';
 import { cardSheetSwitchNormalize, cardSheetSwitchSearchMatch, cardSheetSwitchSizeEstimate } from './CardSheetSwitchData.js';
 import { cardGraphNormalize, cardGraphSearchMatch, cardGraphSizeGet } from './CardGraphData.js';
@@ -409,7 +410,8 @@ export const cardImageNodeKind = {
 	Card: CardImage,
 };
 
-export const cardDiagramNodeKindList = [tableNodeKind, operatorNodeKind, cardNoteNodeKind, cardBriefNodeKind, cardLabelNodeKind, cardThreeDotsNodeKind, cardDatabaseNodeKind, cardIconNodeKind, cardCaptionNodeKind, cardMatrixNodeKind, sceneBoxNodeKind, colorBlockNodeKind, cardIndexNodeKind, cardLegendNodeKind, cardGraphNodeKind, cardSheetNodeKind, cardSheetSwitchNodeKind, cardSheetCalloutNodeKind, cardImageNodeKind, cardCompNodeKind, cardStackNodeKind, groupNodeKind];
+// the mark of the base series (card-mark) is built beside the marks of the series, in CardMark.jsx
+export const cardDiagramNodeKindList = [tableNodeKind, operatorNodeKind, cardNoteNodeKind, cardBriefNodeKind, cardLabelNodeKind, cardThreeDotsNodeKind, cardDatabaseNodeKind, cardIconNodeKind, cardCaptionNodeKind, cardMatrixNodeKind, sceneBoxNodeKind, colorBlockNodeKind, cardIndexNodeKind, cardLegendNodeKind, cardGraphNodeKind, cardSheetNodeKind, cardSheetSwitchNodeKind, cardSheetCalloutNodeKind, cardImageNodeKind, cardMarkNodeKind, cardCompNodeKind, cardStackNodeKind, groupNodeKind];
 
 // the features of the diagrams of the base series: the parametric canvas (card-diagram-parametric-canvas.md).
 // a series lists the ones its diagrams have in its own registry

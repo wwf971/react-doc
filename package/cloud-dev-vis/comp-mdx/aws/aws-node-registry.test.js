@@ -8,7 +8,7 @@ import { cardDiagramNodeRegistry } from '../card-diagram/card-diagram-node-regis
 import { diagramGeometryEstimateBuild } from '../card-diagram/DiagramArrangeOutline.js';
 import { routeOverlapListGet, routeResolve } from '../card-diagram/DiagramRoute.js';
 import { switchDocNormalize } from '../card-diagram-switch/SwitchData.js';
-import { awsMarkNodeKind, awsNodeKindList, awsNodeRegistry, awsResourceNodeRegistry } from './aws-node-registry.js';
+import { AWS_MARK_ONLY_TYPE_LIST, awsMarkNodeKind, awsNodeKindList, awsNodeRegistry, awsResourceNodeRegistry } from './aws-node-registry.js';
 import { awsResourceSourceDefaultCreate, awsSourceDefaultCreate, awsSwitchSourceDefaultCreate } from './AwsSource.js';
 import { AWS_ICON_LIST, awsIconUrlRegister } from './AwsIcon.js';
 
@@ -77,6 +77,9 @@ test('a resource as its mark: the look of its kind, its name, its service; the r
 	// a resource of no kind of the series is a mark with its name alone
 	assert.deepEqual((({ title, text, family }) => ({ title, text, family }))(contentOf({ name: 'x', resourceType: 'aws-unknown' })), { title: 'x', text: undefined, family: undefined });
 	assert.ok(awsMarkNodeKind.contract.propertyList.find((item) => item.id === 'resourceType').values.includes('aws-s3-bucket'));
+	// a service with no card of its own in the series is a mark all the same, named the same way
+	assert.deepEqual((({ title, text, family }) => ({ title, text, family }))(contentOf({ name: 'site', resourceType: 'aws-cloudfront-distribution' })), { title: 'site', text: 'CloudFront', family: 'aws-network' });
+	assert.ok(awsMarkNodeKind.contract.propertyList.find((item) => item.id === 'resourceType').values.includes('aws-ssm-parameter'));
 	const store = new DiagramEditStore(JSON.stringify({ version: 1, nodes: [node], connections: [] }), 'diagram', undefined, awsNodeRegistry);
 	assert.ok(store.fieldSet('mark-1', null, 'resourceType', 'aws-s3-bucket'));
 	assert.equal(store.nodeGet('mark-1').data.resourceType, 'aws-s3-bucket');
@@ -114,7 +117,7 @@ test('the starting texts are valid, laid out by the layer arranger, with no line
 // the official icons (AwsIcon.js): every kind has its file named, and a kind is drawn with what
 // was fetched, a glyph inside its tile. last in this file: what is registered stays registered
 test('every AWS kind names its official icon, and is drawn with it once it is fetched', () => {
-	const typeList = awsNodeKindList.map((kind) => kind.type);
+	const typeList = [...awsNodeKindList.map((kind) => kind.type), ...AWS_MARK_ONLY_TYPE_LIST];
 	assert.deepEqual([...AWS_ICON_LIST.map((item) => item.type)].sort(), [...typeList].sort());
 	const contentOf = (type) => awsMarkNodeKind.contract.markContentGet({ name: 'a', resourceType: type });
 	assert.equal(contentOf('aws-lambda').iconUrl, undefined);

@@ -111,6 +111,139 @@ test('layers: cards placed apart keep their order in a layer; a locked card stay
 	assert.deepEqual(diagramArrangeApply(locked, diagramArrangerLayers, { registry }).diagram.nodes.find((node) => node.id === 'page').position, { x: 900, y: 900 });
 });
 
+test('layers: a layer an author gives holds, the others follow their lines, no layer left empty', () => {
+	const base = systemBuild();
+	// the role beside the page, the table moved two layers down past where the bucket stands
+	const { diagram } = diagramArrangeApply(base, diagramArrangerLayers, { registry, layerById: { role: 0, table: 9 } });
+	const yOf = (id) => diagram.nodes.find((node) => node.id === id).position.y;
+	assert.equal(yOf('role'), yOf('page'));
+	assert.ok(yOf('table') > yOf('bucket'));
+	assert.ok(yOf('table') - yOf('bucket') < 3 * HEIGHT + 300, 'the layers given are numbered again: no empty layer between');
+	assert.equal(diagramNormalize(diagram, registry).nodes.length, 6);
+});
+
+test('layers with a line spacing: the lines passing a card keep that far from it, and from each other, crossing none', () => {
+	// a page above two cards side by side, three cards under them: every line from the page passes the middle layer
+	const nodes = [
+		cardOf('page', [['a', 'out', 'bottom'], ['b', 'out', 'bottom'], ['c', 'out', 'bottom']]),
+		cardOf('left', [['in', 'in', 'top']], { size: { width: 420, height: HEIGHT } }), cardOf('right', [['in', 'in', 'top']]),
+		cardOf('a', [['in', 'in', 'top']]), cardOf('b', [['in', 'in', 'top']]), cardOf('c', [['in', 'in', 'top']]),
+	];
+	const connections = [
+		lineOf('to-left', ['page', 'a'], ['left', 'in']), lineOf('to-a', ['page', 'a'], ['a', 'in']),
+		lineOf('to-b', ['page', 'b'], ['b', 'in']), lineOf('to-c', ['page', 'c'], ['c', 'in']), lineOf('to-right', ['page', 'c'], ['right', 'in']),
+	];
+	const SPACING = 24;
+	const layerById = { page: 0, left: 1, right: 1, a: 2, b: 2, c: 2 };
+	const { diagram } = diagramArrangeApply({ version: 1, nodes, connections }, diagramArrangerLayers, { registry, layerById, gapCard: 120, lineSpacing: SPACING });
+	const geometry = diagramGeometryEstimateBuild(diagram, { registry });
+	const lineList = lineListOf(diagram);
+	assert.deepEqual(routeOverlapListGet(lineList), []);
+	assert.deepEqual(overCardListGet(diagram), []);
+	const verticalListOf = (line) => {
+		const pointList = routePathPolylineGet(line.d);
+		return pointList.slice(1).map((q, index) => [pointList[index], q]).filter(([p, q]) => Math.abs(p.x - q.x) < 0.01 && Math.abs(p.y - q.y) > 0.01).map(([p, q]) => ({ x: p.x, top: Math.min(p.y, q.y), bottom: Math.max(p.y, q.y) }));
+	};
+	for (const line of lineList) {
+		const { connection } = line;
+		for (const run of verticalListOf(line)) {
+			// beside a card it passes (not one of its ends): that far from its sides
+			for (const node of diagram.nodes) {
+				if (node.id === connection.source.nodeId || node.id === connection.target.nodeId) continue;
+				const rect = geometry.rectOf(node.id);
+				if (run.bottom <= rect.y || run.top >= rect.y + rect.height) continue;
+				const distance = Math.max(rect.x - run.x, run.x - (rect.x + rect.width));
+				assert.ok(distance >= SPACING - 0.5, `${connection.id} runs ${distance} px beside ${node.id}`);
+			}
+		}
+	}
+	// two lines running beside each other past the middle layer stand that far apart
+	const rectLeft = geometry.rectOf('left');
+	const passList = lineList.filter((line) => !['to-left', 'to-right'].includes(line.id)).flatMap((line) => verticalListOf(line).filter((run) => run.top < rectLeft.y + HEIGHT && run.bottom > rectLeft.y).map((run) => run.x));
+	passList.sort((a, b) => a - b);
+	for (let index = 1; index < passList.length; index += 1) assert.ok(passList[index] - passList[index - 1] >= SPACING - 0.5, `${passList[index - 1]} and ${passList[index]} pass the middle layer side by side`);
+	// and they stand evenly: in the gap between the two cards, each in the middle of what is beside it
+	const rectRight = geometry.rectOf('right');
+	const edgeList = [rectLeft.x + rectLeft.width, ...passList.filter((x) => x > rectLeft.x + rectLeft.width && x < rectRight.x), rectRight.x];
+	assert.ok(edgeList.length > 2, 'a line passes between the two cards');
+	const gapList = edgeList.slice(1).map((x, index) => x - edgeList[index]);
+	assert.ok(Math.max(...gapList) - Math.min(...gapList) <= 2, `the tracks stand evenly between the cards: ${JSON.stringify(edgeList)}`);
+	// and without a spacing, the arrangement is the one it always was: a track may pass 8 px from a card
+	const plain = diagramArrangeApply({ version: 1, nodes, connections }, diagramArrangerLayers, { registry, layerById, gapCard: 120 }).diagram;
+	assert.deepEqual(routeOverlapListGet(lineListOf(plain)), []);
+});
+
+test('layers with a line spacing: lines passing one gap between two cards stand in it evenly, each in the middle of its neighbors', () => {
+	const nodes = [
+		cardOf('page', [['a', 'out', 'bottom'], ['b', 'out', 'bottom'], ['c', 'out', 'bottom']], { size: { width: 300, height: HEIGHT } }),
+		cardOf('left', [], { size: { width: 700, height: HEIGHT } }), cardOf('right', [], { size: { width: 700, height: HEIGHT } }),
+		cardOf('a', [['in', 'in', 'top']]), cardOf('b', [['in', 'in', 'top']]), cardOf('c', [['in', 'in', 'top']]),
+	];
+	const connections = [lineOf('to-a', ['page', 'a'], ['a', 'in']), lineOf('to-b', ['page', 'b'], ['b', 'in']), lineOf('to-c', ['page', 'c'], ['c', 'in'])];
+	const { diagram } = diagramArrangeApply({ version: 1, nodes, connections }, diagramArrangerLayers, { registry, layerById: { page: 0, left: 1, right: 1, a: 2, b: 2, c: 2 }, gapCard: 200, lineSpacing: 20 });
+	const geometry = diagramGeometryEstimateBuild(diagram, { registry });
+	const [rectLeft, rectRight] = [geometry.rectOf('left'), geometry.rectOf('right')];
+	const xList = lineListOf(diagram).map((line) => {
+		const pointList = routePathPolylineGet(line.d);
+		const run = pointList.slice(1).map((q, index) => [pointList[index], q]).find(([p, q]) => Math.abs(p.x - q.x) < 0.01 && Math.min(p.y, q.y) < rectLeft.y && Math.max(p.y, q.y) > rectLeft.y + HEIGHT);
+		return run[0].x;
+	}).sort((a, b) => a - b);
+	const edgeList = [rectLeft.x + rectLeft.width, ...xList, rectRight.x];
+	const gapList = edgeList.slice(1).map((x, index) => x - edgeList[index]);
+	assert.ok(Math.max(...gapList) - Math.min(...gapList) <= 4, `evenly: ${JSON.stringify(edgeList)}`);
+});
+
+test('a label along its line: turned by the angle of the line there, never upside down; placed on a stretch long enough for its words', async () => {
+	const { labelAngleOf, pathLabelPlaceOf, routePolylineStretchAt } = await import('./DiagramRoute.js');
+	assert.equal(labelAngleOf(1, 0), 0);
+	assert.equal(labelAngleOf(-1, 0), 0);
+	assert.equal(labelAngleOf(0, 1), 90);
+	assert.equal(labelAngleOf(0, -1), 90);
+	assert.equal(labelAngleOf(1, 1), 45);
+	assert.equal(labelAngleOf(-1, 1), -45);
+	assert.equal(labelAngleOf(0.01, 1), 90);
+	// a stretch: its direction, how far it goes on either side of the point
+	const polyline = [{ x: 0, y: 0 }, { x: 0, y: 100 }, { x: 0, y: 200 }, { x: 50, y: 200 }];
+	const stretch = routePolylineStretchAt(polyline, 0.4);
+	assert.deepEqual([stretch.dx, stretch.dy, Math.round(stretch.before), Math.round(stretch.after)], [0, 1, 100, 100]);
+	// on a drawn path (anything answering getTotalLength, getPointAtLength): level unless along
+	const pathOf = (pointList) => ({ getTotalLength: () => routePolylineLengthGet(pointList), getPointAtLength: (at) => routePolylinePointAt(pointList, at / routePolylineLengthGet(pointList)) });
+	assert.deepEqual(pathLabelPlaceOf(pathOf(polyline), { position: 0.4 }), { x: 0, y: 100, angle: 0 });
+	assert.deepEqual(pathLabelPlaceOf(pathOf(polyline), { position: 0.4, orientation: 'along' }), { x: 0, y: 100, angle: 90 });
+	// forced along, placed: not on the short level stretch past the corner, but down the long vertical
+	// one, the place as tall as its words are long, clear of the corner
+	const text = 'a label of some words';
+	const lineList = [{ id: 'l', d: 'M 0 0 L 0 400 L 30 400', text, position: 0.97, orientation: 'alongForce' }];
+	const part = labelPositionListPlace({ rectList: [], lineList }).positionById.l;
+	const at = routePolylinePointAt([{ x: 0, y: 0 }, { x: 0, y: 400 }, { x: 30, y: 400 }], part);
+	assert.equal(at.x, 0);
+	assert.ok(at.y > labelBandWidthOf([text]) / 2 && at.y < 400 - labelBandWidthOf([text]) / 2 + 16, `at ${at.y}`);
+	// a line shorter than its words: along, it stays level (it would run into the cards at its ends); forced, it is turned
+	const short = [{ x: 0, y: 0 }, { x: 0, y: 60 }];
+	assert.deepEqual(pathLabelPlaceOf(pathOf(short), { position: 0.5, text, orientation: 'along' }), { x: 0, y: 30, angle: 0 });
+	assert.deepEqual(pathLabelPlaceOf(pathOf(short), { position: 0.5, text, orientation: 'alongForce' }), { x: 0, y: 30, angle: 90 });
+	assert.deepEqual(pathLabelPlaceOf(pathOf(polyline), { position: 0.4, text: 'reads', orientation: 'along' }), { x: 0, y: 100, angle: 90 });
+	// placed level there: as wide as its words, not as tall
+	const shortPlaced = labelPositionListPlace({ rectList: [{ id: 'card', x: -100, y: -30, width: 200, height: 30 }], lineList: [{ id: 's', d: 'M 0 0 L 0 60', text, orientation: 'along' }] });
+	assert.ok(shortPlaced.positionById.s >= 0);
+	// level, nothing keeps it off the corner: it stays near where it was asked to stand
+	const partLevel = labelPositionListPlace({ rectList: [], lineList: [{ ...lineList[0], orientation: undefined }] }).positionById.l;
+	assert.ok(partLevel > part, `${partLevel} after ${part}`);
+});
+
+test('a label says how its words stand: level or along, nothing else; a mark with a long name is estimated a line taller', async () => {
+	const { cardMarkHeightEstimate, CARD_MARK_HEIGHT } = await import('./CardMarkData.js');
+	const diagramOf = (label) => ({ version: 1, nodes: [cardOf('a', [['out', 'out', 'right']]), cardOf('b', [['in', 'in', 'left']])], connections: [lineOf('ab', ['a', 'out'], ['b', 'in'], { label })] });
+	assert.equal(diagramNormalize(diagramOf({ text: 'reads', orientation: 'along' }), registry).connections[0].label.orientation, 'along');
+	assert.equal(diagramNormalize(diagramOf({ text: 'reads' }), registry).connections[0].label.orientation, undefined);
+	assert.throws(() => diagramNormalize(diagramOf({ text: 'reads', orientation: 'sideways' }), registry), /orientation is one of horizontal, along, alongForce/);
+	// every label of a diagram turned by its defaults
+	assert.equal(diagramNormalize({ ...diagramOf({ text: 'reads' }), defaults: { connection: { label: { orientation: 'along' } } } }, registry).connections[0].label.orientation, 'along');
+	assert.equal(cardMarkHeightEstimate('the user pool'), CARD_MARK_HEIGHT);
+	assert.equal(cardMarkHeightEstimate('{prefix}--account-api'), CARD_MARK_HEIGHT + 17);
+	assert.equal(cardMarkHeightEstimate('a very long name of a thing that would take three lines or more'), CARD_MARK_HEIGHT + 17);
+});
+
 test('layers: a handle on a part of a card keeps its side; a handle on a mark is turned and drawn on its shape', () => {
 	const table = { id: 'rows', renderer: { type: 'table' }, position: { x: 0, y: 0 }, size: { width: 240, height: 'auto' }, data: { name: 'rows', fields: [{ id: 'name', label: 'Name' }], rows: [{ id: 'a', name: 'a' }] }, handles: [{ id: 'a', direction: 'out', anchor: { target: 'row/a', side: 'right' } }] };
 	const mark = { id: 'mark', renderer: { type: 'mark' }, position: { x: 0, y: 0 }, size: { width: WIDTH, height: 'auto' }, data: {}, handles: [{ id: 'in', direction: 'in', anchor: { side: 'left' } }] };
@@ -132,7 +265,7 @@ test('layers: a handle on a part of a card keeps its side; a handle on a mark is
 test('a diagram of marks is arranged as one of cards, no line on another; a display written on a node is refused', () => {
 	const base = systemBuild();
 	const diagram = { ...base, nodes: base.nodes.map(({ size: _size, ...node }) => ({ ...node, renderer: { type: 'mark' }, data: { title: node.id } })) };
-	assert.ok(diagramNormalize(diagram, markRegistry).nodes.every((node) => node.sizeDefault.height === 98));
+	assert.ok(diagramNormalize(diagram, markRegistry).nodes.every((node) => node.sizeDefault.height === 102));
 	const { diagram: arranged } = diagramArrangeApply(diagram, diagramArrangerLayers, { registry: markRegistry });
 	assert.deepEqual(routeOverlapListGet(lineListOf(arranged, markRegistry)), []);
 	// a diagram written when a node had a display of its own (a mark now is a kind) is told so

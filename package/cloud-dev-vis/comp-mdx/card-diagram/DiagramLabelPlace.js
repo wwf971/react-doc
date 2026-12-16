@@ -1,4 +1,6 @@
-import { routePathPolylineGet, routePolylineLengthGet, routePolylinePointAt } from './DiagramRoute.js';
+import { labelAlongFits, labelAngleOf, labelSizeEstimate, routePathPolylineGet, routePolylineLengthGet, routePolylinePointAt, routePolylineStretchAt } from './DiagramRoute.js';
+
+export { labelSizeEstimate };
 
 // Where the label of a line goes along it, from rectangles and paths alone, so a label can be
 // read (card-diagram-arrange.md#labels). It knows no kind of card. Any arranger may use it.
@@ -16,7 +18,12 @@ import { routePathPolylineGet, routePolylineLengthGet, routePolylinePointAt } fr
 //                                              its start, not moved, and the others keep clear of it;
 //                                              positionFixed: the same at a part of its length (a label
 //                                              whose position the author set: label.isPositionSet);
-//                                              distanceWanted: where it starts from instead of position
+//                                              distanceWanted: where it starts from instead of position;
+//                                              orientation 'along': its words turned along the line
+//                                              where they stand when they fit on its straight stretch
+//                                              there (labelAlongFits), level where they would not;
+//                                              'alongForce': turned wherever it stands, and a place too
+//                                              near a corner for its words costs almost as a card
 //   answers    { positionById, reportList }    a report for a label left over a card
 const COST_CARD = 1000;
 const COST_CARD_NEAR = 20;
@@ -24,13 +31,9 @@ const COST_LABEL = 300;
 const COST_LINE = 6;
 const COST_BEND = 3;
 const COST_LEAVE = 2;
-// a label as the canvas draws it (CardDiagramSwitch.css .doc-switch-edge-label): 12px of the
-// sans-serif of the page, a little padding
-const LABEL_HEIGHT = 22;
-const LABEL_PADDING = 18;
+// a label along its line running past a corner of it: its words would leave the line
+const COST_ALONG_CORNER = 400;
 const LABEL_MARGIN = 3;
-const WIDTH_WIDE = 12;
-const WIDTH_NARROW = 6.6;
 const STEP_PIXEL = 16;
 const PLACE_COUNT_MIN = 9;
 const PLACE_COUNT_MAX = 64;
@@ -43,13 +46,16 @@ export function labelBandWidthOf(textList) {
 	return list.length ? Math.ceil(Math.max(...list.map((text) => labelSizeEstimate(text).width)) + LABEL_BAND_PAD) : 0;
 }
 
-// the size of a label as the canvas draws it, before anything is drawn
-export function labelSizeEstimate(text) {
-	const width = [...String(text ?? '')].reduce((sum, letter) => sum + (letter.charCodeAt(0) > 0x2e7f ? WIDTH_WIDE : WIDTH_NARROW), 0);
-	return { width: width + LABEL_PADDING, height: LABEL_HEIGHT };
-}
 
 const rectOfLabel = (point, size, margin = 0) => ({ x: point.x - size.width / 2 - margin, y: point.y - size.height / 2 - margin, width: size.width + 2 * margin, height: size.height + 2 * margin });
+
+// the box a label covers turned by an angle (degrees): its words along a vertical line stand as tall as they are long
+export function labelSizeTurned(size, angle) {
+	if (!angle) return size;
+	const radian = (angle * Math.PI) / 180;
+	const [cos, sin] = [Math.abs(Math.cos(radian)), Math.abs(Math.sin(radian))];
+	return { width: size.width * cos + size.height * sin, height: size.width * sin + size.height * cos };
+}
 
 function overlapPartOf(a, b) {
 	const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
@@ -104,14 +110,22 @@ export function labelPositionListPlace({ rectList = [], lineList = [] }) {
 			: line.positionFixed !== undefined ? Math.min(1, Math.max(0, line.positionFixed))
 				: line.distanceWanted !== undefined ? Math.min(1, line.distanceWanted / line.length) : line.position ?? 0.5;
 		const partList = isFixed ? [] : Array.from({ length: count }, (_, index) => (index + 0.5) / count);
+		const isAlong = line.orientation === 'along' || line.orientation === 'alongForce';
+		const isForced = line.orientation === 'alongForce';
 		return { line, size, wanted, isFixed, placeList: [wanted, ...partList].map((part) => {
 			const point = routePolylinePointAt(line.polyline, part);
-			return { part, rect: rectOfLabel(point, size, LABEL_MARGIN), rectBare: rectOfLabel(point, size) };
+			if (!isAlong) return { part, rect: rectOfLabel(point, size, LABEL_MARGIN), rectBare: rectOfLabel(point, size) };
+			// along: turned where its words fit on the stretch, level where they would run past its end
+			const stretch = routePolylineStretchAt(line.polyline, part);
+			const fits = labelAlongFits(stretch, size.width);
+			if (!fits && !isForced) return { part, rect: rectOfLabel(point, size, LABEL_MARGIN), rectBare: rectOfLabel(point, size) };
+			const sizeTurned = labelSizeTurned(size, labelAngleOf(stretch.dx, stretch.dy));
+			return { part, rect: rectOfLabel(point, sizeTurned, LABEL_MARGIN), rectBare: rectOfLabel(point, sizeTurned), isOnCorner: !fits };
 		}) };
 	}).sort((a, b) => a.line.length - b.line.length);
 	const placedById = new Map();
 	const costOf = (label, place) => {
-		let cost = COST_LEAVE * Math.abs(place.part - label.wanted);
+		let cost = COST_LEAVE * Math.abs(place.part - label.wanted) + (place.isOnCorner ? COST_ALONG_CORNER : 0);
 		for (const rect of rectList) {
 			const part = overlapPartOf(place.rectBare, rect);
 			if (part > 0) cost += COST_CARD * (1 + part);

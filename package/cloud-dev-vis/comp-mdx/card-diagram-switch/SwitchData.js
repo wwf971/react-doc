@@ -1,4 +1,6 @@
 import { switchWordsFromRead } from './SwitchWords.js';
+import { switchLanguageListRead } from './SwitchLanguage.js';
+import { switchFocusListRead } from './SwitchFocus.js';
 import { yamlParse } from '../../../../main/frontend/src/lib/yaml.js';
 
 // The pure part of the switching layer (card-diagram-flexible-switch.md): paths,
@@ -180,7 +182,9 @@ export function switchPathLast(path) {
 // A scene has one or more views and shows one at a time, as a table card does. A scene
 // without a viewList has one view, its diagram, and nothing here applies to it.
 //
-//   viewList      [{ id, label?, description?, diagram, box?, edit?, isAvailableEmbedded?, isAvailableFocused?, isFrameHiddenEmbedded? }]
+//   viewList      [{ id, label?, description?, diagram, box?, edit?, isAvailableEmbedded?, isAvailableFocused?, isFrameHiddenEmbedded?, routeWhenMeasured? }]
+//                 routeWhenMeasured (a scene of a provider too): the options of lanes-down, its lines routed
+//                 again once its cards are measured (SwitchStore.entryRouteMeasured)
 //                 edit: the view edited in place (card-diagram-flexible-switch.md#a-scene-edited-in-place),
 //                 else the edit of the scene
 //                 diagram may be a getter: a view costly to draw is made when it is first shown
@@ -312,7 +316,7 @@ export function switchViewDescGet(desc, viewId) {
 	const view = desc.viewList.find((item) => item.id === viewId);
 	if (!view) return null;
 	// a view edited in place has an edit of its own (its draft is its diagram); without one, the scene's holds
-	return { path: switchPathViewBuild(desc.path, viewId), label: desc.label, description: view.description ?? desc.description, diagram: view.diagram, box: view.box, ...(view.edit ? { edit: view.edit } : {}) };
+	return { path: switchPathViewBuild(desc.path, viewId), label: desc.label, description: view.description ?? desc.description, diagram: view.diagram, box: view.box, ...(view.edit ? { edit: view.edit } : {}), ...(view.routeWhenMeasured ? { routeWhenMeasured: view.routeWhenMeasured } : {}) };
 }
 
 // ---------- the document of a block ----------
@@ -390,7 +394,9 @@ export function switchDocNormalize(input) {
 			description: String(scene.description ?? ''),
 			labelItemList: scene.labelItemList,
 			box: scene.box === undefined ? undefined : switchRectRead(scene.box, `${path}.box`),
-			viewList: scene.viewList?.map((view) => ({ ...view, box: view.box === undefined ? undefined : switchRectRead(view.box, `${path}@${view.id}.box`) })),
+			// the parts a reader is taken through, one at a time (SwitchFocus.js)
+			focusList: switchFocusListRead(scene.focusList, path),
+			viewList: scene.viewList?.map((view) => ({ ...view, box: view.box === undefined ? undefined : switchRectRead(view.box, `${path}@${view.id}.box`), focusList: switchFocusListRead(view.focusList, `${path}@${view.id}`) })),
 		});
 	}
 	for (const scene of sceneByPath.values()) {
@@ -413,7 +419,9 @@ export function switchDocNormalize(input) {
 	if (value.featureList !== undefined && !(Array.isArray(value.featureList) && value.featureList.every((id) => typeof id === 'string'))) throw new Error('featureList is a list of the ids of features (parametric-canvas).');
 	// the item holding the words of the document (SwitchWords.js), when they are kept apart
 	const wordsFrom = switchWordsFromRead(value.wordsFrom);
-	return { title: String(value.title ?? ''), root, height: value.height, depthMax: value.depthMax, transition: value.transition ?? {}, defaults: value.defaults, featureList: value.featureList ?? [], sceneByPath, mountList, wordsFrom };
+	// the languages its words are written in (SwitchLanguage.js): what is read here is the document shown in one of them
+	const languageList = switchLanguageListRead(value.languageList);
+	return { title: String(value.title ?? ''), languageList, root, height: value.height, depthMax: value.depthMax, transition: value.transition ?? {}, defaults: value.defaults, featureList: value.featureList ?? [], sceneByPath, mountList, wordsFrom };
 }
 
 // the scenes of a document, as the layer asks for them. onBoxSave: what a box the
@@ -458,10 +466,10 @@ export function switchProviderFromDoc(spec, { onBoxSave, signature } = {}) {
 			if (!scene) return null;
 			if (scene.viewList) {
 				const { viewDefault, viewHover, isViewSwitcherHidden, isViewSwitcherHiddenEmbedded, isViewSwitcherHiddenFocused, viewSwitcherLayout, isViewSearchable, title, isTitleHidden } = scene;
-				return { path, label: provider.labelGet(path), description: descriptionOf(path), title, isTitleHidden, viewDefault, viewHover, isViewSwitcherHidden, isViewSwitcherHiddenEmbedded, isViewSwitcherHiddenFocused, viewSwitcherLayout, isViewSearchable, viewList: scene.viewList.map((view) => ({ ...view, diagram: { defaults: spec.defaults, ...view.diagram } })) };
+				return { path, label: provider.labelGet(path), description: descriptionOf(path), title, isTitleHidden, focusList: scene.focusList, viewDefault, viewHover, isViewSwitcherHidden, isViewSwitcherHiddenEmbedded, isViewSwitcherHiddenFocused, viewSwitcherLayout, isViewSearchable, viewList: scene.viewList.map((view) => ({ ...view, diagram: { defaults: spec.defaults, ...view.diagram } })) };
 			}
 			const diagram = diagramOf(scene, owner ? switchPathLast(path) : undefined);
-			return { path, label: provider.labelGet(path), description: descriptionOf(path), title: owner ? undefined : scene.title, isTitleHidden: (owner ?? scene).isTitleHidden, diagram: { defaults: spec.defaults, ...diagram }, box: owner ? undefined : scene.box };
+			return { path, label: provider.labelGet(path), description: descriptionOf(path), title: owner ? undefined : scene.title, isTitleHidden: (owner ?? scene).isTitleHidden, diagram: { defaults: spec.defaults, ...diagram }, box: owner ? undefined : scene.box, focusList: owner ? undefined : scene.focusList };
 		},
 		boxSave: onBoxSave,
 	};
@@ -556,6 +564,42 @@ export function switchRectUnion(rectList) {
 	const right = Math.max(...rectList.map((rect) => rect.x + rect.width));
 	const bottom = Math.max(...rectList.map((rect) => rect.y + rect.height));
 	return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+// The points a scene's lines are routed through (their route's anchors: card-diagram-connection-line.md), each
+// with room around it for a label standing there: what a scene draws beyond its cards when a line is led out
+// past them on purpose (a lane down the left of a column), so a camera fitting the scene shows it, and its
+// label. The ends of a line are taken at the side of its card its handle stands on (the middle of that side),
+// as near as a box needs. -> [{ x, y, width, height }]
+//   connectionList   the scene's lines (normalized: source, target, route)
+//   rectOf(nodeId)   where a card stands and how large it is, or null
+//   handleSideOf(nodeId, handleId)   the side a handle stands on: top, bottom, left, right
+export const SWITCH_ROUTE_ANCHOR_ROOM = 110;
+export function switchRouteAnchorRectList(connectionList, rectOf, handleSideOf) {
+	const out = [];
+	const endOf = (endpoint) => {
+		const rect = rectOf(endpoint?.nodeId);
+		if (!rect) return null;
+		const side = handleSideOf(endpoint.nodeId, endpoint.handleId) ?? 'right';
+		return {
+			x: side === 'left' ? rect.x : side === 'right' ? rect.x + rect.width : rect.x + rect.width / 2,
+			y: side === 'top' ? rect.y : side === 'bottom' ? rect.y + rect.height : rect.y + rect.height / 2,
+		};
+	};
+	for (const connection of connectionList ?? []) {
+		const anchorList = connection.route?.anchorList ?? [];
+		if (!anchorList.length) continue;
+		const source = endOf(connection.source);
+		const target = endOf(connection.target);
+		if (!source || !target) continue;
+		for (const anchor of anchorList) {
+			const along = typeof anchor.along === 'number' ? anchor.along : 0.5;
+			const x = source.x + along * (target.x - source.x) + (anchor.x ?? 0);
+			const y = source.y + along * (target.y - source.y) + (anchor.y ?? 0);
+			out.push({ x: x - SWITCH_ROUTE_ANCHOR_ROOM, y: y - SWITCH_ROUTE_ANCHOR_ROOM / 2, width: SWITCH_ROUTE_ANCHOR_ROOM * 2, height: SWITCH_ROUTE_ANCHOR_ROOM });
+		}
+	}
+	return out;
 }
 
 // the camera showing a box in a viewport of the given size. a fit stops at a zoom,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import { switchRouteAnchorRectList,
 	SWITCH_STACK_ITEM_SCALE_MAX, SWITCH_TAB_HEADER_HEIGHT, switchBoxClipBuild, switchCameraBetween, switchCameraChildOf, switchCameraFit, switchCameraParentOf, switchDocNormalize, switchEmbedMapBuild, switchMaskClipBuild, switchMorphBuild, switchMorphFrameAt,
 	switchPathChain, switchPathChainFrom, switchPathHashRead, switchPathNormalize, switchPathParent, switchProviderFromDoc, switchRouteFind, switchStackItemLayout, switchStaticNodesInRegion, switchStepSecondGet, switchTabsApply, switchViewSearch } from './SwitchData.js';
 import { SWITCH_EMBED_CHROME_HEIGHT, switchEdgeHoverStyleBuild, switchEmbedCardRectOf, switchViewFrameIsHidden } from './SwitchData.js';
@@ -947,4 +947,78 @@ test('a scene embedded as a part is no link; a card embedding a scene is, and a 
 	const entry = store.entryGet('/');
 	const classOf = Object.fromEntries(entry.canvas.nodeList.map((node) => [node.id, store.flowNodeDecorate(entry, node).className]));
 	assert.deepEqual(classOf, { card: 'is-linked', part: undefined, 'part-linked': 'is-linked' });
+});
+
+test('the commands of a scene: the provider\'s first, then those the host of the viewport says, each told the path and the thing', () => {
+	const asked = [];
+	const provider = {
+		root: '/', sceneGet: () => ({ diagram: { nodes: [], connections: [] } }),
+		commandListGet: (path, target) => { asked.push(['provider', path, target.kind]); return { heading: 'Of the scene', list: [{ id: 'a', label: 'A' }] }; },
+	};
+	const store = new SwitchStore({ provider, registry: switchRegistryBuild({ id: 'test', kindList: [] }) });
+	assert.deepEqual(store.commandListOf({ kind: 'canvas' }).list.map((one) => one.id), ['a']);
+	store.hostCommandListGet = (path, target) => { asked.push(['host', path, target.kind, target.node?.id]); return target.kind === 'node' ? [{ id: 'b', label: 'B' }] : []; };
+	const answer = store.commandListOf({ kind: 'node', node: { id: 'n1' } });
+	assert.deepEqual(answer.list.map((one) => one.id), ['a', 'b']);
+	assert.equal(answer.heading, 'Of the scene');
+	assert.deepEqual(asked.slice(-2), [['provider', '/', 'node'], ['host', '/', 'node', 'n1']]);
+	// a provider saying nothing: the host's alone, with its words
+	const quiet = new SwitchStore({ provider: { root: '/', sceneGet: () => ({ diagram: { nodes: [], connections: [] } }) }, registry: switchRegistryBuild({ id: 'test', kindList: [] }) });
+	quiet.hostCommandListGet = () => ({ heading: 'Of the host', list: [{ id: 'c', label: 'C' }] });
+	assert.deepEqual(quiet.commandListOf({ kind: 'node', node: { id: 'n1' } }), { list: [{ id: 'c', label: 'C' }], heading: 'Of the host', placeholder: undefined });
+});
+
+test('a scene laid out from an estimate has its lines routed again once its cards are measured (routeWhenMeasured)', async () => {
+	const { diagramArrangeApply } = await import('../card-diagram/DiagramArrange.js');
+	const { diagramArrangerLayers } = await import('../card-diagram/DiagramArrangeLayers.js');
+	const registry = switchRegistryBuild(cardDiagramNodeRegistry);
+	// a page above two notes, a store under them: the notes are drawn much taller than estimated
+	const noteOf = (id) => ({ id, renderer: { type: 'card-note' }, size: { width: 200, height: 'auto' }, data: { title: id, text: 'a few words' }, handles: [] });
+	const lineOf = (id, from, to) => ({ id, source: { nodeId: from, handleId: `out-${id}` }, target: { nodeId: to, handleId: 'in' } });
+	const graph = { nodes: ['page', 'left', 'right', 'store'].map(noteOf), connections: [lineOf('a', 'page', 'left'), lineOf('b', 'page', 'right'), lineOf('c', 'page', 'store'), lineOf('d', 'left', 'store')] };
+	for (const line of graph.connections) {
+		graph.nodes.find((node) => node.id === line.source.nodeId).handles.push({ id: line.source.handleId, direction: 'out', anchor: { target: 'body', side: 'bottom' } });
+		const target = graph.nodes.find((node) => node.id === line.target.nodeId);
+		if (!target.handles.some((handle) => handle.id === 'in')) target.handles.push({ id: 'in', direction: 'in', anchor: { target: 'body', side: 'top' } });
+	}
+	const { version: _version, ...diagram } = diagramArrangeApply({ version: 1, ...graph }, diagramArrangerLayers, { registry, lineSpacing: 16 }).diagram;
+	const routeOf = (store, id) => store.entryGet('/').desc.diagram.connections.find((line) => line.id === id).route;
+	const measureAll = (store, heightOf) => {
+		for (const node of diagram.nodes) store.measurementSet('/', node.id, { width: 200, height: heightOf(node.id) });
+	};
+	const routed = new SwitchStore({ provider: { root: '/', sceneGet: () => ({ diagram, routeWhenMeasured: { lineSpacing: 16 } }) }, registry });
+	const plain = new SwitchStore({ provider: { root: '/', sceneGet: () => ({ diagram }) }, registry });
+	const routeBefore = JSON.stringify(routeOf(routed, 'c'));
+	// not every card measured yet: nothing is routed again
+	routed.measurementSet('/', 'page', { width: 200, height: 40 });
+	assert.equal(JSON.stringify(routeOf(routed, 'c')), routeBefore);
+	measureAll(routed, (id) => (id === 'left' ? 260 : 40));
+	measureAll(plain, (id) => (id === 'left' ? 260 : 40));
+	// the line past the tall card is routed anew, from where the cards end now; a scene asking nothing keeps its lines
+	const routeAfter = routeOf(routed, 'c');
+	assert.notEqual(JSON.stringify(routeAfter), routeBefore);
+	assert.equal(JSON.stringify(routeOf(plain, 'c')), routeBefore);
+	const expected = diagramArrangeApply({ version: 1, ...diagram, nodes: diagram.nodes.map((node) => ({ ...node, size: { width: 200, height: node.id === 'left' ? 260 : 40 } })) }, (await import('../card-diagram/DiagramArrangeLayers.js')).diagramArrangerLanesDown, { registry, lineSpacing: 16 }).diagram;
+	assert.deepEqual(routeAfter, expected.connections.find((line) => line.id === 'c').route);
+	// the canvas keeps what it measured: the cards are not drawn again from nothing
+	assert.equal(routed.entryGet('/').canvas.measurements.left.height, 260);
+	// measured again as it was: left alone
+	const desc = routed.entryGet('/').desc;
+	measureAll(routed, (id) => (id === 'left' ? 260 : 40));
+	assert.equal(routed.entryGet('/').desc, desc);
+});
+
+// a line led past its cards through an anchor (a lane down the left): the box of the scene takes the anchor in,
+// with room for a label standing there
+test('the anchors a line is routed through are part of what a scene draws', () => {
+	const rectById = { a: { x: 0, y: 0, width: 200, height: 40 }, b: { x: 0, y: 200, width: 300, height: 60 } };
+	const sideOf = (nodeId, handleId) => (handleId === 'far' ? 'left' : 'bottom');
+	const lineList = [
+		{ source: { nodeId: 'a', handleId: 'far' }, target: { nodeId: 'b', handleId: 'far' }, route: { anchorList: [{ id: 'lane', along: 0.5, x: -84, y: 0 }] } },
+		{ source: { nodeId: 'a', handleId: 'out' }, target: { nodeId: 'b', handleId: 'in' } },
+	];
+	const [rect] = switchRouteAnchorRectList(lineList, (id) => rectById[id] ?? null, sideOf);
+	// the ends at the left of their cards (0, 20) and (0, 230): halfway, 84 to the left
+	assert.deepEqual(rect, { x: -84 - 110, y: 125 - 55, width: 220, height: 110 });
+	assert.equal(switchRouteAnchorRectList(lineList.slice(1), (id) => rectById[id] ?? null, sideOf).length, 0, 'a line with no anchor adds nothing');
 });

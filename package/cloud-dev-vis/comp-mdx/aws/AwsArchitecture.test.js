@@ -71,6 +71,24 @@ test('an architecture: no line on another in the scenes it lays out', () => {
 	assert.deepEqual(overlapListOf(provider.sceneGet('/system').diagram), []);
 });
 
+test('an architecture: the rows it gives place {root}; a mark of another group says the group', () => {
+	const example = awsArchitectureExampleBuild();
+	const model = awsArchitectureNormalize({ ...example, rowList: [['browser', 'staff'], ['auth'], ['catalog', 'orders']] });
+	const root = awsArchitectureProviderBuild(model, registry).sceneGet('/system').diagram;
+	const yOf = (id) => root.nodes.find((node) => node.id === id).position.y;
+	const xOf = (id) => root.nodes.find((node) => node.id === id).position.x;
+	assert.ok(yOf('browser') < yOf('group.auth') && yOf('group.auth') < yOf('group.catalog'));
+	assert.equal(yOf('group.catalog'), yOf('group.orders'));
+	assert.ok(xOf('group.catalog') < xOf('group.orders'));
+	assert.throws(() => awsArchitectureNormalize({ ...example, rowList: [['nothing']] }), /rowList\[0\] names nothing/);
+	// orders names the table of catalog: its mark there says whose it is
+	const orders = awsArchitectureProviderBuild(awsArchitectureNormalize(example), registry).sceneGet('/system/orders');
+	const mark = orders.viewList.find((view) => view.id === 'resources').diagram.nodes.find((node) => node.id === 'catalog.table');
+	assert.equal(mark.renderer.type, 'aws-mark');
+	assert.equal(mark.data.group, 'Catalog');
+	assert.equal(registry.kindByType['aws-mark'].contract.markContentGet(mark.data).text, 'Catalog');
+});
+
 test('an architecture says what is wrong with it, naming the place', () => {
 	const example = awsArchitectureExampleBuild();
 	assert.throws(() => awsArchitectureNormalize({ ...example, version: 2 }), /version: 1/);

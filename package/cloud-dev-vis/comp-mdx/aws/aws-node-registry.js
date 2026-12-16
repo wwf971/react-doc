@@ -1,4 +1,4 @@
-import { Archive, Braces, Database, KeyRound, Route, ScrollText, Shapes, SquareFunction, Users } from '../../../../main/frontend/UICommon.js';
+import { Archive, Braces, CalendarClock, Database, Globe, Inbox, KeyRound, Lock, Route, ScrollText, Shapes, Sparkles, SquareFunction, Users, Waypoints } from '../../../../main/frontend/UICommon.js';
 import { nodeRegistryBuild } from '../card-diagram/node-registry.js';
 import { cardDiagramFeatureList, cardDiagramNodeKindList } from '../card-diagram/card-diagram-node-registry.js';
 import { resourceCardSchemaBuild } from '../card-diagram/TableCardSchema.js';
@@ -41,6 +41,21 @@ export const AWS_RESOURCE_LOOK_BY_TYPE = {
 	'aws-log-group': { Icon: ScrollText, family: 'aws-management', service: 'CloudWatch Logs' },
 	'aws-route-group': { Icon: Braces, family: 'aws-network', service: 'routes' },
 };
+
+// services drawn as a mark only: part of most systems, with no card of their own in the series yet.
+// A mark names one by `resourceType` as it names a kind above; { type, label } is what the editor offers
+export const AWS_MARK_ONLY_LOOK_BY_TYPE = {
+	'aws-websocket-api': { Icon: Waypoints, family: 'aws-network', service: 'WebSocket API', label: 'WebSocket API' },
+	'aws-cloudfront-distribution': { Icon: Globe, family: 'aws-network', service: 'CloudFront', label: 'CloudFront distribution' },
+	'aws-route53-zone': { Icon: Globe, family: 'aws-network', service: 'Route 53', label: 'Route 53 zone' },
+	'aws-ssm-parameter': { Icon: Lock, family: 'aws-management', service: 'Parameter Store', label: 'Parameter of Systems Manager' },
+	'aws-scheduler-schedule': { Icon: CalendarClock, family: 'aws-integration', service: 'EventBridge Scheduler', label: 'Schedule of EventBridge' },
+	'aws-sqs-queue': { Icon: Inbox, family: 'aws-integration', service: 'SQS', label: 'SQS queue' },
+	'aws-bedrock': { Icon: Sparkles, family: 'aws-ai', service: 'Bedrock', label: 'Bedrock' },
+};
+export const AWS_MARK_ONLY_TYPE_LIST = Object.keys(AWS_MARK_ONLY_LOOK_BY_TYPE);
+// how a mark of a resource reads: of a kind of the series, or of a service drawn as a mark only
+export const awsMarkLookOf = (type) => AWS_RESOURCE_LOOK_BY_TYPE[type] ?? AWS_MARK_ONLY_LOOK_BY_TYPE[type];
 
 // a kind on the resource card: head fields and property rows (ResourceNodeCard.jsx)
 function awsResourceKindBuild({ type, label, fields, contract, Card, description, keywordList, name }) {
@@ -131,20 +146,24 @@ export const awsNodeKindList = [awsHttpApiNodeKind, awsLambdaNodeKind, awsDynamo
 
 // a resource drawn as a mark (CardMark.jsx: card-diagram-impl.md#marks), for an overview: the icon of
 // its kind in the accent of its family (or its official icon, when it was fetched: AwsIcon.js), its
-// name, its service under it. data: { name, resourceType: the type of an AWS kind above }. The
+// name, its service under it. data: { name, resourceType: the type of an AWS kind above, or of a
+// service drawn as a mark only (AWS_MARK_ONLY_LOOK_BY_TYPE), group?: what it belongs to, said in
+// place of its service, which its icon tells (a resource of another part of the system, whose name
+// alone would not tell it) }. The
 // scenes of a description draw a resource so where they show it at a glance (AwsArchitecture.js),
 // under the id its card has in the other views, so a switch moves the card into its mark
 export const awsMarkNodeKind = cardMarkKindBuild({
 	type: 'aws-mark',
 	label: 'Resource mark',
 	contentGet: (data) => {
-		const look = AWS_RESOURCE_LOOK_BY_TYPE[data.resourceType];
+		const look = awsMarkLookOf(data.resourceType);
 		const icon = awsIconOf(data.resourceType);
-		return { title: data.name, text: look?.service, Icon: look?.Icon, family: look?.family, iconUrl: icon?.url, isIconFramed: icon?.isFramed };
+		return { title: data.name, text: data.group || look?.service, Icon: look?.Icon, family: look?.family, iconUrl: icon?.url, isIconFramed: icon?.isFramed };
 	},
 	propertyList: [
 		{ id: 'name', label: 'Name', kind: 'text' },
-		{ id: 'resourceType', label: 'Resource', kind: 'enum', values: awsNodeKindList.map((kind) => kind.type), valueLabels: Object.fromEntries(awsNodeKindList.map((kind) => [kind.type, kind.label])) },
+		{ id: 'group', label: 'Part of', kind: 'text' },
+		{ id: 'resourceType', label: 'Resource', kind: 'enum', values: [...awsNodeKindList.map((kind) => kind.type), ...AWS_MARK_ONLY_TYPE_LIST], valueLabels: { ...Object.fromEntries(awsNodeKindList.map((kind) => [kind.type, kind.label])), ...Object.fromEntries(AWS_MARK_ONLY_TYPE_LIST.map((type) => [type, AWS_MARK_ONLY_LOOK_BY_TYPE[type].label])) } },
 	],
 	create: {
 		description: 'A resource as a mark with its name and service under it, for an overview.', icon: Shapes, keywordList: ['aws', 'mark', 'overview', 'resource', 'icon'],

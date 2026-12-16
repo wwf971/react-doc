@@ -38,9 +38,23 @@ aws-comp.js                                                     the four compone
 
 ## Families and marks
 
-Each kind belongs to a family of services, which gives its accent (`AwsCard.css`): `aws-network` (API Gateway), `aws-compute` (Lambda), `aws-database` (DynamoDB), `aws-storage` (S3), `aws-security` (IAM, Cognito), `aws-management` (CloudWatch). The accents are the colors of the categories of the official icons, so a card agrees with its icon whether the icons were fetched or not. What a resource of each kind shows at a glance, its icon, its family and its service, is one table (`AWS_RESOURCE_LOOK_BY_TYPE`).
+Each kind belongs to a family of services, which gives its accent (`AwsCard.css`): `aws-network` (API Gateway), `aws-compute` (Lambda), `aws-database` (DynamoDB), `aws-storage` (S3), `aws-security` (IAM, Cognito), `aws-management` (CloudWatch, Systems Manager), `aws-integration` (EventBridge, SQS), `aws-ai` (Bedrock). The accents are the colors of the categories of the official icons, so a card agrees with its icon whether the icons were fetched or not. What a resource of each kind shows at a glance, its icon, its family and its service, is one table (`AWS_RESOURCE_LOOK_BY_TYPE`).
 
 A resource at a glance is drawn by one more kind, **`aws-mark`** ([a mark](card-diagram-impl.md#marks)): `data: { name, resourceType }`, a tile with the icon of the service of `resourceType`, the name of the resource, and the name of the service under it in a small line, in the look of the architecture diagrams of AWS. Its edit card edits the name and the resource it stands for. So one system is drawn at two levels: an overview of marks, and the resources as cards, two views under the same ids. The icon is the official one of AWS where it was fetched ([below](#the-official-icons)), else the icon of the page in the accent of the family; a `resourceType` of no kind of the series is a mark with its name alone.
+
+**Services drawn as a mark only.** Most systems have more services than the series has cards for. A mark names these as it names a kind, and shows their icon and service, though no card of theirs exists yet (`AWS_MARK_ONLY_LOOK_BY_TYPE`; the edit card of a mark offers them):
+
+| `resourceType` | Service | Family |
+| --- | --- | --- |
+| `aws-websocket-api` | a WebSocket API of API Gateway | `aws-network` |
+| `aws-cloudfront-distribution` | a distribution of CloudFront | `aws-network` |
+| `aws-route53-zone` | a zone of Route 53 | `aws-network` |
+| `aws-ssm-parameter` | a parameter of Parameter Store (Systems Manager) | `aws-management` |
+| `aws-scheduler-schedule` | a schedule of EventBridge Scheduler | `aws-integration` |
+| `aws-sqs-queue` | a queue of SQS | `aws-integration` |
+| `aws-bedrock` | Bedrock | `aws-ai` |
+
+A service that deserves a card (its own fields, its rows) becomes a kind; its mark then needs no line here.
 
 ## The official icons
 

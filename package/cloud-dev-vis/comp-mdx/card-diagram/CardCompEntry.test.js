@@ -43,7 +43,7 @@ async function registryAllBuild() {
   const compRegistry = { ...(YAML.parse(readFileSync(path.join(ROOT, 'main/config.yaml'), 'utf8')).compRegistry ?? {}) };
   const mountList = [];
   const loadErrorList = [];
-  const manifestList = [...manifestListFind(path.join(ROOT, 'package')), ...manifestListFind(path.join(ROOT, 'example_doc'))];
+  const manifestList = [...manifestListFind(path.join(ROOT, 'package')), ...manifestListFind(path.join(ROOT, 'doc_page/example'))];
   for (const manifest of manifestList) {
     const relative = path.relative(ROOT, manifest);
     const owner = relative.startsWith('package/') ? relative.split('/')[1] : 'example';

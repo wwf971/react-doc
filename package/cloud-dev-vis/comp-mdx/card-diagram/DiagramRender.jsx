@@ -5,7 +5,7 @@ import { RegisteredComp } from '../../../../main/comp-doc/registry/RegisteredCom
 import { DiagramCreatePanel } from './DiagramCreatePanel.jsx';
 import { cardSchemaGet } from './TableCardSchema.js';
 import { anchorPointOnOutline, endpointIsDangling, handleAnchorDrawnOf } from './DiagramERData.js';
-import { labelLengthOf, routeIsEmpty, routeResolve, routeTypeHasAnchors } from './DiagramRoute.js';
+import { labelLengthOf, pathLabelPlaceOf, routeIsEmpty, routeResolve, routeTypeHasAnchors } from './DiagramRoute.js';
 import { DiagramRouteControls } from './DiagramRouteControls.jsx';
 import { AnchoredPopover } from '../../../../main/comp-doc/popup/AnchoredPopover.jsx';
 import { CARD_FOOTER_ANCHOR } from './TableCardSchema.js';
@@ -414,13 +414,12 @@ export const DiagramEdge = observer(function DiagramEdge(props) {
 	const pathValue = connectionPathBuild(connectionDrawn, props);
 	useLayoutEffect(() => {
 		if (!pathRef.current) return;
-		const length = pathRef.current.getTotalLength();
-		const point = pathRef.current.getPointAtLength(labelLengthOf(length, connection.label));
-		labelPointSet({ x: point.x, y: point.y });
+		// its point, and the angle its words are turned by when they run along the line
+		labelPointSet(pathLabelPlaceOf(pathRef.current, connection.label));
 		// the edit card stands at the middle of the two ends, not of the path: a
 		// change of the route does not move it (the card never moves under the author)
 		edgeGeometry?.set(props.id, { sourceX: props.sourceX, sourceY: props.sourceY, targetX: props.targetX, targetY: props.targetY, sourcePosition: props.sourcePosition, targetPosition: props.targetPosition, midX: (props.sourceX + props.targetX) / 2, midY: (props.sourceY + props.targetY) / 2, d: pathValue });
-	}, [pathValue, connection.label.position, connection.label.distance, props.id, edgeGeometry]);
+	}, [pathValue, connection.label.position, connection.label.distance, connection.label.orientation, props.id, edgeGeometry]);
 	// the place of its label as a part of the line drawn now (0 at its start, 1 at its end), and the
 	// place on the line nearest to a point of the diagram, to a step of the part (a label dragged
 	// along it: DiagramEdgeLabel.jsx). Read off the path as drawn, whatever the line type and route

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
+import { makeAutoObservable } from 'mobx';
 import { Copy, Download, Expand, ImageDown } from '../../../../main/frontend/UICommon.js';
 import { BlockPopupSurface } from '../../../../main/comp-doc/popup/BlockPopupSurface.jsx';
 import { useDocStores } from '../../../../main/frontend/src/store/context.js';
 import { useCompStateStore } from '../../../../main/comp-doc/registry/use-comp-state.js';
 import { compDefinitionNormalize, compIdResolve } from '../../../../main/comp-doc/registry/comp-registry.js';
 import { yamlParse, yamlStringify } from '../../../../main/frontend/src/lib/yaml.js';
+import { useDocLanguage } from '../../../../built-in/comp-mdx/multi-lang/MultiLangContext.jsx';
 import { DiagramCopyStore } from '../card-diagram/DiagramERStore.js';
 import { cardDiagramNodeRegistry } from '../card-diagram/card-diagram-node-registry.js';
 import { animationCapture, animationCaptureCopy, animationCaptureDownload } from '../card-diagram-animation/AnimationCapture.js';
@@ -18,6 +20,7 @@ import { switchRegistryBuild } from './SwitchNodeKinds.jsx';
 import { switchDocNormalize, switchPathNormalize, switchPathViewRead, switchProviderFromDoc } from './SwitchData.js';
 import { switchMountProviderBuild, switchProviderCompose } from './SwitchMount.js';
 import { switchDocWordsApply, switchWordsChangedOf, switchWordsFromOfText, switchWordsRead, switchWordsText } from './SwitchWords.js';
+import { switchDocLanguageMerge, switchLanguageListRead, switchSceneLanguageMapOf, switchSourceLanguageApply } from './SwitchLanguage.js';
 import '../card-diagram-animation/CardDiagramAnimation.css';
 import './CardDiagramSwitch.css';
 
@@ -60,7 +63,8 @@ export function useSwitchStore({ provider, registry, pathInitial, scope, config,
 // Without mounts, the document's provider as it is. A mount whose item cannot be read, or is not a
 // document of scenes, is an entry with its message: a scene at its path says it, the rest works
 const SWITCH_MOUNT_LIST_NONE = [];
-export function useSwitchMounts(load) {
+// language: what the block's words are read in, for the words of a mounted document written in several
+export function useSwitchMounts(load, language = '') {
 	const { assetStore } = useDocStores();
 	const mountList = load.spec?.mountList ?? SWITCH_MOUNT_LIST_NONE;
 	const refList = useMemo(() => mountList.map(mount => ({ ...mount.from.asset, message: '' })), [mountList]);
@@ -82,10 +86,10 @@ export function useSwitchMounts(load) {
 			const result = resultList[index];
 			if (result.status !== 'done') return { mount, message: `The scenes of ${mount.path} cannot be read: ${result.message || 'the asset item is not there.'}` };
 			if (!result.version?.isText) return { mount, message: `The scenes of ${mount.path} cannot be read: the asset item holds no text.` };
-			return { mount, ...switchMountProviderBuild(mount, switchSourceWordsApply(result.version.text, wordsOfResult(wordsResultList[index]).words)) };
+			return { mount, ...switchMountProviderBuild(mount, switchSourceLanguageApply(switchSourceWordsApply(result.version.text, wordsOfResult(wordsResultList[index]).words), language)) };
 		});
-		return { isReading: false, entryList, provider: switchProviderCompose({ own: load.provider, mountList: entryList, signature: `${load.provider.signature ?? ''}\u0000${key}\u0000${wordsKey}` }) };
-	}, [load, key, wordsKey, isReading, isWordsReading]); // eslint-disable-line react-hooks/exhaustive-deps
+		return { isReading: false, entryList, provider: switchProviderCompose({ own: load.provider, mountList: entryList, signature: `${load.provider.signature ?? ''}\u0000${key}\u0000${wordsKey}\u0000${language}` }) };
+	}, [load, key, wordsKey, isReading, isWordsReading, language]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // the words of a words item read (SwitchWords.js): { words, message }; words null while there are none to show
@@ -126,6 +130,32 @@ export function useSwitchWords(text) {
 		const read = wordsOfResult(result);
 		return { ref, itemId: result?.item?.itemId ?? ref.itemId, words: read.words, isReading: result?.status === 'loading', message: read.message, key: versionKey };
 	}, [refKey, versionKey]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+// The language a block of scenes is read in (SwitchLanguage.js): the reader's choice, kept with the block while the page
+// is open, else the language of the page, else the first of the document's languageList
+class SwitchLanguageStore {
+	chosen = '';
+
+	constructor() {
+		makeAutoObservable(this, {}, { autoBind: true });
+	}
+
+	chosenSet(language) {
+		this.chosen = String(language ?? '');
+	}
+}
+
+// the languages of a document's text: { languageList, sceneLanguageMap } (SwitchLanguage.js); none for a text that is no
+// document (its reader says why)
+function switchLanguagesOfText(text) {
+	try {
+		const doc = yamlParse(text);
+		const languageList = switchLanguageListRead(doc?.languageList);
+		return { languageList, sceneLanguageMap: languageList.length ? switchSceneLanguageMapOf(doc) : new Map() };
+	} catch {
+		return { languageList: [], sceneLanguageMap: new Map() };
+	}
 }
 
 // the words typed on nodes naming a key, written into the words item before the document is: { code, message }
@@ -235,13 +265,29 @@ const CardDiagramSwitchBase = observer(function CardDiagramSwitchBase({ data = {
 	// the words kept apart (wordsFrom: SwitchWords.js) shown by the nodes naming them: what is drawn and edited. While
 	// the item is read (or when it cannot be), the copies the document holds are shown
 	const wordsLoad = useSwitchWords(sourceWritten);
-	const source = useMemo(() => switchSourceWordsApply(sourceWritten, wordsLoad.words), [sourceWritten, wordsLoad.key]); // eslint-disable-line react-hooks/exhaustive-deps
+	// the document with every language of its words (SwitchLanguage.js): what is kept, copied and written
+	const sourceAll = useMemo(() => switchSourceWordsApply(sourceWritten, wordsLoad.words), [sourceWritten, wordsLoad.key]); // eslint-disable-line react-hooks/exhaustive-deps
+	const { languageList, sceneLanguageMap } = useMemo(() => switchLanguagesOfText(sourceAll), [sourceAll]);
+	const languageStore = useCompStateStore(config, 'switchLanguage', () => new SwitchLanguageStore());
+	const languagePage = useDocLanguage();
+	const languageOf = (code) => (languageList.some((item) => item.id === code) ? code : '');
+	const languageLive = languageOf(languageStore.chosen) || languageOf(languagePage) || languageList[0]?.id || '';
+	// the visual edit mode: one scene of the document at a time, in the editor of the framework, on the document as
+	// drawn (its words of the item, in the language shown as the edit began); on Save the words typed on nodes naming a
+	// key are written into the item first, and the words typed into the language they were typed in
+	const isVisualEdit = config.isEdit && config.edit?.modeId === 'visual';
+	const editLanguageRef = useRef('');
+	if (!isVisualEdit) editLanguageRef.current = '';
+	else if (!editLanguageRef.current) editLanguageRef.current = languageLive || '-';
+	const language = isVisualEdit && editLanguageRef.current !== '-' ? editLanguageRef.current : languageLive;
+	// the document shown: its words in the language read
+	const source = useMemo(() => switchSourceLanguageApply(sourceAll, language), [sourceAll, language]);
 	const instanceId = useId().replace(/[^a-zA-Z0-9]/g, '');
 	const rootRef = useRef(null);
 	const [copyStore] = useState(() => new DiagramCopyStore());
 	// a box adjusted by the reader rewrites the block, where it can be written
-	const sourceRef = useRef(source);
-	sourceRef.current = source;
+	const sourceRef = useRef(sourceAll);
+	sourceRef.current = sourceAll;
 	const load = useMemo(() => {
 		try {
 			return loadBuild(source, { sourceRef, onEvent, config, registry });
@@ -252,16 +298,16 @@ const CardDiagramSwitchBase = observer(function CardDiagramSwitchBase({ data = {
 	}, [source, loadBuild]);
 	const title = data.title || load.spec?.title || 'Scenes';
 	// the scenes mounted from elsewhere, read before the viewport is drawn
-	const mounted = useSwitchMounts(load);
-	// the visual edit mode: one scene of the document at a time, in the editor of the framework, on the document as
-	// drawn (its words of the item); on Save the words typed on nodes naming a key are written into the item first
-	const isVisualEdit = config.isEdit && config.edit?.modeId === 'visual';
+	const mounted = useSwitchMounts(load, language);
 	// what the words typed are found against: the document as the edit began (or as last saved), never the source
 	// handed in while editing, which a host may give as the draft (a typed cell whose key the item does not hold
 	// would read as unchanged). Taken again once the words are read, if the edit began before
 	const editBaseRef = useRef(null);
 	if (!isVisualEdit) editBaseRef.current = null;
-	else if (!editBaseRef.current || (!editBaseRef.current.isWordsRead && wordsLoad.words)) editBaseRef.current = { source, isWordsRead: !!wordsLoad.words };
+	else if (!editBaseRef.current || (!editBaseRef.current.isWordsRead && wordsLoad.words)) editBaseRef.current = { source, sourceAll, isWordsRead: !!wordsLoad.words };
+	// an edit of the document shown in one language written back into the document of every language: the texts typed go
+	// into that language, the others stay (SwitchLanguage.js). The text as it is without languages
+	const languageMerge = (raw) => (languageList.length && typeof raw === 'string' ? switchDocLanguageMerge(editBaseRef.current?.sourceAll ?? sourceAll, raw, language) : raw);
 	// the draft last reported, and the words read, for a leave that saves without Save
 	const draftRef = useRef(null);
 	const wordsLoadRef = useRef(wordsLoad);
@@ -273,8 +319,10 @@ const CardDiagramSwitchBase = observer(function CardDiagramSwitchBase({ data = {
 			const written = await switchWordsSave(assetStore, wordsLoad, editBaseRef.current?.source ?? source, payload.raw);
 			if (written.code !== 0) return written;
 		}
-		const answer = await onEvent?.(type, payload);
-		if (type === 'editSubmitRequest' && typeof payload?.raw === 'string' && (answer?.code ?? 0) === 0) editBaseRef.current = { source: payload.raw, isWordsRead: true };
+		const isWritten = (type === 'editSubmitRequest' || type === 'editDraftChange') && typeof payload?.raw === 'string';
+		const rawAll = isWritten ? languageMerge(payload.raw) : null;
+		const answer = await onEvent?.(type, isWritten ? { ...payload, raw: rawAll } : payload);
+		if (type === 'editSubmitRequest' && isWritten && (answer?.code ?? 0) === 0) editBaseRef.current = { source: payload.raw, sourceAll: rawAll, isWordsRead: true };
 		return answer;
 	};
 	// a leave of the session that saves without Save (a click elsewhere in a document, View of the popup): the host asks
@@ -289,7 +337,7 @@ const CardDiagramSwitchBase = observer(function CardDiagramSwitchBase({ data = {
 		if (words.ref && typeof draft === 'string' && editBaseRef.current) {
 			const written = await switchWordsSave(assetStore, words, editBaseRef.current.source, draft);
 			if (written.code !== 0) return written;
-			editBaseRef.current = { source: draft, isWordsRead: true };
+			editBaseRef.current = { source: draft, sourceAll: languageMerge(draft), isWordsRead: true };
 		}
 		return prepared ?? { code: 0 };
 	}) ?? (() => {}), [submitPrepareSetOuter, assetStore]);
@@ -304,7 +352,8 @@ const CardDiagramSwitchBase = observer(function CardDiagramSwitchBase({ data = {
 			) : mounted.isReading ? (
 				<div className="doc-er-diagram-message" role="status"><span>Reading the scenes mounted from elsewhere…</span></div>
 			) : (
-				<CardDiagramSwitchBody load={{ ...load, provider: mounted.provider }} data={data} config={config} registry={registry} scope={`.doc-switch-${instanceId}`} isInPopup={isInPopup} rootRef={rootRef} title={title} copyStore={copyStore} source={source} onEvent={onEvent} popupOpen={popupOpen} />
+				<CardDiagramSwitchBody load={{ ...load, provider: mounted.provider }} data={data} config={config} registry={registry} scope={`.doc-switch-${instanceId}`} isInPopup={isInPopup} rootRef={rootRef} title={title} copyStore={copyStore} source={sourceAll} onEvent={onEvent} popupOpen={popupOpen}
+					language={language} sceneLanguageMap={sceneLanguageMap} languageChoose={languageStore.chosenSet} />
 			))}
 		</BlockPopupSurface>
 	);
@@ -315,13 +364,20 @@ const CardDiagramSwitchBase = observer(function CardDiagramSwitchBase({ data = {
 // config.onSwitchStore(store): the store of the viewport, for a host asking where the reader is
 // (pathCurrent, viewportApi.viewportGet()) as the editor opens;
 // config.linkOpen(link): a link of a node or a line that is no scene the host takes itself (true: taken), as a
-// provider's linkOpen: another figure of the host, a page of its own
-const CardDiagramSwitchBody = observer(function CardDiagramSwitchBody({ load, data, config, registry, scope, isInPopup, rootRef, title, copyStore, source, onEvent, popupOpen }) {
+// provider's linkOpen: another figure of the host, a page of its own;
+// config.commandListGet(path, target): what can be done in a scene or with a thing of it, said by the host, as
+// a provider's commandListGet: the commands a reader is offered there after the provider's
+const CardDiagramSwitchBody = observer(function CardDiagramSwitchBody({ load, data, config, registry, scope, isInPopup, rootRef, title, copyStore, source, onEvent, popupOpen, language = '', sceneLanguageMap, languageChoose }) {
 	const store = useSwitchStore({ provider: load.provider, registry, pathInitial: data.path ?? config.at?.path ?? load.spec.root, scope, config, depthMax: data.depthMax ?? load.spec.depthMax, cameraInitial: config.at?.camera });
 	const onSwitchStore = config.onSwitchStore;
 	useEffect(() => { onSwitchStore?.(store); }, [onSwitchStore, store]);
 	const linkOpen = config.linkOpen;
 	useEffect(() => { store.hostLinkOpen = typeof linkOpen === 'function' ? linkOpen : null; }, [linkOpen, store]);
+	const commandListGet = config.commandListGet;
+	useEffect(() => { store.hostCommandListGet = typeof commandListGet === 'function' ? commandListGet : null; }, [commandListGet, store]);
+	useEffect(() => { store.languageSet(language); }, [store, language]);
+	// the languages the scene shown is written in: a switch of them in the bar, where it has more than one
+	const sceneLanguageList = sceneLanguageMap?.get(store.sceneCurrent) ?? [];
 	const capture = switchCaptureActionBuild({ store, rootRef, titleGet: () => title });
 	const heightWritten = Number(data.height ?? config.height ?? load.spec.height);
 	const height = Number.isFinite(heightWritten) ? Math.max(240, Math.min(1400, heightWritten)) : 620;
@@ -329,6 +385,7 @@ const CardDiagramSwitchBody = observer(function CardDiagramSwitchBody({ load, da
 		<SwitchViewport
 			store={store} config={config} registry={registry} height={height} isInPopup={isInPopup} rootRef={rootRef}
 			barTrailing={<>
+				{sceneLanguageList.length > 1 ? <SwitchLanguageSwitch languageList={sceneLanguageList} language={language} onChoose={languageChoose} /> : null}
 				<SwitchBarMenu action={capture} />
 				<button type="button" className="doc-button-icon is-panel doc-switch-bar-button" title={copyStore.label} aria-label={copyStore.label} onClick={() => copyStore.copy(source, onEvent)}><Copy size={16} aria-hidden="true" /></button>
 			</>}
@@ -336,6 +393,29 @@ const CardDiagramSwitchBody = observer(function CardDiagramSwitchBody({ load, da
 		/>
 	);
 });
+
+// the language the scene is read in, in the bar: a segmented control of the languages the scene is written in (the page's,
+// where it gives one; buttons of the same look otherwise)
+export function SwitchLanguageSwitch({ languageList, language, onChoose }) {
+	const { componentConfig } = useDocStores();
+	const SegmentedControl = componentConfig?.SegmentedControl;
+	const valueSelected = languageList.some((item) => item.id === language) ? language : languageList[0].id;
+	return (
+		<span className="doc-switch-language nodrag nopan" role="group" aria-label="The language of the scene">
+			{SegmentedControl ? (
+				<SegmentedControl
+					data={{ valueSelected, segList: languageList.map((item) => ({ value: item.id, labelText: item.label })) }}
+					config={{ classNameTrack: 'doc-switch-language-segments', isInitialAnimationEnabled: true, widthModeSegment: 'auto' }}
+					onEvent={(eventType, eventData) => { if (eventType === 'valueSelectedChange') onChoose?.(eventData.valueSelected); }}
+				/>
+			) : (
+				<span className="doc-switch-language-buttons">
+					{languageList.map((item) => <button key={item.id} type="button" aria-pressed={item.id === valueSelected} onClick={() => onChoose?.(item.id)}>{item.label}</button>)}
+				</span>
+			)}
+		</span>
+	);
+}
 
 // the button opening the block in the popup, at the end of the bar of the viewport (BlockPopupSurface isToolbarOwn:
 // in sight the whole time, in the look of the bar's buttons, taking no room over the canvas); nothing where the popup

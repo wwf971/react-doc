@@ -31,6 +31,18 @@ const CARD_MARGIN = 8;
 export const LEVEL_FIRST = 14;
 export const LEVEL_STEP = 9;
 const CANDIDATE_MAX = 150;
+// with lineSpacing (a roomy routing): the places weighed for a line, and what a crossing and a
+// stretch running near another line cost, in pixels of length
+const CANDIDATE_MAX_ROOMY = 700;
+const CROSSING_COST = 140;
+const NEAR_COST = 4;
+// a track nearer the lines or cards beside it than a few spacings costs that much a pixel: the track
+// stands in the middle of what is beside it, at equal distance from both, even a little out of the
+// straight way (more than the length a jog adds, less than a crossing)
+const CRAMP_COST = 3;
+const CRAMP_SPACING_COUNT = 5;
+// how many times the tracks are moved again, each knowing where the others went
+const TRACK_SWEEP_MAX = 6;
 // the lanes of a strip apart: level lines are often drawn thick (a key, a path through the cards)
 export const STRIP_STEP = 16;
 const isVertical = (end) => end.side === 'top' || end.side === 'bottom';
@@ -122,8 +134,8 @@ function routeThrough(line, pointList) {
 // height: the outer places below). Without it the lanes share the gap evenly with its two edges,
 // the outer places halfway to the cards. A gap too narrow for the margins and its places
 // LANE_SPACING_MIN apart shares it evenly
-export function diagramLaneWidthOf(laneCount, laneMargin) {
-	return laneCount > 0 ? 2 * laneMargin + LANE_SPACING_MIN * (laneCount + 1) : 0;
+export function diagramLaneWidthOf(laneCount, laneMargin, laneSpacing = LANE_SPACING_MIN) {
+	return laneCount > 0 ? 2 * (laneMargin ?? 0) + Math.max(LANE_SPACING_MIN, laneSpacing ?? 0) * (laneCount + 1) : 0;
 }
 
 // labelBand: beside a column, on the side its lines leave into a gap, a band where the labels of
@@ -133,7 +145,17 @@ export function diagramLaneWidthOf(laneCount, laneMargin) {
 // as the widest label of the lines leaving there (labelWidthById: the width of a line's label, a
 // line without one not in a band). A caller sizes the gap for its bands and its lanes
 // labelFixedIdList: lines whose label the author set (label.isPositionSet): no band holds them
-export function diagramLinesRoute({ rectList, lineList, placedList = [], measureType, laneMargin, labelBand = 0, labelWidthById = {}, labelFixedIdList = [] }) {
+// lineSpacing: a roomy routing. A line keeps that far from the cards it passes (its tracks, and its
+// lanes from the cards of a gap: the lane margin, unless one is given) and from the lines placed
+// before it, running beside them; of the ways free of other lines, the one with the fewest
+// crossings and the shortest way is taken, weighed over many places, rather than the first found.
+// A caller sizes its gaps for it (diagramLaneWidthOf with the same spacing)
+export function diagramLinesRoute({ rectList, lineList, placedList = [], measureType, laneMargin, labelBand = 0, labelWidthById = {}, labelFixedIdList = [], lineSpacing = 0 }) {
+	const spacing = Number(lineSpacing) > 0 ? Number(lineSpacing) : 0;
+	const isRoomy = spacing > 0;
+	if (isRoomy && !(laneMargin > 0)) laneMargin = spacing;
+	// how far a track keeps from the cards it passes
+	const trackClearance = isRoomy ? Math.max(CARD_MARGIN, spacing) : CARD_MARGIN;
 	// a card met by its lines only at its top or bottom stands in no column (FLOAT: it has no gaps)
 	const sideIdSet = new Set();
 	const endIdSet = new Set();
@@ -283,10 +305,25 @@ export function diagramLinesRoute({ rectList, lineList, placedList = [], measure
 			: outerByGap.get(gap) ?? [(columnList[gap - 1].right + slotList[0]) / 2, (slotList[slotList.length - 1] + columnList[gap].left) / 2];
 		return [...free.slice(0, 4), ...outer.filter((x) => !usedSet.has(x)), ...free.slice(4), ...between].map((x) => ({ gap, x }));
 	};
+	// the box of the runs of a way: lines whose boxes stand apart neither share a stretch nor cross
+	const boxOf = (runList) => {
+		const box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+		for (const run of runList) {
+			box.left = Math.min(box.left, run.from.x, run.to.x);
+			box.right = Math.max(box.right, run.from.x, run.to.x);
+			box.top = Math.min(box.top, run.from.y, run.to.y);
+			box.bottom = Math.max(box.bottom, run.from.y, run.to.y);
+		}
+		return box;
+	};
+	const boxesApart = (a, b, margin) => a.left > b.right + margin || a.right < b.left - margin || a.top > b.bottom + margin || a.bottom < b.top - margin;
 	const placedReadList = placedList.map((line) => ({ ...line, read: routePathRead(line.d) }));
 	const conflictOf = (candidate) => {
 		let length = 0;
+		const box = boxOf(candidate.read.runList);
 		for (const placed of placedReadList) {
+			placed.box ??= boxOf(placed.read.runList);
+			if (candidate.read.runList.length && placed.read.runList.length && boxesApart(box, placed.box, 4)) continue;
 			const overlap = routeOverlapPairGet(candidate, placed);
 			if (overlap) length += overlap.length || 1;
 		}
@@ -295,25 +332,104 @@ export function diagramLinesRoute({ rectList, lineList, placedList = [], measure
 	const horizontalIsFree = (y, xA, xB, idList) => obstacleList.every((rect) => idList.includes(rect.id)
 		|| Math.max(xA, xB) <= rect.x - CARD_MARGIN || Math.min(xA, xB) >= rect.x + rect.width + CARD_MARGIN
 		|| y <= rect.y - CARD_MARGIN || y >= rect.y + rect.height + CARD_MARGIN);
-	const tryPlace = (line, pointList) => {
+	// a roomy routing weighs a way by its length, its crossings and how long it runs near another line;
+	// a line placed whose box, widened by the spacing, misses the way's box costs nothing
+	const lengthOf = (runList) => runList.reduce((sum, run) => sum + Math.abs(run.to.x - run.from.x) + Math.abs(run.to.y - run.from.y), 0);
+	// touchSet: the lines placed one of whose runs lies on one of the way's (those alone may share a stretch with it)
+	const roomCostOf = (candidate, touchSet) => {
+		const runList = candidate.read.runList;
+		const box = boxOf(runList);
+		let cost = 0;
+		for (const placed of placedReadList) {
+			placed.box ??= boxOf(placed.read.runList);
+			if (boxesApart(box, placed.box, spacing)) continue;
+			for (const a of runList) {
+				for (const b of placed.read.runList) {
+					const isVerticalA = Math.abs(a.from.x - a.to.x) < 0.5;
+					const isVerticalB = Math.abs(b.from.x - b.to.x) < 0.5;
+					if (isVerticalA === isVerticalB) {
+						const [across, along] = isVerticalA ? ['x', 'y'] : ['y', 'x'];
+						const distance = Math.abs(a.from[across] - b.from[across]);
+						if (distance >= spacing) continue;
+						const from = Math.max(Math.min(a.from[along], a.to[along]), Math.min(b.from[along], b.to[along]));
+						const to = Math.min(Math.max(a.from[along], a.to[along]), Math.max(b.from[along], b.to[along]));
+						if (distance <= 2) { if (to >= from) touchSet.add(placed); continue; }
+						if (to > from) cost += NEAR_COST * (to - from) * (1 - distance / spacing);
+					} else {
+						const [across, down] = isVerticalA ? [b, a] : [a, b];
+						const x = down.from.x;
+						const y = across.from.y;
+						if (x > Math.min(across.from.x, across.to.x) + 1 && x < Math.max(across.from.x, across.to.x) - 1 && y > Math.min(down.from.y, down.to.y) + 1 && y < Math.max(down.from.y, down.to.y) - 1) cost += CROSSING_COST;
+					}
+				}
+			}
+		}
+		return cost;
+	};
+	// costBest: a roomy way at least as long as the best weighed so far is not weighed further
+	const tryPlace = (line, pointList, costBest = Infinity) => {
+		// the way through its points is at least as long as the straight steps between them
+		if (isRoomy && costBest < Infinity) {
+			const stepList = [line.source, ...pointList, line.target];
+			let lengthLeast = 0;
+			for (let index = 1; index < stepList.length; index += 1) lengthLeast += Math.abs(stepList[index].x - stepList[index - 1].x) + Math.abs(stepList[index].y - stepList[index - 1].y);
+			if (lengthLeast >= costBest) return { route: null, candidate: null, conflict: Infinity, cost: Infinity };
+		}
 		const route = routeThrough(line, pointList);
 		const d = routeResolve(measureType ?? line.type, route, endsOf(line)).d;
 		const candidate = { ...lineFinished(line, d), read: routePathRead(d) };
-		return { route, candidate, conflict: conflictOf(candidate) };
+		if (!isRoomy) {
+			const conflict = conflictOf(candidate);
+			return { route, candidate, conflict, cost: conflict };
+		}
+		// roomy: its length, then what it costs beside the others, each enough to leave it once it costs
+		// as much as the best; only then whether it lies on another, of the lines it touches alone
+		const length = lengthOf(candidate.read.runList);
+		if (length >= costBest) return { route, candidate, conflict: Infinity, cost: Infinity };
+		const touchSet = new Set();
+		const room = roomCostOf(candidate, touchSet);
+		if (length + room >= costBest) return { route, candidate, conflict: Infinity, cost: Infinity };
+		let conflict = 0;
+		for (const placed of touchSet) {
+			const overlap = routeOverlapPairGet(candidate, placed);
+			if (overlap) conflict += overlap.length || 1;
+		}
+		return { route, candidate, conflict, cost: conflict * 1e6 + length + room };
 	};
+	const committedById = new Map();
+	// counted up whenever what is placed changes (what is cached of it is read again)
+	let placedVersion = 0;
 	const commit = (line, best, laneList) => {
+		placedVersion += 1;
 		routeById[line.id] = best.route;
 		placedReadList.push(best.candidate);
 		for (const lane of laneList) slotListByGap.get(lane.gap).usedSet.add(lane.x);
+		committedById.set(line.id, { candidate: best.candidate, laneList });
 		if (best.conflict > 0) reportList.push({ kind: 'overlap', connectionId: line.id, message: `${line.id}: no way found free of other lines` });
 	};
+	// a line placed taken away again, to be placed anew knowing where the others went
+	const release = (line) => {
+		const committed = committedById.get(line.id);
+		if (!committed) return;
+		placedVersion += 1;
+		const index = placedReadList.indexOf(committed.candidate);
+		if (index >= 0) placedReadList.splice(index, 1);
+		for (const lane of committed.laneList) slotListByGap.get(lane.gap).usedSet.delete(lane.x);
+		for (let at = reportList.length - 1; at >= 0; at -= 1) if (reportList[at].kind === 'overlap' && reportList[at].connectionId === line.id) reportList.splice(at, 1);
+		committedById.delete(line.id);
+	};
+	// the first way free of other lines; a roomy routing weighs them all (up to its count), the first of
+	// equal ones kept, so the order of the places is still the preference
+	let costBestNow = Infinity;
 	const pickBest = (generator) => {
 		let best = null;
 		let count = 0;
+		costBestNow = Infinity;
 		for (const attempt of generator) {
 			count += 1;
-			if (!best || attempt.result.conflict < best.result.conflict) best = attempt;
-			if (best.result.conflict === 0 || count >= CANDIDATE_MAX) break;
+			if (!best || attempt.result.cost < best.result.cost) best = attempt;
+			costBestNow = best.result.cost;
+			if ((!isRoomy && best.result.conflict === 0) || count >= (isRoomy ? CANDIDATE_MAX_ROOMY : CANDIDATE_MAX)) break;
 		}
 		return best;
 	};
@@ -321,7 +437,7 @@ export function diagramLinesRoute({ rectList, lineList, placedList = [], measure
 	for (const plan of planList.filter((item) => item.kind === 'single')) {
 		const { line } = plan;
 		const best = pickBest((function* () {
-			for (const lane of laneCandidateListOf(line.id, 'target')) yield { lane, result: tryPlace(line, [{ x: lane.x, y: line.target.y }]) };
+			for (const lane of laneCandidateListOf(line.id, 'target')) yield { lane, result: tryPlace(line, [{ x: lane.x, y: line.target.y }], costBestNow) };
 		})());
 		commit(line, best.result, [best.lane]);
 	}
@@ -352,7 +468,7 @@ export function diagramLinesRoute({ rectList, lineList, placedList = [], measure
 				for (const level of levelList) {
 					const y = end.y + sign * (LEVEL_FIRST + LEVEL_STEP * level);
 					if (!horizontalIsFree(y, lane.x, end.x, owner)) continue;
-					yield { lane, result: tryPlace(line, [{ x: lane.x, y }]) };
+					yield { lane, result: tryPlace(line, [{ x: lane.x, y }], costBestNow) };
 				}
 			}
 		})());
@@ -365,28 +481,147 @@ export function diagramLinesRoute({ rectList, lineList, placedList = [], measure
 	// lines across columns: a lane beside each end, a track between them clear of the cards
 	const yAll = obstacleList.flatMap((rect) => [rect.y, rect.y + rect.height]);
 	const yExtent = yAll.length ? Math.max(...yAll) - Math.min(...yAll) : 0;
+	// the tracks of the lines placed that run beside a track across xFrom..xTo: their runs of the same
+	// direction overlapping it there (a lane of a gap, between two columns, is no track)
+	const besideCache = { version: -1, byKey: new Map() };
+	const trackBesideListOf = (xFrom, xTo) => {
+		if (besideCache.version !== placedVersion) besideCache.byKey = new Map();
+		besideCache.version = placedVersion;
+		const key = `${xFrom}|${xTo}`;
+		if (besideCache.byKey.has(key)) return besideCache.byKey.get(key);
+		const list = [];
+		for (const placed of placedReadList) {
+			for (const run of placed.read.runList) {
+				if (Math.abs(run.from.y - run.to.y) > 0.5) continue;
+				const runFrom = Math.min(run.from.x, run.to.x);
+				const runTo = Math.max(run.from.x, run.to.x);
+				if (Math.min(runTo, xTo) - Math.max(runFrom, xFrom) > CARD_MARGIN) list.push(run.from.y);
+			}
+		}
+		list.sort((a, b) => a - b);
+		besideCache.byKey.set(key, list);
+		return list;
+	};
+	const trackIsFree = (y, xA, xB) => obstacleList.every((rect) => Math.max(xA, xB) <= rect.x - CARD_MARGIN || Math.min(xA, xB) >= rect.x + rect.width + CARD_MARGIN
+		|| y <= rect.y - trackClearance || y >= rect.y + rect.height + trackClearance);
 	const trackListOf = (line, xA, xB) => {
 		const stepMax = Math.ceil((yExtent + 200) / TRACK_STEP);
 		const list = [];
 		for (let step = 0; step <= stepMax; step += 1) {
 			for (const y of step === 0 ? [line.source.y] : [line.source.y + step * TRACK_STEP, line.source.y - step * TRACK_STEP]) {
-				if (horizontalIsFree(y, xA, xB, [])) list.push(y);
+				if (trackIsFree(y, xA, xB)) list.push(y);
 			}
 		}
 		return list;
 	};
-	for (const plan of planList.filter((item) => item.kind === 'double')) {
-		const { line } = plan;
-		const best = pickBest((function* () {
-			for (const laneSource of laneCandidateListOf(line.id, 'source').slice(0, 6)) {
-				for (const laneTarget of laneCandidateListOf(line.id, 'target').slice(0, 6)) {
-					for (const y of trackListOf(line, laneSource.x, laneTarget.x).slice(0, 12)) {
-						yield { laneSource, laneTarget, result: tryPlace(line, [{ x: laneSource.x, y }, { x: laneTarget.x, y }]) };
-					}
+	// a roomy routing: places in every stretch of free tracks, not only the nearest ones, those on the
+	// way from one end to the other first. In a stretch: where it meets that way, and places half a
+	// spacing apart from there, so one clear of the tracks placed before is among them
+	const trackRoomyListOf = (line, xA, xB) => {
+		const yLow = Math.min(line.source.y, line.target.y);
+		const yHigh = Math.max(line.source.y, line.target.y);
+		const detourOf = (y) => Math.max(0, yLow - y) + Math.max(0, y - yHigh);
+		// the stretches free of the cards the track would pass, as far out as the other tracks look
+		const yTop = Math.min(...yAll, line.source.y) - 100;
+		const yBottom = Math.max(...yAll, line.source.y) + 100;
+		const blockedList = obstacleList.filter((rect) => !(Math.max(xA, xB) <= rect.x - CARD_MARGIN || Math.min(xA, xB) >= rect.x + rect.width + CARD_MARGIN))
+			.map((rect) => [rect.y - trackClearance, rect.y + rect.height + trackClearance]).sort((a, b) => a[0] - b[0]);
+		const freeList = [];
+		let reached = yTop;
+		for (const [from, to] of blockedList) {
+			if (from > reached) freeList.push([reached, from]);
+			reached = Math.max(reached, to);
+		}
+		if (yBottom > reached) freeList.push([reached, yBottom]);
+		// the tracks of the lines placed beside this one's (across the same columns): in the middle of
+		// two of them, or of one and a card, is a place too
+		const xFrom = Math.min(xA, xB);
+		const xTo = Math.max(xA, xB);
+		const besideList = trackBesideListOf(xFrom, xTo);
+		const list = [];
+		for (const [low, high] of freeList) {
+			const center = Math.min(high, Math.max(low, (Math.max(low, yLow) + Math.min(high, yHigh)) / 2));
+			for (const y of [center, Math.min(high, Math.max(low, line.source.y)), Math.min(high, Math.max(low, line.target.y))]) list.push(y);
+			const edgeList = [low - trackClearance, ...besideList.filter((y) => y > low - trackClearance && y < high + trackClearance), high + trackClearance];
+			for (let index = 1; index < edgeList.length; index += 1) {
+				const middle = (edgeList[index - 1] + edgeList[index]) / 2;
+				if (middle >= low && middle <= high) list.push(middle);
+			}
+			for (let step = 1; step <= 6; step += 1) {
+				for (const y of [center + (step * spacing) / 2, center - (step * spacing) / 2]) if (y >= low && y <= high) list.push(y);
+			}
+		}
+		return [...new Set(list.map((y) => Math.round(y * 10) / 10))].sort((a, b) => detourOf(a) - detourOf(b)).slice(0, 40);
+	};
+	// how cramped a track is (a roomy routing): the nearest track of another line beside it (across
+	// columns it also crosses) or card, as near as a few spacings, costs what it is nearer than that
+	const crampRange = CRAMP_SPACING_COUNT * spacing;
+	const crampOf = (y, xA, xB) => {
+		const xFrom = Math.min(xA, xB);
+		const xTo = Math.max(xA, xB);
+		let nearest = crampRange;
+		for (const other of trackBesideListOf(xFrom, xTo)) nearest = Math.min(nearest, Math.abs(other - y));
+		for (const rect of obstacleList) {
+			if (xTo <= rect.x || xFrom >= rect.x + rect.width) continue;
+			if (y < rect.y) nearest = Math.min(nearest, rect.y - y);
+			else if (y > rect.y + rect.height) nearest = Math.min(nearest, y - rect.y - rect.height);
+		}
+		return CRAMP_COST * Math.max(0, crampRange - nearest);
+	};
+	// first: a way to weigh before the others (where the line stood, placed again): the others are
+	// then left as soon as they cost as much
+	const doubleWayList = function* (line, laneCount, trackListGet, first = null) {
+		if (first) {
+			const result = tryPlace(line, [{ x: first.laneSource.x, y: first.y }, { x: first.laneTarget.x, y: first.y }], costBestNow);
+			if (Number.isFinite(result.cost)) result.cost += crampOf(first.y, first.laneSource.x, first.laneTarget.x);
+			yield { ...first, result };
+		}
+		for (const laneSource of laneCandidateListOf(line.id, 'source').slice(0, laneCount)) {
+			for (const laneTarget of laneCandidateListOf(line.id, 'target').slice(0, laneCount)) {
+				for (const y of trackListGet(line, laneSource.x, laneTarget.x)) {
+					const result = tryPlace(line, [{ x: laneSource.x, y }, { x: laneTarget.x, y }], costBestNow);
+					if (isRoomy && Number.isFinite(result.cost)) result.cost += crampOf(y, laneSource.x, laneTarget.x);
+					yield { laneSource, laneTarget, y, result };
 				}
 			}
-		})());
+		}
+	};
+	const doublePlace = (line, first = null) => {
+		let best = pickBest(isRoomy ? doubleWayList(line, 4, trackRoomyListOf, first) : doubleWayList(line, 6, (...args) => trackListOf(...args).slice(0, 12)));
+		// a roomy way still on another line: more lanes, and the nearest tracks, as without a spacing
+		if (isRoomy && best.result.conflict > 0) {
+			const other = pickBest(doubleWayList(line, 8, (...args) => trackListOf(...args).slice(0, 16)));
+			if (other.result.conflict < best.result.conflict) best = other;
+		}
 		commit(line, best.result, [best.laneSource, best.laneTarget]);
+		wayById.set(line.id, { laneSource: best.laneSource, laneTarget: best.laneTarget, y: best.y });
+	};
+	const wayById = new Map();
+	const doublePlanList = planList.filter((item) => item.kind === 'double');
+	for (const { line } of doublePlanList) doublePlace(line);
+	// a roomy routing moves each track again knowing where all the others went, its lanes kept: a
+	// line placed first had nothing beside it yet, and stands now in the middle of what came after it
+	const trackMove = function* (line, way) {
+		yield* doubleWayList(line, 0, () => [], way);
+		for (const y of trackRoomyListOf(line, way.laneSource.x, way.laneTarget.x)) {
+			const result = tryPlace(line, [{ x: way.laneSource.x, y }, { x: way.laneTarget.x, y }], costBestNow);
+			if (Number.isFinite(result.cost)) result.cost += crampOf(y, way.laneSource.x, way.laneTarget.x);
+			yield { ...way, y, result };
+		}
+	};
+	// again until none moves (a few times at most): tracks side by side then stand evenly
+	for (let sweep = 0; isRoomy && sweep < TRACK_SWEEP_MAX; sweep += 1) {
+		let isMoved = false;
+		for (const { line } of doublePlanList) {
+			const way = wayById.get(line.id);
+			if (way?.y === undefined) continue;
+			release(line);
+			const best = pickBest(trackMove(line, way));
+			commit(line, best.result, [best.laneSource, best.laneTarget]);
+			wayById.set(line.id, { laneSource: best.laneSource, laneTarget: best.laneTarget, y: best.y });
+			if (Math.abs(best.y - way.y) > 0.5) isMoved = true;
+		}
+		if (!isMoved) break;
 	}
 	return { routeById, reportList, labelDistanceById };
 }
@@ -447,7 +682,7 @@ export function diagramLabelsPlace(diagram, geometry, routeById, { connectionIdL
 		const fixed = label?.isPositionSet === true ? (label.distance !== undefined ? { distance: label.distance } : { positionFixed: label.position ?? 0.5 })
 			: connection.id in labelDistanceById ? { distance: labelDistanceById[connection.id] }
 				: label?.distance !== undefined ? { distanceWanted: label.distance } : {};
-		return [{ id: connection.id, d: routeResolve(lineTypeOfConnection(diagram, connection), route ?? null, ends).d, text: isPlaced ? connection.label?.text : '', position: connection.label?.position, ...fixed }];
+		return [{ id: connection.id, d: routeResolve(lineTypeOfConnection(diagram, connection), route ?? null, ends).d, text: isPlaced ? connection.label?.text : '', position: connection.label?.position, orientation: connection.label?.orientation ?? diagram.defaults?.connection?.label?.orientation, ...fixed }];
 	});
 	return labelPositionListPlace({ rectList, lineList });
 }

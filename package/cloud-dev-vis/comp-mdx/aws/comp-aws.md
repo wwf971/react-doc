@@ -116,7 +116,7 @@ In the editor, **Arrange** (the bar's lines button) offers the arrangers of the 
 
 ## Cards and marks
 
-The same system at a glance: every resource a **mark**, a tile with the icon of its service, its name and its service under it. The icons are the official ones of AWS where they were fetched on the machine ([The official icons](../../doc/aws.md#the-official-icons)), else the icons of the page in the accent of the family. A mark is a node of its own kind, `aws-mark`, whose data is the name and the kind of the resource it stands for (`resourceType`, the type of its card); in the editor its tab edits both, and the create panel offers it as **Resource mark**. Its handles are written as those of the card, and a line leaving downward starts under its words ([When a node changes its look](../../doc/card-diagram-usage.md#when-a-node-changes-its-look-its-lines-stay-attached)). Marks are smaller than cards, so this one was laid out again by the arranger, from the same nodes as marks:
+The same system at a glance: every resource a **mark**, a tile with the icon of its service, its name and its service under it. The icons are the official ones of AWS where they were fetched on the machine ([The official icons](../../doc/aws.md#the-official-icons)), else the icons of the page in the accent of the family. A mark is a node of its own kind, `aws-mark`, whose data is the name and the kind of the resource it stands for (`resourceType`, the type of its card, or a service drawn as a mark only: `aws-websocket-api`, `aws-cloudfront-distribution`, `aws-route53-zone`, `aws-ssm-parameter`, `aws-scheduler-schedule`, `aws-sqs-queue`, `aws-bedrock`); in the editor its tab edits both, and the create panel offers it as **Resource mark**. Its handles are written as those of the card, and a line leaving downward starts under its words ([When a node changes its look](../../doc/card-diagram-usage.md#when-a-node-changes-its-look-its-lines-stay-attached)). Marks are smaller than cards, so this one was laid out again by the arranger, from the same nodes as marks:
 
 <!--renderComp=DiagramAws,title=The same system at a glance-->
 ```yaml
@@ -390,12 +390,17 @@ sceneList:
 
 ## A system of groups, from a description
 
-A larger system is read in its groups first: a frame per group (a service, a module of the system), each showing what it holds as marks, the lines between the frames being what passes between the groups. A click on a frame zooms into it: the group's resources as cards, the menu after the path switching to its overview or to one of its flows, the steps of one request on the same cards. A card with more inside (an api's routes, a table's kinds of rows) opens a scene of its own, and a mark of another group opens that group.
+A larger system is read in its groups first: a frame per group (a service, a module of the system), each showing what it holds as marks, the lines between the frames being what passes between the groups. A click on a frame zooms into it: the group's resources as cards, the menu after the path switching to its overview or to one of its flows, the steps of one request on the same cards. A card with more inside (an api's routes, a table's kinds of rows) opens a scene of its own, and a mark of another group opens that group; it says which group under its name, in place of its service (every service may name its function `{prefix}--api`).
+
+The lines keep apart: the first scene routes them 22 px from the frames and from each other, a group's scenes 16 px, choosing the way with the fewest crossings ([roomy routing](../../doc/card-diagram-arrange.md#roomy-routing)), and a group's scenes route them again once their cards are drawn (`routeWhenMeasured`), since a card's height is only estimated before. The frames are placed in layers by the lines between them. Where a system has foundations every group relies on (the accounts, a shared config), the lines alone stack them one under another; `rowList` says the rows instead, and the lines are routed between them. The backends of react-doc are drawn so ([The parts on AWS](~backend:backend/backend-aws.md) of the doc page `backend`).
 
 `DiagramAwsArchitecture` draws all of it from a **description** of the system, not from diagrams: every scene is generated from it and laid out by the layer arrangers, with the same ids everywhere, so nothing is placed by hand and a change of the system is a change of a few lines of data. A deployment script can write the description from the plan it makes the resources from, as the storage service of `aws-utils` does ([Storage Service Architecture](~aws-utils:aws-utils/doc/storage-architecture.md)).
 
 ```text
 version: 1, title?, height?, depthMax?
+rowList?     [[id, …], …]                                  the rows of the first scene, top to bottom: groups
+                                                           and clients by id; what no row names stands
+                                                           where its lines put it
 clientList   [{ id, title, text?, tone? }]                 outside every group: a page, a console, a script
 groupList    [{ id, label, project?, tone?, icon?,
                resourceList: [{ id, kind, name, data?, isEdge?, detail? }],

@@ -1,5 +1,7 @@
 import { cardRowDisplayIdListOf, cardRowDisplayItemListGet, cardRowDisplayKeepBuild, cardRowDisplayNormalize, cardRowDisplayWithout, cardViewDefaultGet, cardViewDrawBuild, cardViewListGet, cardViewListPrune, cardViewSourceOf, cardViewSwitcherIsShown, tableCardNormalize } from './TableCardData.js';
 import assert from 'node:assert/strict';
+import { labelCardToneOf, labelIsCard } from './EdgeLabelCard.jsx';
+import { CARD_ICON_BY_NAME } from './CardIconName.js';
 import test from 'node:test';
 import { yamlParse } from '../../../../main/frontend/src/lib/yaml.js';
 import { dataverseCardNormalize, dataverseAnchorListGet } from '../power-platform/DataverseCardData.js';
@@ -77,9 +79,9 @@ test('a component type draws and creates the kinds of its own registry only', ()
 	const base = yamlParse(cardDiagramSourceDefaultCreate().raw);
 	assert.equal(diagramNormalize(base, cardDiagramNodeRegistry).nodes.length, 3);
 	// the base series does not know the Dataverse kinds, and says what it knows
-	assert.throws(() => diagramNormalize(diagramCreate(), cardDiagramNodeRegistry), /unknown node type "dataverse-table" \(this diagram knows: table, operator, card-note, card-brief, card-label, card-three-dots, card-database, card-icon, card-caption, card-matrix, scene-box, color-block, card-index, card-legend, card-graph, card-sheet, card-sheet-switch, card-sheet-callout, card-image, card-comp, card-stack, group, shape, text\)/);
-	assert.deepEqual(cardDiagramNodeRegistry.createEntryList.map(entry => entry.id), ['table', 'operator', 'card-note', 'card-brief', 'card-label', 'card-database', 'card-icon', 'card-matrix', 'scene-box', 'color-block', 'card-sheet-callout', 'card-comp', 'card-stack', 'shape', 'text', 'connection']);
-	assert.deepEqual(registry.createEntryList.map(entry => entry.id), ['table', 'operator', 'card-note', 'card-brief', 'card-label', 'card-database', 'card-icon', 'card-matrix', 'scene-box', 'color-block', 'card-sheet-callout', 'card-comp', 'card-stack', 'operator-abandon', 'operator-text', 'operator-mapping', 'dataverse-table', 'dataverse-choice', 'power-automate', 'business-rule', 'shape', 'text', 'connection']);
+	assert.throws(() => diagramNormalize(diagramCreate(), cardDiagramNodeRegistry), /unknown node type "dataverse-table" \(this diagram knows: table, operator, card-note, card-brief, card-label, card-three-dots, card-database, card-icon, card-caption, card-matrix, scene-box, color-block, card-index, card-legend, card-graph, card-sheet, card-sheet-switch, card-sheet-callout, card-image, card-mark, card-comp, card-stack, group, shape, text\)/);
+	assert.deepEqual(cardDiagramNodeRegistry.createEntryList.map(entry => entry.id), ['table', 'operator', 'card-note', 'card-brief', 'card-label', 'card-database', 'card-icon', 'card-matrix', 'scene-box', 'color-block', 'card-sheet-callout', 'card-mark', 'card-comp', 'card-stack', 'shape', 'text', 'connection']);
+	assert.deepEqual(registry.createEntryList.map(entry => entry.id), ['table', 'operator', 'card-note', 'card-brief', 'card-label', 'card-database', 'card-icon', 'card-matrix', 'scene-box', 'color-block', 'card-sheet-callout', 'card-mark', 'card-comp', 'card-stack', 'operator-abandon', 'operator-text', 'operator-mapping', 'dataverse-table', 'dataverse-choice', 'power-automate', 'business-rule', 'shape', 'text', 'connection']);
 	// the standalone Dataverse card takes a Dataverse table alone, and its older form
 	assert.throws(() => cardStandaloneNormalize({ version: 1, node: { id: 'x', renderer: { type: 'table' }, data: {} } }, dataverseEntityNodeRegistry), /unknown node type "table"/);
 	assert.equal(cardStandaloneNormalize({ entity: { id: 'customer', name: 'Customer', columns: [] } }, dataverseEntityNodeRegistry).id, 'customer');
@@ -381,6 +383,19 @@ test('a label whose position is set says so with true or false', () => {
 	assert.throws(() => diagramNormalize(diagramOf({ text: 'x', isPositionSet: 'yes' }), cardDiagramNodeRegistry), /isPositionSet must be true or false/);
 });
 
+// card-diagram-impl.md#the-label-of-a-line: a label drawn as a card label names an icon, a note, a tone
+test('a label drawn as a card label: its icon, its note and its tone kept, each a text', () => {
+	const note = id => ({ id, renderer: { type: 'card-note' }, position: { x: 0, y: 0 }, data: { title: id }, handles: [{ id: 'in', direction: 'in', anchor: { side: 'left' } }, { id: 'out', direction: 'out', anchor: { side: 'right' } }] });
+	const diagramOf = label => ({ version: 1, nodes: [note('a'), note('b')], connections: [{ id: 'l', source: { nodeId: 'a', handleId: 'out' }, target: { nodeId: 'b', handleId: 'in' }, label }] });
+	const label = diagramNormalize(diagramOf({ text: 'path', icon: 'log-in', note: 'the input', tone: 'violet' }), cardDiagramNodeRegistry).connections[0].label;
+	assert.deepEqual([label.text, label.icon, label.note, label.tone], ['path', 'log-in', 'the input', 'violet']);
+	assert.equal(labelIsCard(label), true);
+	assert.equal(labelIsCard({ text: 'path' }), false, 'words alone: the plain label');
+	assert.equal(labelCardToneOf({ text: 'x', note: 'y' }), 'slate');
+	assert.ok(CARD_ICON_BY_NAME['log-in'] && CARD_ICON_BY_NAME['log-out'], 'an input and an output have icons of their own');
+	assert.throws(() => diagramNormalize(diagramOf({ text: 'x', icon: 3 }), cardDiagramNodeRegistry), /label.icon is a text/);
+});
+
 // card-diagram-impl.md#a-container: a stack holds cards in place; they stay cards, it lays them out
 test('a container lays out the nodes it holds one under another, by its size mode', () => {
 	const noteOf = (id, extra = {}) => ({ id, renderer: { type: 'card-note' }, position: { x: 900, y: 900 }, size: { width: 200, height: 60 }, data: { title: id }, handles: [], ...extra });
@@ -564,3 +579,18 @@ test('a legend entry with a toggleKey shows or hides its kind: the keys in order
 	assert.throws(() => cardLegendNormalize({ groupList: [{ id: 'g', itemList: [{ id: 'a', label: 'A', line: { color: '#000' }, toggleKey: 3 }] }] }), /toggleKey/);
 });
 
+
+// the mark of the base series (CardMarkData.js): a thing at a glance, its shape said by its data
+test('card-mark: a mark of any thing, its handles drawn on the mark, its outline by the shape of its data', () => {
+	const markOf = (data, extra = {}) => ({ id: 'app', renderer: { type: 'card-mark' }, position: { x: 0, y: 0 }, data, handles: [{ id: 'out', direction: 'out', anchor: { side: 'bottom' } }, { id: 'in', direction: 'in', anchor: { side: 'left' } }], ...extra });
+	const node = diagramNormalize({ version: 1, nodes: [markOf({ title: 'The page', text: 'a browser', icon: 'dashboard', tone: 'blue', shape: 'circle' })], connections: [] }, cardDiagramNodeRegistry).nodes[0];
+	const { contract } = cardDiagramNodeRegistry.kindByType['card-mark'];
+	// a handle at the bottom stands under the words, the others on the mark
+	assert.deepEqual(node.handles.map((handle) => contract.anchorBodyDrawn[handle.anchor.side]), ['foot', 'mark']);
+	assert.equal(contract.anchorOutlineOf(node, 'mark'), 'ellipse');
+	assert.equal(contract.anchorOutlineOf({ data: { title: 'x' } }, 'mark'), 'rect');
+	assert.equal(contract.anchorOutlineOf({ data: { shape: 'cylinder' } }, 'mark'), 'cylinder');
+	assert.deepEqual((({ title, text, tone }) => ({ title, text, tone }))(contract.markContentGet(node.data)), { title: 'The page', text: 'a browser', tone: 'blue' });
+	assert.throws(() => diagramNormalize({ version: 1, nodes: [markOf({ title: 'x', shape: 'star' })], connections: [] }, cardDiagramNodeRegistry), /shape is one of tile, circle, cylinder/);
+	assert.throws(() => diagramNormalize({ version: 1, nodes: [markOf({ title: 'x', tone: 'pink' })], connections: [] }, cardDiagramNodeRegistry), /tone is one of/);
+});

@@ -691,6 +691,97 @@ export function routePolylineLengthGet(pointList) {
 export const labelLengthOf = (length, label) => (label?.distance !== undefined && label?.distance !== null
 	? Math.min(Math.max(0, Number(label.distance)), length) : length * (label?.position ?? 0.5));
 
+// how the words of a label are turned (label.orientation): 'horizontal', as every label was (the
+// default); 'along' the line where they stand, so a label on a vertical stretch reads down it, when
+// its words fit on the straight stretch there (else level: a label longer than a short line would
+// run into the cards at its ends); 'alongForce', along wherever it stands
+export const LABEL_ORIENTATION_LIST = ['horizontal', 'along', 'alongForce'];
+export const labelIsAlong = (label) => label?.orientation === 'along' || label?.orientation === 'alongForce';
+export const labelIsAlongForced = (label) => label?.orientation === 'alongForce';
+
+// the size of a label as the canvas draws it, before anything is drawn (CardDiagramSwitch.css
+// .doc-switch-edge-label: 12px of the sans-serif of the page, a little padding)
+const LABEL_HEIGHT = 22;
+const LABEL_PADDING = 18;
+const LABEL_LETTER_WIDE = 12;
+const LABEL_LETTER = 6.6;
+export function labelSizeEstimate(text) {
+	const width = [...String(text ?? '')].reduce((sum, letter) => sum + (letter.charCodeAt(0) > 0x2e7f ? LABEL_LETTER_WIDE : LABEL_LETTER), 0);
+	return { width: width + LABEL_PADDING, height: LABEL_HEIGHT };
+}
+
+// the room a label along its line keeps from where its stretch ends (a corner, the card at an end)
+export const LABEL_ALONG_AIR = 8;
+// whether words that long fit on a straight stretch ({ before, after }: how far it goes on from the
+// point each way): half their length and the air, both ways
+export const labelAlongFits = (stretch, length) => Math.min(stretch.before, stretch.after) >= length / 2 + LABEL_ALONG_AIR;
+
+// the angle a label along a line is turned by, in degrees, from the direction of the line there
+// (dx, dy): never upside down (-90 excluded, 90 included: a vertical stretch reads from top to
+// bottom whichever way the line runs), a direction within 2 degrees of an axis on it
+export function labelAngleOf(dx, dy) {
+	if (!dx && !dy) return 0;
+	let angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+	if (angle > 90) angle -= 180;
+	if (angle <= -90) angle += 180;
+	for (const axis of [-90, 0, 90]) if (Math.abs(angle - axis) < 2) angle = axis;
+	return angle === -90 ? 90 : Math.round(angle * 100) / 100;
+}
+
+// where the label of a line stands on a drawn path (an svg path, or anything answering
+// getTotalLength and getPointAtLength), and the angle its words are turned by (0 unless along)
+export function pathLabelPlaceOf(path, label) {
+	const length = path.getTotalLength();
+	const at = labelLengthOf(length, label);
+	const point = path.getPointAtLength(at);
+	if (!labelIsAlong(label) || !(length > 0)) return { x: point.x, y: point.y, angle: 0 };
+	const before = path.getPointAtLength(Math.max(0, at - 1.5));
+	const after = path.getPointAtLength(Math.min(length, at + 1.5));
+	const angle = labelAngleOf(after.x - before.x, after.y - before.y);
+	if (labelIsAlongForced(label)) return { x: point.x, y: point.y, angle };
+	// along when its words fit: the path straight for half their length and the air each way (a
+	// way as long as the distance it covers is straight), else level
+	const dx = after.x - before.x;
+	const dy = after.y - before.y;
+	const unit = Math.hypot(dx, dy) || 1;
+	const need = labelSizeEstimate(label.text).width / 2 + LABEL_ALONG_AIR;
+	const isStraightTo = (sign) => {
+		const end = at + sign * need;
+		if (end < 0 || end > length) return false;
+		const there = path.getPointAtLength(end);
+		return Math.hypot(there.x - (point.x + (sign * need * dx) / unit), there.y - (point.y + (sign * need * dy) / unit)) < 1;
+	};
+	return { x: point.x, y: point.y, angle: isStraightTo(-1) && isStraightTo(1) ? angle : 0 };
+}
+
+// how a label box is set on its point: centered on it, turned by its angle
+export const labelTransformOf = (angle) => `translate(-50%, -50%)${angle ? ` rotate(${angle}deg)` : ''}`;
+
+// the straight stretch of a polyline a part of its length stands on: its direction (dx, dy), and how
+// far it goes on from that point back toward the line's start (before) and on toward its end (after)
+export function routePolylineStretchAt(pointList, part) {
+	const total = routePolylineLengthGet(pointList);
+	let rest = total * part;
+	let index = 1;
+	for (; index < pointList.length; index += 1) {
+		const length = Math.hypot(pointList[index].x - pointList[index - 1].x, pointList[index].y - pointList[index - 1].y);
+		if (rest <= length && length > 0) break;
+		rest -= length;
+	}
+	if (index >= pointList.length) return { dx: 0, dy: 0, before: 0, after: 0 };
+	const directionOf = (at) => {
+		const length = Math.hypot(pointList[at].x - pointList[at - 1].x, pointList[at].y - pointList[at - 1].y);
+		return length > 0 ? { x: (pointList[at].x - pointList[at - 1].x) / length, y: (pointList[at].y - pointList[at - 1].y) / length, length } : null;
+	};
+	const here = directionOf(index);
+	const isSame = (other) => other && Math.abs(other.x - here.x) < 0.01 && Math.abs(other.y - here.y) < 0.01;
+	let before = rest;
+	for (let at = index - 1; at >= 1 && isSame(directionOf(at)); at -= 1) before += directionOf(at).length;
+	let after = here.length - rest;
+	for (let at = index + 1; at < pointList.length && isSame(directionOf(at)); at += 1) after += directionOf(at).length;
+	return { dx: here.x, dy: here.y, before, after };
+}
+
 // the point at a part of a line's length, as a label stands on it (label.position)
 export function routePolylinePointAt(pointList, part) {
 	let rest = routePolylineLengthGet(pointList) * part;

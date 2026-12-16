@@ -19,6 +19,14 @@ export const AWS_ICON_LIST = [
 	{ type: 'aws-log-group', file: 'Res_Amazon-CloudWatch_Logs_48.svg', isFramed: true },
 	{ type: 'aws-dynamodb-table', file: 'Arch_Amazon-DynamoDB_64.svg' },
 	{ type: 'aws-route-group', file: 'Res_Amazon-API-Gateway_Endpoint_48.svg', isFramed: true },
+	// the services drawn as a mark only (aws-node-registry.js: AWS_MARK_ONLY_LOOK_BY_TYPE)
+	{ type: 'aws-websocket-api', file: 'Arch_Amazon-API-Gateway_64.svg' },
+	{ type: 'aws-cloudfront-distribution', file: 'Arch_Amazon-CloudFront_64.svg' },
+	{ type: 'aws-route53-zone', file: 'Arch_Amazon-Route-53_64.svg' },
+	{ type: 'aws-ssm-parameter', file: 'Res_AWS-Systems-Manager_Parameter-Store_48.svg', isFramed: true },
+	{ type: 'aws-scheduler-schedule', file: 'Res_Amazon-EventBridge_Scheduler_48.svg', isFramed: true },
+	{ type: 'aws-sqs-queue', file: 'Arch_Amazon-Simple-Queue-Service_64.svg' },
+	{ type: 'aws-bedrock', file: 'Arch_Amazon-Bedrock_64.svg' },
 ];
 
 // the folder the icons are fetched into, beside this file

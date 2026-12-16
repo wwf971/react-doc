@@ -362,6 +362,10 @@ export function cardModelBuild(editor) {
 				set: value => change(() => (value === 'set' ? store.connectionLabelPositionSet(lineId, partNow) : store.connectionLabelPositionFree(lineId))) },
 			{ id: 'labelPosition', label: 'Position ratio', kind: 'number', value: isSet ? label.position ?? 0.5 : partNow, min: 0, max: 1, step: 0.01,
 				set: (value) => { const part = Number(value); return Number.isFinite(part) && change(() => store.connectionLabelPositionSet(lineId, part, { groupKey: `label-position:${lineId}` })); } },
+			// its words level, or turned to run along the line where they stand (down a vertical stretch):
+			// where they fit on the stretch there (else level), or always
+			{ id: 'labelOrientation', label: 'Words', kind: 'enum', value: ['along', 'alongForce'].includes(label.orientation) ? label.orientation : 'horizontal', values: ['horizontal', 'along', 'alongForce'], valueLabels: { horizontal: 'Level', along: 'Along the line, where they fit', alongForce: 'Along the line, always' },
+				set: value => change(() => store.connectionLabelOrientationSet(lineId, value)) },
 		];
 	};
 	const lineSectionList = lineConnection => {

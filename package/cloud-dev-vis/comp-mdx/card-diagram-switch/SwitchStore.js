@@ -4,12 +4,15 @@ import { makeAutoObservable, observable, runInAction } from 'mobx';
 import { applyNodeChanges } from '@xyflow/react';
 import { yamlParse } from '../../../../main/frontend/src/lib/yaml.js';
 import { DiagramERStore } from '../card-diagram/DiagramERStore.js';
+import { diagramArrangeApply } from '../card-diagram/DiagramArrange.js';
+import { diagramArrangerLanesDown } from '../card-diagram/DiagramArrangeLayers.js';
 import { diagramNormalize, diagramPlacesGet, nodeSizePlacedOf } from '../card-diagram/DiagramERData.js';
 import { diagramSceneSearch } from '../card-diagram/DiagramSearch.js';
 import { DiagramSearchStore } from '../card-diagram/DiagramSearchStore.js';
+import { SWITCH_FOCUS_PANEL_RESERVE, SWITCH_FOCUS_PANEL_RESERVE_FROM, switchFocusCardOf, switchFocusFrameOf, switchFocusLineOf } from './SwitchFocus.js';
 import {
 	SWITCH_EMBED_CHROME_HEIGHT, switchCameraBetween, switchCameraChildOf, switchCameraFit, switchCameraParentOf, switchEase, switchEmbedCardRectOf, switchEmbedMapBuild, switchMaskClipBuild, switchMorphBuild,
-	SWITCH_DEPTH_MAX_DEFAULT, switchMorphFrameAt, switchMorphStyleBuild, switchPathChain, switchPathChainFrom, switchPathHashRead, switchPathNormalize, switchPathParent, switchPathViewBuild, switchPathViewRead, switchPortalItemStyleBuild, switchPortalStyleBuild, switchRectUnion,
+	SWITCH_DEPTH_MAX_DEFAULT, switchMorphFrameAt, switchMorphStyleBuild, switchPathChain, switchPathChainFrom, switchPathHashRead, switchPathNormalize, switchPathParent, switchPathViewBuild, switchPathViewRead, switchPortalItemStyleBuild, switchPortalStyleBuild, switchRectUnion, switchRouteAnchorRectList,
 	switchRouteFind, switchStackItemLayout, switchStepSecondGet, switchPresentationBuild, switchStackHeightIsFull, switchStackPresentationBuild, switchViewDescGet, switchViewFrameIsHidden, switchViewHoverResolve, switchViewListCheck, switchViewListOf, switchViewResolve, switchViewSwitcherIsShown, SWITCH_TITLE_EDIT_ID, SWITCH_TITLE_HEIGHT } from './SwitchData.js';
 
 const SCENE_BOX_TYPE = 'scene-box';
@@ -81,6 +84,14 @@ export class SwitchStore {
 	// the scene being edited in place (sceneEditStart, the pencil of the bar): { path, status: editing |
 	// submitting | error, message, isDirty, token (one per session) }
 	sceneEdit = null;
+	// the focus chosen in each scene (path, a view named: SwitchFocus.js), the cards of focuses as measured, whether the
+	// panel listing them is folded, and the language the scene is read in (the words of the panel)
+	focusIdByPath = observable.map({}, { deep: false });
+	focusCardSizeByKey = observable.map({}, { deep: false });
+	isFocusPanelFolded = false;
+	// whether choosing a focus moves the camera to it (the reader's choice in the panel; off: the view stays where it is)
+	isFocusCameraFollowing = false;
+	language = '';
 
 	// cameraInitial: the camera of the scene it opens on (pathInitial), where a host had it last (the
 	// block drawn again after its editor: card-diagram-flexible-switch.md#editing-a-block-of-scenes);
@@ -132,11 +143,16 @@ export class SwitchStore {
 		// what the host of the viewport answers of the links that are no scene (config.linkOpen: another figure, a page
 		// of its own): set by the component, read on a click (linkOpenOutside)
 		this.hostLinkOpen = null;
+		// what the host of the viewport says can be done in a scene, or with a thing of it (config.commandListGet),
+		// beside what the provider says: set by the component, read when the reader asks (commandListOf)
+		this.hostCommandListGet = null;
+		// a focus chosen before its card was measured: its camera, once it is (focusCardMeasured)
+		this.focusCameraPending = '';
 		makeAutoObservable(this, {
-			cameraLive: false, animationStore: false, searchStore: false, pathScroll: false, history: false, isSeekBusy: false, seek: false, seekEnd: false, showAt: false, planRun: false, stepEnter: false, stepExit: false, pathSet: false, stepRun: false, registry: false, resolve: false, scope: false, entryByPath: false, sceneDescByPath: false, viewChosenByKey: false, cameraByPath: false, titleNodeByText: false, embedBodyByKey: false, stackElementByKey: false, stackScrollByKey: false, stackAreaByKey: false, stackItemByKey: false, itemInitial: false, maskElement: false, maskWorldElement: false, styleElement: false, viewportApi: false, hostLinkOpen: false,
+			cameraLive: false, animationStore: false, searchStore: false, pathScroll: false, history: false, isSeekBusy: false, seek: false, seekEnd: false, showAt: false, planRun: false, stepEnter: false, stepExit: false, pathSet: false, stepRun: false, registry: false, resolve: false, scope: false, entryByPath: false, sceneDescByPath: false, viewChosenByKey: false, cameraByPath: false, titleNodeByText: false, embedBodyByKey: false, stackElementByKey: false, stackScrollByKey: false, stackAreaByKey: false, stackItemByKey: false, itemInitial: false, maskElement: false, maskWorldElement: false, styleElement: false, viewportApi: false, hostLinkOpen: false, hostCommandListGet: false,
 			captureHintTimer: false, flowWaiterList: false, measureWaiterList: false, morph: false, step: false, providerVersion: false, sceneEditToken: false, runToken: false, stackScrollKeyByKey: false, stackHeightFullByKey: false, stackFullKeySet: false,
 			provider: observable.ref, nodeListFlow: observable.shallow, edgeListFlow: observable.shallow, plan: observable.ref, mask: observable.ref, box: observable.ref, embedHeld: observable.ref,
-			measurePathList: observable.ref, captureHint: observable.ref, command: observable.ref, sceneEdit: observable.ref,
+			measurePathList: observable.ref, captureHint: observable.ref, command: observable.ref, sceneEdit: observable.ref, focusIdByPath: false, focusCardSizeByKey: false, focusCameraPending: false,
 		}, { autoBind: true });
 		this.providerSet(provider, pathInitial);
 		// the camera handed over is the reader's own of the scene it opens on, painted from the first frame
@@ -328,7 +344,8 @@ export class SwitchStore {
 
 	// a box written in the scene's description is a bounding box node of the diagram,
 	// the one form the rest of the layer reads
-	entrySourceLoad(entry) {
+	// isMeasuredKept: the same cards, their lines routed again (entryRouteMeasured): what was measured of them holds
+	entrySourceLoad(entry, isMeasuredKept = false) {
 		const { diagram, box } = entry.desc;
 		// a stack at full height is a node as tall as what it holds
 		const nodes = (diagram.nodes ?? []).map((node) => (node.renderer?.type === SCENE_STACK_TYPE && this.stackHeightIsFullOf(entry.path, node) ? { ...node, size: { ...node.size, height: 'auto' } } : node));
@@ -337,7 +354,42 @@ export class SwitchStore {
 		}
 		// a provider may give its lines one style object, its nodes one renderer: each is written out
 		// where it stands. JSON, not YAML: a scene of thousands of entries is read in milliseconds
-		entry.canvas.sourceLoad(JSON.stringify({ version: 1, ...diagram, nodes }));
+		entry.canvas.sourceLoad(JSON.stringify({ version: 1, ...diagram, nodes }), isMeasuredKept);
+	}
+
+	// a scene a provider laid out from an estimate of its cards (routeWhenMeasured: the options of the
+	// arranger lanes-down) has its lines routed again once every card is measured: the cards stay
+	// where they are, the lines keep the room they were given from where the cards really end, so a
+	// card drawn taller or shorter than its estimate brings no line onto another. Again when a size
+	// changes; a scene measured as it was is left alone
+	entryRouteMeasured(entry) {
+		const option = entry.desc?.routeWhenMeasured;
+		if (!option || entry.desc.error || !this.isEntryMeasured(entry)) return;
+		const diagram = entry.desc.diagram;
+		const sizeOf = (node) => {
+			const measured = entry.canvas.measurements[node.id];
+			const size = node.size ?? {};
+			if (!measured || (typeof size.width === 'number' && typeof size.height === 'number')) return null;
+			return { width: typeof size.width === 'number' ? size.width : Math.round(measured.width), height: typeof size.height === 'number' ? size.height : Math.round(measured.height) };
+		};
+		const sizeById = new Map((diagram.nodes ?? []).map((node) => [node.id, sizeOf(node)]).filter(([, size]) => size));
+		const signature = JSON.stringify([...sizeById]);
+		if (entry.routeMeasuredSignature === signature) return;
+		entry.routeMeasuredSignature = signature;
+		try {
+			const nodes = (diagram.nodes ?? []).map((node) => (sizeById.has(node.id) ? { ...node, size: sizeById.get(node.id) } : node));
+			const routed = diagramArrangeApply({ version: 1, ...diagram, nodes }, diagramArrangerLanesDown, { registry: this.registry, ...option }).diagram;
+			const routeById = new Map(routed.connections.map((connection) => [connection.id, connection]));
+			const connections = (diagram.connections ?? []).map((connection) => {
+				const done = routeById.get(connection.id);
+				return done ? { ...connection, route: done.route, ...(done.label ? { label: done.label } : {}) } : connection;
+			});
+			entry.desc = { ...entry.desc, diagram: { ...diagram, connections } };
+			this.entrySourceLoad(entry, true);
+			if (entry.path === this.pathFlow && !this.plan) this.flowRefresh(entry.path);
+		} catch {
+			// the lines stay as the provider routed them
+		}
 	}
 
 	graphNodeListOf(entry) {
@@ -415,6 +467,7 @@ export class SwitchStore {
 		const previous = entry.canvas.measurements[nodeId];
 		if (previous && Math.abs(previous.width - size.width) < 0.5 && Math.abs(previous.height - size.height) < 0.5) return;
 		entry.canvas.measurementSet(nodeId, size);
+		this.entryRouteMeasured(entry);
 		this.measureVersion += 1;
 		this.measureWaiterCheck();
 		// a background around cards on the canvas follows them as they are measured, and so does
@@ -492,7 +545,12 @@ export class SwitchStore {
 		const rectOf = (node) => ({ ...positions.get(node.id), ...this.nodeSizeOf(entry, node) });
 		const boxNode = region ? nodes.find((node) => node.renderer.type === SCENE_BOX_TYPE && node.id === region) : nodes.find((node) => node.renderer.type === SCENE_BOX_TYPE);
 		if (boxNode) return rectOf(boxNode);
-		return switchRectUnion(nodes.filter((node) => node.renderer.type !== SCENE_BOX_TYPE).map(rectOf)) ?? { x: 0, y: 0, width: 100, height: 100 };
+		// the cards, and the anchors a line is led through past them (with room for a label there)
+		const nodeById = new Map(nodes.map((node) => [node.id, node]));
+		const anchorRectList = switchRouteAnchorRectList(entry.canvas.graph.connections,
+			(nodeId) => (nodeById.has(nodeId) && positions.get(nodeId) ? rectOf(nodeById.get(nodeId)) : null),
+			(nodeId, handleId) => nodeById.get(nodeId)?.handles?.find((handle) => handle.id === handleId)?.anchor?.side ?? null);
+		return switchRectUnion([...nodes.filter((node) => node.renderer.type !== SCENE_BOX_TYPE).map(rectOf), ...anchorRectList]) ?? { x: 0, y: 0, width: 100, height: 100 };
 	}
 
 	// whether the box of a scene is one somebody chose: then an embedding shows that part
@@ -502,7 +560,15 @@ export class SwitchStore {
 	}
 
 	cameraDefaultGet(path) {
-		return switchCameraFit(this.sceneBoxFocusedGet(path), this.box ?? { width: 800, height: 600 });
+		return switchCameraFit(this.sceneBoxFocusedGet(path), this.cameraFitBoxGet(path));
+	}
+
+	// what a camera of a scene fits into: the viewport, less the strip its panel of focuses keeps at the right (the panel
+	// open, the viewport wide enough to spare it)
+	cameraFitBoxGet(path) {
+		const box = this.box ?? { width: 800, height: 600 };
+		const isReserved = !this.isFocusPanelFolded && box.width >= SWITCH_FOCUS_PANEL_RESERVE_FROM && this.focusListOf(path).length > 0;
+		return isReserved ? { width: box.width - SWITCH_FOCUS_PANEL_RESERVE, height: box.height } : box;
 	}
 
 	cameraOf(path) {
@@ -831,15 +897,19 @@ export class SwitchStore {
 	// ---------- the commands of a scene ----------
 
 	// what a reader can do in the scene shown, or with a card or a line of it, as the provider says
-	// (provider.commandListGet(path, target): card-diagram-flexible-switch.md#commands): the
-	// panel of the commands, at point (in the canvas box, px). target: { kind: canvas | node |
-	// line, node?, connection?, position (on the canvas) }. Nothing to do there: nothing opens
-	// the provider answers a list of commands, or { heading?, placeholder?, list }: the words of the panel
-	// the path given is the scene's, its view in target.view
+	// (provider.commandListGet(path, target): card-diagram-flexible-switch.md#commands), and after it what
+	// the host of the viewport says (config.commandListGet, the same call): the panel of the commands, at
+	// point (in the canvas box, px). target: { kind: canvas | node | line, node?, connection?, position (on
+	// the canvas) }. Nothing to do there: nothing opens
+	// each answers a list of commands, or { heading?, placeholder?, list }: the words of the panel (the
+	// provider's first). the path given is the scene's, its view in target.view
 	commandListOf(target) {
 		const { path, view } = switchPathViewRead(this.pathCurrent);
-		const answer = this.plan || !this.provider?.commandListGet ? null : this.provider.commandListGet(path, { ...target, view: view ?? '' });
-		return Array.isArray(answer) ? { list: answer } : { list: answer?.list ?? [], heading: answer?.heading, placeholder: answer?.placeholder };
+		const asked = { ...target, view: view ?? '' };
+		const read = (answer) => (Array.isArray(answer) ? { list: answer } : { list: answer?.list ?? [], heading: answer?.heading, placeholder: answer?.placeholder });
+		const provider = read(this.plan || !this.provider?.commandListGet ? null : this.provider.commandListGet(path, asked));
+		const host = read(this.plan || !this.hostCommandListGet ? null : this.hostCommandListGet(path, asked));
+		return { list: [...provider.list, ...host.list], heading: provider.heading ?? host.heading, placeholder: provider.placeholder ?? host.placeholder };
 	}
 
 	// target.actionId: the panel opened in the state of that command (a link command:{id})
@@ -1119,7 +1189,108 @@ export class SwitchStore {
 
 	// a state of an animation showing a region of its scene
 	boxCameraGet(path, region) {
-		return switchCameraFit(region ? this.sceneBoxGet(path, region) : this.sceneBoxFocusedGet(path), this.box ?? { width: 800, height: 600 });
+		return switchCameraFit(region ? this.sceneBoxGet(path, region) : this.sceneBoxFocusedGet(path), this.cameraFitBoxGet(path));
+	}
+
+	// ---------- the focuses of a scene (SwitchFocus.js) ----------
+
+	// the focuses of what a path shows: those of its view, else of its scene
+	focusListOf(pathInput = this.pathCurrent) {
+		const { path: scene, view } = switchPathViewRead(this.pathResolved(pathInput));
+		const desc = this.sceneDescGet(scene);
+		if (!desc || desc.error) return [];
+		const viewDesc = view ? desc.viewList?.find((item) => item.id === view) : null;
+		return viewDesc?.focusList ?? desc.focusList ?? [];
+	}
+
+	// the focus chosen where a path is, or null
+	focusOf(pathInput = this.pathCurrent) {
+		const path = this.pathResolved(pathInput);
+		const id = this.focusIdByPath.get(path);
+		return id ? this.focusListOf(path).find((focus) => focus.id === id) ?? null : null;
+	}
+
+	// the frame of a focus, its card and the line between them, as the scene is placed now:
+	// { frame, card, line, missingList }, frame null when none of its nodes is in the scene
+	focusGeometryOf(pathInput, focus) {
+		void this.measureVersion;
+		const path = this.pathResolved(pathInput);
+		const entry = this.entryGet(path);
+		const nodeList = entry?.canvas.graph?.nodes ?? [];
+		const positions = entry ? this.entryPositionsGet(entry) : new Map();
+		const rectOf = (nodeId) => {
+			const node = nodeList.find((item) => item.id === nodeId);
+			const position = node && positions.get(node.id);
+			return position ? { ...position, ...this.nodeSizeOf(entry, node) } : null;
+		};
+		const { frame, missingList } = switchFocusFrameOf(focus, rectOf);
+		if (!frame) return { frame: null, card: null, line: null, missingList };
+		const card = switchFocusCardOf(focus, frame, this.focusCardSizeByKey.get(`${path}|${focus.id}`)?.height);
+		return { frame, card, line: switchFocusLineOf(frame, card), missingList };
+	}
+
+	// the camera showing a focus: its frame and its card, in the part of the viewport the panel leaves
+	focusCameraGet(pathInput, focus) {
+		const { frame, card } = this.focusGeometryOf(pathInput, focus);
+		if (!frame) return this.cameraDefaultGet(this.pathResolved(pathInput));
+		return switchCameraFit(switchRectUnion([frame, card]), this.cameraFitBoxGet(pathInput), { zoomMax: 1.1, padding: 0.09 });
+	}
+
+	// a focus chosen in the scene shown (null: none, the whole scene again): framed, its card beside it. Where the reader
+	// asked the view to follow (isFocusCameraFollowing), the camera glides to show the two (or the whole scene); else the
+	// view stays where it is. A card not measured yet is shown once it is (focusCardMeasured)
+	focusSet(id) {
+		const path = this.pathCurrent;
+		const focus = id ? this.focusListOf(path).find((item) => item.id === id) : null;
+		if (focus) this.focusIdByPath.set(path, focus.id);
+		else this.focusIdByPath.delete(path);
+		this.focusCameraPending = '';
+		if (!this.isFocusCameraFollowing) return Promise.resolve(true);
+		return this.focusCameraGo(path);
+	}
+
+	// the camera to the focus of a path (its frame and its card), or to the whole scene where none is chosen
+	focusCameraGo(path = this.pathCurrent) {
+		const focus = this.focusOf(path);
+		this.cameraByPath.delete(path);
+		if (!focus) return this.planRun([{ type: 'camera', path, cameraTo: this.cameraDefaultGet(path) }], path);
+		if (!this.focusCardSizeByKey.has(`${path}|${focus.id}`)) {
+			this.focusCameraPending = `${path}|${focus.id}`;
+			return Promise.resolve(true);
+		}
+		return this.planRun([{ type: 'camera', path, cameraTo: this.focusCameraGet(path, focus) }], path);
+	}
+
+	// whether choosing a focus moves the view to it; turned on with a focus chosen, the view goes there now
+	focusCameraFollowSet(isOn) {
+		this.isFocusCameraFollowing = Boolean(isOn);
+		if (this.isFocusCameraFollowing && this.focusOf(this.pathCurrent)) void this.focusCameraGo(this.pathCurrent);
+	}
+
+	// the size of the card of a focus as drawn: where it stands follows it, and the camera of a focus just chosen goes
+	focusCardMeasured(path, id, size) {
+		const key = `${path}|${id}`;
+		const before = this.focusCardSizeByKey.get(key);
+		if (!before || Math.abs(before.width - size.width) > 0.5 || Math.abs(before.height - size.height) > 0.5) this.focusCardSizeByKey.set(key, size);
+		if (this.focusCameraPending !== key || path !== this.pathCurrent) return;
+		this.focusCameraPending = '';
+		const focus = this.focusOf(path);
+		if (focus) void this.planRun([{ type: 'camera', path, cameraTo: this.focusCameraGet(path, focus) }], path);
+	}
+
+	// the panel of focuses folded or open: the scene takes the strip the panel kept, or leaves it, where the reader did
+	// not move the camera
+	focusPanelFoldSet(isFolded) {
+		this.isFocusPanelFolded = Boolean(isFolded);
+		const path = this.pathCurrent;
+		if (this.cameraByPath.has(path) || !this.isCameraReady) return;
+		const focus = this.isFocusCameraFollowing ? this.focusOf(path) : null;
+		void this.planRun([{ type: 'camera', path, cameraTo: focus ? this.focusCameraGet(path, focus) : this.cameraDefaultGet(path) }], path);
+	}
+
+	// the language the scene is read in, as the block shows its words: the words of the panel follow it
+	languageSet(language) {
+		this.language = String(language ?? '');
 	}
 
 	styleWrite(text) {

@@ -110,7 +110,13 @@
 }
 button.doc-switch-edge-label { pointer-events: all; cursor: pointer; }
 .doc-switch-edge-label.is-hoverable { pointer-events: all; }
-.doc-switch-edge-label.is-hoverable:hover, .doc-switch-edge-label.is-hoverable.is-line-hovered { border-color: color-mix(in srgb, var(--color-fd-foreground) 35%, var(--color-fd-border)); color: var(--color-fd-foreground); }
+/* the pointer on a line or on its label: the label marked in the line's own color, as the line is (a band along it) */
+.doc-switch-edge-label.is-hoverable:hover, .doc-switch-edge-label.is-hoverable.is-line-hovered {
+	border-color: var(--doc-switch-line-color, var(--color-fd-foreground));
+	background: color-mix(in srgb, var(--doc-switch-line-color, var(--color-fd-foreground)) 16%, var(--color-fd-background));
+	box-shadow: 0 0 0 1px var(--doc-switch-line-color, var(--color-fd-foreground));
+	color: var(--color-fd-foreground);
+}
 button.doc-switch-edge-label:hover, button.doc-switch-edge-label.is-line-hovered { background: #6d28d9; color: #fff; }
 /* a line answers the pointer, though it cannot be selected on a canvas that only reads */
 .doc-switch-flow .react-flow__edge.inactive { pointer-events: visibleStroke; }
@@ -395,3 +401,76 @@ button.doc-switch-edge-label:hover, button.doc-switch-edge-label.is-line-hovered
 /* the tree of scenes: the keys of the panel's history are taken in it */
 .doc-switch-scene-tree { display: flex; min-width: 0; min-height: 0; }
 .doc-switch-scene-tree > .doc-vis-tree { flex: 1 1 auto; min-width: 0; overflow: auto; }
+
+/* the focus of a scene (SwitchFocusLayer.jsx): the part chosen framed in red, its card beside it, a line between them,
+   drawn in the world of the canvas; the panel choosing it over the canvas at its right */
+.doc-switch-focus-veil, .doc-switch-focus-frame, .doc-switch-focus-line, .doc-switch-focus-card { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.doc-switch-focus-veil { overflow: visible; pointer-events: none; }
+.doc-switch-focus-veil > rect { fill: color-mix(in srgb, var(--color-fd-background) 58%, transparent); }
+.doc-switch-focus-frame { box-sizing: border-box; border: 2.5px solid #dc2626; border-radius: 10px; box-shadow: 0 0 0 4px rgb(220 38 38 / 12%); pointer-events: none; }
+.doc-switch-focus-line { overflow: visible; pointer-events: none; }
+.doc-switch-focus-line line { stroke: #dc2626; stroke-width: 2; }
+.doc-switch-focus-line circle { fill: #dc2626; }
+.doc-switch-focus-card {
+	box-sizing: border-box;
+	padding: 12px 14px 13px;
+	border: 1.5px solid #dc2626;
+	border-radius: 10px;
+	background: var(--color-fd-background);
+	box-shadow: 0 6px 20px rgb(15 23 42 / 14%);
+	color: var(--color-fd-foreground);
+	font-family: ui-sans-serif, system-ui, sans-serif;
+	font-size: 13px;
+	line-height: 1.5;
+	cursor: text;
+	user-select: text;
+	pointer-events: auto;
+}
+.doc-switch-focus-card-title { margin: 0 0 6px; color: #b91c1c; font-size: 15px; font-weight: 700; line-height: 1.3; }
+.dark .doc-switch-focus-card-title { color: #f87171; }
+.doc-switch-focus-card-text { margin: 0 0 6px; }
+.doc-switch-focus-card-rows { display: grid; margin-top: 8px; border-top: 1px solid var(--color-fd-border); }
+.doc-switch-focus-card-row { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--color-fd-border); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.doc-switch-focus-card-row.is-head { color: var(--color-fd-muted-foreground); font-size: 11px; font-weight: 700; }
+.doc-switch-focus-card-key { font-variant-numeric: tabular-nums; font-weight: 600; }
+.doc-switch-focus-card-missing { margin: 6px 0 0; color: #b91c1c; font-size: 12px; }
+
+.doc-switch-focus-panel {
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	z-index: 7;
+	box-sizing: border-box;
+	width: 220px;
+	max-height: calc(100% - 24px);
+	overflow: auto;
+	padding: 4px;
+	border: 1px solid var(--color-fd-border);
+	border-radius: 0.5rem;
+	background: var(--color-fd-background);
+	box-shadow: 0 1px 4px rgb(15 23 42 / 8%);
+	font-family: ui-sans-serif, system-ui, sans-serif;
+}
+.doc-switch-focus-panel.is-folded { width: auto; }
+.doc-switch-focus-panel-head { display: flex; align-items: center; gap: 0.35rem; width: 100%; padding: 4px 6px; border: 0; border-radius: 0.35rem; background: none; color: var(--color-fd-muted-foreground); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.doc-switch-focus-panel-head > span { flex: 1; text-align: left; }
+.doc-switch-focus-panel-head:hover { background: color-mix(in srgb, var(--color-fd-foreground) 6%, transparent); }
+.doc-switch-focus-panel-follow { display: flex; align-items: center; gap: 0.4rem; margin: 2px 0 4px; padding: 4px 8px 6px; border-bottom: 1px solid var(--color-fd-border); color: var(--color-fd-muted-foreground); font-size: 12px; line-height: 1.3; cursor: pointer; }
+.doc-switch-focus-panel-follow > input { width: 13px; height: 13px; margin: 0; flex: none; cursor: pointer; accent-color: #dc2626; }
+.doc-switch-focus-panel-list { display: grid; gap: 1px; margin: 2px 0 0; padding: 0; list-style: none; }
+.doc-switch-focus-panel-item { display: block; width: 100%; padding: 5px 8px 5px 10px; border: 0; border-left: 3px solid transparent; border-radius: 0.3rem; background: none; color: var(--color-fd-foreground); font: inherit; font-size: 12.5px; line-height: 1.35; text-align: left; cursor: pointer; }
+.doc-switch-focus-panel-item:hover { background: color-mix(in srgb, var(--color-fd-foreground) 6%, transparent); }
+.doc-switch-focus-panel-item.is-none { color: var(--color-fd-muted-foreground); }
+.doc-switch-focus-panel-item[aria-pressed='true'] { border-left-color: #dc2626; background: rgb(220 38 38 / 9%); color: #b91c1c; font-weight: 600; }
+.dark .doc-switch-focus-panel-item[aria-pressed='true'] { color: #fca5a5; }
+/* a search bar at the top right of the viewport: the panel under it */
+.doc-switch-viewport:has(.doc-diagram-search-bar) .doc-switch-focus-panel { top: 60px; }
+
+/* the language the scene is read in, in the bar (CardDiagramSwitch.jsx) */
+.doc-switch-language { display: inline-flex; align-items: center; margin-right: 0.25rem; }
+/* the page's segmented control, in the look the page gives it beside its documents (DocPageToc.css) */
+.doc-switch-language-segments { width: max-content; min-height: 1.85rem; background: var(--color-fd-muted); font-size: 12px; }
+.doc-switch-language-segments .segmented-control-segment.is-unselected { color: var(--color-fd-muted-foreground); }
+.doc-switch-language-buttons { display: inline-flex; padding: 2px; border: 1px solid var(--color-fd-border); border-radius: 0.4rem; }
+.doc-switch-language-buttons > button { padding: 1px 8px; border: 0; border-radius: 0.3rem; background: none; color: var(--color-fd-muted-foreground); font: inherit; font-size: 12px; cursor: pointer; }
+.doc-switch-language-buttons > button[aria-pressed='true'] { background: color-mix(in srgb, var(--color-fd-foreground) 10%, transparent); color: var(--color-fd-foreground); font-weight: 600; }

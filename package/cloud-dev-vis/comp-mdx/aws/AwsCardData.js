@@ -11,8 +11,10 @@ import { cardViewNormalize, cardViewSourceOf } from '../card-diagram/TableCardDa
 //   aws-database      DynamoDB                                   magenta
 //   aws-storage       S3                                         green
 //   aws-security      IAM, Cognito                               red
-//   aws-management    CloudWatch                                 pink
-export const AWS_FAMILY_LIST = ['aws-network', 'aws-compute', 'aws-database', 'aws-storage', 'aws-security', 'aws-management'];
+//   aws-management    CloudWatch, Systems Manager                pink
+//   aws-integration   EventBridge, SQS                           pink
+//   aws-ai            Bedrock                                    teal
+export const AWS_FAMILY_LIST = ['aws-network', 'aws-compute', 'aws-database', 'aws-storage', 'aws-security', 'aws-management', 'aws-integration', 'aws-ai'];
 
 const sideAllList = ['left', 'right', 'top', 'bottom'];
 

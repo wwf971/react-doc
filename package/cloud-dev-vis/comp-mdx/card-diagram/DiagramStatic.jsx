@@ -3,7 +3,8 @@ import { observer } from 'mobx-react-lite';
 import { DiagramNodeContent, DiagramRenderContext, connectionPathBuild, handlePointMeasure, useDiagramSearchMark } from './DiagramRender.jsx';
 import { nodeStyleVarsOf } from './DiagramNodeStyle.js';
 import { containClipStyleOf, diagramNormalize, diagramPlacesGet, endpointIsDangling, handleAnchorDrawnOf, nodeSizePlacedOf } from './DiagramERData.js';
-import { labelLengthOf, routePathPolylineGet } from './DiagramRoute.js';
+import { labelLengthOf, labelTransformOf, pathLabelPlaceOf, routePathPolylineGet } from './DiagramRoute.js';
+import { EdgeLabelCard, labelCardClassOf, labelCardToneOf, labelIsCard } from './EdgeLabelCard.jsx';
 import { DiagramPinLayer } from './DiagramPinLayer.jsx';
 import { useNodeOverflowWatch } from './DiagramNodeOverflow.js';
 import { depthKeyOfNode, depthLineLevelListGet, depthZIndexTopGet, diagramDepthZIndexMapOf } from './DiagramDepth.js';
@@ -42,6 +43,13 @@ export function pathLabelPointAt(d, label) {
 	const path = pathElement();
 	path.setAttribute('d', d);
 	return path.getPointAtLength(labelLengthOf(path.getTotalLength(), label));
+}
+
+// the same, with the angle its words are turned by (label.orientation along: the line's there)
+export function pathLabelPlaceAt(d, label) {
+	const path = pathElement();
+	path.setAttribute('d', d);
+	return pathLabelPlaceOf(path, label);
 }
 
 export const DiagramStaticNode = observer(function DiagramStaticNode({ id, node, position, config, registry, onGeometry, zIndex, clip = null, className = 'doc-diagram-static-node' }) {
@@ -132,10 +140,10 @@ export function DiagramStaticLineLayers({ lineList, zIndexByKey, markerId, class
 // zIndex: over what it stands (the words of the lines stay over every card: above the highest depth)
 export const DiagramStaticLabel = observer(function DiagramStaticLabel({ connection, source, target, zIndex, className = 'doc-diagram-static-label' }) {
 	const searchState = useDiagramSearchMark('').lineStateOf(connection.id);
-	const point = useMemo(() => {
-		return pathLabelPointAt(connectionPathBuild(connection, diagramStaticEndsOf(source, target)), connection.label);
+	const place = useMemo(() => {
+		return pathLabelPlaceAt(connectionPathBuild(connection, diagramStaticEndsOf(source, target)), connection.label);
 	}, [connection, source, target]);
-	return <div className={`${className}${connection.link ? ' is-link' : ''}`} data-search={searchState ?? undefined} style={{ transform: `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`, zIndex: zIndex || undefined }}>{connection.label.text}</div>;
+	return <div className={`${className}${connection.link ? ' is-link' : ''}${labelCardClassOf(connection.label)}`} data-tone={labelCardToneOf(connection.label)} data-search={searchState ?? undefined} style={{ transform: `translate(${place.x}px, ${place.y}px) ${labelTransformOf(place.angle)}`, zIndex: zIndex || undefined }}>{labelIsCard(connection.label) ? <EdgeLabelCard label={connection.label}>{connection.label.text}</EdgeLabelCard> : connection.label.text}</div>;
 });
 
 // A whole diagram, still.

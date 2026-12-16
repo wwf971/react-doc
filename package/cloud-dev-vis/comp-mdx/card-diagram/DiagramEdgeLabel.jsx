@@ -10,6 +10,8 @@ import { CellValue } from '../../../../main/comp-doc/cell/CellValue.jsx';
 import { EditButtonGroup } from '../../../../main/comp-doc/edit/EditButtonGroup.jsx';
 import { cardIconToken } from './CardIconToken.jsx';
 import { selectKeyOfConnection } from './DiagramSelect.js';
+import { labelTransformOf } from './DiagramRoute.js';
+import { EdgeLabelCard, labelCardClassOf, labelCardToneOf, labelIsCard } from './EdgeLabelCard.jsx';
 
 // The label of a line on the canvas (card-diagram-impl.md#the-label-of-a-line), html over the lines at
 // its place along the line (point, in the coordinates of the diagram), the same drawing read and
@@ -33,7 +35,11 @@ import { selectKeyOfConnection } from './DiagramSelect.js';
 // A right-click on it is a right-click on the line (its menu adds or takes away the label, frees its
 // position). Nothing of it is typed or moved where the structure of the draft is given.
 //
-// props: { connectionId, connection (normalized: label, hasLabel), point, editor, config, isSelected,
+// Its words run along the line where it stands when the label says so (label.orientation: along; the
+// point carries the angle): read so, and edited so until the line is selected, its words opened or
+// it is dragged, when they stand level to be typed and moved.
+//
+// props: { connectionId, connection (normalized: label, hasLabel), point ({ x, y, angle? }), editor, config, isSelected,
 //   searchState, labelPartGet() (its part of the line drawn now), labelPlaceOf(point, step) ({ part,
 //   point } of the line nearest to a point of the diagram) }
 export const DiagramEdgeLabel = observer(function DiagramEdgeLabel({ connectionId, connection, point, editor, config, isSelected, searchState, labelPartGet, labelPlaceOf }) {
@@ -46,9 +52,11 @@ export const DiagramEdgeLabel = observer(function DiagramEdgeLabel({ connectionI
 	// a line of a kind a legend shows or hides (legendKey): its label hidden with it
 	const legendClass = legendKeyClassOf(connection?.legendKey);
 	if (!point) return null;
-	if (!isEditable) return text ? <EdgeLabelRenderer><DiagramEdgeLabelRead connectionId={connectionId} text={text} point={point} config={config} searchState={searchState} isSelected={isSelected} legendClass={legendClass} /></EdgeLabelRenderer> : null;
+	// drawn as a card label (its icon, a line under its words: EdgeLabelCard.jsx), read and edited alike
+	const look = isEditable ? raw?.label : connection.label;
+	if (!isEditable) return text ? <EdgeLabelRenderer><DiagramEdgeLabelRead connectionId={connectionId} text={text} look={look} point={point} config={config} searchState={searchState} isSelected={isSelected} legendClass={legendClass} /></EdgeLabelRenderer> : null;
 	if (!hasLabel && !isSelected) return null;
-	return <EdgeLabelRenderer><DiagramEdgeLabelEdit connectionId={connectionId} legendClass={legendClass} hasLabel={hasLabel} isPositionSet={raw?.label?.isPositionSet === true} text={text} point={point} editor={editor} config={config} isSelected={isSelected} searchState={searchState} labelPartGet={labelPartGet} labelPlaceOf={labelPlaceOf} /></EdgeLabelRenderer>;
+	return <EdgeLabelRenderer><DiagramEdgeLabelEdit connectionId={connectionId} look={look} legendClass={legendClass} hasLabel={hasLabel} isPositionSet={raw?.label?.isPositionSet === true} text={text} point={point} editor={editor} config={config} isSelected={isSelected} searchState={searchState} labelPartGet={labelPartGet} labelPlaceOf={labelPlaceOf} /></EdgeLabelRenderer>;
 });
 
 const placeStyleOf = point => ({ transform: `translate(${point.x}px, ${point.y}px)` });
@@ -60,16 +68,17 @@ function useLabelCell(config) {
 	return useCell({ tokenList: [cardIconToken], tokenIdList: [], isStyled: false, config });
 }
 
-const DiagramEdgeLabelRead = observer(function DiagramEdgeLabelRead({ connectionId, text, point, config, searchState, isSelected, legendClass = '' }) {
+const DiagramEdgeLabelRead = observer(function DiagramEdgeLabelRead({ connectionId, text, look, point, config, searchState, isSelected, legendClass = '' }) {
 	const cell = useLabelCell(config);
+	const words = <span className="doc-vis-edge-label-text"><CellValue cell={cell} text={text} /></span>;
 	return <div className={`doc-vis-edge-label-at${legendClass ? ` ${legendClass}` : ''}`} style={placeStyleOf(point)}>
-		<div className={`doc-vis-edge-label${isSelected ? ' is-selected' : ''}`} data-edge-id={connectionId} data-search={searchState ?? undefined}>
-			<span className="doc-vis-edge-label-text"><CellValue cell={cell} text={text} /></span>
+		<div className={`doc-vis-edge-label${isSelected ? ' is-selected' : ''}${labelCardClassOf(look)}`} data-tone={labelCardToneOf(look)} data-edge-id={connectionId} data-search={searchState ?? undefined} style={point.angle ? { transform: labelTransformOf(point.angle) } : undefined}>
+			{labelIsCard(look) ? <EdgeLabelCard label={look}>{words}</EdgeLabelCard> : words}
 		</div>
 	</div>;
 });
 
-const DiagramEdgeLabelEdit = observer(function DiagramEdgeLabelEdit({ connectionId, legendClass = '', hasLabel, isPositionSet, text, point, editor, config, isSelected, searchState, labelPartGet, labelPlaceOf }) {
+const DiagramEdgeLabelEdit = observer(function DiagramEdgeLabelEdit({ connectionId, look, legendClass = '', hasLabel, isPositionSet, text, point, editor, config, isSelected, searchState, labelPartGet, labelPlaceOf }) {
 	const cell = useLabelCell(config);
 	const cellStore = useContext(StoreContext)?.cellStore;
 	const { screenToFlowPosition } = useReactFlow();
@@ -150,10 +159,13 @@ const DiagramEdgeLabelEdit = observer(function DiagramEdgeLabelEdit({ connection
 		: { id: 'position', Icon: LockOpen, isPressed: false, title: 'Its position is free: an arranger may place it. Click to set it where it stands (or drag the label along the line)', act: () => editor.change(() => store.connectionLabelPositionSet(connectionId, labelPartGet?.() ?? 0.5)) };
 	const pointDrawn = drag ? drag.point : point;
 	return <div className={`doc-vis-edge-label-at${isSelected || drag ? ' is-selected' : ''}${legendClass ? ` ${legendClass}` : ''}`} style={placeStyleOf(pointDrawn)}>
-		<div className={`doc-vis-edge-label is-editable nodrag nopan${text ? '' : ' is-empty'}${isSelected ? ' is-selected' : ''}${drag && !drag.isDropped ? ' is-dragged' : ''}`} data-edge-id={connectionId} data-search={searchState ?? undefined}
+		<div className={`doc-vis-edge-label is-editable nodrag nopan${text ? '' : ' is-empty'}${isSelected ? ' is-selected' : ''}${drag && !drag.isDropped ? ' is-dragged' : ''}${labelCardClassOf(look)}`} data-tone={labelCardToneOf(look)} data-edge-id={connectionId} data-search={searchState ?? undefined}
+			style={point.angle && !isSelected && !isOpen && !drag ? { transform: labelTransformOf(point.angle) } : undefined}
 			title={isOpen ? undefined : 'Click to type its words; drag it along the line to set its position'}
 			onClickCapture={clickCapture} onContextMenu={contextOpen} {...pressHandlers}>
-			<CellField as="span" className="doc-vis-edge-label-text" cell={cell} value={text} isEditable onCommit={commit} fieldKey={fieldKey} ariaLabel="The label of the line" placeholder="Label" />
+			{labelIsCard(look)
+				? <EdgeLabelCard label={look}><CellField as="span" className="doc-vis-edge-label-text" cell={cell} value={text} isEditable onCommit={commit} fieldKey={fieldKey} ariaLabel="The label of the line" placeholder="Label" /></EdgeLabelCard>
+				: <CellField as="span" className="doc-vis-edge-label-text" cell={cell} value={text} isEditable onCommit={commit} fieldKey={fieldKey} ariaLabel="The label of the line" placeholder="Label" />}
 			{isSelected && !(drag && !drag.isDropped) ? <EditButtonGroup className="doc-vis-edge-label-bar nodrag nopan" ariaLabel="Label"
 				actionList={[positionToggle, { id: 'remove', Icon: Trash2, title: 'Remove the label: the line keeps none (emptied, a label stays)', isDanger: true, act: () => editor.change(() => store.connectionLabelRemove(connectionId)) }]} /> : null}
 			{drag && !drag.isDropped ? <span className="doc-vis-edge-label-part" role="status">{drag.part.toFixed(drag.step < 0.01 ? 3 : 2)}</span> : null}

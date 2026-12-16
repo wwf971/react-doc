@@ -11,6 +11,8 @@
 	align-items: center;
 	gap: 0.45rem;
 	width: 100%;
+	/* air under the words: where the handle of a line leaving downward stands (CARD_MARK_LABEL_HEIGHT) */
+	padding-bottom: 4px;
 	color: var(--color-fd-foreground);
 	text-align: center;
 }

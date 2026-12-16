@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useId, useMemo, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { DiagramRenderContext, DiagramSearchPathContext } from '../card-diagram/DiagramRender.jsx';
-import { DiagramStaticLabel, DiagramStaticLineLayers, DiagramStaticNode, pathLabelPointAt, pathPointAt } from '../card-diagram/DiagramStatic.jsx';
+import { DiagramStaticLabel, DiagramStaticLineLayers, DiagramStaticNode, pathLabelPlaceAt, pathLabelPointAt, pathPointAt } from '../card-diagram/DiagramStatic.jsx';
 import { depthKeyOfNode, depthZIndexTopGet, diagramDepthZIndexMapOf } from '../card-diagram/DiagramDepth.js';
 import { endpointIsDangling, nodeSizePlacedOf } from '../card-diagram/DiagramERData.js';
 import { switchPresentationBuild, switchStaticNodesInRegion } from './SwitchData.js';
@@ -22,7 +22,7 @@ import { switchPresentationBuild, switchStaticNodesInRegion } from './SwitchData
 // height as there), what it holds cut where it does not fit; the container reads how it was placed
 // from that canvas model (the render context's canvasStore, read only here: a copy never scrolls)
 export const SwitchContext = createContext(null);
-export { pathLabelPointAt, pathPointAt };
+export { pathLabelPlaceAt, pathLabelPointAt, pathPointAt };
 
 export const SwitchStaticScene = observer(function SwitchStaticScene({ store, path, depth = 0, isEmbedded = false, pathEmbedder = null, region = null }) {
 	const parent = useContext(SwitchContext);
